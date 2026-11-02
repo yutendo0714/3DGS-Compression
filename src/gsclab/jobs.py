@@ -18,7 +18,13 @@ import yaml
 
 from .paths import CONFIGS, OUTPUTS, PYTHON, ROOT
 
-COSA_MODULES = {"int": "scaffold_codec_int.train", "float": "scaffold_codec.train"}
+# variant -> (training module, uses the float bitstream container)
+COSA_MODULES = {
+    "int": "scaffold_codec_int.train",            # official int codec (QAT)
+    "float": "scaffold_codec.train",              # official float codec
+    "xint": "gsclab.models.cosa_int",             # int codec + research switches (defaults = official)
+}
+FLOAT_CONTAINER = {"float"}
 
 
 def datasets() -> dict:
@@ -76,7 +82,7 @@ def cosa_job(dataset: str, scene: str, lambda_rate: float, variant: str = "int",
                    f"data.scaffold_model={scaffold_checkpoint(dataset, scene)}",
                    f"train.lambda_rate={lambda_rate}", *overrides],
         tags=[f"cosa-{variant}", dataset, scene, lambda_tag(lambda_rate)], job_type="codec",
-        extra=[] if variant == "int" else ["--float-codec"])
+        extra=["--float-codec"] if variant in FLOAT_CONTAINER else [])
 
 
 def run(jobs: list[Job], dry_run: bool = False) -> int:

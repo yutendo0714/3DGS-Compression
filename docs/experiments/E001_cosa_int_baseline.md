@@ -28,6 +28,8 @@
   - 同時刻にfloat版playroomを並列実行したため、以降しばらくのrunの学習秒は単独実行より長い（計時は比較に使わない）。
 - **playroom λ=0.004 float版（同じScaffold初期値）**：30.902 dB / 1.289 MiB（1,351,557 B）。latentは**回復**（スケール 0.005@500 iter → 0.54@5K → 1.15@30K、latent stream 137 kB＝全体の10.2%、特徴streamはint版の741 kB→390 kB）。論文float値（30.988 dB / 1.433 MiB）とは同じRD曲線上の別の点（−0.086 dB・−10%、論文曲線の傾き約0.0083 dB/%と整合）。
   - **int版は同PSNRでfloat版より16%大きい**。生の数値は再現目安（±0.1 dB、±5%）内だが、論文QAT曲線上で同PSNRに換算すると約12%大きい。int版ベースラインはlatent崩壊により弱い可能性が高い → [E003](E003_qat_latent_collapse.md)で原因を切り分ける。
+- **drjohnson λ=0.004（2026-11-02）**：29.553 dB / 1.669 MiB（1,750,595 B、110,847 anchors）。論文QAT値（29.726 dB / 1.852 MiB）に対し −0.17 dB / −9.9%（同じ曲線上の低レート側の点に近い。1点のみなのでBDは未算出）。
+  - latentは**部分的に生存**：latent coding scale 0.32（30K）、4チャネル中0・1が31.4 kB・41.4 kB（全体の4.2%）、2・3は全シンボル0。observer値域はlatent側と幾何文脈側が同程度（±25 vs 0〜32）で、playroomのような文脈の潰れは無い（[E003](E003_qat_latent_collapse.md)の追記参照）。
 
 ## 結果
 

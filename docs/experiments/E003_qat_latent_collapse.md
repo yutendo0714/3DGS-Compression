@@ -34,6 +34,35 @@ deep_blending/playroom、λ=0.004、同じScaffold初期値（E000）：
 - `seed1`が崩壊すれば「公式設定で崩壊が再現する」、しなければ「偶発的にも起きる」と記録する。
 - `qat5k`の bitstream は通常のint復号器で復号し、評価は公式の`evaluate`（復号後モデルで描画）による。
 
+## 追記：機構の精密化と観測run（2026-11-02 20:40、qat5k・seed1の結果を見る前に記録）
+
+崩壊したint playroomの最終checkpointで、活性fake-quant observerの値域を読んだ（drjohnsonは部分的にlatentが生きている対照）：
+
+| 層（入力） | playroom min / max / int8 step | drjohnson min / max / int8 step |
+|---|---|---|
+| `anchor_latent_entropy.0.0`（幾何文脈のみ） | −0.17 / 30.0 / 0.119 | −0.17 / 32.1 / 0.127 |
+| `anchor_latent_entropy.{1,2,3}.0`（幾何文脈 ⊕ 復号済みlatent） | −1146 / 1150 / **9.04** | −25 / 32 / 0.20〜0.22 |
+| `anchor_latent_context.0`（latent） | −1147 / 1150 / **9.04** | −25 / 25 / 0.19 |
+| `anchor_latent_fusion.0`（幾何文脈 ⊕ latent文脈） | −0.17 / 327 / **1.29** | −0.17 / 32.1 / 0.127 |
+| `feat_context_entropy.0`（融合後の文脈） | −0.17 / **0.50** / 0.003 | −0.17 / 93.2 / 0.368 |
+
+- **H1′（H1の具体化）**：int版の活性量子化はper-tensorで、`anchor_latent_entropy[1..3]`と`anchor_latent_fusion`の入力は「幾何文脈（値域 約0〜30）」と「学習時latent `latent + noise/scale`（scale→0で値域 ∝ 1/scale）」の**連結**である。scaleが小さい時期にlatent側の値域が支配的になると、共有のint8ステップが幾何文脈の値域に対して粗くなり（playroom最終状態で幾何文脈は4段階（step 9.04）、融合入力で約23段階（step 1.29））、**latentだけでなく全属性の確率モデルの文脈が潰れる**。損失を下げる方向は「latent経路を止める（値域を縮める）」ことであり、latentを復活させると再び文脈が潰れるので、崩壊が安定状態になる。
+- 予測（観測runで確認）：公式int設定の学習初期（〜3K iter）で、latent coding scaleが下がる時期に`anchor_latent_entropy.{1,2,3}.0`・`anchor_latent_context.0`の値域が ∝ 1/scale で拡大し、幾何文脈の値域（約30）を10倍以上超える。floatがscaleを回復し始める2K〜2.5K iterの時点で、int版のlatent側値域は縮まない。
+- 観測run：`xint_lmb0.004_obs`（`gsclab.models.cosa_int`、既定値は公式int版と同一の挙動で、observer値域を50 iterごとに`observers.jsonl`へ記録するだけ。`train.stop_iteration=3000`）。崩壊の有無は乱数・非決定性で変わり得るので、崩壊しなかった場合もその軌跡を記録する。判定基準を持たない記述的な観測であり、H1の判定には使わない（H1の判定は事前の基準どおり`qat5k`で行う）。
+
 ## 結果
 
-（未実施）
+<!-- results:start -->
+### 集計（`python -m gsclab.analysis.latent_collapse` が自動生成）
+
+**deep_blending/playroom、λ=0.004**
+
+| run | latent B（全体比） | 崩壊 | 特徴 B | 全体 B | anchors | PSNR | ΔPSNR vs float | サイズ比 vs float（生） | 同PSNR換算 | latent coding scale 5K / 30K | W&B |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| E001 float | 137,390（10.17%） | no | 390,054 | 1,351,557 | 87,777 | 30.902 | +0.000 | 1.000 | 1.000 | 0.54 / 1.15 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/aqo0xn1i) |
+| E001 int | 144（0.01%） | yes | 740,819 | 1,567,792 | 81,074 | 30.907 | +0.004 | 1.160 | 1.151 | 6.4e-06 / 0.02 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/02tcewdz) |
+| E003 int_lmb0.004_qat5k | （実行中） | | | | | | | | | |  |
+
+同PSNR換算の傾き k = d ln(サイズ)/d PSNR = 1.79 /dB（論文float曲線、PCHIP、float runのPSNRで評価）
+
+<!-- results:end -->

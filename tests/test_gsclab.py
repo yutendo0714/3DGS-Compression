@@ -77,3 +77,50 @@ def test_probe_helpers():
     centroids, assign = pilot0.kmeans(x, 2)
     assert sorted(centroids[:, 0].round().tolist()) == [-10.0, 10.0]
     assert len(set(assign[:500].tolist())) == 1 and len(set(assign[500:].tolist())) == 1
+
+
+def test_xint_variant_runs_the_research_model_with_the_int_container():
+    job = jobs.cosa_job("deep_blending", "playroom", 0.004, variant="xint", exp="E003", suffix="_obs")
+    assert job.module == "gsclab.models.cosa_int"
+    assert job.extra == []
+    assert job.output.name == "xint_lmb0.004_obs"
+
+
+def test_cosa_int_variant_defaults_match_the_official_config(monkeypatch, tmp_path):
+    from gsclab.paths import COSA_ROOT, ensure_cosa_importable
+
+    ensure_cosa_importable()
+    monkeypatch.chdir(COSA_ROOT)  # COSA configs `# include` paths relative to its root
+    from scaffold_codec_int.config import load_config as official_load
+    from gsclab.models import cosa_int
+
+    config, path = "config/codec30k_deep_blending.yaml", [f"data.model_path={tmp_path}"]
+    ours, official = cosa_int.load_config(config, path), official_load(config, path)
+    assert ours.model.observer_log_every == 0
+    for key, value in vars(official.model).items():
+        assert getattr(ours.model, key) == value, key
+    assert vars(ours.train) == vars(official.train)
+    assert cosa_int.OUTPUT == tmp_path.resolve()
+
+
+def test_headroom_reads_pilot0_bounds_as_percent_of_total():
+    from gsclab.analysis.pilot0_summary import headroom
+
+    prototype = {"net_saving_pct_of_total_per_anchor_assignment": -1.0,
+                 "block8_net_saving_pct_of_total": 0.5, "block16_net_saving_pct_of_total": 0.2}
+    p = {"anchors": 1000, "ledger": {"total": 10000, "anchor_latent": 100},
+         "orbit": {"tc_standardised_residual_bits_per_anchor": 8.0,
+                   "high_rate_step_allocation_gain_bits_per_anchor": 4.0},
+         "reco": {"prototypes": {"16": prototype, "64": {**prototype, "block16_net_saving_pct_of_total": 0.7}}},
+         "set": {"label_information_pct_of_total": 1.5, "log2_k_factorial_pct_of_total": 2.0},
+         "exploratory": {"spatial": {"scored_anchors": 5, "k1": {"net_saving_pct_of_total": 0.3}}}}
+    h = headroom(p)
+    assert h["orbit_rotation"] == pytest.approx(10.0) and h["orbit_steps"] == pytest.approx(5.0)
+    assert h["reco"] == 0.7 and h["reco_where"] == "16³, M=64"
+    assert h["set"] == pytest.approx(3.5) and h["spatial"] == 0.3 and h["latent_share"] == 1.0
+
+
+def test_float_slope_is_positive_on_the_paper_curve():
+    from gsclab.analysis.latent_collapse import float_slope
+
+    assert 1.0 < float_slope("deep_blending", "playroom", 30.9) < 3.0
