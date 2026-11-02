@@ -1,6 +1,6 @@
 # 研究計画：COSA-GSを基盤とした3DGS圧縮の新手法検証
 
-最終更新：2026-11-02 / 状態：Phase 0（基盤構築・ベースライン再現）実行中
+最終更新：2026-11-02 / 状態：Phase 0（ベースライン再現）・Phase 0.5（Pilot 0、int版の崩壊の監査）実行中
 
 入力資料（これ以外の外部プロジェクトの知見は用いない）：
 - 研究動向：[3dgs_compression_literature_review.md](3dgs_compression_literature_review.md)（2026-10-21時点、約170本）
@@ -43,7 +43,8 @@ COSA-GS（arXiv 2609.30245、公式実装 commit `d81f98a`）を基盤に、提�
 | Phase | 内容 | 実験ID | 状態 |
 |---|---|---|---|
 | 0 | 環境構築、Scaffold-GS 15K（全13シーン）、COSA-GS int版 5レート×13シーン | E000, E001 | **実行中** |
-| 0.5 | Pilot 0診断：各案の利得上限（実bitstream ledger＋確率モデル＋描画感度） | E002 | コード実装済み（E001の最初のcheckpoint待ち） |
+| 0.5 | Pilot 0診断：各案の利得上限（実bitstream ledger＋確率モデル＋描画感度） | E002 | 実行中：playroom・drjohnsonでは3案とも上限 < 5%、G1はbicycle・garden待ち |
+| 0.5b | ベースライン監査：int版（QAT）のanchor latent崩壊の機構と対策 | E003, E004 | E003でH1支持（QAT開始5Kで崩壊せずfloatと同等）、E004（原因除去の対策と一般性）待機中 |
 | 1 | G1を通過した案のfloat版最小実装：1 scene × 2 rates、COSA extra-steps対照 | E1xx | 未着手 |
 | 2 | int版移植、2 scenes × 3 rates、entropy復号シンボルのビット一致検査 | E2xx | 未着手 |
 | 3 | 全9+2+2シーン × 5レート × 2 seeds、BD-rate、復号時間（単独GPUで再計測） | E3xx | 未着手 |
