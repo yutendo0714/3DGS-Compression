@@ -7,12 +7,12 @@ __pycache__/
 .ipynb_checkpoints/
 
 # Large or machine-specific artefacts (never committed)
-build/
-data/
-outputs/
-logs/
-wandb/
-third_party/cutlass/
+/build/
+/data/
+/outputs/
+/logs/
+/wandb/
+/third_party/cutlass/
 
 # Editors / OS
 .vscode/
