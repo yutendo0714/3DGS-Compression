@@ -1,6 +1,6 @@
 # E002：Pilot 0 — 3案の利得上限（headroom）診断
 
-- 作成：2026-11-02（判定基準は結果を見る前に固定） / 状態：コード実装済み、E001 checkpoint待ち
+- 作成：2026-11-02（判定基準は結果を見る前に固定） / 状態：1/3シーン完了（playroom）、bicycle・garden待ち
 - コード：[`src/gsclab/probes/pilot0.py`](../../src/gsclab/probes/pilot0.py)
 - 実行：`python -m gsclab.probes.pilot0 --run outputs/E001/<dataset>/<scene>/int_lmb<λ>`
 - 出力：`outputs/E002/<dataset>/<scene>/int_lmb<λ>/pilot0.json`、W&B group `E002`（job_type `analysis`）
@@ -31,4 +31,23 @@ G2の暫定Go基準（同PSNRで実全体レート −5%）に届き得るかを
 
 ## 結果
 
-（未実施）
+### deep_blending/playroom、int λ=0.004（[W&B](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0az6evyy)、`outputs/E002/deep_blending/playroom/int_lmb0.004/pilot0.json`）
+
+全体 1,567,792 B、81,074 anchors。全streamで実長/モデル予測ビット = 0.9998〜1.0005（rANSはほぼ理想的。改善余地は確率モデル側にしかない）。
+
+| 量 | 値 | 全体に対する上限 |
+|---|---|---|
+| 量子化の画質損失（全属性を未量子化へ） | +0.229 dB（特徴 +0.171、offset +0.035、位置スケール +0.015、Gaussスケール +0.007） | — |
+| **Orbit** 標準化残差のTC | 4.29 bits/anchor（特徴streamは73.1 bits/anchor） | 2.77% |
+| **Orbit** ステップ再配分（高レート理論） | 0.74 bits/anchor、チャネル別歪み寄与 max/min 2.87、AM/GM 1.032 | 0.48% |
+| **ReCo-A** k-means平均シフトoracle（index・辞書課金後） | 最良は8³ブロック・M=64で33.4 kB | 2.13% |
+| **Set** slotラベル情報 H(pattern)−H(K) | 4.88 − 2.23 = 2.65 bits/anchor | 1.72% |
+| **Set** 順序情報の上界 Σlog2(K!) | offset streamの5.36% | 1.35% |
+
+補足：
+- 特徴の予測σの中央値は1.11 symbol、σ>2のシンボルは0%（低レート域）。高レート理論のステップ再配分上限はこの領域では過大評価側の目安。歪み寄与は一様量子化モデルとほぼ一致（実測/一様 0.96〜1.06）し、チャネル間でほぼ均等。
+- anchorは疎で、ブロックあたり平均1.1（4³）〜4.3（32³）個。
+- K（有効offset数）の分布：1〜5に集中（平均2.48、6以上は283個）。slotの使用率は極端に偏る（slot 0・8はほぼ不使用、slot 5は71.8%）が、slot平均位置の分離はslot内ばらつきの0.27倍で、位置で役割が分かれているわけではない。
+- anchor latentは不使用（E001の観察参照）。
+
+暫定：3案とも上限が5%未満。G1の判定はbicycle・gardenの結果が揃ってから行う（事前の規則通り）。

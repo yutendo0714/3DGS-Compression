@@ -365,9 +365,14 @@ def set_report(cfg, decoded, result, streams, parts):
         0, slot_of_symbol, bits.double())
     log2_factorial = torch.lgamma(counts.double() + 1) / LOG2
     offsets = decoded.offset.detach()
-    slot_mean = torch.stack([offsets[mask[:, k], k].mean(0) for k in range(slots)])
-    slot_std = torch.stack([offsets[mask[:, k], k].std(0) for k in range(slots)])
-    separation = torch.cdist(slot_mean, slot_mean).sum() / (slots * (slots - 1))
+    used = [k for k in range(slots) if int(mask[:, k].sum()) >= 2]  # never-active slots have no mean
+    slot_mean = torch.full((slots, 3), float("nan"), device="cuda")
+    slot_std = torch.full((slots, 3), float("nan"), device="cuda")
+    for k in used:
+        slot_mean[k] = offsets[mask[:, k], k].mean(0)
+        slot_std[k] = offsets[mask[:, k], k].std(0)
+    means = slot_mean[used]
+    separation = torch.cdist(means, means).sum() / max(len(used) * (len(used) - 1), 1)
     return {
         "anchors": n,
         "active_offsets": int(counts.sum()),
@@ -386,7 +391,8 @@ def set_report(cfg, decoded, result, streams, parts):
         "log2_k_factorial_bits": float(log2_factorial.sum()),
         "log2_k_factorial_pct_of_offset_stream": 100 * float(log2_factorial.sum()) / (8 * parts["offset"]),
         "log2_k_factorial_pct_of_total": 100 * float(log2_factorial.sum()) / (8 * parts["total"]),
-        "slot_mean_separation_over_std": float(separation / slot_std.mean()),
+        "used_slots": used,
+        "slot_mean_separation_over_std": float(separation / slot_std[used].mean()),
         "slot_mean_norm": slot_mean.norm(dim=1).tolist(),
     }
 
@@ -434,7 +440,7 @@ def main(argv=None):
 
     if not args.no_wandb:
         import wandb
-        from ..launch import WANDB_PROJECT, append_registry, flatten, git_revision
+        from ..launch import WANDB_PROJECT, flatten, git_revision, upsert_registry
 
         run = wandb.init(project=WANDB_PROJECT, group="E002", job_type="analysis",
                          name=f"E002/{'/'.join(relative.parts[1:])}",
@@ -447,7 +453,7 @@ def main(argv=None):
         artifact = wandb.Artifact(f"pilot0-{run.id}", type="analysis")
         artifact.add_file(str(path), name="pilot0.json")
         run.log_artifact(artifact)
-        append_registry({"exp": "E002", "name": "/".join(relative.parts[1:]), "status": "finished",
+        upsert_registry({"exp": "E002", "name": "/".join(relative.parts[1:]), "status": "finished",
                          "output": str(path.relative_to(ROOT)), "wandb": run.url, "wandb_id": run.id,
                          "source_run": str(relative),
                          "project_commit": git_revision(ROOT)["commit"],

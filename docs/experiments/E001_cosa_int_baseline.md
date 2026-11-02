@@ -20,6 +20,13 @@
 - λ：Mip-NeRF 360 = {0.0006, 0.001, 0.002, 0.004, 0.008}、Deep Blending / T&T = {0.001, 0.002, 0.004, 0.008, 0.016}。
 - 実行順：Pilotシーン（playroom, drjohnson, bicycle, garden, room）の中間レート → 同シーンの残りレート → 他シーン。
 
+## 観察（runごとに追記）
+
+- **playroom λ=0.004（2026-11-02）**：30.907 dB / 1.495 MiB。論文QAT値（30.967 dB / 1.440 MiB）に対し −0.06 dB / +3.8%で再現目安の範囲内。
+  - **anchor latentが不使用になった**：`anchor_latent_coding_scale`が初期値4.0から3K iterまでに約0へ潰れ（量子化ステップが巨大）、30Kでも0.02。4本のlatent streamはどれも36 B（rANSのブロックヘッダ分のみ）で、全シンボルが0。文脈は実質的に座標由来の情報だけになっている。論文（float版、Mip-NeRF 360）はlatentを全体の3.4〜8.5%と報告しているので、int版（QAT）に固有の現象か、このシーン・レートでの性質かを、同条件のfloat版（tmux `float-pilot`）で切り分ける。
+  - 25K時点の評価（mask確定直後）が31.034 dB / 1.5666 MB、30K（最終）が30.907 dB / 1.5678 MB。最後の5K iterでテストPSNRが0.13 dB下がった。公式プロトコル（30Kの最終値）に従って報告する。
+  - 同時刻にfloat版playroomを並列実行したため、以降しばらくのrunの学習秒は単独実行より長い（計時は比較に使わない）。
+
 ## 結果
 
 （runが完了するごとに追記。値は`results.json`、W&Bリンクは`docs/experiments/runs.jsonl`）
@@ -31,6 +38,7 @@
 
 | dataset | scene | λ | PSNR | SSIM | LPIPS | MiB | 論文PSNR | 論文MiB | ΔPSNR | Δサイズ | 学習秒 | W&B |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
+| deep_blending | playroom | 0.004 | 30.907 | 0.9084 | 0.2746 | 1.495 | 30.966 | 1.440 | -0.060 | +3.8% | 3191 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/02tcewdz) |
 
 ### シーン別BD（論文QAT値を基準、PCHIP、2点以上の共通区間）
 
@@ -46,4 +54,5 @@
 
 | dataset | scene | λ | 座標 | latent | 特徴 | offset | mask | 位置スケール | Gauss.スケール | モデル+メタ | 特徴+offset |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| deep_blending | playroom | 0.004 | 8.4 | 0.0 | 47.3 | 25.2 | 3.3 | 4.2 | 9.3 | 2.5 | 72.4 |
 <!-- results:end -->
