@@ -1,0 +1,55 @@
+# E004：崩壊しないQAT — 学習スケジュールに依存しない対策と一般性
+
+- 作成：2026-11-02 21:25（仮説・判定基準・選択規則は結果を見る前に固定） / 状態：Stage 1 待機中（tmux `e004`、E003 `seed1`の終了後に開始）
+- W&B：group `E004`
+- 前提：[E003](E003_qat_latent_collapse.md)でH1を支持（QAT開始を5Kへ遅らせると崩壊せず、float版と同等のRD）。観測runで機構H1′（per-tensor活性量子化の連結入力で、∝ 1/scale に拡大する学習時latentが幾何文脈を潰す）を確認。
+
+## 目的
+
+1. 崩壊の原因（学習時に文脈へ渡る `latent + noise/scale` の値域爆発）を直接取り除く対策が、公式のQATスケジュールのままで崩壊を防ぐか。
+2. 対策2種（スケジュール変更 F1／原因除去 F2）の優劣と、seedによるばらつき。
+3. 公式int版に対する改善がシーン・レートを越えて成り立つか、崩壊しない設定で悪化しないか。
+
+## 比較する系（int版はすべて公式設定・公式Scaffold初期値（E000）を共有）
+
+| 記号 | 実装 | 変更点 |
+|---|---|---|
+| 公式int | `scaffold_codec_int.train`（E001、E003 `seed1`） | なし |
+| F1 | `scaffold_codec_int.train` + `model.qat_start_iteration=5000` | fake-quantの開始を5Kへ（observerは0から）。E003 `qat5k`と同じ |
+| F2 | `gsclab.models.cosa_int`（`xint`）+ `model.latent_context_rounding=true` | 学習時、latent entropy段とlatent文脈へ渡す値を復号器と同じ `mean + round(z)/s` にする（straight-through、[実装](../../src/gsclab/models/cosa_int.py)）。latentのレート項は公式の一様ノイズ代理のまま。QATスケジュールは公式（0から） |
+| float | `scaffold_codec.train`（E001） | 参照（ビット一致なし） |
+
+F2では`model.observer_log_every=100`でobserver値域も記録する（読み取りのみで学習は変わらない）。
+
+## 仮説
+
+- **H2（F2が崩壊を防ぐ）**：F2は公式スケジュールのままで崩壊しない（latent 4本のpayload ≥ 全体の0.5%）。かつ、1K iter以降に記録した全時点で、幾何文脈が使えるint8段数（幾何文脈の最大値 ÷ 入力int8ステップ）が `anchor_latent_entropy.1.0` と `anchor_latent_fusion.0` の入力でともに8段以上を保つ（公式int版の観測runでは1K以降1段未満）。
+- **H3（一般性）**：Stage 2で選んだ対策は、公式int版に対してシーン別BD-rateで改善し、崩壊しない設定では悪化しない。
+
+## 段階と判定基準（事前固定）
+
+### Stage 1：playroom λ=0.004（tmux `e004`）
+
+runs：`xint_lmb0.004_round_seed0`、`xint_lmb0.004_round_seed1`、`int_lmb0.004_qat5k_seed1`（F1 seed 0はE003 `qat5k`、公式int seed 1はE003 `seed1`を使う）。
+
+- H2：F2の2 seedがともに上記2条件を満たせば支持。どちらかが崩壊すれば棄却。
+- 各runはfloat run（E001）に対する生のサイズ比、ΔPSNR（29視点の対応差の平均±標準誤差）、同PSNR換算サイズ比（E003と同じ傾き換算）で記録する。
+- **Stage 2で使う対策の選択規則**：F1・F2それぞれ2 seedの同PSNR換算サイズ比（float比）の平均を比べ、小さい方を選ぶ。差が2%以内ならF2（スケジュールに依存しないため）。H2が棄却された場合はF1。
+
+### Stage 2：deep_blending 2シーンのRD曲線
+
+- 選んだ対策で playroom・drjohnson の残り4点（λ = 0.001, 0.002, 0.008, 0.016）を学習し、λ=0.004（Stage 1／E004 drjohnson追加run）と合わせて5点の曲線にする。公式int版の5点はE001（Phase B）。
+- **H3の判定**：シーン別BD-rate（対策 vs 公式int、PCHIP、共通PSNR区間）について
+  - 2シーンの平均が −5%以下 → 「一般的な改善」として採用（研究計画のGo基準と同じ −5%）。
+  - −5%より大きいが、公式int版が崩壊した点で生のサイズが5%以上小さく（ΔPSNR ≥ −0.05 dB）、崩壊しなかった点で生のサイズ比 ≤ 1.02 かつ ΔPSNR ≥ −0.05 dB → 「崩壊時だけ効く頑健化」として記録（一般的な改善とは主張しない）。
+  - いずれかのシーンでBD-rate > +2% → 悪化ありとして原因を調べる。
+- 公式int版の各点で崩壊（latent < 0.5%）の有無を記録し、崩壊の頻度（λ依存性）を報告する。
+- 参考として、論文のfloat曲線に対するBD-rateも併記する（本環境のfloat 5点は未学習のため）。
+
+### Stage 3（Stage 2の結果を見て設計し、ここに追記してから実行）
+
+Mip-NeRF 360（bicycle, garden, room）への展開。
+
+## 結果
+
+（未実施）

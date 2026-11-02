@@ -1,6 +1,6 @@
 # E003：COSA-GS int版（QAT）でのanchor latent崩壊
 
-- 作成：2026-11-02（仮説・判定基準は結果を見る前に固定） / 状態：実行中（tmux `e003`）
+- 作成：2026-11-02（仮説・判定基準は結果を見る前に固定） / 状態：H1判定済み（qat5k）、seed1実行中（tmux `e003`）
 - W&B：group `E003`
 
 ## 発端（E001の観察）
@@ -67,6 +67,15 @@ deep_blending/playroom、λ=0.004、同じScaffold初期値（E000）：
 - 解釈：observerの値域は微分不可能なので、「scaleを上げればlatent側の値域が縮み、幾何文脈の分解能が戻る」という利得は勾配に現れない。latent経路がノイズで役に立たない間はlatent自身のレート項だけがscaleを下げ続ける。
 - 3K時点の実bitstreamでlatentチャネル1〜3が各37,944 Bと同一なのは、3チャネルのentropy段の入力がほぼ同じ値へ潰れて同じ分布を予測しているためと考えられる（30Kの最終モデルでは全チャネル36 B）。
 
+## 結論（qat5k完了時点、2026-11-02 21:15）
+
+- **判定：H1を支持**（事前基準どおり）。`qat5k`は崩壊せず（latent 130,200 B＝全体の9.50% ≥ 0.5%）、同PSNR換算でfloat比0.866（≤ 1.05）。
+- 生の値：`qat5k` 30.990 dB / 1,370,704 B、float 30.902 dB / 1,351,557 B（サイズ +1.4%、PSNR +0.088 dB）。テスト29視点での対応差は +0.088 ± 0.053 dB（標準誤差、16/29視点で正）で、視点間のばらつきの範囲内。換算値0.866は、傾き1.79/dBがこのPSNR差を増幅した値であり、「floatより13%小さい」とは主張しない。**QATの開始をfloatのlatent回復後（5K）へ遅らせたint版は、float版と同等のRD**と記録する。単一seed・単一点の結果。
+- 公式int版（E001）比：サイズ −12.6%、PSNR +0.083 ± 0.040 dB（18/29視点で正）。**同等以上の画質で12.6%小さい**。特徴streamは740,819 B → 429,600 B（float 390,054 B）。
+- 機構：観測runでH1′の予測（latent側値域 ∝ 1/scale、幾何文脈の量子化段数が1未満へ）を確認した。`qat5k`ではfake-quant開始時（5K）にlatent coding scaleが0.56まで回復しており、値域の爆発が起きない。
+- 含意：このシーン・レートでは、COSA-GSのビット一致（int8 QAT）のRDコストは、崩壊を避ければほぼ0。公式int版のRDは崩壊で過小評価されている可能性があり、ベースライン比較では崩壊の有無を必ず記録する。崩壊の頻度（シーン・レート・seed依存）と、学習スケジュールに依存しない対策は[E004](E004_collapse_free_qat.md)で調べる。
+- 未了：`seed1`（公式設定・別seedで崩壊が再現するか）。完了後に追記する。
+
 ## 結果
 
 <!-- results:start -->
@@ -78,7 +87,8 @@ deep_blending/playroom、λ=0.004、同じScaffold初期値（E000）：
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | E001 float | 137,390（10.17%） | no | 390,054 | 1,351,557 | 87,777 | 30.902 | +0.000 | 1.000 | 1.000 | 0.54 / 1.15 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/aqo0xn1i) |
 | E001 int | 144（0.01%） | yes | 740,819 | 1,567,792 | 81,074 | 30.907 | +0.004 | 1.160 | 1.151 | 6.4e-06 / 0.02 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/02tcewdz) |
-| E003 int_lmb0.004_qat5k | （実行中） | | | | | | | | | |  |
+| E003 int_lmb0.004_qat5k | 130,200（9.50%） | no | 429,600 | 1,370,704 | 86,968 | 30.990 | +0.088 | 1.014 | 0.866 | 0.56 / 0.83 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/l38239ws) |
+| E003 int_lmb0.004_seed1 | （実行中） | | | | | | | | | |  |
 
 同PSNR換算の傾き k = d ln(サイズ)/d PSNR = 1.79 /dB（論文float曲線、PCHIP、float runのPSNRで評価）
 
