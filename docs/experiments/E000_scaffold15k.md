@@ -18,5 +18,5 @@ COSA-GSと全提案手法のRD学習が共有する初期Scaffold-GS（15K itera
 <!-- results:start -->
 | dataset | scene | test PSNR | SSIM | LPIPS | anchors | 学習秒 | W&B |
 |---|---|---|---|---|---|---|---|
-| deep_blending | playroom | 31.044 | 0.9110 | 0.2625 | 222,434 | 454 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression/runs/o2kg9srs) |
+| deep_blending | playroom | 31.044 | 0.9110 | 0.2625 | 222,434 | 454 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0f75y5j8) |
 <!-- results:end -->

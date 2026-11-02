@@ -62,4 +62,4 @@ COSA-GS（arXiv 2609.30245、公式実装 commit `d81f98a`）を基盤に、提�
 - `MB = 10^6 bytes`、`MiB = 2^20 bytes`を区別。
 - 圧縮前PSNRと復号後PSNRを混同しない（COSAの`evaluate`は常に復号後モデルで描画）。
 - Encoder-only情報（教師特徴、未復号値）を確率予測へ流さない。Decoderが持たない情報はside infoとして課金。
-- 全runはW&B（project `3dgs-compression`、group=実験ID）と`docs/experiments/runs.jsonl`に記録し、実験ノート（`docs/experiments/E*.md`）からリンクする。
+- 全runはW&B（project `3dgs-compression-cosa`、group=実験ID）と`docs/experiments/runs.jsonl`に記録し、実験ノート（`docs/experiments/E*.md`）からリンクする。

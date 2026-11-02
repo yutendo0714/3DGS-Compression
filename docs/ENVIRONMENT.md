@@ -46,7 +46,8 @@ eval "$(pyenv init - bash)"
 
 ## 実験管理
 
-- **W&B**：`~/.netrc`でログイン済み（entity `mayuyuto0714-waseda-university`、ホスト forge.coreweave.com）。project `3dgs-compression`。
+- **W&B**：`~/.netrc`でログイン済み（entity `mayuyuto0714-waseda-university`、ホスト forge.coreweave.com）。project `3dgs-compression-cosa`。
+  既存のproject `3dgs-compression`には他の作業のrunが2,205件あり混在を避けるため、本リポジトリ専用に新設した。誤った場所に記録したrunは`python -m gsclab.replay --output <run dir>`でディスク上の記録（launch.json, metrics.jsonl, results.json）から再記録できる（台帳の行は置き換え）。
 - **tmux**：長時間ジョブは必ず`scripts/train/tmux_run.sh <session> <command>`で起動（`logs/<session>.log`に記録、終了後もpaneを保持）。
 - 規約の詳細は[EXPERIMENTS.md](EXPERIMENTS.md)。
 

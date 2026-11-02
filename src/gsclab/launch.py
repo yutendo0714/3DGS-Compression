@@ -24,7 +24,7 @@ from pathlib import Path
 
 from .paths import COSA_ROOT, LOGS, PYTHON, REGISTRY, ROOT
 
-WANDB_PROJECT = "3dgs-compression"
+WANDB_PROJECT = "3dgs-compression-cosa"  # dedicated to this repository
 
 
 def git_revision(path: Path) -> dict[str, str | bool]:
@@ -120,6 +120,17 @@ def append_registry(record: dict):
         file.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
+def upsert_registry(record: dict):
+    """Replace the registry line of the same output directory, or append."""
+    lines = REGISTRY.read_text(encoding="utf-8").splitlines() if REGISTRY.exists() else []
+    kept = [line for line in lines if json.loads(line).get("output") != record["output"]]
+    if len(kept) == len(lines):
+        append_registry(record)
+        return
+    REGISTRY.write_text("\n".join([*kept, json.dumps(record, ensure_ascii=False)]) + "\n",
+                        encoding="utf-8")
+
+
 def summarize(output: Path, run, int_codec: bool, with_ledger: bool = True) -> dict:
     """Final results, per-view table and bitstream ledger into the W&B summary."""
     summary = {}
@@ -143,6 +154,61 @@ def summarize(output: Path, run, int_codec: bool, with_ledger: bool = True) -> d
         (output / "ledger.json").write_text(json.dumps(parts, indent=2))
     for name, value in summary.items():
         run.summary[name] = value
+    return summary
+
+
+def start_run(launch: dict):
+    """W&B run for one job, from its launch record (also used to replay a finished job)."""
+    import wandb
+    run = wandb.init(
+        project=WANDB_PROJECT,
+        group=launch["exp"],
+        name=f"{launch['exp']}/{launch['name']}",
+        job_type=launch.get("job_type", "train"),
+        tags=launch.get("tags", []),
+        notes=launch.get("notes") or None,
+        dir=str(ROOT),
+        config={"launch": {k: v for k, v in launch.items() if k != "wandb"},
+                "overrides": parse_overrides(launch["overrides"])},
+    )
+    run.define_metric("iteration")
+    run.define_metric("train/*", step_metric="iteration")
+    run.define_metric("test/*", step_metric="iteration")
+    launch["wandb"] = {"id": run.id, "url": run.url, "path": run.path, "project": WANDB_PROJECT}
+    return run
+
+
+def finish_run(run, output: Path, launch: dict, returncode: int, elapsed: float) -> dict:
+    """Summary, files artifact and registry line for a job that has exited."""
+    import wandb
+    summary = {}
+    status = "finished" if returncode == 0 else "failed"
+    if returncode == 0:
+        try:
+            summary = summarize(output, run, int_codec=not launch.get("float_codec", False),
+                                with_ledger=not launch.get("no_ledger", False))
+        except Exception as error:  # the run itself succeeded; keep its record
+            print(f"[gsclab] summary failed: {error!r}")
+            status = "finished-summary-failed"
+    run.summary["wall_seconds"] = elapsed
+    # Copied into an artifact, never `run.save`d: W&B owns files named config.yaml in
+    # its run directory and writes through save-symlinks, clobbering COSA's config.
+    artifact = wandb.Artifact(f"run-files-{run.id}", type="run-files")
+    for name in ("config.yaml", "launch.json", "results.json", "ledger.json", "per_view.json"):
+        if (output / name).exists():
+            artifact.add_file(str(output / name), name=name)
+    run.log_artifact(artifact)
+    upsert_registry({
+        "exp": launch["exp"], "name": launch["name"], "status": status, "returncode": returncode,
+        "output": str(output.relative_to(ROOT)) if output.is_relative_to(ROOT) else str(output),
+        "wandb": run.url, "wandb_id": run.id, "module": launch["module"], "config": launch["config"],
+        "overrides": [o for o in launch["overrides"] if not o.startswith("data.model_path=")],
+        "project_commit": launch["git"]["project"]["commit"],
+        "cosa_commit": launch["git"]["cosa"]["commit"], "started": launch["started"],
+        "wall_seconds": round(elapsed, 1),
+        "summary": {k: v for k, v in summary.items() if k.startswith(("final/", "bytes/total"))},
+    })
+    run.finish(exit_code=returncode)
     return summary
 
 
@@ -185,23 +251,11 @@ def main(argv=None):
         "env": environment(),
     }
 
-    import wandb
+    launch.update(tags=[tag for tag in args.tags.split(",") if tag], job_type=args.job_type,
+                  notes=args.notes, float_codec=args.float_codec, no_ledger=args.no_ledger)
     if args.offline:
         os.environ["WANDB_MODE"] = "offline"
-    run = wandb.init(
-        project=WANDB_PROJECT,
-        group=args.exp,
-        name=f"{args.exp}/{args.name}",
-        job_type=args.job_type,
-        tags=[tag for tag in args.tags.split(",") if tag],
-        notes=args.notes or None,
-        dir=str(ROOT),
-        config={"launch": launch, "overrides": parse_overrides(overrides)},
-    )
-    run.define_metric("iteration")
-    run.define_metric("train/*", step_metric="iteration")
-    run.define_metric("test/*", step_metric="iteration")
-    launch["wandb"] = {"id": run.id, "url": run.url, "path": run.path}
+    run = start_run(launch)
     (output / "launch.json").write_text(json.dumps(launch, indent=2))
 
     env = dict(os.environ)
@@ -225,34 +279,7 @@ def main(argv=None):
     tailer.stop()
     elapsed = time.time() - start
 
-    summary = {}
-    status = "finished" if returncode == 0 else "failed"
-    if returncode == 0:
-        try:
-            summary = summarize(output, run, int_codec=not args.float_codec,
-                                with_ledger=not args.no_ledger)
-        except Exception as error:  # the run itself succeeded; keep its record
-            print(f"[gsclab] summary failed: {error!r}")
-            status = "finished-summary-failed"
-    run.summary["wall_seconds"] = elapsed
-    # Copied into an artifact, never `run.save`d: W&B owns files named config.yaml in
-    # its run directory and writes through save-symlinks, clobbering COSA's config.
-    import wandb
-    artifact = wandb.Artifact(f"run-files-{run.id}", type="run-files")
-    for name in ("config.yaml", "launch.json", "results.json", "ledger.json", "per_view.json"):
-        if (output / name).exists():
-            artifact.add_file(str(output / name), name=name)
-    run.log_artifact(artifact)
-    append_registry({
-        "exp": args.exp, "name": args.name, "status": status, "returncode": returncode,
-        "output": str(output.relative_to(ROOT)) if output.is_relative_to(ROOT) else str(output),
-        "wandb": run.url, "wandb_id": run.id, "module": args.module, "config": args.config,
-        "overrides": args.overrides, "project_commit": launch["git"]["project"]["commit"],
-        "cosa_commit": launch["git"]["cosa"]["commit"], "started": launch["started"],
-        "wall_seconds": round(elapsed, 1),
-        "summary": {k: v for k, v in summary.items() if k.startswith(("final/", "bytes/total"))},
-    })
-    run.finish(exit_code=returncode)
+    finish_run(run, output, launch, returncode, elapsed)
     return returncode
 
 

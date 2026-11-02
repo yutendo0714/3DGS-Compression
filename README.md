@@ -48,7 +48,7 @@ tmux attach -t baselines        # Ctrl-b d で離脱
 python -m gsclab.jobs cosa --variant int --dataset mipnerf360 --scenes bicycle --lambdas 0.002
 ```
 
-全runはW&B project `3dgs-compression`と`docs/experiments/runs.jsonl`に記録される。
+全runはW&B project `3dgs-compression-cosa`と`docs/experiments/runs.jsonl`に記録される。
 
 ## ライセンス上の注意
 

@@ -4,7 +4,7 @@
 
 | 層 | 場所 | 内容 | 書く人 |
 |---|---|---|---|
-| run | W&B project `3dgs-compression`（group=実験ID、name=`<実験ID>/<dataset>/<scene>/<variant>`） | 学習曲線（`train/*`, `test/*`、x軸`iteration`）、最終指標`final/*`、bitstream内訳`bytes/*`、per-viewテーブル、`run-files` Artifact（config.yaml, launch.json, results.json, ledger.json） | `gsclab.launch`が自動 |
+| run | W&B project `3dgs-compression-cosa`（group=実験ID、name=`<実験ID>/<dataset>/<scene>/<variant>`） | 学習曲線（`train/*`, `test/*`、x軸`iteration`）、最終指標`final/*`、bitstream内訳`bytes/*`、per-viewテーブル、`run-files` Artifact（config.yaml, launch.json, results.json, ledger.json） | `gsclab.launch`が自動 |
 | 台帳 | [`docs/experiments/runs.jsonl`](experiments/runs.jsonl) | 1 run = 1行：実験ID、出力先、W&B URL/ID、commit（本体・COSA）、所要時間、最終PSNR/サイズ | `gsclab.launch`が自動追記 |
 | 実験ノート | [`docs/experiments/E???_*.md`](experiments/) | 目的・仮説・設定・対照群・結果表（W&Bリンク付き）・結論・次の行動 | 人（実験の開始時と完了時） |
 
