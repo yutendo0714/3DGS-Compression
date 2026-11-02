@@ -33,10 +33,11 @@ eval "$(pyenv init - bash)"
 - `diff-gaussian-rasterization`, `simple-knn`：`pip install --no-build-isolation`で`.venv`へ。
 - rANS符号器・空間充填曲線：初回import時にJITビルド（`scaffold_codec/*/build/`）。
 - 整数推論カーネル `int_nn_ops`（CUTLASS）：
-  - CUTLASSは`third_party/cutlass`（gitignore、commit `0b55a2f6`＝4.8 release）。
+  - CUTLASSは`third_party/cutlass`（gitignore）、最新安定版タグ **v4.8.1**（`2c85f497`、2026-10-20）。
+    ※E001の最初のrun（playroom λ=0.004）だけは、v4.8.0直後のcommit `0b55a2f6`でビルドした`.so`をロード済みのまま走っている。どちらのビルドもint8 GEMMがCPUの厳密整数積と一致する（int32累積は厳密）ため、bitstreamと復号結果はビルドに依存しない。
   - **sm_120問題**：`gemm.cu`は実行時に`cutlass::arch::Sm120`タグでCUTLASS 2.x `DefaultGemm`をインスタンス化するが、2.x APIにSm120の特殊化が無くコンパイル不能（著者環境はAda sm_89）。
   - **対処**：[patches/cosa-gs/0001-int-nn-ops-sm120-uses-sm80-tensorop.patch](../patches/cosa-gs/0001-int-nn-ops-sm120-uses-sm80-tensorop.patch) で sm_120 を Sm80 tensor-op経路（`mma.sync` int8、int32累積）へ割り当てる。ソースを`build/int_nn_ops/`へ複製してパッチ・ビルドし、`.so`だけをsubmoduleの無視対象`build/`へ置く。int8 GEMMはint32で厳密に累積するため結果はプラットフォーム非依存。
-  - 検証：5形状（tensor-op/SIMT両経路）でCPUのint64行列積と完全一致。
+  - 検証：6形状（tensor-op/SIMT両経路、222k行を含む）でCPUのint64行列積と完全一致。
 - 再現：`bash scripts/setup/01_build_extensions.sh`（最後にsubmoduleがcleanであることを確認）。
 
 ## データ

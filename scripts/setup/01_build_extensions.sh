@@ -14,7 +14,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PY="${ROOT_DIR}/.venv/bin/python"
 COSA="${ROOT_DIR}/third_party/COSA-GS"
 CUTLASS_DIR="${ROOT_DIR}/third_party/cutlass"
-CUTLASS_COMMIT="0b55a2f691d69981583568fd9eb69687b1f0de8a"   # CUTLASS 4.8 release
+CUTLASS_REF="v4.8.1"   # latest stable CUTLASS release (2026-10-20)
 export MAX_JOBS="${MAX_JOBS:-$(nproc)}"
 
 git -C "${ROOT_DIR}" submodule update --init --recursive
@@ -26,7 +26,8 @@ git -C "${ROOT_DIR}" submodule update --init --recursive
 if [[ ! -d "${CUTLASS_DIR}/.git" ]]; then
     git clone --filter=blob:none https://github.com/NVIDIA/cutlass.git "${CUTLASS_DIR}"
 fi
-git -C "${CUTLASS_DIR}" checkout --detach "${CUTLASS_COMMIT}"
+git -C "${CUTLASS_DIR}" fetch --tags --quiet
+git -C "${CUTLASS_DIR}" checkout --detach "${CUTLASS_REF}"
 
 SO_DIR="${COSA}/scaffold_codec_int/int_nn_ops/build"
 if ! ls "${SO_DIR}"/int_nn_ops_ext*.so >/dev/null 2>&1; then

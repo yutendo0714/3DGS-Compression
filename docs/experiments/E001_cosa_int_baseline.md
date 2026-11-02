@@ -11,7 +11,7 @@
 
 ## 判定基準（事前に固定）
 
-- COSA論文 Tables 11–13（float主設定）のデータセット平均に対し、PSNR ±0.1 dB、サイズ ±5% を「再現できた」の目安とする。外れた場合は原因（int/float差、乱数、環境）を調べて記録し、比較の基準には**本環境の実測値**を使う。
+- COSA論文付録の**15+30K QAT**シーン別表（`configs/reference/cosa_paper_results.json`の`setting=qat_30k`、arXiv原典から抽出）のデータセット平均に対し、PSNR ±0.1 dB、サイズ ±5% を「再現できた」の目安とする。外れた場合は原因（int/float差、乱数、環境）を調べて記録し、比較の基準には**本環境の実測値**を使う。
 - 全runで`ledger.json`の成分合計＝`len(scene.bin)`（ランナーがassert）。
 
 ## 設定
@@ -24,5 +24,21 @@
 
 （runが完了するごとに追記。値は`results.json`、W&Bリンクは`docs/experiments/runs.jsonl`）
 
-| dataset | scene | λ | PSNR | SSIM | LPIPS | MiB | 論文PSNR | 論文MiB | W&B |
-|---|---|---|---|---|---|---|---|---|---|
+`python -m gsclab.analysis.baselines` で再生成（手で編集しない）。
+
+<!-- results:start -->
+### 各run（本環境 int版 vs 論文 15+30K QAT表）
+
+| dataset | scene | λ | PSNR | SSIM | LPIPS | MiB | 論文PSNR | 論文MiB | ΔPSNR | Δサイズ | 学習秒 | W&B |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+
+### シーン別BD（論文QAT値を基準、PCHIP、2点以上の共通区間）
+
+| dataset | scene | 点数 | BD-rate | BD-PSNR |
+|---|---|---|---|---|
+
+### データセット平均（全シーンが揃ったλのみ）
+
+| dataset | λ | シーン数 | PSNR | MiB | 論文PSNR | 論文MiB |
+|---|---|---|---|---|---|---|
+<!-- results:end -->

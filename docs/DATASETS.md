@@ -7,7 +7,7 @@
 | `mipnerf360` | `/datasets/mipnerf360` | bicycle, bonsai, counter, flowers, garden, kitchen, room, stump, treehill | COLMAP（`images/`, `sparse/0`）、原寸（例 bicycle 4946×3286、194枚） | `scaffold15k_mipnerf360`, `codec30k_mipnerf360` |
 | `deep_blending` | `/datasets/hacpp_data/blending` | drjohnson, playroom | COLMAP | `*_deep_blending` |
 | `tandt` | `/datasets/hacpp_data/tandt` | train, truck | COLMAP | `*_tandt` |
-| `dl3dv` | `/datasets/DL3DV` | 223シーン（hash名、`images/`, `sparse/`, `undistorted/`） | 先行プロジェクトで歪み補正済み | 未使用（汎化評価の候補） |
+| `dl3dv` | `/datasets/DL3DV` | 223シーン（hash名、`images/`, `sparse/`, `undistorted/`） | `undistorted/`の生成手順は未検証（使う前に確認する） | 未使用（汎化評価の候補） |
 
 その他（未使用・参考）：`/datasets/DL3DV-GS-960P`（公式3DGSモデル、FCGS分割manifest付き）、`/datasets/AnyPcc`（点群コーデック）、`/datasets/_dl3dv_staging`。
 
