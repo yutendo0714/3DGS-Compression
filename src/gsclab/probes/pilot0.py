@@ -397,6 +397,72 @@ def set_report(cfg, decoded, result, streams, parts):
     }
 
 
+# ---------------------------------------------------------------- exploratory: spatial context
+
+def nearest_level(sigma: torch.Tensor) -> torch.Tensor:
+    """Closest COSA scale level (log-spaced, 0.1..256) for a continuous scale."""
+    from scaffold_codec.entropy import GAUSSIAN_SCALE_LEVELS, GAUSSIAN_SCALE_MAX, GAUSSIAN_SCALE_MIN
+
+    position = torch.log(sigma.clamp(GAUSSIAN_SCALE_MIN, GAUSSIAN_SCALE_MAX) / GAUSSIAN_SCALE_MIN)
+    position = position / math.log(GAUSSIAN_SCALE_MAX / GAUSSIAN_SCALE_MIN) * (GAUSSIAN_SCALE_LEVELS - 1)
+    return position.round()
+
+
+def spatial_report(encoder, decoded, result, streams, parts, ks=(1, 4, 8)):
+    """Exploratory, not a proposal gate: feature-residual redundancy w.r.t. decoded neighbours.
+
+    Two-pass schedule that keeps decoding parallel: anchors with even Morton index are
+    decoded first with COSA's model; each odd anchor is then conditioned on its k nearest
+    even anchors. A per-channel linear predictor (fit on half of the odd anchors, scored on
+    the other half, fp16 weights charged) shifts the mean and shrinks the scale, and the
+    odd anchors' feature bits are recomputed with COSA's discretised Gaussian.
+    """
+    from scipy.spatial import cKDTree
+    from scaffold_codec.entropy import indexed_gaussian_scale
+
+    feat = streams["feat"]
+    symbols, levels = feat["symbols"].cuda().float(), feat["levels"].cuda()
+    sigma = indexed_gaussian_scale(levels.float())
+    residual = feature_residual(encoder, result).float()  # encoder side, round() == symbols
+    z = symbols / sigma                                     # decoder side for decoded anchors
+    decoded_feat = decoded.anchor_feat.detach()
+    coords = decoded.anchor_coords.cpu().numpy().astype(np.float64)
+    n, channels = symbols.shape
+    index = torch.arange(n, device="cuda")
+    even, odd = index[index % 2 == 0], index[index % 2 == 1]
+    tree = cKDTree(coords[even.cpu().numpy()])
+    fit = odd[torch.randperm(len(odd), generator=torch.Generator(device="cuda").manual_seed(0),
+                             device="cuda")]
+    fit, score = fit[: len(fit) // 2], fit[len(fit) // 2:]
+    base_bits = model_bits(symbols[score].long().cpu(), levels[score].cpu()).sum()
+    report = {"scored_anchors": int(len(score)), "base_feat_bits_scored": float(base_bits)}
+    for k in ks:
+        _, neighbours = tree.query(coords[odd.cpu().numpy()], k=k)
+        neighbours = even[torch.as_tensor(neighbours, device="cuda").reshape(len(odd), k)]
+        position = torch.empty(n, dtype=torch.long, device="cuda")
+        position[odd] = torch.arange(len(odd), device="cuda")
+        inputs = torch.cat((z[neighbours].mean(1), decoded_feat[neighbours].mean(1),
+                            torch.ones(len(odd), 1, device="cuda")), 1)
+        x_fit, x_score = inputs[position[fit]], inputs[position[score]]
+        ridge = 1e-3 * torch.eye(x_fit.shape[1], device="cuda")
+        weights = torch.linalg.solve(x_fit.T @ x_fit + ridge, x_fit.T @ z[fit])  # [65, C]
+        prediction = x_score @ weights
+        unexplained = (z[score] - prediction).square().mean(0) / z[score].square().mean(0)
+        new_sigma = sigma[score] * unexplained.clamp(1e-3, 1.0).sqrt()
+        new_symbols = (residual[score] - prediction * sigma[score]).round()
+        new_bits = model_bits(new_symbols.long().cpu(), nearest_level(new_sigma).long().cpu()).sum()
+        predictor_bits = weights.numel() * 16
+        # The odd half is half of all anchors; scale the scored subset to the whole odd half.
+        saving_bits = (base_bits - new_bits) * (len(odd) / len(score)) - predictor_bits
+        report[f"k{k}"] = {
+            "r2_per_channel_mean": float((1 - unexplained).mean()),
+            "r2_per_channel_max": float((1 - unexplained).max()),
+            "odd_feat_bits_reduction_pct": float(100 * (1 - new_bits / base_bits)),
+            "net_saving_pct_of_total": float(100 * saving_bits / (8 * parts["total"])),
+        }
+    return report
+
+
 # ---------------------------------------------------------------- main
 
 def main(argv=None):
@@ -428,6 +494,7 @@ def main(argv=None):
         "orbit": orbit_report(cfg, encoder, decoded, result, streams, cameras, parts),
         "reco": reco_report(cfg, encoder, decoded, result, streams, parts),
         "set": set_report(cfg, decoded, result, streams, parts),
+        "exploratory": {"spatial": spatial_report(encoder, decoded, result, streams, parts)},
         "views": len(cameras),
         "seconds": None,
     }
@@ -447,7 +514,7 @@ def main(argv=None):
                          tags=["pilot0", *relative.parts[1:3]], dir=str(ROOT),
                          config={"source_run": str(relative), "views": len(cameras)})
         scalars = flatten("", {k: v for k, v in report.items()
-                                if k in ("distortion_budget", "orbit", "reco", "set", "ledger_share")})
+                                if k in ("distortion_budget", "orbit", "reco", "set", "ledger_share", "exploratory")})
         for key, value in scalars.items():
             run.summary[key] = value
         artifact = wandb.Artifact(f"pilot0-{run.id}", type="analysis")
@@ -458,6 +525,14 @@ def main(argv=None):
                          "source_run": str(relative),
                          "project_commit": git_revision(ROOT)["commit"],
                          "wall_seconds": round(report["seconds"], 1)})
+        # Earlier analyses of the same source run are kept but marked, so W&B shows one current one.
+        api = wandb.Api()
+        for previous in api.runs(f"{run.entity}/{WANDB_PROJECT}",
+                                 filters={"group": "E002", "display_name": run.name}):
+            if previous.id != run.id and "superseded" not in previous.tags:
+                previous.tags = [*previous.tags, "superseded"]
+                previous.notes = f"superseded by {run.id}"
+                previous.update()
         run.finish()
 
 

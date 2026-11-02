@@ -31,7 +31,7 @@ G2の暫定Go基準（同PSNRで実全体レート −5%）に届き得るかを
 
 ## 結果
 
-### deep_blending/playroom、int λ=0.004（[W&B](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0az6evyy)、`outputs/E002/deep_blending/playroom/int_lmb0.004/pilot0.json`）
+### deep_blending/playroom、int λ=0.004（[W&B](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/28q610o0)、`outputs/E002/deep_blending/playroom/int_lmb0.004/pilot0.json`）
 
 全体 1,567,792 B、81,074 anchors。全streamで実長/モデル予測ビット = 0.9998〜1.0005（rANSはほぼ理想的。改善余地は確率モデル側にしかない）。
 
@@ -49,5 +49,8 @@ G2の暫定Go基準（同PSNRで実全体レート −5%）に届き得るかを
 - anchorは疎で、ブロックあたり平均1.1（4³）〜4.3（32³）個。
 - K（有効offset数）の分布：1〜5に集中（平均2.48、6以上は283個）。slotの使用率は極端に偏る（slot 0・8はほぼ不使用、slot 5は71.8%）が、slot平均位置の分離はslot内ばらつきの0.27倍で、位置で役割が分かれているわけではない。
 - anchor latentは不使用（E001の観察参照）。
+
+探索的診断（G1の対象外、提案3案とは別の仮説候補）：
+- **2パス空間文脈**（偶数Morton番号を先に復号し、奇数アンカーを最近傍の偶数アンカー k 個の標準化残差・復号済み特徴から線形予測。予測器は奇数集合の半分で学習、残り半分で評価、fp16重みを課金）：k=4〜8でチャネル別R²平均0.195（最大0.32）、奇数アンカーの特徴ビット −7.0%、正味で全体の −1.39%。全アンカーに効く多パス化でも全体の3%前後が目安。COSAが設計上捨てている空間文脈の価値はこの程度。
 
 暫定：3案とも上限が5%未満。G1の判定はbicycle・gardenの結果が揃ってから行う（事前の規則通り）。
