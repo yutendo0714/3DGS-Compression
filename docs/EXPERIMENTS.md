@@ -43,4 +43,5 @@ scripts/train/tmux_run.sh baselines scripts/train/queue_E000_E001_baselines.sh
 |---|---|---|---|
 | E000 | Scaffold-GS 15K（全13シーン） | 実行中 | [E000_scaffold15k.md](experiments/E000_scaffold15k.md) |
 | E001 | COSA-GS int版 ベースライン再現（13シーン×5レート） | 実行中 | [E001_cosa_int_baseline.md](experiments/E001_cosa_int_baseline.md) |
-| E002 | Pilot 0：3案の利得上限診断 | 準備中 | — |
+| E002 | Pilot 0：3案の利得上限診断 | 実行中（1/3シーン） | [E002_pilot0_headroom.md](experiments/E002_pilot0_headroom.md) |
+| E003 | int版（QAT）でのanchor latent崩壊 | 実行中 | [E003_qat_latent_collapse.md](experiments/E003_qat_latent_collapse.md) |
