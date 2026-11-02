@@ -41,4 +41,9 @@
 
 | dataset | λ | シーン数 | PSNR | MiB | 論文PSNR | 論文MiB |
 |---|---|---|---|---|---|---|
+
+### bitstream構成（ledger、全体に対する%）
+
+| dataset | scene | λ | 座標 | latent | 特徴 | offset | mask | 位置スケール | Gauss.スケール | モデル+メタ | 特徴+offset |
+|---|---|---|---|---|---|---|---|---|---|---|---|
 <!-- results:end -->

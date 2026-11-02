@@ -60,3 +60,20 @@ def test_ledger_matches_scene_bin(run_dir: Path):
     results = json.loads((run_dir / "results.json").read_text())
     (values,) = results.values()
     assert values["actual_total_bytes"] == parts["total"]
+
+
+def test_probe_helpers():
+    import torch
+    from gsclab.probes import pilot0
+
+    assert abs(pilot0.entropy_bits(torch.tensor([0, 1, 2, 3] * 25)) - 2.0) < 1e-12
+    generator = torch.Generator().manual_seed(0)
+    independent = torch.randn(20000, 4, generator=generator)
+    assert abs(pilot0.gaussian_tc_bits(independent)) < 0.01
+    correlated = independent.clone()
+    correlated[:, 1] = correlated[:, 0] + 0.1 * correlated[:, 1]
+    assert pilot0.gaussian_tc_bits(correlated) > 1.0
+    x = torch.cat([torch.randn(500, 2, generator=generator) + 10, torch.randn(500, 2, generator=generator) - 10])
+    centroids, assign = pilot0.kmeans(x, 2)
+    assert sorted(centroids[:, 0].round().tolist()) == [-10.0, 10.0]
+    assert len(set(assign[:500].tolist())) == 1 and len(set(assign[500:].tolist())) == 1

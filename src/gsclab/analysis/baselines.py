@@ -122,6 +122,30 @@ def e001_table() -> str:
                    f"{np.mean([r['PSNR'] for _, r in items]):.3f} | "
                    f"{np.mean([r['actual_total_bytes'] / MIB for _, r in items]):.3f} | "
                    f"{np.mean([x['psnr'] for x in refs]):.3f} | {np.mean([x['size_mib'] for x in refs]):.3f} |")
+
+    # Bitstream composition from each run's exact ledger (paper groups: model+metadata,
+    # coordinates, latents, features+offsets, the rest).
+    groups = {
+        "座標": ("geom",),
+        "latent": ("anchor_latent",),
+        "特徴": ("feat",),
+        "offset": ("offset",),
+        "mask": ("offset_mask", "offset_mask_cdf"),
+        "位置スケール": ("position_scaling",),
+        "Gauss.スケール": ("gaussian_scaling",),
+        "モデル+メタ": ("header", "entropy_model", "render_mlp", "coding_scales", "stream_framing"),
+    }
+    out += ["", "### bitstream構成（ledger、全体に対する%）", "",
+            "| dataset | scene | λ | " + " | ".join(groups) + " | 特徴+offset |",
+            "|---|---|---|" + "---|" * (len(groups) + 1)]
+    for dataset, scene, lam, run_dir, _ in rows:
+        ledger_path = run_dir / "ledger.json"
+        if not ledger_path.exists():
+            continue
+        parts = json.loads(ledger_path.read_text())
+        share = {name: 100 * sum(parts[k] for k in keys) / parts["total"] for name, keys in groups.items()}
+        out.append(f"| {dataset} | {scene} | {lam:g} | " + " | ".join(f"{v:.1f}" for v in share.values())
+                   + f" | {share['特徴'] + share['offset']:.1f} |")
     return "\n".join(out) + "\n"
 
 

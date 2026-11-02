@@ -21,3 +21,7 @@
 
 - BungeeNeRF（COSA論文の4つ目のデータセット、COSA設定あり）。
 - MPEG GSCのテスト素材（標準化文脈での比較が必要になった場合）。
+
+## 注意：ローダーの副作用
+
+COSA-GS（3DGS系共通）の`readColmapSceneInfo`は、`sparse/0/points3D.ply`が無い場合に`points3D.bin`から生成して**データセット側に書き込む**（初期点群の色付きPLY）。内容は決定的な変換なので実験結果には影響しないが、`/datasets`が完全に読み取り専用ではない点に注意。
