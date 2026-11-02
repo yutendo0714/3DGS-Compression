@@ -19,7 +19,7 @@ from types import SimpleNamespace
 import numpy as np
 import torch
 
-from ..bitstream import components, ledger
+from ..bitstream import components, ledger, model_and_config_loader
 from ..paths import OUTPUTS, ROOT, ensure_cosa_importable
 
 LOG2 = math.log(2.0)
@@ -51,7 +51,7 @@ def recorded_decoding():
 
 def load_run(run_dir: Path):
     ensure_cosa_importable()
-    from scaffold_codec_int import CompressedGaussianModel, load_config
+    CompressedGaussianModel, load_config = model_and_config_loader(run_dir, int_codec=True)
 
     cfg = load_config(str(run_dir / "config.yaml"))
     bitstream = (run_dir / "scene.bin").read_bytes()
@@ -342,10 +342,20 @@ def feature_residual(encoder, result) -> torch.Tensor:
     `round()` of this is exactly the coded feature symbol (as in
     scaffold_codec_int.entropy.quantize_residual).
     """
+    return attribute_residual(encoder, result, "feat")
+
+
+def attribute_residual(encoder, result, name: str, active=None) -> torch.Tensor:
+    """`feature_residual` for "feat", "gaussian_scaling" or "offset" (active slots, flat)."""
     from scaffold_codec_int.int_nn_ops import ONE
 
-    mean = result["integer"]["feat_mean"]
-    return (encoder.anchor_feat.detach() - mean.float() / ONE) * (1.0 / coding_step(encoder, "feat"))
+    value, mean = {
+        "feat": lambda: (encoder.anchor_feat, result["integer"]["feat_mean"]),
+        "gaussian_scaling": lambda: (encoder.log_gaussian_scaling, result["integer"]["scaling_mean"]),
+        "offset": lambda: (encoder.offset[active[:, :, None].expand_as(encoder.offset)],
+                           result["integer"]["offset_mean"]),
+    }[name]()
+    return (value.detach() - mean.float() / ONE) * (1.0 / coding_step(encoder, name))
 
 
 # ---------------------------------------------------------------- SetCOSA
@@ -463,6 +473,184 @@ def spatial_report(encoder, decoded, result, streams, parts, ks=(1, 4, 8)):
     return report
 
 
+# ---------------------------------------------------------------- exploratory: cross-attribute context
+
+def fit_predictor(x_fit, z_fit, kind: str, seed: int = 0):
+    """Predict standardised residuals z from decoder-side inputs x; returns (predict, fp16 bits)."""
+    if kind == "linear":
+        x1 = torch.cat((x_fit, torch.ones(len(x_fit), 1, device=x_fit.device)), 1)
+        ridge = 1e-3 * torch.eye(x1.shape[1], device=x_fit.device)
+        weights = torch.linalg.solve(x1.T @ x1 + ridge, x1.T @ z_fit)
+
+        def predict(x):
+            return torch.cat((x, torch.ones(len(x), 1, device=x.device)), 1) @ weights
+        return predict, weights.numel() * 16
+    torch.manual_seed(seed)
+    net = torch.nn.Sequential(torch.nn.Linear(x_fit.shape[1], 64), torch.nn.GELU(),
+                              torch.nn.Linear(64, z_fit.shape[1])).to(x_fit.device)
+    optimizer = torch.optim.Adam(net.parameters(), lr=3e-3)
+    mean, std = x_fit.mean(0), x_fit.std(0).clamp_min(1e-6)
+    generator = torch.Generator(device=x_fit.device).manual_seed(seed)
+    for _ in range(1500):
+        batch = torch.randint(len(x_fit), (4096,), device=x_fit.device, generator=generator)
+        loss = (net((x_fit[batch] - mean) / std) - z_fit[batch]).square().mean()
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+
+    @torch.no_grad()
+    def predict(x):
+        return net((x - mean) / std)
+    return predict, sum(p.numel() for p in net.parameters()) * 16 + 2 * x_fit.shape[1] * 16
+
+
+def conditional_bits(z, residual, sigma, groups, inputs, fit, score, kind):
+    """Bits of the scored symbols after a mean shift / scale shrink predicted from `inputs`.
+
+    z: decoder-side standardised residual (symbols / sigma); residual: encoder-side
+    continuous residual in steps (round == symbols); groups: anchor index of each row.
+    The shrink factor per output channel is taken on the fit rows, never the scored ones.
+    """
+    fit_rows, score_rows = fit[groups], score[groups]
+    predict, predictor_bits = fit_predictor(inputs[fit_rows], z[fit_rows], kind)
+    with torch.no_grad():
+        unexplained = ((z[fit_rows] - predict(inputs[fit_rows])).square().mean(0)
+                       / z[fit_rows].square().mean(0).clamp_min(1e-12)).clamp(1e-3, 1.0)
+        prediction = predict(inputs[score_rows])
+        new_sigma = sigma[score_rows] * unexplained.sqrt()
+        new_symbols = (residual[score_rows] - prediction * sigma[score_rows]).round()
+    new_bits = model_bits(new_symbols.long().cpu(), nearest_level(new_sigma).long().cpu()).sum()
+    return float(new_bits), predictor_bits, float((1 - unexplained).mean())
+
+
+def cross_attribute_report(encoder, decoded, result, streams, parts):
+    """Exploratory, not a proposal gate: what conditioning one attribute on another's decoded
+    values would save. COSA codes offsets/scalings from (context, position scaling) and
+    features from the context only, so neither conditions on the other's decoded values.
+
+    Two decoding orders are scored, each fit on half of the anchors and scored on the other
+    half (scaled to all anchors), fp16 predictor weights charged:
+      geometry_first: features | decoded offsets (masked), mask, Gaussian & position scaling
+      features_first: Gaussian scaling | decoded features, position scaling
+                      + offsets (per active slot) | decoded features, position scaling, slot
+    """
+    from scaffold_codec.entropy import indexed_gaussian_scale
+
+    n = int(decoded.anchor.shape[0])
+    mask = decoded.hard_offset_mask.bool()
+    generator = torch.Generator(device="cuda").manual_seed(0)
+    order = torch.randperm(n, generator=generator, device="cuda")
+    fit = torch.zeros(n, dtype=torch.bool, device="cuda")
+    fit[order[: n // 2]] = True
+    score = ~fit
+    feat = decoded.anchor_feat.detach()
+    position = decoded.log_position_scaling.detach().reshape(n, -1)
+    scaling = decoded.log_gaussian_scaling.detach()
+    offsets = (decoded.offset.detach() * mask[:, :, None]).reshape(n, -1)
+    anchors = torch.arange(n, device="cuda")
+
+    def stream(name, residual):
+        symbols = streams[name]["symbols"].cuda().float().reshape(residual.shape)
+        levels = streams[name]["levels"].cuda().reshape(residual.shape)
+        assert torch.equal(residual.round(), symbols), name
+        sigma = indexed_gaussian_scale(levels.float())
+        return symbols / sigma, sigma, model_bits(symbols.long().cpu(), levels.cpu())
+
+    targets = {}
+    r = attribute_residual(encoder, result, "feat")
+    targets["feat"] = (*stream("feat", r), r, anchors,
+                       torch.cat((offsets, mask.float(), scaling, position), 1))
+    r = attribute_residual(encoder, result, "gaussian_scaling")
+    targets["gaussian_scaling"] = (*stream("gaussian_scaling", r), r, anchors, torch.cat((feat, position), 1))
+    r = attribute_residual(encoder, result, "offset", mask).reshape(-1, 3)
+    slot_anchor = anchors[:, None].expand_as(mask)[mask]
+    slot_index = torch.arange(mask.shape[1], device="cuda")[None, :].expand_as(mask)[mask]
+    slot_inputs = torch.cat((feat[slot_anchor], position[slot_anchor],
+                             torch.nn.functional.one_hot(slot_index, mask.shape[1]).float()), 1)
+    targets["offset"] = (*stream("offset", r), r, slot_anchor, slot_inputs)
+
+    report = {}
+    for kind in ("linear", "mlp"):
+        entry = {}
+        for name, (z, sigma, bits, residual, groups, inputs) in targets.items():
+            base = float(bits.reshape(len(groups), -1)[score[groups]].sum())
+            new, predictor_bits, r2 = conditional_bits(z, residual, sigma, groups, inputs, fit, score, kind)
+            scale_up = len(groups) / int(score[groups].sum())
+            saving = (base - new) * scale_up - predictor_bits
+            entry[name] = {"r2_per_channel_mean": r2, "stream_bits_reduction_pct": 100 * (1 - new / base),
+                           "net_saving_pct_of_total": 100 * saving / (8 * parts["total"])}
+        entry["geometry_first_net_pct_of_total"] = entry["feat"]["net_saving_pct_of_total"]
+        entry["features_first_net_pct_of_total"] = (entry["gaussian_scaling"]["net_saving_pct_of_total"]
+                                                    + entry["offset"]["net_saving_pct_of_total"])
+        report[kind] = entry
+    return report
+
+
+# ---------------------------------------------------------------- exploratory: per-channel feature steps
+
+def step_allocation_report(encoder, decoded, result, streams, cameras, parts,
+                           alphas=(0.0, 0.25, 0.5, 1.0), betas=(0.8, 0.9, 1.0, 1.12, 1.25),
+                           winsorize=0.999):
+    """Exploratory, measured counterpart of Orbit's high-rate step-allocation bound.
+
+    Without retraining, the features are re-quantised with per-channel steps
+    Δ_j = Δ·β·c_j, c_j = (s_j / GM(s))^(−α/2) (s_j: rendering sensitivity of channel j,
+    Hutchinson), coded with the same entropy model (σ rescaled to the new step) and
+    re-rendered. Each α gives a small R–D curve over β; BD-rate is against α = 0 (COSA's
+    single step). The 32 fp16 multipliers are charged. Other streams are unchanged.
+
+    The per-anchor estimates are heavy-tailed (a few anchors carry most of a channel's sum)
+    and the rasteriser's backward is not deterministic for them, so s_j is computed after
+    clipping each channel's per-anchor values at their `winsorize` quantile.
+    """
+    from scaffold_codec.entropy import indexed_gaussian_scale
+    from scaffold_codec_int.int_nn_ops import ONE
+    from ..analysis.rd import bd_rate
+
+    feat = streams["feat"]
+    symbols, levels = feat["symbols"].cuda().float(), feat["levels"].cuda()
+    sigma = indexed_gaussian_scale(levels.float())
+    residual = feature_residual(encoder, result).float()
+    assert torch.equal(residual.round(), symbols)
+    step = coding_step(encoder, "feat")
+    mean = result["integer"]["feat_mean"].float() / ONE
+    attrs = list(a.detach() for a in decoded.raw_attrs())
+    assert torch.allclose(mean + symbols * step, attrs[0], atol=1e-4)
+    diag, _ = feature_sensitivity(decoded, cameras)
+    raw = diag.sum(0).double()
+    cap = torch.quantile(diag, winsorize, dim=0)
+    sensitivity = torch.minimum(diag, cap[None]).sum(0).double()
+    shape = (sensitivity / sensitivity.log().mean().exp()).float()
+    other_bits = 8 * parts["total"] - float(model_bits(symbols.long().cpu(), levels.cpu()).sum())
+    curves = {}
+    for alpha in alphas:
+        points = []
+        for beta in betas:
+            c = beta * shape ** (-alpha / 2)
+            new_symbols = (residual / c).round()
+            bits = float(model_bits(new_symbols.long().cpu(), nearest_level(sigma / c).long().cpu()).sum())
+            attrs[0] = mean + new_symbols * step * c
+            side = 0 if alpha == 0 and beta == 1.0 else 32 * 16
+            points.append({"beta": beta, "total_bits": other_bits + bits + side,
+                           "feat_bits": bits, "psnr": render_psnr(decoded, cameras, tuple(attrs))})
+        curves[alpha] = points
+    reference = curves[0.0]
+    top = diag.topk(20, dim=0).values.sum(0) / diag.sum(0)
+    report = {"sensitivity_max_over_min": float(sensitivity.max() / sensitivity.min()),
+              "raw_sensitivity_max_over_min": float(raw.max() / raw.min()),
+              "top20_anchor_share_of_channel_sum_median": float(top.median()),
+              "winsorize_quantile": winsorize, "curves": {}}
+    for alpha, points in curves.items():
+        rate = [p["total_bits"] for p in points]
+        psnr = [p["psnr"] for p in points]
+        report["curves"][str(alpha)] = {
+            "points": points,
+            "bd_rate_vs_single_step_pct": None if alpha == 0 else bd_rate(
+                [p["total_bits"] for p in reference], [p["psnr"] for p in reference], rate, psnr),
+        }
+    return report
+
+
 # ---------------------------------------------------------------- main
 
 def main(argv=None):
@@ -494,7 +682,10 @@ def main(argv=None):
         "orbit": orbit_report(cfg, encoder, decoded, result, streams, cameras, parts),
         "reco": reco_report(cfg, encoder, decoded, result, streams, parts),
         "set": set_report(cfg, decoded, result, streams, parts),
-        "exploratory": {"spatial": spatial_report(encoder, decoded, result, streams, parts)},
+        "exploratory": {"spatial": spatial_report(encoder, decoded, result, streams, parts),
+                        "cross_attribute": cross_attribute_report(encoder, decoded, result, streams, parts),
+                        "step_allocation": step_allocation_report(encoder, decoded, result, streams,
+                                                                  cameras, parts)},
         "views": len(cameras),
         "seconds": None,
     }
