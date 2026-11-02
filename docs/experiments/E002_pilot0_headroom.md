@@ -1,6 +1,6 @@
 # E002：Pilot 0 — 3案の利得上限（headroom）診断
 
-- 作成：2026-11-02（判定基準は結果を見る前に固定） / 状態：1/3シーン完了（playroom）、bicycle・garden待ち
+- 作成：2026-11-02（判定基準は結果を見る前に固定） / 状態：必須3シーン中1シーン（playroom）＋追加1シーン（drjohnson）完了、bicycle・garden待ち
 - コード：[`src/gsclab/probes/pilot0.py`](../../src/gsclab/probes/pilot0.py)
 - 実行：`python -m gsclab.probes.pilot0 --run outputs/E001/<dataset>/<scene>/int_lmb<λ>`
 - 出力：`outputs/E002/<dataset>/<scene>/int_lmb<λ>/pilot0.json`、W&B group `E002`（job_type `analysis`）
@@ -31,6 +31,21 @@ G2の暫定Go基準（同PSNRで実全体レート −5%）に届き得るかを
 
 ## 結果
 
+<!-- results:start -->
+### G1集計（`python -m gsclab.analysis.pilot0_summary` が自動生成。値は全体ビットに対する上限%）
+
+| dataset | scene | run | 全体 B | anchors | latent % | Orbit 回転+ステップ | ReCo-A 最良 | Set ラベル+順序 | 空間文脈（探索） | W&B |
+|---|---|---|---|---|---|---|---|---|---|---|
+| deep_blending | drjohnson | int_lmb0.004 | 1,750,595 | 110,847 | 4.2 | 0.82+1.63 = **2.45** | **0.09**（8³, M=16） | 1.86+1.74 = **3.60** | 0.29 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8wqa4hcu) |
+| deep_blending | playroom | int_lmb0.004 | 1,567,792 | 81,074 | 0.0 | 2.77+0.48 = **3.25** | **2.13**（8³, M=64） | 1.72+1.35 = **3.06** | 1.39 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/28q610o0) |
+
+判定（事前固定の規則：上限 < 5% → no-go）：
+- **Orbit**：drjohnson no-go, playroom no-go
+- **ReCo-A**：drjohnson no-go, playroom no-go
+- **Set**：drjohnson no-go, playroom no-go
+- G1の必須シーンのうち未完了：bicycle, garden（揃うまで最終判定はしない）
+<!-- results:end -->
+
 ### deep_blending/playroom、int λ=0.004（[W&B](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/28q610o0)、`outputs/E002/deep_blending/playroom/int_lmb0.004/pilot0.json`）
 
 全体 1,567,792 B、81,074 anchors。全streamで実長/モデル予測ビット = 0.9998〜1.0005（rANSはほぼ理想的。改善余地は確率モデル側にしかない）。
@@ -53,4 +68,23 @@ G2の暫定Go基準（同PSNRで実全体レート −5%）に届き得るかを
 探索的診断（G1の対象外、提案3案とは別の仮説候補）：
 - **2パス空間文脈**（偶数Morton番号を先に復号し、奇数アンカーを最近傍の偶数アンカー k 個の標準化残差・復号済み特徴から線形予測。予測器は奇数集合の半分で学習、残り半分で評価、fp16重みを課金）：k=4〜8でチャネル別R²平均0.195（最大0.32）、奇数アンカーの特徴ビット −7.0%、正味で全体の −1.39%。全アンカーに効く多パス化でも全体の3%前後が目安。COSAが設計上捨てている空間文脈の価値はこの程度。
 
-暫定：3案とも上限が5%未満。G1の判定はbicycle・gardenの結果が揃ってから行う（事前の規則通り）。
+### deep_blending/drjohnson、int λ=0.004（追加シーン、[W&B](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8wqa4hcu)）
+
+全体 1,750,595 B、110,847 anchors、復号後PSNR 29.553 dB。rANSの実長/モデル予測ビットは0.9999〜1.0011。
+
+| 量 | 値 | 全体に対する上限 |
+|---|---|---|
+| 量子化の画質損失（全属性を未量子化へ） | +0.177 dB（特徴 +0.103、Gaussスケール +0.032、offset +0.031、位置スケール +0.007） | — |
+| **Orbit** 標準化残差のTC | 1.03 bits/anchor（特徴streamは45.3 bits/anchor） | 0.82% |
+| **Orbit** ステップ再配分（高レート理論） | 2.06 bits/anchor、チャネル別歪み寄与 max/min 6.09、AM/GM 1.093 | 1.63% |
+| **ReCo-A** k-means平均シフトoracle | 最良は8³ブロック・M=16で1.6 kB | 0.09% |
+| **Set** slotラベル情報 H(pattern)−H(K) | 4.65 − 2.30 = 2.35 bits/anchor | 1.86% |
+| **Set** 順序情報の上界 Σlog2(K!) | offset streamの5.82% | 1.74% |
+
+補足：
+- **latentは部分的に崩壊**：4チャネル中0・1は生きていて（31.4 kB + 41.4 kB、全体の4.2%）、2・3は全シンボル0（36 B）。
+- latentが生きているこのシーンでは、特徴の標準化残差のTC（1.03 vs playroomの4.29 bits/anchor）とk-means oracle（0.09% vs 2.13%）、2パス空間文脈（k=8で正味0.29% vs 1.39%、R²平均0.051 vs 0.195）がいずれもplayroomより大幅に小さい。latentが特徴間の相関と近傍との冗長性の一部を吸収していると考えられ、崩壊したplayroomでの上限は文脈系の案に対して過大評価側だったことと整合する。
+- 特徴の予測σの中央値0.64 symbol、σ>2は1.0%、ゼロシンボル61%（playroomより低レート寄り）。チャネル1が歪み寄与の最大（他チャネルの2〜5倍）で、ステップ再配分の上限はplayroomより大きいが、それでも1.6%。
+- K分布 [0, 41720, 21333, 19260, 15209, 9137, 4186, 2, 0, 0, 0]（平均2.47）。slot 0・4・8・9はほぼ不使用、slot 5が78%。slot平均位置の分離はslot内ばらつきの0.34倍。
+
+暫定：2シーンとも3案の上限が5%未満。G1の判定はbicycle・gardenの結果が揃ってから行う（事前の規則通り）。

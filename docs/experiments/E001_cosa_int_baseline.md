@@ -40,6 +40,7 @@
 
 | dataset | scene | λ | PSNR | SSIM | LPIPS | MiB | 論文PSNR | 論文MiB | ΔPSNR | Δサイズ | 学習秒 | W&B |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
+| deep_blending | drjohnson | 0.004 | 29.553 | 0.9018 | 0.2729 | 1.669 | 29.726 | 1.852 | -0.172 | -9.9% | 7519 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qou1p5lb) |
 | deep_blending | playroom | 0.004 | 30.907 | 0.9084 | 0.2746 | 1.495 | 30.966 | 1.440 | -0.060 | +3.8% | 3191 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/02tcewdz) |
 
 ### シーン別BD（論文QAT値を基準、PCHIP、2点以上の共通区間）
@@ -51,10 +52,12 @@
 
 | dataset | λ | シーン数 | PSNR | MiB | 論文PSNR | 論文MiB |
 |---|---|---|---|---|---|---|
+| deep_blending | 0.004 | 2 | 30.230 | 1.582 | 30.346 | 1.646 |
 
 ### bitstream構成（ledger、全体に対する%）
 
 | dataset | scene | λ | 座標 | latent | 特徴 | offset | mask | 位置スケール | Gauss.スケール | モデル+メタ | 特徴+offset |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| deep_blending | drjohnson | 0.004 | 9.1 | 4.2 | 35.8 | 29.9 | 3.8 | 4.8 | 10.2 | 2.2 | 65.7 |
 | deep_blending | playroom | 0.004 | 8.4 | 0.0 | 47.3 | 25.2 | 3.3 | 4.2 | 9.3 | 2.5 | 72.4 |
 <!-- results:end -->
