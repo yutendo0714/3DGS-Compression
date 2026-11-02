@@ -25,3 +25,17 @@
 ## 注意：ローダーの副作用
 
 COSA-GS（3DGS系共通）の`readColmapSceneInfo`は、`sparse/0/points3D.ply`が無い場合に`points3D.bin`から生成して**データセット側に書き込む**（初期点群の色付きPLY）。内容は決定的な変換なので実験結果には影響しないが、`/datasets`が完全に読み取り専用ではない点に注意。
+
+## 公式配布物との照合（2026-11-02）
+
+`/datasets`の中身が公式配布物そのものであることを、ファイル単位で確認した（過去の作業による改変がないことの確認）。
+
+| データ | 公式配布物 | 照合方法 | 結果 |
+|---|---|---|---|
+| Deep Blending, T&T | 3DGS公式 `tandt_db.zip`（repo-sam.inria.fr、682,628,995 B）を新規取得 | zip内CRC32＋サイズ vs `/datasets/hacpp_data` | 1,056/1,056ファイル一致 |
+| Mip-NeRF 360（7シーン） | `360_v2.zip`（storage.googleapis.com/gresearch/refraw360） | ローカルzipのMD5＝公式`x-goog-hash`（`zvLvOurwwGLb5lEwvCSYcA==`）、zip内CRC32 vs 展開済みファイル | MD5一致、6,534/6,534ファイル一致 |
+| Mip-NeRF 360（flowers, treehill） | `360_extra_scenes.zip` | 同上（MD5 `RPQ0/DI5HC0L6bzRXyK9ag==`） | MD5一致、1,264/1,264ファイル一致 |
+
+公式配布物に無いファイルは、完了マーカー、アーカイブ本体、`sparse/0/points3D.ply`（drjohnson, playroom, train, truck, bicycle）だけだった。`points3D.ply`は初期点群として読み込まれるので、COSA-GS自身の変換（`read_points3D_binary`→`storePly`）で`points3D.bin`から作り直したものと頂点配列が完全一致することを確認した。
+
+再現：`python -I scripts/data/verify_zip_against_tree.py <zip> <dir> [zip接頭辞=dir接頭辞 ...]`、`cd third_party/COSA-GS && python ../../scripts/data/verify_points3d_ply.py <scene dir> ...`
