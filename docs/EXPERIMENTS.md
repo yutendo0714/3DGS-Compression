@@ -1,0 +1,46 @@
+# 実験管理の規約と一覧
+
+## 記録の3層
+
+| 層 | 場所 | 内容 | 書く人 |
+|---|---|---|---|
+| run | W&B project `3dgs-compression`（group=実験ID、name=`<実験ID>/<dataset>/<scene>/<variant>`） | 学習曲線（`train/*`, `test/*`、x軸`iteration`）、最終指標`final/*`、bitstream内訳`bytes/*`、per-viewテーブル、`run-files` Artifact（config.yaml, launch.json, results.json, ledger.json） | `gsclab.launch`が自動 |
+| 台帳 | [`docs/experiments/runs.jsonl`](experiments/runs.jsonl) | 1 run = 1行：実験ID、出力先、W&B URL/ID、commit（本体・COSA）、所要時間、最終PSNR/サイズ | `gsclab.launch`が自動追記 |
+| 実験ノート | [`docs/experiments/E???_*.md`](experiments/) | 目的・仮説・設定・対照群・結果表（W&Bリンク付き）・結論・次の行動 | 人（実験の開始時と完了時） |
+
+時系列の作業記録は [`docs/research_log/`](research_log/)（日付ファイル、研究の区切りごと）。
+
+## 実験IDの規則
+
+- `E000`〜`E099`：基盤・ベースライン・診断。`E1xx`：Pilot 1（float版の最小実装）、`E2xx`：Pilot 2（int版）、`E3xx`：本評価。
+- 実験ノートは開始時に「目的・仮説・判定基準」を先に書き、結果を見てから基準を変えない。
+
+## 出力ディレクトリ
+
+```
+outputs/
+├── scaffold15k/<dataset>/<scene>/            E000：全手法共通の初期Scaffold-GS（15K）
+├── E001/<dataset>/<scene>/int_lmb<λ>/          各run：config.yaml, launch.json, metrics.jsonl, stdout.log,
+│                                               results.json, per_view.json, scene.bin, ledger.json, checkpoints/final.pt
+└── <実験ID>/...
+```
+
+## ジョブの起動
+
+```bash
+# 単発（W&B記録付き）
+.venv/bin/python -m gsclab.launch --exp E001 --name ... --module scaffold_codec_int.train \
+    --config config/codec30k_mipnerf360.yaml --output outputs/E001/... -- <COSA dotlist overrides>
+# まとめて（完了済みはskip、失敗しても次へ進む）
+.venv/bin/python -m gsclab.jobs cosa --variant int --dataset mipnerf360 --scenes bicycle --lambdas 0.002
+# 長時間キューはtmuxで
+scripts/train/tmux_run.sh baselines scripts/train/queue_E000_E001_baselines.sh
+```
+
+## 実験一覧
+
+| ID | 名称 | 状態 | ノート |
+|---|---|---|---|
+| E000 | Scaffold-GS 15K（全13シーン） | 実行中 | [E000_scaffold15k.md](experiments/E000_scaffold15k.md) |
+| E001 | COSA-GS int版 ベースライン再現（13シーン×5レート） | 実行中 | [E001_cosa_int_baseline.md](experiments/E001_cosa_int_baseline.md) |
+| E002 | Pilot 0：3案の利得上限診断 | 準備中 | — |

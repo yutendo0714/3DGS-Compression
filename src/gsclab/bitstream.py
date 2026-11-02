@@ -1,0 +1,90 @@
+"""Exact byte ledger of a COSA-GS `scene.bin`.
+
+Walks the container written by `compress()` (float: scaffold_codec/model.py,
+integer: scaffold_codec_int/model.py) and attributes every byte to exactly one
+component, asserting that the components sum to `len(scene.bin)`.
+"""
+from pathlib import Path
+
+from .paths import ensure_cosa_importable
+
+STREAM_NAMES_TAIL = ("offset_mask", "position_scaling", "offset", "gaussian_scaling", "feat")
+
+
+def _stream_names(latent_channels: int) -> tuple[str, ...]:
+    return ("geom", *(f"anchor_latent_{i}" for i in range(latent_channels)), *STREAM_NAMES_TAIL)
+
+
+def _fixed_header_bytes(cfg) -> int:
+    size = 12 + 12  # origin, coord_shape (int32 x 3 each)
+    if cfg.physical_voxel_size == 0:
+        size += 16
+    if cfg.add_opacity_dist or cfg.add_cov_dist or cfg.add_color_dist:
+        size += 4
+    return size
+
+
+def ledger(bitstream: bytes, model) -> dict[str, int]:
+    """Per-component byte counts for `bitstream`, given a model built from the run's config.
+
+    `model` is only used for its configuration and parameter shapes.
+    """
+    ensure_cosa_importable()
+    cfg = model.cfg
+    parts = {"header": _fixed_header_bytes(cfg)}
+    if hasattr(model, "make_integer_modules"):
+        from scaffold_codec_int.model import CODING_SCALES, RENDER_MODULES
+
+        state = model.make_integer_modules(False).state_dict().values()
+        parts["entropy_model"] = sum(t.numel() * t.element_size() for t in state)
+        parts["render_mlp"] = sum(
+            p.numel() * 2 for name in RENDER_MODULES for p in getattr(model, name).parameters())
+        parts["coding_scales"] = len(CODING_SCALES) * 12
+    else:
+        entropy = render = scales = 0
+        for name, parameter in model.coded_model_parameters():
+            if name.startswith(("mlp_opacity.", "mlp_cov.", "mlp_color.")):
+                render += parameter.numel() * 2
+            elif name.endswith("_coding_scale"):
+                scales += parameter.numel() * 2
+            else:
+                entropy += parameter.numel() * 2
+        parts.update(entropy_model=entropy, render_mlp=render, coding_scales=scales)
+    parts["offset_mask_cdf"] = ((1 << cfg.n_offsets) - 1) * 2
+
+    position = sum(parts.values())
+    framing = 0
+    for name in _stream_names(cfg.anchor_latent_channels):
+        length = int.from_bytes(bitstream[position:position + 4], "little")
+        framing += 4
+        parts[name] = length
+        position += 4 + length
+    parts["stream_framing"] = framing
+    if position != len(bitstream):
+        raise ValueError(f"ledger covers {position} of {len(bitstream)} bytes")
+
+    latent = sum(parts[f"anchor_latent_{i}"] for i in range(cfg.anchor_latent_channels))
+    parts["anchor_latent"] = latent
+    parts["total"] = len(bitstream)
+    return parts
+
+
+def components(parts: dict[str, int]) -> dict[str, int]:
+    """Disjoint components (anchor latent channels merged) that sum to the total."""
+    skip = {"total"} | {name for name in parts if name.startswith("anchor_latent_")}
+    disjoint = {name: value for name, value in parts.items() if name not in skip}
+    assert sum(disjoint.values()) == parts["total"]
+    return disjoint
+
+
+def ledger_for_run(run_dir: str | Path, int_codec: bool = True) -> dict[str, int]:
+    """Ledger of `<run_dir>/scene.bin` using `<run_dir>/config.yaml`."""
+    ensure_cosa_importable()
+    run_dir = Path(run_dir)
+    if int_codec:
+        from scaffold_codec_int import CompressedGaussianModel, load_config
+    else:
+        from scaffold_codec import CompressedGaussianModel, load_config
+    cfg = load_config(str(run_dir / "config.yaml"))
+    model = CompressedGaussianModel(cfg.model)
+    return ledger((run_dir / "scene.bin").read_bytes(), model)

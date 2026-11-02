@@ -1,0 +1,21 @@
+# Benchmark scenes and the COSA-GS configs/rate points used for each dataset.
+# `root` is relative to the project root (data/ symlinks, see scripts/setup/02_link_datasets.sh).
+# `lambdas` are the five rate points of COSA-GS (arXiv 2609.30245, Tables 4 and 11-13).
+mipnerf360:
+  root: data/mipnerf360
+  scenes: [bicycle, bonsai, counter, flowers, garden, kitchen, room, stump, treehill]
+  scaffold_config: config/scaffold15k_mipnerf360.yaml
+  codec_config: config/codec30k_mipnerf360.yaml
+  lambdas: [0.0006, 0.001, 0.002, 0.004, 0.008]
+deep_blending:
+  root: data/deep_blending
+  scenes: [drjohnson, playroom]
+  scaffold_config: config/scaffold15k_deep_blending.yaml
+  codec_config: config/codec30k_deep_blending.yaml
+  lambdas: [0.001, 0.002, 0.004, 0.008, 0.016]
+tandt:
+  root: data/tandt
+  scenes: [train, truck]
+  scaffold_config: config/scaffold15k_tandt.yaml
+  codec_config: config/codec30k_tandt.yaml
+  lambdas: [0.001, 0.002, 0.004, 0.008, 0.016]

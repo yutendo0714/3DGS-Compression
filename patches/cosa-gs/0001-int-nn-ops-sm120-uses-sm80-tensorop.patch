@@ -1,0 +1,14 @@
+--- a/scaffold_codec_int/int_nn_ops/src/gemm.cu
++++ b/scaffold_codec_int/int_nn_ops/src/gemm.cu
+@@ -213,7 +213,10 @@
+ 
+   if (0) {}
+ #if defined(TARGET_SM120) || defined(TARGET_SM120A) || defined(TARGET_SM120F)
+-  CASE_SM(120);
++  // CUTLASS 2.x has no DefaultGemm specialisation for arch::Sm120. sm_120 runs
++  // the Sm80 tensor-op kernel (mma.sync int8 with exact int32 accumulation), so
++  // the integer results are identical to every other platform.
++  else if (sm_arch == 120) cutlass_gemm_int8_dispatch_align<cutlass::arch::Sm80>(A, B, C, D);
+ #endif
+ #if defined(TARGET_SM103) || defined(TARGET_SM103A) || defined(TARGET_SM103F)
+   CASE_SM(103);

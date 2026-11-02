@@ -1,0 +1,590 @@
+{
+ "source": "COSA-GS, arXiv 2609.30245v1, Tables 11-13 (per scene, 15+30K, floating-point main setting); nine-scene Mip-NeRF 360 means reproduce Table 4 (27.9403 dB / 8.5471 MiB at 0.0006, 26.5370 dB / 1.3158 MiB at 0.0080). Authors' platform: NVIDIA 5880 Ada, PyTorch 2.9.1+cu126.",
+ "rows": [
+  {
+   "dataset": "mipnerf360",
+   "scene": "bicycle",
+   "lambda": "0.0006",
+   "psnr": 25.1977,
+   "ssim": 0.7457,
+   "lpips": 0.2677,
+   "size_mib": 11.6525
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "bonsai",
+   "lambda": "0.0006",
+   "psnr": 33.1701,
+   "ssim": 0.9493,
+   "lpips": 0.1813,
+   "size_mib": 5.2926
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "counter",
+   "lambda": "0.0006",
+   "psnr": 29.9499,
+   "ssim": 0.9185,
+   "lpips": 0.1851,
+   "size_mib": 5.8135
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "flowers",
+   "lambda": "0.0006",
+   "psnr": 21.4071,
+   "ssim": 0.5816,
+   "lpips": 0.3784,
+   "size_mib": 9.9852
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "garden",
+   "lambda": "0.0006",
+   "psnr": 27.3482,
+   "ssim": 0.8442,
+   "lpips": 0.1551,
+   "size_mib": 11.6989
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "kitchen",
+   "lambda": "0.0006",
+   "psnr": 32.0032,
+   "ssim": 0.9306,
+   "lpips": 0.1225,
+   "size_mib": 6.6229
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "room",
+   "lambda": "0.0006",
+   "psnr": 32.4597,
+   "ssim": 0.9301,
+   "lpips": 0.1934,
+   "size_mib": 4.4935
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "stump",
+   "lambda": "0.0006",
+   "psnr": 26.7547,
+   "ssim": 0.7652,
+   "lpips": 0.2668,
+   "size_mib": 9.5308
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "treehill",
+   "lambda": "0.0006",
+   "psnr": 23.1717,
+   "ssim": 0.6428,
+   "lpips": 0.356,
+   "size_mib": 11.834
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "bicycle",
+   "lambda": "0.0010",
+   "psnr": 25.1798,
+   "ssim": 0.7404,
+   "lpips": 0.2795,
+   "size_mib": 8.691
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "bonsai",
+   "lambda": "0.0010",
+   "psnr": 33.0185,
+   "ssim": 0.9472,
+   "lpips": 0.1854,
+   "size_mib": 4.1009
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "counter",
+   "lambda": "0.0010",
+   "psnr": 29.8207,
+   "ssim": 0.9158,
+   "lpips": 0.1908,
+   "size_mib": 4.7608
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "flowers",
+   "lambda": "0.0010",
+   "psnr": 21.3845,
+   "ssim": 0.5791,
+   "lpips": 0.3847,
+   "size_mib": 7.4766
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "garden",
+   "lambda": "0.0010",
+   "psnr": 27.1379,
+   "ssim": 0.834,
+   "lpips": 0.1758,
+   "size_mib": 8.6039
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "kitchen",
+   "lambda": "0.0010",
+   "psnr": 31.8189,
+   "ssim": 0.9284,
+   "lpips": 0.1268,
+   "size_mib": 5.2713
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "room",
+   "lambda": "0.0010",
+   "psnr": 32.3367,
+   "ssim": 0.928,
+   "lpips": 0.199,
+   "size_mib": 3.5764
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "stump",
+   "lambda": "0.0010",
+   "psnr": 26.7654,
+   "ssim": 0.765,
+   "lpips": 0.2706,
+   "size_mib": 7.5947
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "treehill",
+   "lambda": "0.0010",
+   "psnr": 23.2418,
+   "ssim": 0.642,
+   "lpips": 0.3623,
+   "size_mib": 8.9419
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "bicycle",
+   "lambda": "0.0020",
+   "psnr": 24.9983,
+   "ssim": 0.7206,
+   "lpips": 0.3118,
+   "size_mib": 5.3526
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "bonsai",
+   "lambda": "0.0020",
+   "psnr": 32.5349,
+   "ssim": 0.9418,
+   "lpips": 0.1959,
+   "size_mib": 2.7935
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "counter",
+   "lambda": "0.0020",
+   "psnr": 29.6267,
+   "ssim": 0.9091,
+   "lpips": 0.2042,
+   "size_mib": 3.3737
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "flowers",
+   "lambda": "0.0020",
+   "psnr": 21.3542,
+   "ssim": 0.5714,
+   "lpips": 0.3999,
+   "size_mib": 4.8043
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "garden",
+   "lambda": "0.0020",
+   "psnr": 26.574,
+   "ssim": 0.8022,
+   "lpips": 0.2339,
+   "size_mib": 4.9823
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "kitchen",
+   "lambda": "0.0020",
+   "psnr": 31.412,
+   "ssim": 0.9216,
+   "lpips": 0.1395,
+   "size_mib": 3.3833
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "room",
+   "lambda": "0.0020",
+   "psnr": 32.101,
+   "ssim": 0.9219,
+   "lpips": 0.2156,
+   "size_mib": 2.3999
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "stump",
+   "lambda": "0.0020",
+   "psnr": 26.7142,
+   "ssim": 0.7614,
+   "lpips": 0.2841,
+   "size_mib": 5.1209
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "treehill",
+   "lambda": "0.0020",
+   "psnr": 23.1985,
+   "ssim": 0.6365,
+   "lpips": 0.3807,
+   "size_mib": 5.5531
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "bicycle",
+   "lambda": "0.0040",
+   "psnr": 24.5236,
+   "ssim": 0.6766,
+   "lpips": 0.3611,
+   "size_mib": 2.8992
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "bonsai",
+   "lambda": "0.0040",
+   "psnr": 31.8558,
+   "ssim": 0.9315,
+   "lpips": 0.2146,
+   "size_mib": 1.811
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "counter",
+   "lambda": "0.0040",
+   "psnr": 29.2352,
+   "ssim": 0.8957,
+   "lpips": 0.2284,
+   "size_mib": 2.1616
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "flowers",
+   "lambda": "0.0040",
+   "psnr": 21.2158,
+   "ssim": 0.5535,
+   "lpips": 0.424,
+   "size_mib": 2.9386
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "garden",
+   "lambda": "0.0040",
+   "psnr": 25.6422,
+   "ssim": 0.7385,
+   "lpips": 0.3186,
+   "size_mib": 2.4537
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "kitchen",
+   "lambda": "0.0040",
+   "psnr": 30.835,
+   "ssim": 0.9111,
+   "lpips": 0.1611,
+   "size_mib": 1.9582
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "room",
+   "lambda": "0.0040",
+   "psnr": 31.6762,
+   "ssim": 0.9111,
+   "lpips": 0.2426,
+   "size_mib": 1.4816
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "stump",
+   "lambda": "0.0040",
+   "psnr": 26.5135,
+   "ssim": 0.7436,
+   "lpips": 0.3174,
+   "size_mib": 3.0097
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "treehill",
+   "lambda": "0.0040",
+   "psnr": 23.0915,
+   "ssim": 0.6193,
+   "lpips": 0.4164,
+   "size_mib": 3.0693
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "bicycle",
+   "lambda": "0.0080",
+   "psnr": 23.8629,
+   "ssim": 0.6172,
+   "lpips": 0.414,
+   "size_mib": 1.4905
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "bonsai",
+   "lambda": "0.0080",
+   "psnr": 30.9042,
+   "ssim": 0.9145,
+   "lpips": 0.2424,
+   "size_mib": 1.1146
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "counter",
+   "lambda": "0.0080",
+   "psnr": 28.5802,
+   "ssim": 0.8752,
+   "lpips": 0.262,
+   "size_mib": 1.2757
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "flowers",
+   "lambda": "0.0080",
+   "psnr": 20.9496,
+   "ssim": 0.5234,
+   "lpips": 0.4564,
+   "size_mib": 1.6807
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "garden",
+   "lambda": "0.0080",
+   "psnr": 24.5411,
+   "ssim": 0.6536,
+   "lpips": 0.3978,
+   "size_mib": 1.1307
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "kitchen",
+   "lambda": "0.0080",
+   "psnr": 30.0107,
+   "ssim": 0.8938,
+   "lpips": 0.1951,
+   "size_mib": 1.1223
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "room",
+   "lambda": "0.0080",
+   "psnr": 31.1372,
+   "ssim": 0.8982,
+   "lpips": 0.2697,
+   "size_mib": 0.878
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "stump",
+   "lambda": "0.0080",
+   "psnr": 25.9571,
+   "ssim": 0.7038,
+   "lpips": 0.3691,
+   "size_mib": 1.5647
+  },
+  {
+   "dataset": "mipnerf360",
+   "scene": "treehill",
+   "lambda": "0.0080",
+   "psnr": 22.89,
+   "ssim": 0.5873,
+   "lpips": 0.4613,
+   "size_mib": 1.5848
+  },
+  {
+   "dataset": "deep_blending",
+   "scene": "drjohnson",
+   "lambda": "0.0010",
+   "psnr": 29.9732,
+   "ssim": 0.9093,
+   "lpips": 0.2519,
+   "size_mib": 3.6608
+  },
+  {
+   "dataset": "deep_blending",
+   "scene": "playroom",
+   "lambda": "0.0010",
+   "psnr": 31.178,
+   "ssim": 0.9142,
+   "lpips": 0.2532,
+   "size_mib": 3.0318
+  },
+  {
+   "dataset": "deep_blending",
+   "scene": "drjohnson",
+   "lambda": "0.0020",
+   "psnr": 29.9998,
+   "ssim": 0.9077,
+   "lpips": 0.2574,
+   "size_mib": 2.6012
+  },
+  {
+   "dataset": "deep_blending",
+   "scene": "playroom",
+   "lambda": "0.0020",
+   "psnr": 31.1607,
+   "ssim": 0.9125,
+   "lpips": 0.2591,
+   "size_mib": 2.1429
+  },
+  {
+   "dataset": "deep_blending",
+   "scene": "drjohnson",
+   "lambda": "0.0040",
+   "psnr": 29.8081,
+   "ssim": 0.904,
+   "lpips": 0.2671,
+   "size_mib": 1.7314
+  },
+  {
+   "dataset": "deep_blending",
+   "scene": "playroom",
+   "lambda": "0.0040",
+   "psnr": 30.9881,
+   "ssim": 0.9094,
+   "lpips": 0.2708,
+   "size_mib": 1.4326
+  },
+  {
+   "dataset": "deep_blending",
+   "scene": "drjohnson",
+   "lambda": "0.0080",
+   "psnr": 29.4251,
+   "ssim": 0.8962,
+   "lpips": 0.2856,
+   "size_mib": 1.118
+  },
+  {
+   "dataset": "deep_blending",
+   "scene": "playroom",
+   "lambda": "0.0080",
+   "psnr": 30.7169,
+   "ssim": 0.9054,
+   "lpips": 0.2827,
+   "size_mib": 0.9112
+  },
+  {
+   "dataset": "deep_blending",
+   "scene": "drjohnson",
+   "lambda": "0.0160",
+   "psnr": 28.9561,
+   "ssim": 0.8864,
+   "lpips": 0.3045,
+   "size_mib": 0.697
+  },
+  {
+   "dataset": "deep_blending",
+   "scene": "playroom",
+   "lambda": "0.0160",
+   "psnr": 30.2921,
+   "ssim": 0.8982,
+   "lpips": 0.3005,
+   "size_mib": 0.5795
+  },
+  {
+   "dataset": "tandt",
+   "scene": "train",
+   "lambda": "0.0010",
+   "psnr": 22.8962,
+   "ssim": 0.826,
+   "lpips": 0.2069,
+   "size_mib": 4.9931
+  },
+  {
+   "dataset": "tandt",
+   "scene": "truck",
+   "lambda": "0.0010",
+   "psnr": 26.0951,
+   "ssim": 0.8871,
+   "lpips": 0.1469,
+   "size_mib": 5.0286
+  },
+  {
+   "dataset": "tandt",
+   "scene": "train",
+   "lambda": "0.0020",
+   "psnr": 22.6636,
+   "ssim": 0.8229,
+   "lpips": 0.2137,
+   "size_mib": 3.9408
+  },
+  {
+   "dataset": "tandt",
+   "scene": "truck",
+   "lambda": "0.0020",
+   "psnr": 25.9664,
+   "ssim": 0.8827,
+   "lpips": 0.158,
+   "size_mib": 3.5281
+  },
+  {
+   "dataset": "tandt",
+   "scene": "train",
+   "lambda": "0.0040",
+   "psnr": 22.7186,
+   "ssim": 0.816,
+   "lpips": 0.2267,
+   "size_mib": 2.8295
+  },
+  {
+   "dataset": "tandt",
+   "scene": "truck",
+   "lambda": "0.0040",
+   "psnr": 25.7244,
+   "ssim": 0.8736,
+   "lpips": 0.177,
+   "size_mib": 2.308
+  },
+  {
+   "dataset": "tandt",
+   "scene": "train",
+   "lambda": "0.0080",
+   "psnr": 22.3242,
+   "ssim": 0.8011,
+   "lpips": 0.25,
+   "size_mib": 1.8518
+  },
+  {
+   "dataset": "tandt",
+   "scene": "truck",
+   "lambda": "0.0080",
+   "psnr": 25.3941,
+   "ssim": 0.8589,
+   "lpips": 0.2074,
+   "size_mib": 1.4238
+  },
+  {
+   "dataset": "tandt",
+   "scene": "train",
+   "lambda": "0.0160",
+   "psnr": 21.9496,
+   "ssim": 0.7782,
+   "lpips": 0.2809,
+   "size_mib": 1.1275
+  },
+  {
+   "dataset": "tandt",
+   "scene": "truck",
+   "lambda": "0.0160",
+   "psnr": 24.8685,
+   "ssim": 0.8363,
+   "lpips": 0.2454,
+   "size_mib": 0.8591
+  }
+ ]
+}

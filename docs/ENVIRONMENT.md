@@ -1,0 +1,55 @@
+# 環境
+
+## マシン
+
+| 項目 | 値 |
+|---|---|
+| GPU | NVIDIA RTX PRO 5000 Blackwell Generation Laptop GPU、24 GB、compute capability 12.0（sm_120）、電力上限125 W設定 |
+| Driver / CUDA | 596.21 / driver CUDA 13.2、toolkit nvcc 12.8（`/usr/local/cuda`） |
+| CPU / RAM | 24 cores / 62 GB |
+| OS | Ubuntu 22.04.5（WSL2）、gcc 11.4 |
+| Disk | `/workspace`・`/datasets`は同一ボリューム（約4.2 TB空き、2026-11-02） |
+
+## Python：pyenv + venv
+
+- COSA-GSの開発環境（Python 3.10 / PyTorch 2.9.1）に合わせ、**pyenvでPython 3.10.22**を導入（`~/.pyenv`、`.python-version`で固定）。
+- プロジェクト直下の`.venv`（`~/.pyenv/versions/3.10.22/bin/python -m venv .venv`）。
+- PyTorchは**2.9.1+cu128**。上流READMEはcu130だが、拡張ビルドに使うnvccが12.8のため（torchはnvccとのCUDAメジャー版不一致を拒否する）。cu128 wheelはsm_120のSASSを含む。
+- 再現：`bash scripts/setup/00_python_env.sh`（冪等）。
+
+シェルでpyenvを使う場合は`~/.bashrc`に以下を追加する（本セットアップでは自動追記していない）：
+
+```bash
+export PYENV_ROOT="$HOME/.pyenv"
+[[ -d $PYENV_ROOT/bin ]] && export PATH="$PYENV_ROOT/bin:$PATH"
+eval "$(pyenv init - bash)"
+```
+
+日常の利用は `source .venv/bin/activate`（またはスクリプトから`.venv/bin/python`を直接呼ぶ）。
+
+## COSA-GS と拡張モジュール
+
+- `third_party/COSA-GS`：git submodule、commit **`d81f98a78218cd2d8b26d0c15aaa571bba07830d`** に固定。**追跡ファイルは一切変更しない**（ビルド成果物は上流`.gitignore`の`build/`に入る）。
+- `diff-gaussian-rasterization`, `simple-knn`：`pip install --no-build-isolation`で`.venv`へ。
+- rANS符号器・空間充填曲線：初回import時にJITビルド（`scaffold_codec/*/build/`）。
+- 整数推論カーネル `int_nn_ops`（CUTLASS）：
+  - CUTLASSは`third_party/cutlass`（gitignore、commit `0b55a2f6`＝4.8 release）。
+  - **sm_120問題**：`gemm.cu`は実行時に`cutlass::arch::Sm120`タグでCUTLASS 2.x `DefaultGemm`をインスタンス化するが、2.x APIにSm120の特殊化が無くコンパイル不能（著者環境はAda sm_89）。
+  - **対処**：[patches/cosa-gs/0001-int-nn-ops-sm120-uses-sm80-tensorop.patch](../patches/cosa-gs/0001-int-nn-ops-sm120-uses-sm80-tensorop.patch) で sm_120 を Sm80 tensor-op経路（`mma.sync` int8、int32累積）へ割り当てる。ソースを`build/int_nn_ops/`へ複製してパッチ・ビルドし、`.so`だけをsubmoduleの無視対象`build/`へ置く。int8 GEMMはint32で厳密に累積するため結果はプラットフォーム非依存。
+  - 検証：5形状（tensor-op/SIMT両経路）でCPUのint64行列積と完全一致。
+- 再現：`bash scripts/setup/01_build_extensions.sh`（最後にsubmoduleがcleanであることを確認）。
+
+## データ
+
+`bash scripts/setup/02_link_datasets.sh` → `data/`（gitignore）に`/datasets`へのsymlink。詳細は[DATASETS.md](DATASETS.md)。
+
+## 実験管理
+
+- **W&B**：`~/.netrc`でログイン済み（entity `mayuyuto0714-waseda-university`、ホスト forge.coreweave.com）。project `3dgs-compression`。
+- **tmux**：長時間ジョブは必ず`scripts/train/tmux_run.sh <session> <command>`で起動（`logs/<session>.log`に記録、終了後もpaneを保持）。
+- 規約の詳細は[EXPERIMENTS.md](EXPERIMENTS.md)。
+
+## 既知の注意点
+
+- **W&Bの予約ファイル名**：`run.save()`で`config.yaml`を渡すとW&Bが自分の設定を書き込み、symlink経由で元ファイルを上書きする（スモークテストで発生）。ランナーはファイルをArtifactへ**コピー**して保存する。
+- **int版のバイアスオーバーフロー**：`export_sequential`はbias/(s_in·s_w)をint32へ丸める。ゼロ初期化された出力ヘッドの重みが育っていないと（例：1000 iterの短縮スケジュール）per-channel重みスケールが1e-5〜4e-7になりassertで停止する。30K学習では起きない想定だが、常にmaskされるslotのヘッドで発生しうる。スモークテストはfloat版で行う。

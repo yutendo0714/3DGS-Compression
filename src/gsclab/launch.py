@@ -1,0 +1,260 @@
+"""Run one COSA-GS (or COSA-GS-variant) training job with W&B tracking.
+
+The job runs as an unmodified child process (`python -m <module> <config> <overrides>`)
+with CWD = the COSA-GS root, so configs' relative `# include` lines resolve. This
+process never touches the computation: it tails `<output>/metrics.jsonl` into W&B,
+and once the child exits it records results, the exact bitstream ledger and a line
+in the run registry (docs/experiments/runs.jsonl).
+
+    python -m gsclab.launch --exp E001 --name mipnerf360/bicycle/lmb0.002 \
+        --module scaffold_codec_int.train --config config/codec30k_mipnerf360.yaml \
+        --output outputs/E001/mipnerf360/bicycle/lmb0.002 --tags cosa-int,mipnerf360 \
+        -- data.source_path=... data.scaffold_model=... train.lambda_rate=0.002
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from .paths import COSA_ROOT, LOGS, PYTHON, REGISTRY, ROOT
+
+WANDB_PROJECT = "3dgs-compression"
+
+
+def git_revision(path: Path) -> dict[str, str | bool]:
+    def run(*args):
+        return subprocess.run(["git", "-C", str(path), *args], capture_output=True,
+                              text=True, check=False).stdout.strip()
+    return {"commit": run("rev-parse", "HEAD"), "dirty": bool(run("status", "--porcelain"))}
+
+
+def environment() -> dict:
+    import torch
+    return {
+        "host": socket.gethostname(),
+        "python": sys.version.split()[0],
+        "torch": torch.__version__,
+        "cuda": torch.version.cuda,
+        "gpu": torch.cuda.get_device_name() if torch.cuda.is_available() else None,
+    }
+
+
+def parse_overrides(overrides: list[str]) -> dict[str, str]:
+    return dict(item.split("=", 1) for item in overrides)
+
+
+def flatten(prefix: str, values: dict) -> dict:
+    flat = {}
+    for key, value in values.items():
+        name = f"{prefix}{key}"
+        if isinstance(value, dict):
+            flat.update(flatten(name + "/", value))
+        elif isinstance(value, bool):
+            flat[name] = int(value)
+        elif isinstance(value, (int, float)):
+            flat[name] = value
+    return flat
+
+
+class MetricsTailer:
+    """Forward each new line of metrics.jsonl to W&B (train/* or test/* namespace)."""
+
+    def __init__(self, path: Path, run, interval: float = 5.0):
+        self.path, self.run, self.interval = path, run, interval
+        self.offset = 0
+        self.stop_event = threading.Event()
+        self.thread = threading.Thread(target=self.loop, daemon=True)
+
+    def poll(self):
+        if not self.path.exists():
+            return
+        with self.path.open("r", encoding="utf-8") as file:
+            file.seek(self.offset)
+            while True:
+                line = file.readline()
+                if not line.endswith("\n"):
+                    break  # partial line: re-read on the next poll
+                self.offset = file.tell()
+                record = json.loads(line)
+                namespace = "test" if any(k.startswith("test_") for k in record) else "train"
+                payload = flatten(f"{namespace}/", {k: v for k, v in record.items() if k != "iteration"})
+                if "iteration" in record:
+                    payload["iteration"] = record["iteration"]
+                self.run.log(payload)
+
+    def loop(self):
+        while not self.stop_event.wait(self.interval):
+            self.poll()
+        self.poll()
+
+    def start(self):
+        self.thread.start()
+
+    def stop(self):
+        self.stop_event.set()
+        self.thread.join()
+
+
+def stream_child(process: subprocess.Popen, log_path: Path):
+    """Copy the child's combined output to the console and to a log file, byte for byte."""
+    with log_path.open("ab") as log:
+        while True:
+            chunk = os.read(process.stdout.fileno(), 65536)
+            if not chunk:
+                break
+            log.write(chunk)
+            log.flush()
+            sys.stdout.buffer.write(chunk)
+            sys.stdout.buffer.flush()
+
+
+def append_registry(record: dict):
+    REGISTRY.parent.mkdir(parents=True, exist_ok=True)
+    with REGISTRY.open("a", encoding="utf-8") as file:
+        file.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def summarize(output: Path, run, int_codec: bool, with_ledger: bool = True) -> dict:
+    """Final results, per-view table and bitstream ledger into the W&B summary."""
+    summary = {}
+    results_path = output / "results.json"
+    if results_path.exists():
+        results = json.loads(results_path.read_text())
+        (key, values), = results.items()
+        summary.update(flatten("final/", values))
+        summary["final/iteration_key"] = key
+        per_view = json.loads((output / "per_view.json").read_text())[key]
+        import wandb
+        table = wandb.Table(columns=["view", "PSNR", "SSIM", "LPIPS"])
+        for view, metrics in per_view.items():
+            table.add_data(view, metrics["PSNR"], metrics["SSIM"], metrics["LPIPS"])
+        run.log({"final/per_view": table})
+    if with_ledger and (output / "scene.bin").exists():
+        from .bitstream import components, ledger_for_run
+        parts = ledger_for_run(output, int_codec=int_codec)
+        summary.update({f"bytes/{name}": value for name, value in components(parts).items()})
+        summary["bytes/total"] = parts["total"]
+        (output / "ledger.json").write_text(json.dumps(parts, indent=2))
+    for name, value in summary.items():
+        run.summary[name] = value
+    return summary
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--exp", required=True, help="experiment id, e.g. E001")
+    parser.add_argument("--name", required=True, help="run name within the experiment")
+    parser.add_argument("--module", required=True, help="python module to run, e.g. scaffold_codec_int.train")
+    parser.add_argument("--config", required=True, help="config path relative to the COSA-GS root")
+    parser.add_argument("--output", required=True, help="run directory (passed as data.model_path)")
+    parser.add_argument("--job-type", default="train")
+    parser.add_argument("--tags", default="")
+    parser.add_argument("--notes", default="")
+    parser.add_argument("--float-codec", action="store_true", help="ledger with the float container")
+    parser.add_argument("--no-ledger", action="store_true", help="the job writes no scene.bin")
+    parser.add_argument("--force", action="store_true", help="re-run even if results.json exists")
+    parser.add_argument("--offline", action="store_true", help="W&B offline mode")
+    parser.add_argument("overrides", nargs="*", help="COSA dotlist overrides (after --)")
+    args = parser.parse_args(argv)
+
+    output = Path(args.output)
+    output = (output if output.is_absolute() else ROOT / output).resolve()
+    if (output / "results.json").exists() and not args.force:
+        print(f"[gsclab] skip {args.exp}/{args.name}: {output}/results.json exists")
+        return 0
+    output.mkdir(parents=True, exist_ok=True)
+
+    overrides = [*args.overrides, f"data.model_path={output}"]
+    command = [str(PYTHON), "-m", args.module, args.config, *overrides]
+    launch = {
+        "exp": args.exp,
+        "name": args.name,
+        "module": args.module,
+        "config": args.config,
+        "overrides": overrides,
+        "command": command,
+        "output": str(output),
+        "started": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "git": {"project": git_revision(ROOT), "cosa": git_revision(COSA_ROOT)},
+        "env": environment(),
+    }
+
+    import wandb
+    if args.offline:
+        os.environ["WANDB_MODE"] = "offline"
+    run = wandb.init(
+        project=WANDB_PROJECT,
+        group=args.exp,
+        name=f"{args.exp}/{args.name}",
+        job_type=args.job_type,
+        tags=[tag for tag in args.tags.split(",") if tag],
+        notes=args.notes or None,
+        dir=str(ROOT),
+        config={"launch": launch, "overrides": parse_overrides(overrides)},
+    )
+    run.define_metric("iteration")
+    run.define_metric("train/*", step_metric="iteration")
+    run.define_metric("test/*", step_metric="iteration")
+    launch["wandb"] = {"id": run.id, "url": run.url, "path": run.path}
+    (output / "launch.json").write_text(json.dumps(launch, indent=2))
+
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(
+        [str(COSA_ROOT), str(ROOT / "src"), env.get("PYTHONPATH", "")]).rstrip(os.pathsep)
+    env["PYTHONUNBUFFERED"] = "1"
+    LOGS.mkdir(exist_ok=True)
+    print(f"[gsclab] {args.exp}/{args.name}\n[gsclab] {' '.join(command)}\n[gsclab] W&B {run.url}", flush=True)
+
+    tailer = MetricsTailer(output / "metrics.jsonl", run)
+    start = time.time()
+    process = subprocess.Popen(command, cwd=COSA_ROOT, env=env,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    tailer.start()
+    try:
+        stream_child(process, output / "stdout.log")
+        returncode = process.wait()
+    except KeyboardInterrupt:
+        process.terminate()
+        returncode = process.wait()
+    tailer.stop()
+    elapsed = time.time() - start
+
+    summary = {}
+    status = "finished" if returncode == 0 else "failed"
+    if returncode == 0:
+        try:
+            summary = summarize(output, run, int_codec=not args.float_codec,
+                                with_ledger=not args.no_ledger)
+        except Exception as error:  # the run itself succeeded; keep its record
+            print(f"[gsclab] summary failed: {error!r}")
+            status = "finished-summary-failed"
+    run.summary["wall_seconds"] = elapsed
+    # Copied into an artifact, never `run.save`d: W&B owns files named config.yaml in
+    # its run directory and writes through save-symlinks, clobbering COSA's config.
+    import wandb
+    artifact = wandb.Artifact(f"run-files-{run.id}", type="run-files")
+    for name in ("config.yaml", "launch.json", "results.json", "ledger.json", "per_view.json"):
+        if (output / name).exists():
+            artifact.add_file(str(output / name), name=name)
+    run.log_artifact(artifact)
+    append_registry({
+        "exp": args.exp, "name": args.name, "status": status, "returncode": returncode,
+        "output": str(output.relative_to(ROOT)) if output.is_relative_to(ROOT) else str(output),
+        "wandb": run.url, "wandb_id": run.id, "module": args.module, "config": args.config,
+        "overrides": args.overrides, "project_commit": launch["git"]["project"]["commit"],
+        "cosa_commit": launch["git"]["cosa"]["commit"], "started": launch["started"],
+        "wall_seconds": round(elapsed, 1),
+        "summary": {k: v for k, v in summary.items() if k.startswith(("final/", "bytes/total"))},
+    })
+    run.finish(exit_code=returncode)
+    return returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

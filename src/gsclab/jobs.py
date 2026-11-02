@@ -1,0 +1,128 @@
+"""Build and run queues of COSA-GS jobs through `gsclab.launch`.
+
+Each job is its own `python -m gsclab.launch` process, so one failure (or a W&B
+hiccup) cannot take down the rest of a queue; finished jobs are skipped by the
+launcher, which makes every queue resumable.
+
+    python -m gsclab.jobs scaffold --dataset mipnerf360 --scenes bicycle garden
+    python -m gsclab.jobs cosa --variant int --dataset mipnerf360 --scenes bicycle \
+        --lambdas 0.002 0.0006 --exp E001
+"""
+import argparse
+import subprocess
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+from .paths import CONFIGS, OUTPUTS, PYTHON, ROOT
+
+COSA_MODULES = {"int": "scaffold_codec_int.train", "float": "scaffold_codec.train"}
+
+
+def datasets() -> dict:
+    return yaml.safe_load((CONFIGS / "datasets.yaml").read_text())
+
+
+def scaffold_dir(dataset: str, scene: str) -> Path:
+    return OUTPUTS / "scaffold15k" / dataset / scene
+
+
+def scaffold_checkpoint(dataset: str, scene: str) -> Path:
+    return scaffold_dir(dataset, scene) / "point_cloud" / "iteration_15000"
+
+
+def lambda_tag(value: float) -> str:
+    return f"lmb{value:g}"
+
+
+@dataclass
+class Job:
+    exp: str
+    name: str
+    module: str
+    config: str
+    output: Path
+    overrides: list[str]
+    tags: list[str]
+    job_type: str = "train"
+    extra: list[str] = field(default_factory=list)
+
+    def command(self) -> list[str]:
+        return [str(PYTHON), "-m", "gsclab.launch", "--exp", self.exp, "--name", self.name,
+                "--module", self.module, "--config", self.config, "--output", str(self.output),
+                "--job-type", self.job_type, "--tags", ",".join(self.tags), *self.extra,
+                "--", *self.overrides]
+
+
+def scaffold_job(dataset: str, scene: str, exp: str = "E000", overrides=()) -> Job:
+    spec = datasets()[dataset]
+    return Job(
+        exp=exp, name=f"{dataset}/{scene}", module="scaffold.train",
+        config=spec["scaffold_config"], output=scaffold_dir(dataset, scene),
+        overrides=[f"data.root={ROOT / spec['root']}", f"data.scene={scene}", *overrides],
+        tags=["scaffold15k", dataset, scene], job_type="scaffold", extra=["--no-ledger"])
+
+
+def cosa_job(dataset: str, scene: str, lambda_rate: float, variant: str = "int",
+             exp: str = "E001", overrides=(), suffix: str = "") -> Job:
+    spec = datasets()[dataset]
+    name = f"{dataset}/{scene}/{variant}_{lambda_tag(lambda_rate)}{suffix}"
+    return Job(
+        exp=exp, name=name, module=COSA_MODULES[variant], config=spec["codec_config"],
+        output=OUTPUTS / exp / dataset / scene / f"{variant}_{lambda_tag(lambda_rate)}{suffix}",
+        overrides=[f"data.source_path={ROOT / spec['root'] / scene}",
+                   f"data.scaffold_model={scaffold_checkpoint(dataset, scene)}",
+                   f"train.lambda_rate={lambda_rate}", *overrides],
+        tags=[f"cosa-{variant}", dataset, scene, lambda_tag(lambda_rate)], job_type="codec",
+        extra=[] if variant == "int" else ["--float-codec"])
+
+
+def run(jobs: list[Job], dry_run: bool = False) -> int:
+    failures = 0
+    for job in jobs:
+        print("[gsclab.jobs] " + " ".join(job.command()), flush=True)
+        if dry_run:
+            continue
+        if job.module != "scaffold.train":
+            dependency = Path(next(o.split("=", 1)[1] for o in job.overrides
+                                   if o.startswith("data.scaffold_model=")))
+            if not (dependency / "point_cloud.ply").exists():
+                print(f"[gsclab.jobs] missing scaffold {dependency}; skipping {job.name}", flush=True)
+                failures += 1
+                continue
+        if subprocess.run(job.command(), cwd=ROOT).returncode != 0:
+            failures += 1
+    return failures
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="kind", required=True)
+    for kind in ("scaffold", "cosa"):
+        p = sub.add_parser(kind)
+        p.add_argument("--dataset", required=True)
+        p.add_argument("--scenes", nargs="*", help="default: every scene of the dataset")
+        p.add_argument("--exp")
+        p.add_argument("--dry-run", action="store_true")
+        p.add_argument("--overrides", nargs="*", default=[])
+        if kind == "cosa":
+            p.add_argument("--variant", choices=sorted(COSA_MODULES), default="int")
+            p.add_argument("--lambdas", nargs="*", type=float, help="default: the dataset's five")
+            p.add_argument("--suffix", default="")
+    args = parser.parse_args(argv)
+    spec = datasets()[args.dataset]
+    scenes = args.scenes or spec["scenes"]
+    if args.kind == "scaffold":
+        jobs = [scaffold_job(args.dataset, s, args.exp or "E000", args.overrides) for s in scenes]
+    else:
+        lambdas = args.lambdas or spec["lambdas"]
+        jobs = [cosa_job(args.dataset, s, lam, args.variant, args.exp or "E001",
+                         args.overrides, args.suffix)
+                for s in scenes for lam in lambdas]
+    return run(jobs, args.dry_run)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
