@@ -6,13 +6,16 @@ that output directory is replaced, not duplicated).
 
     python -m gsclab.replay --output outputs/scaffold15k/deep_blending/playroom \
         --tags scaffold15k,deep_blending,playroom --job-type scaffold --no-ledger
+
+With `--resummarize`, the job's own W&B run is resumed instead and only the summary,
+files artifact and registry line are redone (e.g. after "finished-summary-failed").
 """
 import argparse
 import json
 import sys
 from pathlib import Path
 
-from .launch import MetricsTailer, finish_run, start_run
+from .launch import WANDB_PROJECT, MetricsTailer, finish_run, start_run
 from .paths import REGISTRY, ROOT
 
 
@@ -32,11 +35,20 @@ def main(argv=None):
     parser.add_argument("--job-type", help="default: from launch.json")
     parser.add_argument("--float-codec", action="store_true")
     parser.add_argument("--no-ledger", action="store_true")
+    parser.add_argument("--resummarize", action="store_true",
+                        help="redo only the summary of the job's own W&B run")
     args = parser.parse_args(argv)
 
     output = Path(args.output)
     output = (output if output.is_absolute() else ROOT / output).resolve()
     launch = json.loads((output / "launch.json").read_text())
+    if args.resummarize:
+        import wandb
+        record = registry_record(output)
+        run = wandb.init(project=WANDB_PROJECT, id=launch["wandb"]["id"], resume="must", dir=str(ROOT))
+        finish_run(run, output, launch, record["returncode"], record["wall_seconds"])
+        print(f"[gsclab.replay] resummarized {launch['exp']}/{launch['name']} -> {run.url}")
+        return 0
     launch["replayed_from"] = launch.pop("wandb", None)
     if args.tags:
         launch["tags"] = [tag for tag in args.tags.split(",") if tag]

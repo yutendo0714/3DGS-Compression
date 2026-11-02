@@ -6,14 +6,21 @@ Extra `model.*` fields:
 - `observer_log_every` (int, 0 = off): every N iterations append the activation
   fake-quant ranges of the entropy networks, the latent coding scale and |latent|
   statistics to `<model_path>/observers.jsonl` (read-only; does not change training).
+- `latent_context_rounding` (bool): in training, feed the latent entropy stages and the
+  latent context the value the decoder will see, `mean + round(z)/s` with z = (latent −
+  mean)·s, through a straight-through estimator (`latent + sg(round(z) − z)/s`), instead
+  of `latent + noise/s`. The latent's rate keeps the official additive-noise proxy. The
+  context input then stays within 2|latent − mean| however small s gets (E003).
 """
 import json
+import math
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import torch
 
+from scaffold_codec.entropy import gaussian_log_prob, indexed_gaussian_scale
 from scaffold_codec.train import main as train_main
 from scaffold_codec_int.config import ExperimentConfig as IntExperimentConfig
 from scaffold_codec_int.config import ModelConfig as IntModelConfig
@@ -25,6 +32,7 @@ from scaffold_codec_int.qat import QATLinear
 @dataclass
 class ModelConfig(IntModelConfig):
     observer_log_every: int = 0
+    latent_context_rounding: bool = False
 
 
 @dataclass
@@ -36,11 +44,17 @@ OUTPUT: Path | None = None
 
 
 def load_config(path, overrides=()):
-    global OUTPUT
     cfg = ExperimentConfig()
     cfg.merge_with_yaml(path)
     cfg.merge_with_dotlist(overrides)
     cfg.check()
+    return cfg
+
+
+def load_training_config(path, overrides=()):
+    """`load_config` for the training entry point: also fixes where the logs go."""
+    global OUTPUT
+    cfg = load_config(path, overrides)
     OUTPUT = Path(cfg.data.model_path).resolve()
     if not cfg.train.resume:
         (OUTPUT / "observers.jsonl").unlink(missing_ok=True)
@@ -61,6 +75,31 @@ def activation_ranges(model) -> dict[str, list[float]]:
 
 
 class CompressedGaussianModel(IntModel):
+    def quantize_anchor_latent(self, context):
+        if not (self.training and self.cfg.latent_context_rounding):
+            return super().quantize_anchor_latent(context)
+        # official training branch of scaffold_codec.model.quantize_anchor_latent, except
+        # for the value passed on to the context (see module docstring)
+        latent = self.anchor_latents
+        coding_scale = self.log_anchor_latent_coding_scale.exp() + 1e-8
+        decoded_channels = []
+        distributions = []
+        bits = latent.new_zeros(latent.shape[0])
+        for stage in range(self.cfg.anchor_latent_channels):
+            mean, scale_index = self.predict_anchor_latent_channel(
+                context, decoded_channels, stage)
+            latent_channel = latent[:, stage:stage + 1]
+            noise = torch.rand_like(latent_channel) - 0.5
+            residual = (latent_channel - mean) * coding_scale
+            latent_channel_hat = latent_channel + (torch.round(residual) - residual).detach() / coding_scale
+            bits = bits - gaussian_log_prob(
+                residual + noise, indexed_gaussian_scale(scale_index))[:, 0] / math.log(2.0)
+            decoded_channels.append(latent_channel_hat)
+            distributions.append((mean, scale_index))
+        latent_hat = torch.cat(decoded_channels, 1)
+        context = self.fuse_anchor_latent(context, latent_hat)
+        return context, bits, tuple(distributions)
+
     def update_learning_rate(self, iteration, rd_iteration):
         super().update_learning_rate(iteration, rd_iteration)
         every = self.cfg.observer_log_every
@@ -82,4 +121,4 @@ class CompressedGaussianModel(IntModel):
 
 
 if __name__ == "__main__":
-    sys.exit(train_main(CompressedGaussianModel, load_config))
+    sys.exit(train_main(CompressedGaussianModel, load_training_config))

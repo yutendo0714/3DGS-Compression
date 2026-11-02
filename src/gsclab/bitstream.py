@@ -4,6 +4,8 @@ Walks the container written by `compress()` (float: scaffold_codec/model.py,
 integer: scaffold_codec_int/model.py) and attributes every byte to exactly one
 component, asserting that the components sum to `len(scene.bin)`.
 """
+import importlib
+import json
 from pathlib import Path
 
 from .paths import ensure_cosa_importable
@@ -77,14 +79,25 @@ def components(parts: dict[str, int]) -> dict[str, int]:
     return disjoint
 
 
-def ledger_for_run(run_dir: str | Path, int_codec: bool = True) -> dict[str, int]:
-    """Ledger of `<run_dir>/scene.bin` using `<run_dir>/config.yaml`."""
-    ensure_cosa_importable()
-    run_dir = Path(run_dir)
+def model_and_config_loader(run_dir: Path, int_codec: bool):
+    """The model class and config loader the run was trained with (from launch.json)."""
+    launch = run_dir / "launch.json"
+    module = json.loads(launch.read_text()).get("module", "") if launch.exists() else ""
+    if module.startswith("gsclab.models."):
+        variant = importlib.import_module(module)
+        return variant.CompressedGaussianModel, variant.load_config
     if int_codec:
         from scaffold_codec_int import CompressedGaussianModel, load_config
     else:
         from scaffold_codec import CompressedGaussianModel, load_config
+    return CompressedGaussianModel, load_config
+
+
+def ledger_for_run(run_dir: str | Path, int_codec: bool = True) -> dict[str, int]:
+    """Ledger of `<run_dir>/scene.bin` using `<run_dir>/config.yaml`."""
+    ensure_cosa_importable()
+    run_dir = Path(run_dir)
+    model_class, load_config = model_and_config_loader(run_dir, int_codec)
     cfg = load_config(str(run_dir / "config.yaml"))
-    model = CompressedGaussianModel(cfg.model)
+    model = model_class(cfg.model)
     return ledger((run_dir / "scene.bin").read_bytes(), model)

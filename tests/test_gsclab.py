@@ -95,12 +95,15 @@ def test_cosa_int_variant_defaults_match_the_official_config(monkeypatch, tmp_pa
     from gsclab.models import cosa_int
 
     config, path = "config/codec30k_deep_blending.yaml", [f"data.model_path={tmp_path}"]
+    (tmp_path / "observers.jsonl").write_text("{}\n")
     ours, official = cosa_int.load_config(config, path), official_load(config, path)
-    assert ours.model.observer_log_every == 0
+    assert ours.model.observer_log_every == 0 and ours.model.latent_context_rounding is False
     for key, value in vars(official.model).items():
         assert getattr(ours.model, key) == value, key
     assert vars(ours.train) == vars(official.train)
-    assert cosa_int.OUTPUT == tmp_path.resolve()
+    assert (tmp_path / "observers.jsonl").exists()  # plain loading (e.g. for the ledger) keeps logs
+    cosa_int.load_training_config(config, path)
+    assert cosa_int.OUTPUT == tmp_path.resolve() and not (tmp_path / "observers.jsonl").exists()
 
 
 def test_headroom_reads_pilot0_bounds_as_percent_of_total():
@@ -124,3 +127,54 @@ def test_float_slope_is_positive_on_the_paper_curve():
     from gsclab.analysis.latent_collapse import float_slope
 
     assert 1.0 < float_slope("deep_blending", "playroom", 30.9) < 3.0
+
+
+def test_latent_context_rounding_feeds_the_decoder_value_and_keeps_the_noisy_rate(monkeypatch, tmp_path):
+    import math
+
+    import torch
+    from gsclab.paths import COSA_ROOT, ensure_cosa_importable
+
+    ensure_cosa_importable()
+    monkeypatch.chdir(COSA_ROOT)
+    from scaffold_codec.entropy import gaussian_log_prob, indexed_gaussian_scale
+    from scaffold_codec_int.qat import QATLinear
+    from gsclab.models import cosa_int
+
+    cfg = cosa_int.load_config("config/codec30k_deep_blending.yaml", [f"data.model_path={tmp_path}"]).model
+    cfg.latent_context_rounding = True
+    model = cosa_int.CompressedGaussianModel(cfg).train()
+    for module in model.modules():  # plain float arithmetic: observers would change between calls
+        if isinstance(module, QATLinear):
+            for quantizer in (module.activation_fake_quant, module.weight_fake_quant):
+                quantizer.disable_fake_quant()
+                quantizer.disable_observer()
+    n = 256
+    model.anchor_latents = torch.nn.Parameter(torch.randn(n, cfg.anchor_latent_channels))
+    with torch.no_grad():
+        model.log_anchor_latent_coding_scale.fill_(math.log(0.7))
+    context = torch.randn(n, cfg.anchor_context_channels).abs()
+    captured = []
+    monkeypatch.setattr(model, "fuse_anchor_latent", lambda c, latent: captured.append(latent) or c)
+
+    torch.manual_seed(0)
+    _, bits, distributions = model.quantize_anchor_latent(context)
+    torch.manual_seed(0)
+    noises = [torch.rand(n, 1) - 0.5 for _ in distributions]
+    s = model.log_anchor_latent_coding_scale.exp() + 1e-8
+    expected_bits = torch.zeros(n)
+    for stage, ((mean, scale_index), noise) in enumerate(zip(distributions, noises)):
+        latent = model.anchor_latents[:, stage:stage + 1]
+        decoded = mean + torch.round((latent - mean) * s) / s
+        assert torch.allclose(captured[0][:, stage:stage + 1], decoded, atol=1e-5)
+        expected_bits -= gaussian_log_prob((latent - mean) * s + noise,
+                                           indexed_gaussian_scale(scale_index))[:, 0] / math.log(2.0)
+    assert torch.allclose(bits, expected_bits, rtol=1e-5, atol=1e-5)
+
+    # straight-through: d(hat)/d(latent) = 1, d(hat)/d(log s) = -(round(z) - z)/s
+    captured[0][:, 0].sum().backward()
+    assert torch.allclose(model.anchor_latents.grad[:, 0], torch.ones(n))
+    mean0 = distributions[0][0].detach()
+    z = (model.anchor_latents[:, :1].detach() - mean0) * s.detach()
+    expected = (-(torch.round(z) - z) / s.detach()).sum()
+    assert torch.allclose(model.log_anchor_latent_coding_scale.grad, expected, rtol=1e-4)
