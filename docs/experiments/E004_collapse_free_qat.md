@@ -52,4 +52,23 @@ Mip-NeRF 360（bicycle, garden, room）への展開。
 
 ## 結果
 
-（未実施）
+<!-- results:start -->
+### Stage 1 集計（`python -m gsclab.analysis.latent_collapse` が自動生成）
+
+**deep_blending/playroom、λ=0.004**
+
+| run | latent B（全体比） | 崩壊 | 特徴 B | 全体 B | anchors | PSNR | ΔPSNR vs float（29視点の対応差 ± SE） | サイズ比 vs float（生） | 同PSNR換算 | latent coding scale 5K / 30K | 幾何文脈の最少段数（1K以降） | W&B |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| float（E001、参照） | 137,390（10.17%） | no | 390,054 | 1,351,557 | 87,777 | 30.902 | — | 1.000 | 1.000 | 0.54 / 1.15 | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/aqo0xn1i) |
+| 公式int seed 0（E001） | 144（0.01%） | yes | 740,819 | 1,567,792 | 81,074 | 30.907 | +0.004 ± 0.043 | 1.160 | 1.151 | 6.4e-06 / 0.02 | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/02tcewdz) |
+| 公式int seed 1（E003） | （未完了） | | | | | | | | | | |  |
+| F1 seed 0（E003 qat5k） | 130,200（9.50%） | no | 429,600 | 1,370,704 | 86,968 | 30.990 | +0.088 ± 0.053 | 1.014 | 0.866 | 0.56 / 0.83 | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/l38239ws) |
+| F1 seed 1 | （未完了） | | | | | | | | | | |  |
+| F2 seed 0 | （未完了） | | | | | | | | | | |  |
+| F2 seed 1 | （未完了） | | | | | | | | | | |  |
+
+同PSNR換算の傾き k = d ln(サイズ)/d PSNR = 1.79 /dB（論文float曲線、PCHIP、float runのPSNRで評価）
+
+- 判定：F1・F2の4 runが揃ってから（事前規則）
+
+<!-- results:end -->

@@ -178,3 +178,20 @@ def test_latent_context_rounding_feeds_the_decoder_value_and_keeps_the_noisy_rat
     z = (model.anchor_latents[:, :1].detach() - mean0) * s.detach()
     expected = (-(torch.round(z) - z) / s.detach()).sum()
     assert torch.allclose(model.log_anchor_latent_coding_scale.grad, expected, rtol=1e-4)
+
+
+def test_geometry_levels_takes_the_worst_logged_point_after_1k(tmp_path):
+    from gsclab.analysis.latent_collapse import geometry_levels
+
+    def record(iteration, geometry, stage1_step, fusion_step):
+        return json.dumps({"iteration": iteration, "activation": {
+            "anchor_latent_entropy.0.0": [-0.2, geometry, geometry / 254],
+            "anchor_latent_entropy.1.0": [-1.0, 1.0, stage1_step],
+            "anchor_latent_fusion.0": [-0.2, 1.0, fusion_step]}})
+
+    (tmp_path / "observers.jsonl").write_text("\n".join([
+        record(500, 1.0, 10.0, 10.0),      # before 1K: ignored
+        record(1000, 3.0, 0.1, 0.2),       # 30 and 15 levels
+        record(2000, 4.0, 0.5, 0.25)]) + "\n")  # 8 and 16 levels
+    assert geometry_levels(tmp_path) == pytest.approx(8.0)
+    assert geometry_levels(tmp_path / "missing") is None
