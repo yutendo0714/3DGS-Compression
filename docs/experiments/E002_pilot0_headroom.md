@@ -36,14 +36,20 @@ G2の暫定Go基準（同PSNRで実全体レート −5%）に届き得るかを
 
 | dataset | scene | run | 全体 B | anchors | latent % | Orbit 回転+ステップ | ReCo-A 最良 | Set ラベル+順序 | 空間文脈（探索） | W&B |
 |---|---|---|---|---|---|---|---|---|---|---|
-| deep_blending | drjohnson | int_lmb0.004 | 1,750,595 | 110,847 | 4.2 | 0.82+1.63 = **2.45** | **0.09**（8³, M=16） | 1.86+1.74 = **3.60** | 0.29 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8wqa4hcu) |
-| deep_blending | playroom | int_lmb0.004 | 1,567,792 | 81,074 | 0.0 | 2.77+0.48 = **3.25** | **2.13**（8³, M=64） | 1.72+1.35 = **3.06** | 1.39 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/28q610o0) |
+| deep_blending | drjohnson | E001/int_lmb0.004 | 1,750,595 | 110,847 | 4.2 | 0.82+1.63 = **2.45** | **0.09**（8³, M=16） | 1.86+1.74 = **3.60** | 0.29 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8wqa4hcu) |
+| deep_blending | playroom | E001/int_lmb0.004 | 1,567,792 | 81,074 | 0.0 | 2.77+0.48 = **3.25** | **2.13**（8³, M=64） | 1.72+1.35 = **3.06** | 1.39 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/28q610o0) |
 
 判定（事前固定の規則：上限 < 5% → no-go）：
 - **Orbit**：drjohnson no-go, playroom no-go
 - **ReCo-A**：drjohnson no-go, playroom no-go
 - **Set**：drjohnson no-go, playroom no-go
 - G1の必須シーンのうち未完了：bicycle, garden（揃うまで最終判定はしない）
+
+#### 参考：G1対象外のrun（事前登録の母集団＝E001の公式int版ではない。判定には使わない）
+
+| dataset | scene | run | 全体 B | anchors | latent % | Orbit 回転+ステップ | ReCo-A 最良 | Set ラベル+順序 | 空間文脈（探索） | W&B |
+|---|---|---|---|---|---|---|---|---|---|---|
+| deep_blending | playroom | E003/int_lmb0.004_qat5k | 1,370,704 | 86,968 | 9.5 | 0.49+7.89 = **8.38** | **-0.13**（16³, M=16） | 2.06+1.65 = **3.72** | -0.07 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9mumt11e) |
 <!-- results:end -->
 
 ### deep_blending/playroom、int λ=0.004（[W&B](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/28q610o0)、`outputs/E002/deep_blending/playroom/int_lmb0.004/pilot0.json`）
@@ -88,3 +94,18 @@ G2の暫定Go基準（同PSNRで実全体レート −5%）に届き得るかを
 - K分布 [0, 41720, 21333, 19260, 15209, 9137, 4186, 2, 0, 0, 0]（平均2.47）。slot 0・4・8・9はほぼ不使用、slot 5が78%。slot平均位置の分離はslot内ばらつきの0.34倍。
 
 暫定：2シーンとも3案の上限が5%未満。G1の判定はbicycle・gardenの結果が揃ってから行う（事前の規則通り）。
+
+### 追加分析（事後・探索的、G1の判定には使わない。2026-11-02 22:00、bicycle・gardenの結果を見る前に記録）
+
+E003で、E001の公式int版はlatentが崩壊（playroom）または部分崩壊（drjohnson）していることが分かった。G1の母集団は事前登録どおりE001の公式int版のままとし、別途latentが健全なモデル（E003 `qat5k`、playroom λ=0.004）でPilot 0を実行した（[W&B](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9mumt11e)、上の「参考」表）。
+
+1. **健全なモデルでは文脈系の余地がさらに小さい**：標準化残差のTC 0.61 bits/anchor（全体の0.49%）、ReCo-A −0.13%、2パス空間文脈 −0.07%、Set 3.72%。
+2. **異属性文脈（新規の探索）**：offset・Gaussスケールを復号済み特徴で条件付ける順序、特徴を復号済みoffset・スケールで条件付ける順序のどちらも、線形予測で全体の0.02%以下（小MLPは過学習で負）。COSAが属性間の条件付けを持たないことによる損失は無視できる。
+3. **Orbitの「ステップ再配分」上限（高レート理論）は再現性がない**：同じcheckpointで7.89%と22.66%（AM/GM 1.54と3.45）。原因を調べた：
+   - 描画感度（Hutchinson、diag(JᵀJ)）は裾が重い。各チャネルの合計のうち中央値で63〜67%（最大98%）を、約8.7万anchor中の上位20 anchorが占める。
+   - その少数anchorでは、rasterizerのbackwardが非決定的（同一入力の2回のbackwardで最大勾配が22.8と30.7、他のanchorは相対1e-4で一致。forwardは完全一致）。
+   - よってチャネル別の歪み寄与とAM/GMは外れ値の数値誤差に支配される。分散が大きいほどAM/GMは大きく出るので、G1表のステップ上限は過大側に偏る。
+4. **ステップ再配分を実測した**（学習なし。特徴をチャネル別ステップ Δ·β·c_j, c_j ∝ s_j^(−α/2)（s_jは各anchorの値をチャネル内99.9%点で打ち切った感度）で再量子化し、同じ確率モデルで符号化し直して描画。αごとにβを振ってRD曲線を作り、単一ステップ（α=0）とBD-rate比較）：α=0.25で +0.21%、0.5で +0.98%、1.0で +0.57%（打ち切りなしの感度では +0.55%、+2.8%、+6.0%）。**チャネル別ステップは利得を生まない**。
+5. 属性間のステップ配分（探索、scratch）：特徴・offset・Gaussスケールのステップを個別に±10〜25%動かした局所的なRD傾きは属性間でほぼ揃っており、配分を変えて得られるのは同PSNRで0.6%未満。
+
+G1への影響：Orbitの判定量（回転TC＋ステップ上限）は事前登録どおり計算・報告するが、ステップ上限は上記3の理由で再現性がないため、bicycle・gardenで5%を超えた場合もその数値だけでは利得の存在を示さない（規則上は「no-goではない」となりPilot 1へ進む。その場合のPilot 1はチャネル別ステップの学習で、上記4の実測がその前段の証拠になる）。
