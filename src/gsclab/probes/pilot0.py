@@ -182,11 +182,12 @@ def distortion_budget(decoded, encoder, cameras):
 
 # ---------------------------------------------------------------- Orbit-GS
 
-def feature_sensitivity(model, cameras, probes: int = 2):
+def feature_sensitivity(model, cameras, probes: int = 2, anchor_weight=None):
     """Hutchinson estimate of diag(J^T J) per anchor/channel and sum_i J_i^T J_i (C x C).
 
     J is the Jacobian of the rendered (unclamped) image w.r.t. one anchor's features,
     summed over the given views. E_u[(u^T J)^2] = diag(J^T J) for Rademacher u.
+    `anchor_weight` (per anchor) weights each anchor's term of the C x C sum.
     """
     from scaffold_codec.renderer import prefilter_voxel, render
 
@@ -206,7 +207,8 @@ def feature_sensitivity(model, cameras, probes: int = 2):
             (gradient,) = torch.autograd.grad((u * image).sum(), feat,
                                               retain_graph=probe < probes - 1)
             diag += gradient.square() / probes
-            block += (gradient.double().T @ gradient.double()) / probes
+            g = gradient.double() if anchor_weight is None else gradient.double() * anchor_weight[:, None].sqrt()
+            block += (g.T @ g) / probes
     return diag.detach(), block
 
 

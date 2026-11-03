@@ -254,3 +254,22 @@ def test_e004_stage2_applies_the_pre_registered_h3_outcomes(monkeypatch, tmp_pat
     assert "**崩壊時だけ効く頑健化**" in run(1.0, 0.85)
     worse = run(1.05, 1.05)
     assert "どちらの条件も満たさない" in worse and "悪化あり" in worse
+
+
+def test_rotated_coding_is_cosa_coding_in_the_identity_basis_and_inverts_with_fine_steps():
+    import torch
+    from gsclab.probes import pilot0
+    from gsclab.probes.orbit_rotation import rotated_coding
+    from scaffold_codec.entropy import indexed_gaussian_scale
+
+    generator = torch.Generator(device="cuda").manual_seed(0)
+    levels = torch.randint(10, 100, (500, 8), device="cuda", generator=generator).double()
+    sigma = indexed_gaussian_scale(levels.float()).double()
+    residual = torch.randn(500, 8, device="cuda", dtype=torch.float64, generator=generator) * sigma
+    identity = torch.eye(8, dtype=torch.float64, device="cuda")
+    bits, reconstructed = rotated_coding(residual, sigma, identity, torch.ones(8, dtype=torch.float64, device="cuda"))
+    assert torch.equal(reconstructed, residual.round())
+    assert torch.allclose(bits, pilot0.model_bits(residual.round(), levels))
+    q, _ = torch.linalg.qr(torch.randn(8, 8, dtype=torch.float64, device="cuda", generator=generator))
+    _, fine = rotated_coding(residual, sigma, q, torch.full((8,), 1e-4, dtype=torch.float64, device="cuda"))
+    assert torch.allclose(fine, residual, atol=1e-3)
