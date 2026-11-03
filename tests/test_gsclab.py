@@ -258,8 +258,11 @@ def test_e004_stage2_applies_the_pre_registered_h3_outcomes(monkeypatch, tmp_pat
 
 def test_rotated_coding_is_cosa_coding_in_the_identity_basis_and_inverts_with_fine_steps():
     import torch
+    from gsclab.bitstream import ensure_cosa_importable
     from gsclab.probes import pilot0
     from gsclab.probes.orbit_rotation import rotated_coding
+
+    ensure_cosa_importable()
     from scaffold_codec.entropy import indexed_gaussian_scale
 
     generator = torch.Generator(device="cuda").manual_seed(0)
