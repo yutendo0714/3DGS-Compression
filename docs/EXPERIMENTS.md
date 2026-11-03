@@ -50,4 +50,4 @@ scripts/train/tmux_run.sh baselines scripts/train/queue_E000_E001_baselines.sh
 | E006 | Orbit-R：描画感度に合わせた回転＋方向別ステップ（学習なし、Phase 1R） | 完了：H6不成立（drjohnsonのみ3指標で小幅改善、−1.7%） | [E006_orbit_sensitivity_rotation.md](experiments/E006_orbit_sensitivity_rotation.md) |
 | E007 | Set-R：同じanchor内のoffset集合の相関（学習なし、Phase 1R） | 完了：H7不成立（正味 ≤ 0.21%） | [E007_set_offset_geometry.md](experiments/E007_set_offset_geometry.md) |
 | E008 | ReCo-R：latent・offset・Gaussスケールの共有構造（学習なし、Phase 1R） | Stage A完了：H8不成立（prototypeは全stream負、latentの空間文脈 +0.3%まで） | [E008_reco_attributes.md](experiments/E008_reco_attributes.md) |
-| E009 | Orbit-A：anchorごとの感度白色化基底（学習なし、Phase 1R、E006の障害を除く） | Stage A：H9不成立（1/4）。ただしγ=0.5でSSIM・LPIPSは4/4、PSNRは3/4で改善。Stage B（未見のrunで確認）待ち | [E009_orbit_adaptive_basis.md](experiments/E009_orbit_adaptive_basis.md) |
+| E009 | Orbit-A：anchorごとの感度白色化基底（学習なし、Phase 1R、E006の障害を除く） | 完了：H9・H9Bとも不成立。LPIPSは10/10、SSIMは9/10、PSNRは6/9のrunで改善（1〜2%） | [E009_orbit_adaptive_basis.md](experiments/E009_orbit_adaptive_basis.md) |

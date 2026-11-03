@@ -1,6 +1,6 @@
 # E009：Orbit-A — anchorごとの感度白色化基底（学習なしの実測）
 
-- 作成：2026-11-03 01:49（目的・仮説・判定基準は結果を見る前に固定） / 状態：Stage A完了（H9不成立、ただし3指標そろった改善あり）、Stage B（未見のrunでの確認）待ち
+- 作成：2026-11-03 01:49（目的・仮説・判定基準は結果を見る前に固定） / 状態：完了（H9・H9Bとも不成立。LPIPSは10/10 runで改善）
 - W&B：group `E009`（job_type `analysis`）
 - 位置付け：[研究計画 §4b（Phase 1R）](../RESEARCH_PLAN.md)。[E006](E006_orbit_sensitivity_rotation.md)の失敗から立てた別の仮説。
 
@@ -48,6 +48,16 @@ E006で、描画感度に合わせた全anchor共通の回転＋方向別ステ�
 - **H9B**：未見のrunの75%以上で3指標のBD-rateがすべて ≤ 0、かつPSNRのBD-rateの平均が ≤ −1%。
 - 判定：H9B成立 → Orbit-Aの学習版をPhase 1RのPilotとして設計する（float版から。int版の決定的な実装も設計する）。不成立 → 学習なしの改善はシーン限定または偶然の範囲と記録する。
 
+## Stage Bの結論（2026-11-03 09:57、未見のrunが6本そろった時点）
+
+- **判定：H9B不成立**。未見の6本で3指標のBD-rateがすべて ≤ 0 だったのは2本（33%、基準75%）。PSNRのBD-rateの平均は −1.16%（基準 −1%以下は満たす）。事前規則どおり、**学習なしのOrbit-Aの改善は「シーン限定または偶然の範囲」と記録する**。学習版のPilotへは、この規則では進まない。
+- 観察（判定に使わない）：指標ごとに見ると向きがそろっている。LPIPSはStage Aの4本と未見の6本の**10/10すべてで改善**（−0.53〜−2.13%）、SSIMは9/10（悪化は+0.06%の1本）、PSNRは6/9（1本は高レート側で曲線の重なりが0.05 dB未満のため計算できない）。LPIPSが10本すべてで同じ向きになる確率は、効果がなければ0.5¹⁰ ≈ 0.001。知覚系の指標での小さな改善（1〜2%）は偶然とは考えにくい。PSNRで一貫しない理由は未解明。
+- 否定されたこと：描画感度で白色化したanchorごとの基底による学習なしの再符号化で、PSNRの全体レートが一般に下がること。
+- 残ること：
+  - (a) 知覚系の指標（LPIPS・SSIM）での1〜2%の一貫した改善。主指標（PSNR）での改善ではなく、−5%の目標にも遠い。
+  - (b) PSNRで一貫しない理由の候補：感度 S を全anchorで共有している（anchorごとの感度の違いを無視している）こと、βを振った5点の曲線のPSNRの幅（約0.1 dB）が狭く、BD-rateが不安定なこと。
+  - (c) 学習版（この基底で符号化しながら特徴を学習し直す）。SHTC（学習時の変換符号化、HAC++比 −10〜−23%）がこの系統の余地を示しているが、本環境の監査では健全なCOSAの線形の相関（TC）は小さい（E002）。学習版で取れる大きさは未知。
+
 ## 結果
 
 <!-- results:start -->
@@ -59,6 +69,8 @@ BD-rateは基準（U = I、単一ステップ、βで振った5点）の曲線�
 |---|---|---|---|---|---|---|
 | E001/deep_blending/drjohnson/int_lmb0.004 | adaptive_g0.5 | 8,448 | -2.55% | -1.39% | -1.36% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/87x9cy8s) |
 | E001/deep_blending/drjohnson/int_lmb0.004 | adaptive_g1 | 8,448 | -2.33% | -1.06% | -1.33% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/87x9cy8s) |
+| E001/deep_blending/playroom/int_lmb0.001 | adaptive_g0.5 | 8,448 | — | -1.89% | -0.99% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wt578vzd) |
+| E001/deep_blending/playroom/int_lmb0.001 | adaptive_g1 | 8,448 | — | -1.33% | -1.92% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wt578vzd) |
 | E003/deep_blending/playroom/int_lmb0.004_qat5k | adaptive_g0.5 | 8,448 | -1.56% | -1.99% | -1.70% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9qs217y9) |
 | E003/deep_blending/playroom/int_lmb0.004_qat5k | adaptive_g1 | 8,448 | +1.31% | -0.98% | -0.99% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9qs217y9) |
 | E004/deep_blending/playroom/int_lmb0.004_qat5k_seed1 | adaptive_g0.5 | 8,448 | -3.09% | +0.06% | -1.88% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/p5ucyag8) |
@@ -81,6 +93,7 @@ BD-rateは基準（U = I、単一ステップ、βで振った5点）の曲線�
 | run | adaptive_g0.5 | adaptive_g1 | 基準系の一致 |
 |---|---|---|---|
 | E001/deep_blending/drjohnson/int_lmb0.004 | 3.56 | 4.69 | yes |
+| E001/deep_blending/playroom/int_lmb0.001 | 1.69 | 2.21 | yes |
 | E003/deep_blending/playroom/int_lmb0.004_qat5k | 3.29 | 4.31 | yes |
 | E004/deep_blending/playroom/int_lmb0.004_qat5k_seed1 | 2.66 | 3.49 | yes |
 | E003/deep_blending/playroom/int_lmb0.004_seed1 | 3.35 | 4.38 | yes |
@@ -92,6 +105,6 @@ BD-rateは基準（U = I、単一ステップ、βで振った5点）の曲線�
 
 - 最良系（PSNR BD-rate最小）：playroom/int_lmb0.004_qat5k adaptive_g0.5、playroom/int_lmb0.004_seed1 adaptive_g0.5、drjohnson/int_lmb0.004 adaptive_g0.5、bicycle/int_lmb0.002 adaptive_g0.5
 - H9（PSNR BD-rate ≤ -2%、SSIM・LPIPS ≤ 0 が3/4 run以上）：不成立（1/4）
-- Stage B（γ=0.5、未見のrun、完了順）：playroom/xint_lmb0.004_round_seed0（PSNR +0.59%・SSIM -0.77%・LPIPS -1.92%）、playroom/xint_lmb0.004_round_seed1（PSNR -2.32%・SSIM -1.81%・LPIPS -0.53%）、garden/int_lmb0.002（PSNR +0.56%・SSIM -0.70%・LPIPS -1.30%）、playroom/int_lmb0.004_qat5k_seed1（PSNR -3.09%・SSIM +0.06%・LPIPS -1.88%）、room/int_lmb0.002（PSNR -1.52%・SSIM -1.36%・LPIPS -2.13%）
-- H9B：未見のrunが6本以上（Mip-NeRF 360を1本以上）そろってから（現在5本）
+- Stage B（γ=0.5、未見のrun、完了順）：playroom/xint_lmb0.004_round_seed0（PSNR +0.59%・SSIM -0.77%・LPIPS -1.92%）、playroom/xint_lmb0.004_round_seed1（PSNR -2.32%・SSIM -1.81%・LPIPS -0.53%）、garden/int_lmb0.002（PSNR +0.56%・SSIM -0.70%・LPIPS -1.30%）、playroom/int_lmb0.004_qat5k_seed1（PSNR -3.09%・SSIM +0.06%・LPIPS -1.88%）、room/int_lmb0.002（PSNR -1.52%・SSIM -1.36%・LPIPS -2.13%）、playroom/int_lmb0.001（PSNR —・SSIM -1.89%・LPIPS -0.99%）
+- H9B（6本で判定。3指標とも ≤ 0 のrunの割合 33%（基準75%以上）、PSNR BD-rateの平均 -1.16%（基準 −1%以下））：**不成立**
 <!-- results:end -->
