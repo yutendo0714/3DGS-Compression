@@ -1,0 +1,625 @@
+{
+ "note": "Dataset-average rate-distortion points of other 3DGS codecs, for comparison with COSA-GS's published curves (configs/reference/cosa_paper_results.json). Values are as reported by their sources (not reproduced here). Sizes in MiB (2^20 bytes).",
+ "points": [
+  {
+   "method": "HAC",
+   "variant": "lowrate",
+   "dataset": "mipnerf360",
+   "psnr": 27.53,
+   "ssim": 0.807,
+   "lpips": 0.238,
+   "size_mib": 15.2639,
+   "source": "3DGS.zip leaderboard results/MipNeRF360.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "HAC",
+   "variant": "highrate",
+   "dataset": "mipnerf360",
+   "psnr": 27.77,
+   "ssim": 0.811,
+   "lpips": 0.23,
+   "size_mib": 21.8731,
+   "source": "3DGS.zip leaderboard results/MipNeRF360.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "FCGS",
+   "variant": "lowrate",
+   "dataset": "mipnerf360",
+   "psnr": 27.05,
+   "ssim": 0.798,
+   "lpips": 0.237,
+   "size_mib": 34.6389,
+   "source": "3DGS.zip leaderboard results/MipNeRF360.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "FCGS",
+   "variant": "highrate",
+   "dataset": "mipnerf360",
+   "psnr": 27.39,
+   "ssim": 0.806,
+   "lpips": 0.226,
+   "size_mib": 64.0466,
+   "source": "3DGS.zip leaderboard results/MipNeRF360.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "HAC++",
+   "variant": "lowrate",
+   "dataset": "mipnerf360",
+   "psnr": 27.6,
+   "ssim": 0.803,
+   "lpips": 0.253,
+   "size_mib": 8.3374,
+   "source": "3DGS.zip leaderboard results/MipNeRF360.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "HAC++",
+   "variant": "highrate",
+   "dataset": "mipnerf360",
+   "psnr": 27.82,
+   "ssim": 0.811,
+   "lpips": 0.231,
+   "size_mib": 18.4818,
+   "source": "3DGS.zip leaderboard results/MipNeRF360.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "CodecGS",
+   "variant": "Baseline",
+   "dataset": "mipnerf360",
+   "psnr": 27.3,
+   "ssim": 0.81,
+   "lpips": 0.236,
+   "size_mib": 9.7853,
+   "source": "3DGS.zip leaderboard results/MipNeRF360.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "HEMGS",
+   "variant": "lowrate",
+   "dataset": "mipnerf360",
+   "psnr": 27.75,
+   "ssim": 0.806,
+   "lpips": 0.248,
+   "size_mib": 11.9577,
+   "source": "3DGS.zip leaderboard results/MipNeRF360.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "HEMGS",
+   "variant": "highrate",
+   "dataset": "mipnerf360",
+   "psnr": 27.93,
+   "ssim": 0.813,
+   "lpips": 0.23,
+   "size_mib": 20.0273,
+   "source": "3DGS.zip leaderboard results/MipNeRF360.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "GSICO",
+   "variant": "low-rate",
+   "dataset": "mipnerf360",
+   "psnr": 27.07,
+   "ssim": 0.789,
+   "lpips": 0.238,
+   "size_mib": 18.2166,
+   "source": "3DGS.zip leaderboard results/MipNeRF360.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "GSICO",
+   "variant": "high-rate",
+   "dataset": "mipnerf360",
+   "psnr": 27.27,
+   "ssim": 0.8,
+   "lpips": 0.232,
+   "size_mib": 19.7783,
+   "source": "3DGS.zip leaderboard results/MipNeRF360.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "ContextGS",
+   "variant": "lowrate",
+   "dataset": "mipnerf360",
+   "psnr": 27.62,
+   "ssim": 0.808,
+   "lpips": 0.237,
+   "size_mib": 12.6814,
+   "source": "3DGS.zip leaderboard results/MipNeRF360.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "ContextGS",
+   "variant": "highrate",
+   "dataset": "mipnerf360",
+   "psnr": 27.75,
+   "ssim": 0.811,
+   "lpips": 0.231,
+   "size_mib": 18.4137,
+   "source": "3DGS.zip leaderboard results/MipNeRF360.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "Smol-GS",
+   "variant": "base",
+   "dataset": "mipnerf360",
+   "psnr": 27.76,
+   "ssim": 0.807,
+   "lpips": 0.248,
+   "size_mib": 5.5883,
+   "source": "3DGS.zip leaderboard results/MipNeRF360.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "Smol-GS",
+   "variant": "large",
+   "dataset": "mipnerf360",
+   "psnr": 27.86,
+   "ssim": 0.812,
+   "lpips": 0.23,
+   "size_mib": 9.9159,
+   "source": "3DGS.zip leaderboard results/MipNeRF360.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "HAC",
+   "variant": "lowrate",
+   "dataset": "tandt",
+   "psnr": 24.04,
+   "ssim": 0.846,
+   "lpips": 0.187,
+   "size_mib": 8.1003,
+   "source": "3DGS.zip leaderboard results/TanksAndTemples.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "HAC",
+   "variant": "highrate",
+   "dataset": "tandt",
+   "psnr": 24.4,
+   "ssim": 0.853,
+   "lpips": 0.177,
+   "size_mib": 11.2433,
+   "source": "3DGS.zip leaderboard results/TanksAndTemples.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "FCGS",
+   "variant": "lowrate",
+   "dataset": "tandt",
+   "psnr": 23.48,
+   "ssim": 0.833,
+   "lpips": 0.193,
+   "size_mib": 17.892,
+   "source": "3DGS.zip leaderboard results/TanksAndTemples.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "FCGS",
+   "variant": "highrate",
+   "dataset": "tandt",
+   "psnr": 23.62,
+   "ssim": 0.839,
+   "lpips": 0.184,
+   "size_mib": 32.0215,
+   "source": "3DGS.zip leaderboard results/TanksAndTemples.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "HAC++",
+   "variant": "lowrate",
+   "dataset": "tandt",
+   "psnr": 24.22,
+   "ssim": 0.849,
+   "lpips": 0.19,
+   "size_mib": 5.1755,
+   "source": "3DGS.zip leaderboard results/TanksAndTemples.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "HAC++",
+   "variant": "highrate",
+   "dataset": "tandt",
+   "psnr": 24.33,
+   "ssim": 0.853,
+   "lpips": 0.181,
+   "size_mib": 6.9246,
+   "source": "3DGS.zip leaderboard results/TanksAndTemples.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "CodecGS",
+   "variant": "Baseline",
+   "dataset": "tandt",
+   "psnr": 23.63,
+   "ssim": 0.841,
+   "lpips": 0.192,
+   "size_mib": 7.4684,
+   "source": "3DGS.zip leaderboard results/TanksAndTemples.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "HEMGS",
+   "variant": "lowrate",
+   "dataset": "tandt",
+   "psnr": 24.42,
+   "ssim": 0.848,
+   "lpips": 0.192,
+   "size_mib": 5.7548,
+   "source": "3DGS.zip leaderboard results/TanksAndTemples.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "HEMGS",
+   "variant": "highrate",
+   "dataset": "tandt",
+   "psnr": 24.58,
+   "ssim": 0.856,
+   "lpips": 0.176,
+   "size_mib": 9.6669,
+   "source": "3DGS.zip leaderboard results/TanksAndTemples.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "GSICO",
+   "variant": "low-rate",
+   "dataset": "tandt",
+   "psnr": 23.94,
+   "ssim": 0.846,
+   "lpips": 0.182,
+   "size_mib": 8.6455,
+   "source": "3DGS.zip leaderboard results/TanksAndTemples.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "GSICO",
+   "variant": "high-rate",
+   "dataset": "tandt",
+   "psnr": 24.03,
+   "ssim": 0.849,
+   "lpips": 0.179,
+   "size_mib": 10.5882,
+   "source": "3DGS.zip leaderboard results/TanksAndTemples.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "ContextGS",
+   "variant": "lowrate",
+   "dataset": "tandt",
+   "psnr": 24.12,
+   "ssim": 0.849,
+   "lpips": 0.186,
+   "size_mib": 9.4434,
+   "source": "3DGS.zip leaderboard results/TanksAndTemples.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "ContextGS",
+   "variant": "highrate",
+   "dataset": "tandt",
+   "psnr": 24.29,
+   "ssim": 0.855,
+   "lpips": 0.176,
+   "size_mib": 11.8038,
+   "source": "3DGS.zip leaderboard results/TanksAndTemples.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "Smol-GS",
+   "variant": "base",
+   "dataset": "tandt",
+   "psnr": 24.25,
+   "ssim": 0.843,
+   "lpips": 0.199,
+   "size_mib": 4.562,
+   "source": "3DGS.zip leaderboard results/TanksAndTemples.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "Smol-GS",
+   "variant": "large",
+   "dataset": "tandt",
+   "psnr": 24.33,
+   "ssim": 0.846,
+   "lpips": 0.189,
+   "size_mib": 6.8368,
+   "source": "3DGS.zip leaderboard results/TanksAndTemples.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "HAC",
+   "variant": "lowrate",
+   "dataset": "deep_blending",
+   "psnr": 29.98,
+   "ssim": 0.902,
+   "lpips": 0.269,
+   "size_mib": 4.3498,
+   "source": "3DGS.zip leaderboard results/DeepBlending.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "HAC",
+   "variant": "highrate",
+   "dataset": "deep_blending",
+   "psnr": 30.34,
+   "ssim": 0.906,
+   "lpips": 0.258,
+   "size_mib": 6.3523,
+   "source": "3DGS.zip leaderboard results/DeepBlending.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "FCGS",
+   "variant": "lowrate",
+   "dataset": "deep_blending",
+   "psnr": 29.27,
+   "ssim": 0.893,
+   "lpips": 0.257,
+   "size_mib": 28.7125,
+   "source": "3DGS.zip leaderboard results/DeepBlending.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "FCGS",
+   "variant": "highrate",
+   "dataset": "deep_blending",
+   "psnr": 29.58,
+   "ssim": 0.899,
+   "lpips": 0.248,
+   "size_mib": 51.9515,
+   "source": "3DGS.zip leaderboard results/DeepBlending.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "HAC++",
+   "variant": "lowrate",
+   "dataset": "deep_blending",
+   "psnr": 30.16,
+   "ssim": 0.907,
+   "lpips": 0.266,
+   "size_mib": 2.9099,
+   "source": "3DGS.zip leaderboard results/DeepBlending.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "HAC++",
+   "variant": "highrate",
+   "dataset": "deep_blending",
+   "psnr": 30.34,
+   "ssim": 0.911,
+   "lpips": 0.254,
+   "size_mib": 5.2833,
+   "source": "3DGS.zip leaderboard results/DeepBlending.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "CodecGS",
+   "variant": "Baseline",
+   "dataset": "deep_blending",
+   "psnr": 29.81,
+   "ssim": 0.906,
+   "lpips": 0.251,
+   "size_mib": 8.6267,
+   "source": "3DGS.zip leaderboard results/DeepBlending.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "HEMGS",
+   "variant": "lowrate",
+   "dataset": "deep_blending",
+   "psnr": 30.24,
+   "ssim": 0.908,
+   "lpips": 0.266,
+   "size_mib": 2.8544,
+   "source": "3DGS.zip leaderboard results/DeepBlending.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "HEMGS",
+   "variant": "highrate",
+   "dataset": "deep_blending",
+   "psnr": 30.37,
+   "ssim": 0.911,
+   "lpips": 0.253,
+   "size_mib": 6.3865,
+   "source": "3DGS.zip leaderboard results/DeepBlending.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "GSICO",
+   "variant": "low-rate",
+   "dataset": "deep_blending",
+   "psnr": 30.1,
+   "ssim": 0.905,
+   "lpips": 0.259,
+   "size_mib": 5.5371,
+   "source": "3DGS.zip leaderboard results/DeepBlending.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "GSICO",
+   "variant": "high-rate",
+   "dataset": "deep_blending",
+   "psnr": 30.18,
+   "ssim": 0.907,
+   "lpips": 0.256,
+   "size_mib": 5.9885,
+   "source": "3DGS.zip leaderboard results/DeepBlending.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "ContextGS",
+   "variant": "lowrate",
+   "dataset": "deep_blending",
+   "psnr": 30.09,
+   "ssim": 0.907,
+   "lpips": 0.265,
+   "size_mib": 3.4854,
+   "source": "3DGS.zip leaderboard results/DeepBlending.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "ContextGS",
+   "variant": "highrate",
+   "dataset": "deep_blending",
+   "psnr": 30.41,
+   "ssim": 0.909,
+   "lpips": 0.259,
+   "size_mib": 6.5468,
+   "source": "3DGS.zip leaderboard results/DeepBlending.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "Smol-GS",
+   "variant": "base",
+   "dataset": "deep_blending",
+   "psnr": 30.12,
+   "ssim": 0.905,
+   "lpips": 0.262,
+   "size_mib": 2.7279,
+   "source": "3DGS.zip leaderboard results/DeepBlending.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "Smol-GS",
+   "variant": "large",
+   "dataset": "deep_blending",
+   "psnr": 30.2,
+   "ssim": 0.906,
+   "lpips": 0.258,
+   "size_mib": 3.21,
+   "source": "3DGS.zip leaderboard results/DeepBlending.csv @ w-m/3dgs-compression-survey e6b656447f (MIT)"
+  },
+  {
+   "method": "RacerGS",
+   "variant": "lr",
+   "dataset": "mipnerf360",
+   "psnr": 27.51,
+   "ssim": 0.801,
+   "lpips": 0.262,
+   "size_mib": 3.85,
+   "source": "arXiv 2610.34263v1 Table 1 (unit: MiB, inferred from the HAC row 15.26)"
+  },
+  {
+   "method": "RacerGS",
+   "variant": "hr",
+   "dataset": "mipnerf360",
+   "psnr": 27.84,
+   "ssim": 0.811,
+   "lpips": 0.243,
+   "size_mib": 13.61,
+   "source": "arXiv 2610.34263v1 Table 1 (unit: MiB, inferred from the HAC row 15.26)"
+  },
+  {
+   "method": "RacerGS",
+   "variant": "lr",
+   "dataset": "tandt",
+   "psnr": 24.45,
+   "ssim": 0.847,
+   "lpips": 0.195,
+   "size_mib": 4.19,
+   "source": "arXiv 2610.34263v1 Table 1 (unit: MiB, inferred from the HAC row 15.26)"
+  },
+  {
+   "method": "RacerGS",
+   "variant": "hr",
+   "dataset": "tandt",
+   "psnr": 24.5,
+   "ssim": 0.855,
+   "lpips": 0.183,
+   "size_mib": 8.42,
+   "source": "arXiv 2610.34263v1 Table 1 (unit: MiB, inferred from the HAC row 15.26)"
+  },
+  {
+   "method": "RacerGS",
+   "variant": "lr",
+   "dataset": "deep_blending",
+   "psnr": 30.08,
+   "ssim": 0.906,
+   "lpips": 0.271,
+   "size_mib": 1.75,
+   "source": "arXiv 2610.34263v1 Table 1 (unit: MiB, inferred from the HAC row 15.26)"
+  },
+  {
+   "method": "RacerGS",
+   "variant": "hr",
+   "dataset": "deep_blending",
+   "psnr": 30.36,
+   "ssim": 0.913,
+   "lpips": 0.256,
+   "size_mib": 4.48,
+   "source": "arXiv 2610.34263v1 Table 1 (unit: MiB, inferred from the HAC row 15.26)"
+  },
+  {
+   "method": "CRP-GS",
+   "variant": "lowrate",
+   "dataset": "mipnerf360",
+   "psnr": 27.73,
+   "ssim": 0.836,
+   "lpips": 0.21,
+   "size_mib": 11.98,
+   "source": "arXiv 2609.23005v1 Table I (unit: MiB, inferred from the HAC row 15.26)"
+  },
+  {
+   "method": "CRP-GS",
+   "variant": "highrate",
+   "dataset": "mipnerf360",
+   "psnr": 27.94,
+   "ssim": 0.812,
+   "lpips": 0.232,
+   "size_mib": 18.36,
+   "source": "arXiv 2609.23005v1 Table I (unit: MiB, inferred from the HAC row 15.26)"
+  },
+  {
+   "method": "CRP-GS",
+   "variant": "lowrate",
+   "dataset": "tandt",
+   "psnr": 24.07,
+   "ssim": 0.836,
+   "lpips": 0.21,
+   "size_mib": 3.96,
+   "source": "arXiv 2609.23005v1 Table I (unit: MiB, inferred from the HAC row 15.26)"
+  },
+  {
+   "method": "CRP-GS",
+   "variant": "highrate",
+   "dataset": "tandt",
+   "psnr": 24.55,
+   "ssim": 0.85,
+   "lpips": 0.188,
+   "size_mib": 7.0,
+   "source": "arXiv 2609.23005v1 Table I (unit: MiB, inferred from the HAC row 15.26)"
+  },
+  {
+   "method": "CRP-GS",
+   "variant": "lowrate",
+   "dataset": "deep_blending",
+   "psnr": 29.87,
+   "ssim": 0.898,
+   "lpips": 0.287,
+   "size_mib": 1.95,
+   "source": "arXiv 2609.23005v1 Table I (unit: MiB, inferred from the HAC row 15.26)"
+  },
+  {
+   "method": "CRP-GS",
+   "variant": "highrate",
+   "dataset": "deep_blending",
+   "psnr": 30.41,
+   "ssim": 0.906,
+   "lpips": 0.26,
+   "size_mib": 5.53,
+   "source": "arXiv 2609.23005v1 Table I (unit: MiB, inferred from the HAC row 15.26)"
+  },
+  {
+   "method": "SpeedyGS",
+   "variant": "default",
+   "dataset": "mipnerf360",
+   "psnr": 27.32,
+   "ssim": 0.816,
+   "lpips": 0.228,
+   "size_mib": 6.51,
+   "source": "arXiv 2607.12656v1 Table 1 (unit: MiB, inferred from the HAC row 15.26)"
+  },
+  {
+   "method": "CAT-3DGS",
+   "variant": "default",
+   "dataset": "mipnerf360",
+   "psnr": 27.77,
+   "ssim": 0.809,
+   "lpips": 0.241,
+   "size_mib": 12.35,
+   "source": "arXiv 2607.12656v1 Table 1 (CAT-3DGS row)"
+  },
+  {
+   "method": "PCGS",
+   "variant": "default",
+   "dataset": "mipnerf360",
+   "psnr": 27.69,
+   "ssim": 0.808,
+   "lpips": 0.237,
+   "size_mib": 12.64,
+   "source": "arXiv 2609.23005v1 Table I (PCGS row)"
+  },
+  {
+   "method": "PCGS",
+   "variant": "default",
+   "dataset": "tandt",
+   "psnr": 24.27,
+   "ssim": 0.85,
+   "lpips": 0.184,
+   "size_mib": 6.31,
+   "source": "arXiv 2609.23005v1 Table I (PCGS row)"
+  },
+  {
+   "method": "PCGS",
+   "variant": "default",
+   "dataset": "deep_blending",
+   "psnr": 30.14,
+   "ssim": 0.906,
+   "lpips": 0.264,
+   "size_mib": 3.71,
+   "source": "arXiv 2609.23005v1 Table I (PCGS row)"
+  }
+ ]
+}

@@ -4,6 +4,7 @@
 
 入力資料（これ以外の外部プロジェクトの知見は用いない）：
 - 研究動向：[3dgs_compression_literature_review.md](3dgs_compression_literature_review.md)（2026-10-21時点、約170本）
+- 時系列の技術調査と実装調査：[literature/2026-11-03_survey.md](literature/2026-11-03_survey.md)（アンカー型の系譜、公表値のCOSA基準比較、GitHub実装、本研究への示唆）
 - 提案パッケージ：[proposals/COSA_GS_Research_Proposals_2026-10-15/](proposals/COSA_GS_Research_Proposals_2026-10-15/)（読み取り専用。Orbit-GS / ReCo-GS / SetCOSA の3案）
 - 一次資料：COSA-GS論文（arXiv 2609.30245）と公式実装（commit `d81f98a`）
 
