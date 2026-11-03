@@ -620,6 +620,36 @@
    "lpips": 0.264,
    "size_mib": 3.71,
    "source": "arXiv 2609.23005v1 Table I (PCGS row)"
+  },
+  {
+   "method": "Smol-GS",
+   "variant": "small",
+   "dataset": "mipnerf360",
+   "psnr": 27.61,
+   "ssim": 0.801,
+   "lpips": 0.258,
+   "size_mib": 4.6415,
+   "source": "arXiv 2512.00850 results table (unit: MB = 10^6 bytes; its HAC++ row equals the leaderboard bytes / 10^6)"
+  },
+  {
+   "method": "Smol-GS",
+   "variant": "small",
+   "dataset": "tandt",
+   "psnr": 24.21,
+   "ssim": 0.841,
+   "lpips": 0.204,
+   "size_mib": 4.014,
+   "source": "arXiv 2512.00850 results table (unit: MB = 10^6 bytes; its HAC++ row equals the leaderboard bytes / 10^6)"
+  },
+  {
+   "method": "Smol-GS",
+   "variant": "small",
+   "dataset": "deep_blending",
+   "psnr": 29.97,
+   "ssim": 0.903,
+   "lpips": 0.266,
+   "size_mib": 2.3098,
+   "source": "arXiv 2512.00850 results table (unit: MB = 10^6 bytes; its HAC++ row equals the leaderboard bytes / 10^6)"
   }
  ]
 }
