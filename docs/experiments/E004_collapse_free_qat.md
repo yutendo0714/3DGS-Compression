@@ -1,8 +1,9 @@
 # E004：崩壊しないQAT — 学習スケジュールに依存しない対策と一般性
 
-- 作成：2026-11-02 21:25（仮説・判定基準・選択規則は結果を見る前に固定） / 状態：Stage 1 待機中（tmux `e004`、E003 `seed1`の終了後に開始）
+- 作成：2026-11-02 21:25（仮説・判定基準・選択規則は結果を見る前に固定） / 状態：Stage 1 実行中（tmux `e004`、2026-11-03 00:01開始）
 - W&B：group `E004`
 - 前提：[E003](E003_qat_latent_collapse.md)でH1を支持（QAT開始を5Kへ遅らせると崩壊せず、float版と同等のRD）。観測runで機構H1′（per-tensor活性量子化の連結入力で、∝ 1/scale に拡大する学習時latentが幾何文脈を潰す）を確認。
+- 追記（2026-11-03、Stage 1の結果を見る前）：E003 `seed1`は途中で崩壊し16Kで回復した（最終latent 6.77%、`qat5k`比 +5.2%）。公式int設定のrunはこれまで全て2.5〜5K時点で崩壊状態にあり、最終的に崩壊が残るかは回復の時期による（E003の追記）。判定基準は変えない。
 
 ## 目的
 
@@ -44,6 +45,7 @@ runs：`xint_lmb0.004_round_seed0`、`xint_lmb0.004_round_seed1`、`int_lmb0.004
   - −5%より大きいが、公式int版が崩壊した点で生のサイズが5%以上小さく（ΔPSNR ≥ −0.05 dB）、崩壊しなかった点で生のサイズ比 ≤ 1.02 かつ ΔPSNR ≥ −0.05 dB → 「崩壊時だけ効く頑健化」として記録（一般的な改善とは主張しない）。
   - いずれかのシーンでBD-rate > +2% → 悪化ありとして原因を調べる。
 - 公式int版の各点で崩壊（latent < 0.5%）の有無を記録し、崩壊の頻度（λ依存性）を報告する。
+  - 追記（2026-11-03、Stage 2開始前）：一時崩壊（5K時点のlatent coding scale < 0.01で後に回復）と回復iterも記録する（定義はE003の追記。記述のみで、H3の判定には使わない）。
 - 参考として、論文のfloat曲線に対するBD-rateも併記する（本環境のfloat 5点は未学習のため）。
 
 ### Stage 3（Stage 2の結果を見て設計し、ここに追記してから実行）
@@ -61,7 +63,7 @@ Mip-NeRF 360（bicycle, garden, room）への展開。
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | float（E001、参照） | 137,390（10.17%） | no | 390,054 | 1,351,557 | 87,777 | 30.902 | — | 1.000 | 1.000 | 0.54 / 1.15 | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/aqo0xn1i) |
 | 公式int seed 0（E001） | 144（0.01%） | yes | 740,819 | 1,567,792 | 81,074 | 30.907 | +0.004 ± 0.043 | 1.160 | 1.151 | 6.4e-06 / 0.02 | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/02tcewdz) |
-| 公式int seed 1（E003） | （未完了） | | | | | | | | | | |  |
+| 公式int seed 1（E003） | 97,646（6.77%） | no（一時：16Kで回復） | 461,339 | 1,441,760 | 94,464 | 30.989 | +0.087 ± 0.077 | 1.067 | 0.913 | 0.00016 / 0.41 | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/i85sfyvf) |
 | F1 seed 0（E003 qat5k） | 130,200（9.50%） | no | 429,600 | 1,370,704 | 86,968 | 30.990 | +0.088 ± 0.053 | 1.014 | 0.866 | 0.56 / 0.83 | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/l38239ws) |
 | F1 seed 1 | （未完了） | | | | | | | | | | |  |
 | F2 seed 0 | （未完了） | | | | | | | | | | |  |

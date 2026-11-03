@@ -195,3 +195,20 @@ def test_geometry_levels_takes_the_worst_logged_point_after_1k(tmp_path):
         record(2000, 4.0, 0.5, 0.25)]) + "\n")  # 8 and 16 levels
     assert geometry_levels(tmp_path) == pytest.approx(8.0)
     assert geometry_levels(tmp_path / "missing") is None
+
+
+def test_collapse_state_separates_final_transient_and_healthy_runs(tmp_path):
+    from gsclab.analysis.baselines import collapse_state
+
+    def run(name, latent_bytes, scales):
+        d = tmp_path / name
+        d.mkdir()
+        (d / "ledger.json").write_text(json.dumps({"anchor_latent_0": latent_bytes, "feat": 1000 - latent_bytes,
+                                                   "total": 1000}))
+        (d / "metrics.jsonl").write_text("".join(
+            json.dumps({"iteration": it, "anchor_latent_coding_scale": s}) + "\n" for it, s in scales.items()))
+        return d
+
+    assert collapse_state(run("final", 4, {5000: 1e-5, 30000: 0.02})) == "最終"
+    assert collapse_state(run("transient", 60, {5000: 1e-4, 15000: 0.01, 15500: 0.06, 30000: 0.4})) == "一時：15.5Kで回復"
+    assert collapse_state(run("healthy", 90, {2500: 0.24, 5000: 0.56, 30000: 0.83})) == "なし"

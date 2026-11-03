@@ -30,6 +30,7 @@
   - **int版は同PSNRでfloat版より16%大きい**。生の数値は再現目安（±0.1 dB、±5%）内だが、論文QAT曲線上で同PSNRに換算すると約12%大きい。int版ベースラインはlatent崩壊により弱い可能性が高い → [E003](E003_qat_latent_collapse.md)で原因を切り分ける。
 - **drjohnson λ=0.004（2026-11-02）**：29.553 dB / 1.669 MiB（1,750,595 B、110,847 anchors）。論文QAT値（29.726 dB / 1.852 MiB）に対し −0.17 dB / −9.9%（同じ曲線上の低レート側の点に近い。1点のみなのでBDは未算出）。
   - latentは**部分的に生存**：latent coding scale 0.32（30K）、4チャネル中0・1が31.4 kB・41.4 kB（全体の4.2%）、2・3は全シンボル0。observer値域はlatent側と幾何文脈側が同程度（±25 vs 0〜32）で、playroomのような文脈の潰れは無い（[E003](E003_qat_latent_collapse.md)の追記参照）。
+  - 2026-11-03追記：学習途中では崩壊していた（latent coding scale 5Kで2.2e-4、17Kで0.05以上へ回復）。「部分的に生存」は遅い回復の結果と考えられる。公式int設定のrunはこれまで全て2.5〜5K時点で崩壊状態にあり（E003の追記）、各runの状態は下表の「latent（全体比、崩壊）」列に記録する。
 
 ## 結果
 
@@ -40,10 +41,12 @@
 <!-- results:start -->
 ### 各run（本環境 int版 vs 論文 15+30K QAT表）
 
-| dataset | scene | λ | PSNR | SSIM | LPIPS | MiB | 論文PSNR | 論文MiB | ΔPSNR | Δサイズ | 学習秒 | W&B |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| deep_blending | drjohnson | 0.004 | 29.553 | 0.9018 | 0.2729 | 1.669 | 29.726 | 1.852 | -0.172 | -9.9% | 7519 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qou1p5lb) |
-| deep_blending | playroom | 0.004 | 30.907 | 0.9084 | 0.2746 | 1.495 | 30.966 | 1.440 | -0.060 | +3.8% | 3191 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/02tcewdz) |
+latent崩壊：最終＝latent 4本が全体の0.5%未満（E003の定義）、一時＝5K時点のlatent coding scale < 0.01で、後に回復（scale ≥ 0.05になった最初の記録iter）。定義は[E003](E003_qat_latent_collapse.md)の追記。
+
+| dataset | scene | λ | PSNR | SSIM | LPIPS | MiB | 論文PSNR | 論文MiB | ΔPSNR | Δサイズ | latent（全体比、崩壊） | 学習秒 | W&B |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| deep_blending | drjohnson | 0.004 | 29.553 | 0.9018 | 0.2729 | 1.669 | 29.726 | 1.852 | -0.172 | -9.9% | 4.16%、一時：17Kで回復 | 7519 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qou1p5lb) |
+| deep_blending | playroom | 0.004 | 30.907 | 0.9084 | 0.2746 | 1.495 | 30.966 | 1.440 | -0.060 | +3.8% | 0.01%、最終 | 3191 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/02tcewdz) |
 
 ### シーン別BD（論文QAT値を基準、PCHIP、2点以上の共通区間）
 

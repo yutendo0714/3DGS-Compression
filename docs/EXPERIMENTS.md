@@ -44,5 +44,5 @@ scripts/train/tmux_run.sh baselines scripts/train/queue_E000_E001_baselines.sh
 | E000 | Scaffold-GS 15K（全13シーン） | 実行中 | [E000_scaffold15k.md](experiments/E000_scaffold15k.md) |
 | E001 | COSA-GS int版 ベースライン再現（13シーン×5レート） | 実行中 | [E001_cosa_int_baseline.md](experiments/E001_cosa_int_baseline.md) |
 | E002 | Pilot 0：3案の利得上限診断 | 実行中（必須3シーン中1＋追加1：2シーンとも3案の上限 < 5%） | [E002_pilot0_headroom.md](experiments/E002_pilot0_headroom.md) |
-| E003 | int版（QAT）でのanchor latent崩壊 | H1支持（QAT開始5Kで崩壊せずfloatと同等、公式int比 −12.6%）、seed1実行中 | [E003_qat_latent_collapse.md](experiments/E003_qat_latent_collapse.md) |
-| E004 | 崩壊しないQAT：原因除去（丸めlatent文脈）とスケジュール変更、一般性 | Stage 1待機中 | [E004_collapse_free_qat.md](experiments/E004_collapse_free_qat.md) |
+| E003 | int版（QAT）でのanchor latent崩壊 | 完了：H1支持（QAT開始5Kで崩壊せずfloatと同等、公式int比 −12.6%）。seed1は途中で崩壊し16Kで回復（qat5k比 +5.2%）。公式int設定のrunは全て2.5〜5Kで一時崩壊 | [E003_qat_latent_collapse.md](experiments/E003_qat_latent_collapse.md) |
+| E004 | 崩壊しないQAT：原因除去（丸めlatent文脈）とスケジュール変更、一般性 | Stage 1実行中 | [E004_collapse_free_qat.md](experiments/E004_collapse_free_qat.md) |

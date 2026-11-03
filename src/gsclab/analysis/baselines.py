@@ -39,6 +39,38 @@ def read_results(path: Path) -> dict:
     return values
 
 
+COLLAPSE_SHARE = 0.005     # E003 (pre-registered): the 4 latent streams < 0.5% of the bitstream
+TRANSIENT_SCALE = 0.01     # E003 seed1 addendum (descriptive): latent coding scale at 5K below this
+RECOVERED_SCALE = 0.05
+
+
+def latent_scales(run_dir: Path) -> dict[int, float]:
+    """`anchor_latent_coding_scale` at every logged iteration."""
+    scales = {}
+    for line in (run_dir / "metrics.jsonl").read_text().splitlines():
+        record = json.loads(line)
+        if "anchor_latent_coding_scale" in record:
+            scales[record["iteration"]] = record["anchor_latent_coding_scale"]
+    return scales
+
+
+def latent_share(run_dir: Path) -> float:
+    parts = json.loads((run_dir / "ledger.json").read_text())
+    return sum(v for k, v in parts.items() if k.startswith("anchor_latent_")) / parts["total"]
+
+
+def collapse_state(run_dir: Path) -> str:
+    """"最終" (collapsed at the end, E003's definition), "一時：…Kで回復" (collapsed by 5K,
+    recovered later; the first logged iteration with scale ≥ RECOVERED_SCALE) or "なし"."""
+    if latent_share(run_dir) < COLLAPSE_SHARE:
+        return "最終"
+    scales = latent_scales(run_dir)
+    if scales.get(5000, float("inf")) >= TRANSIENT_SCALE:
+        return "なし"
+    recovered = min((it for it, s in scales.items() if it > 5000 and s >= RECOVERED_SCALE), default=None)
+    return f"一時：{recovered / 1000:g}Kで回復" if recovered else "一時"
+
+
 def link(url: str) -> str:
     return f"[run]({url})" if url else ""
 
@@ -77,8 +109,10 @@ def e001_table() -> str:
     links, paper = wandb_links(), paper_values()
     rows = e001_rows()
     out = ["### 各run（本環境 int版 vs 論文 15+30K QAT表）", "",
-           "| dataset | scene | λ | PSNR | SSIM | LPIPS | MiB | 論文PSNR | 論文MiB | ΔPSNR | Δサイズ | 学習秒 | W&B |",
-           "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+           "latent崩壊：最終＝latent 4本が全体の0.5%未満（E003の定義）、一時＝5K時点のlatent coding scale < 0.01で、"
+           "後に回復（scale ≥ 0.05になった最初の記録iter）。定義は[E003](E003_qat_latent_collapse.md)の追記。", "",
+           "| dataset | scene | λ | PSNR | SSIM | LPIPS | MiB | 論文PSNR | 論文MiB | ΔPSNR | Δサイズ | latent（全体比、崩壊） | 学習秒 | W&B |",
+           "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     curves = defaultdict(lambda: {"ours": [], "paper": []})
     for dataset, scene, lam, run_dir, r in rows:
         mib = r["actual_total_bytes"] / MIB
@@ -91,8 +125,10 @@ def e001_table() -> str:
             reference = f"{ref['psnr']:.3f} | {ref['size_mib']:.3f}"
         else:
             delta, reference = " | ", " | "
+        latent = (f"{100 * latent_share(run_dir):.2f}%、{collapse_state(run_dir)}"
+                  if (run_dir / "ledger.json").exists() else "")
         out.append(f"| {dataset} | {scene} | {lam:g} | {r['PSNR']:.3f} | {r['SSIM']:.4f} | "
-                   f"{r['LPIPS']:.4f} | {mib:.3f} | {reference} | {delta} | "
+                   f"{r['LPIPS']:.4f} | {mib:.3f} | {reference} | {delta} | {latent} | "
                    f"{r.get('train_seconds', float('nan')):.0f} | {link(url)} |")
 
     out += ["", "### シーン別BD（論文QAT値を基準、PCHIP、2点以上の共通区間）", "",

@@ -3,7 +3,7 @@
 ## 要点
 
 - **公式int版（QAT）はanchor latentを崩壊させることがある**。playroom λ=0.004では公式設定で2回とも崩壊（E001、E003観測run）。崩壊したint版は同PSNRでfloat版より16%大きい。
-- **機構を特定した**（E003 H1′）：活性量子化はper-tensorで、latent entropy段・融合層の入力は「幾何文脈（値域 約0〜30）」と「学習時latent `latent + noise/scale`」の連結。scaleが下がると後者の値域が ∝ 1/scale で爆発し（500 iterで幾何文脈の40倍、2.5Kで±2.8×10⁵）、1K iter以降は幾何文脈全体が入力int8ステップの1段未満になる。すべての属性の確率モデルから幾何文脈が消える。observerの値域は微分不可能なので、scaleを戻す利得が勾配に現れず固定される。
+- **機構を特定した**（E003 H1′）：活性量子化はper-tensorで、latent entropy段・融合層の入力は「幾何文脈（値域 約0〜30）」と「学習時latent `latent + noise/scale`」の連結。scaleが下がると後者の値域が ∝ 1/scale で爆発し（500 iterで幾何文脈の40倍、2.5Kで±2.8×10⁵）、1K iter以降は幾何文脈全体が入力int8ステップの1段未満になる。すべての属性の確率モデルから幾何文脈が消える。observerの値域は微分不可能なので、scaleを戻す利得が勾配に現れず固定される（**2026-11-03訂正**：固定ではなく、ゆっくり回復することがある。[2026-11-03](2026-11-03_transient_collapse.md)）。
 - **QAT開始を5Kへ遅らせるだけで崩壊は起きず、int版はfloat版と同等のRD**（E003 `qat5k`、H1を事前基準で支持）。公式int版比で −12.6%（PSNR +0.083 ± 0.040 dB）。COSA-GSの主張点であるビット一致（int8 QAT）のRDコストは、崩壊を避ければこの点ではほぼ0。
 - **Pilot 0（E002）**：drjohnson（追加シーン）でも3案の上限はすべて5%未満（Orbit 2.45%、ReCo-A 0.09%、Set 3.60%）。latentが生きているシーンでは文脈系の上限（残差TC、k-means oracle、空間文脈）がplayroomより大幅に小さく、playroomの上限は崩壊モデル上の過大評価側だった。G1の判定はbicycle・garden待ち（事前規則）。
 

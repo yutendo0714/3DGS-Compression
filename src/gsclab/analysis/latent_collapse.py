@@ -17,9 +17,9 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator
 
 from ..paths import OUTPUTS, ROOT
-from .baselines import NOTES, link, paper_values, read_results, replace_block, wandb_links
+from .baselines import (COLLAPSE_SHARE, NOTES, collapse_state, latent_scales, link, paper_values, read_results,
+                        replace_block, wandb_links)
 
-COLLAPSE_SHARE = 0.005
 MIN_GEOMETRY_LEVELS = 8          # E004 H2
 SELECTION_TIE = 0.02             # E004 Stage 1: within 2% → F2
 
@@ -33,11 +33,7 @@ def float_slope(dataset: str, scene: str, psnr: float) -> float:
 
 
 def coding_scale_at(run_dir, iterations=(5000, 30000)):
-    values = {}
-    for line in (run_dir / "metrics.jsonl").read_text().splitlines():
-        record = json.loads(line)
-        if "anchor_latent_coding_scale" in record:
-            values[record["iteration"]] = record["anchor_latent_coding_scale"]
+    values = latent_scales(run_dir)
     last = max(values) if values else None
     return [values.get(it, values.get(last) if it == 30000 else None) for it in iterations]
 
@@ -119,7 +115,9 @@ def comparison(dataset, scene, lam, runs, links) -> tuple[list[str], dict]:
             lines.append(f"| {name} | （未完了） | | | | | | | | | | | {url} |")
             continue
         share = s["latent"] / s["bytes"]
-        cells = [name, f"{s['latent']:,}（{100 * share:.2f}%）", "yes" if share < COLLAPSE_SHARE else "no",
+        state = collapse_state(run_dir)
+        cells = [name, f"{s['latent']:,}（{100 * share:.2f}%）",
+                 "yes" if share < COLLAPSE_SHARE else ("no" if state == "なし" else f"no（{state}）"),
                  f"{s['feat']:,}", f"{s['bytes']:,}", f"{s['anchors']:,}", f"{s['psnr']:.3f}"]
         if reference and run_dir != float_dir:
             mean, se = paired_dpsnr(run_dir, float_dir)

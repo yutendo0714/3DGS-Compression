@@ -20,4 +20,5 @@ COSA-GSと全提案手法のRD学習が共有する初期Scaffold-GS（15K itera
 |---|---|---|---|---|---|---|---|
 | deep_blending | drjohnson | 29.319 | 0.9023 | 0.2676 | 263,202 | 880 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2456s583) |
 | deep_blending | playroom | 31.044 | 0.9110 | 0.2625 | 222,434 | 454 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0f75y5j8) |
+| mipnerf360 | bicycle | 24.711 | 0.7196 | 0.2977 | 993,097 | 1444 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/lkorwarl) |
 <!-- results:end -->
