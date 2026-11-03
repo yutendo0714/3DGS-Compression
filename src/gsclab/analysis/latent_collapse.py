@@ -5,7 +5,8 @@ the matched-PSNR conversion follow the pre-registered definitions in
 docs/experiments/E003_qat_latent_collapse.md: collapse = the 4 latent streams carry
 < 0.5% of the bitstream; matched-PSNR size = raw size ratio × exp(−k·ΔPSNR), where
 k = d ln(rate)/d PSNR is the local slope of the paper's float curve for that scene.
-E004 Stage 1 adds H2's observer criterion and the arm-selection rule of its note.
+E004 Stage 1 adds H2's observer criterion and the arm-selection rule of its note; Stage 2
+compares the chosen arm's deep_blending curves with the official int ones (BD-rate, H3).
 
     python -m gsclab.analysis.latent_collapse
 """
@@ -17,8 +18,9 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator
 
 from ..paths import OUTPUTS, ROOT
-from .baselines import (COLLAPSE_SHARE, NOTES, collapse_state, latent_scales, link, paper_values, read_results,
-                        replace_block, wandb_links)
+from .baselines import (COLLAPSE_SHARE, MIB, NOTES, collapse_state, latent_scales, link, paper_values,
+                        read_results, replace_block, wandb_links)
+from .rd import bd_rate
 
 MIN_GEOMETRY_LEVELS = 8          # E004 H2
 SELECTION_TIE = 0.02             # E004 Stage 1: within 2% → F2
@@ -151,35 +153,118 @@ E004_STAGE1 = {  # arm -> [(label, run dir)], seeds 0 and 1
 }
 
 
-def e004_stage1_table() -> str:
-    links = wandb_links()
+def stage1_selection(s: dict) -> dict | None:
+    """E004 Stage 1: H2 and the arm for Stage 2 (None until the four F1/F2 runs exist)."""
+    done = {arm: [s[label] for label, _ in members] for arm, members in E004_STAGE1.items()}
+    if not (all(x is not None for x in done["F1"] + done["F2"]) and s["reference"]):
+        return None
+    reference, k = s["reference"], s["k"]
+    f2_ok = all(x["latent"] / x["bytes"] >= COLLAPSE_SHARE and x["levels"] is not None
+                and x["levels"] >= MIN_GEOMETRY_LEVELS for x in done["F2"])
+    mean = {arm: float(np.mean([matched_ratio(x, reference, k) for x in done[arm]])) for arm in ("F1", "F2")}
+    arm = "F2" if f2_ok and mean["F2"] - mean["F1"] <= SELECTION_TIE else "F1"
+    return {"h2": f2_ok, "mean": mean, "arm": arm}
+
+
+def stage1() -> tuple[list[str], dict | None]:
     runs = [("float（E001、参照）", OUTPUTS / "E001/deep_blending/playroom/float_lmb0.004")]
     runs += [run for arm in E004_STAGE1.values() for run in arm]
-    lines, s = comparison("deep_blending", "playroom", "0.004", runs, links)
+    lines, s = comparison("deep_blending", "playroom", "0.004", runs, wandb_links())
     lines = ["### Stage 1 集計（`python -m gsclab.analysis.latent_collapse` が自動生成）", ""] + lines
-    done = {arm: [s[label] for label, _ in members] for arm, members in E004_STAGE1.items()}
-    if all(x is not None for x in done["F1"] + done["F2"]) and s["reference"]:
-        reference, k = s["reference"], s["k"]
-        f2_ok = all(x["latent"] / x["bytes"] >= COLLAPSE_SHARE and x["levels"] is not None
-                    and x["levels"] >= MIN_GEOMETRY_LEVELS for x in done["F2"])
-        mean = {arm: float(np.mean([matched_ratio(x, reference, k) for x in done[arm]])) for arm in ("F1", "F2")}
-        if not f2_ok:
-            chosen = "F1（H2棄却のため）"
-        elif mean["F2"] - mean["F1"] <= SELECTION_TIE:
-            chosen = "F2"
-        else:
-            chosen = "F1"
-        lines += [f"- H2（F2の2 seedが崩壊せず、幾何文脈の段数 ≥ {MIN_GEOMETRY_LEVELS}）：{'支持' if f2_ok else '棄却'}",
+    selection = stage1_selection(s)
+    if selection:
+        mean = selection["mean"]
+        reason = "（H2棄却のため）" if not selection["h2"] else ""
+        lines += [f"- H2（F2の2 seedが崩壊せず、幾何文脈の段数 ≥ {MIN_GEOMETRY_LEVELS}）：{'支持' if selection['h2'] else '棄却'}",
                   f"- 同PSNR換算サイズ比（float比、2 seed平均）：F1 {mean['F1']:.3f}、F2 {mean['F2']:.3f}",
-                  f"- 選択規則によるStage 2の対策：**{chosen}**", ""]
+                  f"- 選択規則によるStage 2の対策：**{selection['arm']}{reason}**", ""]
     else:
         lines += ["- 判定：F1・F2の4 runが揃ってから（事前規則）", ""]
+    return lines, selection
+
+
+STAGE2_LAMBDAS = ("0.001", "0.002", "0.004", "0.008", "0.016")
+H3_GO, H3_WORSE, ROBUST_SAVING, ROBUST_RATIO, ROBUST_DPSNR = -5.0, 2.0, 0.95, 1.02, -0.05
+
+
+def stage2_points(arm: str, scene: str) -> dict[str, tuple]:
+    """{λ: (official int run, arm run)}; Stage 1's seed-0 run is the arm's playroom λ=0.004 point."""
+    base = OUTPUTS / "E004" / "deep_blending" / scene
+    mine = {lam: base / (f"xint_lmb{lam}_round_seed0" if arm == "F2" else f"int_lmb{lam}_qat5k")
+            for lam in STAGE2_LAMBDAS}
+    if arm == "F1" and scene == "playroom":
+        mine["0.004"] = OUTPUTS / "E003/deep_blending/playroom/int_lmb0.004_qat5k"
+    return {lam: (OUTPUTS / "E001" / "deep_blending" / scene / f"int_lmb{lam}", mine[lam]) for lam in STAGE2_LAMBDAS}
+
+
+def stage2(arm: str) -> list[str]:
+    links = wandb_links()
+    lines = [f"### Stage 2 集計（対策 {arm} vs 公式int、deep_blending）", "",
+             "| scene | λ | 公式int PSNR / B（latent、崩壊） | 対策 PSNR / B（latent、崩壊） | サイズ比（対策/公式） "
+             "| ΔPSNR（対応差 ± SE） | W&B（公式 / 対策） |", "|---|---|---|---|---|---|---|"]
+    curves, points = {}, []
+    for scene in ("playroom", "drjohnson"):
+        curves[scene] = {"official": [], "arm": []}
+        for lam, (official, mine) in stage2_points(arm, scene).items():
+            a, b = summary(official) if official.exists() else None, summary(mine) if mine.exists() else None
+            cell = lambda s, d: ("（未完了）" if s is None else
+                                 f"{s['psnr']:.3f} / {s['bytes']:,}（{100 * s['latent'] / s['bytes']:.2f}%、{collapse_state(d)}）")
+            url = lambda d: link(links.get(str(d.relative_to(ROOT)), ""))
+            row = [scene, lam, cell(a, official), cell(b, mine)]
+            if a and b:
+                mean, se = paired_dpsnr(mine, official)
+                ratio = b["bytes"] / a["bytes"]
+                row += [f"{ratio:.3f}", f"{mean:+.3f} ± {se:.3f}"]
+                points.append({"final_collapse": a["latent"] / a["bytes"] < COLLAPSE_SHARE, "ratio": ratio, "dpsnr": mean})
+            else:
+                row += ["", ""]
+            lines.append("| " + " | ".join(row + [f"{url(official)} / {url(mine)}"]) + " |")
+            for key, s in (("official", a), ("arm", b)):
+                if s:
+                    curves[scene][key].append((s["bytes"] / MIB, s["psnr"]))
+    lines += ["", "| scene | 点数（公式 / 対策） | BD-rate 対策 vs 公式int | BD-rate 対策 vs 論文float（参考） "
+              "| BD-rate 公式int vs 論文float（参考） |", "|---|---|---|---|---|"]
+    bd = {}
+    for scene, c in curves.items():
+        paper = sorted((r["size_mib"], r["psnr"]) for (d, s, _), r in paper_values("float_30k").items()
+                       if (d, s) == ("deep_blending", scene))
+        value = lambda ref, test: (bd_rate(*zip(*ref), *zip(*test)) if len(ref) >= 2 and len(test) >= 2 else None)
+        bd[scene] = value(c["official"], c["arm"])
+        fmt = lambda v: "—" if v is None else f"{v:+.2f}%"
+        lines.append(f"| {scene} | {len(c['official'])} / {len(c['arm'])} | {fmt(bd[scene])} "
+                     f"| {fmt(value(paper, c['arm']))} | {fmt(value(paper, c['official']))} |")
+    complete = all(len(c["official"]) == len(c["arm"]) == len(STAGE2_LAMBDAS) for c in curves.values())
+    if not complete or any(v is None for v in bd.values()):
+        return lines + ["", "- H3の判定：両シーンの5点が揃ってから（事前規則）", ""]
+    mean_bd = float(np.mean(list(bd.values())))
+    collapsed = [p for p in points if p["final_collapse"]]
+    healthy = [p for p in points if not p["final_collapse"]]
+    # with no finally-collapsed official point the robustification outcome does not apply (E004 note)
+    robust = (bool(collapsed) and all(p["ratio"] <= ROBUST_SAVING and p["dpsnr"] >= ROBUST_DPSNR for p in collapsed)
+              and all(p["ratio"] <= ROBUST_RATIO and p["dpsnr"] >= ROBUST_DPSNR for p in healthy))
+    lines += ["", f"- 2シーン平均のBD-rate（対策 vs 公式int）：{mean_bd:+.2f}%"]
+    if mean_bd <= H3_GO:
+        lines.append("- H3（事前規則）：**一般的な改善**（平均 ≤ −5%）")
+    elif robust:
+        lines.append("- H3（事前規則）：**崩壊時だけ効く頑健化**（一般的な改善とは主張しない）")
+    else:
+        lines.append("- H3（事前規則）：一般的な改善・頑健化のどちらの条件も満たさない")
+    worse = [scene for scene, v in bd.items() if v > H3_WORSE]
+    if worse:
+        lines.append(f"- BD-rate > +{H3_WORSE:g}% のシーン：{', '.join(worse)}（悪化あり、原因を調べる）")
+    lines.append(f"- 公式int版の最終崩壊：{len(collapsed)}/{len(points)}点")
+    return lines + [""]
+
+
+def e004_table() -> str:
+    lines, selection = stage1()
+    lines += stage2(selection["arm"]) if selection else ["### Stage 2", "", "- Stage 1の選択待ち", ""]
     return "\n".join(lines) + "\n"
 
 
 def main():
     replace_block(NOTES / "E003_qat_latent_collapse.md", e003_table())
-    replace_block(NOTES / "E004_collapse_free_qat.md", e004_stage1_table())
+    replace_block(NOTES / "E004_collapse_free_qat.md", e004_table())
     print("updated E003 and E004 tables")
 
 

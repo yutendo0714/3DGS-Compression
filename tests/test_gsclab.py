@@ -222,3 +222,35 @@ def test_metric_slopes_have_the_sign_of_better_quality_costing_more_bits():
     assert float_slope("deep_blending", "playroom", 0.2746, "lpips") < 0
     assert secant_slope("deep_blending", "playroom", 0.004, "psnr") > 0
     assert secant_slope("mipnerf360", "bicycle", 0.002, "lpips") < 0
+
+
+def test_e004_stage2_applies_the_pre_registered_h3_outcomes(monkeypatch, tmp_path):
+    from gsclab.analysis import latent_collapse as lc
+
+    sizes = {"0.001": 3.0e6, "0.002": 2.2e6, "0.004": 1.5e6, "0.008": 0.95e6, "0.016": 0.6e6}
+    psnrs = {"0.001": 31.2, "0.002": 31.1, "0.004": 30.9, "0.008": 30.6, "0.016": 30.2}
+
+    def run(arm_scale, collapsed_scale):
+        values = {}
+        for scene in ("playroom", "drjohnson"):
+            for lam in lc.STAGE2_LAMBDAS:
+                collapsed = scene == "playroom" and lam == "0.004"
+                official, mine = tmp_path / scene / f"o{lam}", tmp_path / scene / f"a{lam}"
+                for d in (official, mine):
+                    d.mkdir(parents=True, exist_ok=True)
+                values[official] = {"psnr": psnrs[lam], "bytes": sizes[lam], "latent": 0 if collapsed else 1e5}
+                scale = collapsed_scale if collapsed else arm_scale
+                values[mine] = {"psnr": psnrs[lam], "bytes": sizes[lam] * scale, "latent": 1e5}
+        monkeypatch.setattr(lc, "stage2_points", lambda arm, scene: {
+            lam: (tmp_path / scene / f"o{lam}", tmp_path / scene / f"a{lam}") for lam in lc.STAGE2_LAMBDAS})
+        monkeypatch.setattr(lc, "summary", lambda d: values[d])
+        monkeypatch.setattr(lc, "paired_dpsnr", lambda a, b: (0.0, 0.01))
+        monkeypatch.setattr(lc, "collapse_state", lambda d: "なし")
+        monkeypatch.setattr(lc, "wandb_links", dict)
+        monkeypatch.setattr(lc, "ROOT", tmp_path)
+        return "\n".join(lc.stage2("F2"))
+
+    assert "**一般的な改善**" in run(0.94, 0.94)
+    assert "**崩壊時だけ効く頑健化**" in run(1.0, 0.85)
+    worse = run(1.05, 1.05)
+    assert "どちらの条件も満たさない" in worse and "悪化あり" in worse
