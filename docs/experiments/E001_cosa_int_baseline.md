@@ -31,6 +31,9 @@
 - **drjohnson λ=0.004（2026-11-02）**：29.553 dB / 1.669 MiB（1,750,595 B、110,847 anchors）。論文QAT値（29.726 dB / 1.852 MiB）に対し −0.17 dB / −9.9%（同じ曲線上の低レート側の点に近い。1点のみなのでBDは未算出）。
   - latentは**部分的に生存**：latent coding scale 0.32（30K）、4チャネル中0・1が31.4 kB・41.4 kB（全体の4.2%）、2・3は全シンボル0。observer値域はlatent側と幾何文脈側が同程度（±25 vs 0〜32）で、playroomのような文脈の潰れは無い（[E003](E003_qat_latent_collapse.md)の追記参照）。
   - 2026-11-03追記：学習途中では崩壊していた（latent coding scale 5Kで2.2e-4、17Kで0.05以上へ回復）。「部分的に生存」は遅い回復の結果と考えられる。公式int設定のrunはこれまで全て2.5〜5K時点で崩壊状態にあり（E003の追記）、各runの状態は下表の「latent（全体比、崩壊）」列に記録する。
+- **bicycle λ=0.002（2026-11-03）**：24.733 dB / 3.959 MiB（4,150,854 B、255,949 anchors。学習開始時は993,097）。論文QAT値（25.100 dB / 6.400 MiB）に対し −0.37 dB / −38.1%で、再現目安から大きく外れる。ただし論文曲線上の同サイズの点（λ=0.004と0.002の点の間の対数線形補間）と比べると、float曲線に対してPSNR −0.03 dB（SSIM −0.007、LPIPS +0.013）、QAT曲線に対して −0.10 dB（SSIM −0.015、LPIPS +0.022）。同じλでも論文より低レート側の点に落ちている。1点だけなので、判断は5点曲線（Phase B）で行う。
+  - latentは一時崩壊（5Kでscale 1.8e-4、12Kで回復）、最終latent 3.95%（チャネル0・1のみ）。
+  - 学習秒14,401はGPU共有下の値（計時は比較に使わない）。
 
 ## 結果
 
@@ -47,6 +50,7 @@ latent崩壊：最終＝latent 4本が全体の0.5%未満（E003の定義）、�
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | deep_blending | drjohnson | 0.004 | 29.553 | 0.9018 | 0.2729 | 1.669 | 29.726 | 1.852 | -0.172 | -9.9% | 4.16%、一時：17Kで回復 | 7519 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qou1p5lb) |
 | deep_blending | playroom | 0.004 | 30.907 | 0.9084 | 0.2746 | 1.495 | 30.966 | 1.440 | -0.060 | +3.8% | 0.01%、最終 | 3191 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/02tcewdz) |
+| mipnerf360 | bicycle | 0.002 | 24.733 | 0.6921 | 0.3494 | 3.959 | 25.100 | 6.400 | -0.367 | -38.1% | 3.95%、一時：12Kで回復 | 14401 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/tnsvg1g4) |
 
 ### シーン別BD（論文QAT値を基準、PCHIP、2点以上の共通区間）
 
@@ -65,4 +69,5 @@ latent崩壊：最終＝latent 4本が全体の0.5%未満（E003の定義）、�
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | deep_blending | drjohnson | 0.004 | 9.1 | 4.2 | 35.8 | 29.9 | 3.8 | 4.8 | 10.2 | 2.2 | 65.7 |
 | deep_blending | playroom | 0.004 | 8.4 | 0.0 | 47.3 | 25.2 | 3.3 | 4.2 | 9.3 | 2.5 | 72.4 |
+| mipnerf360 | bicycle | 0.002 | 10.7 | 4.0 | 47.2 | 20.0 | 2.6 | 4.7 | 10.0 | 0.9 | 67.2 |
 <!-- results:end -->

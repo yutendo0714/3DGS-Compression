@@ -38,12 +38,13 @@ G2の暫定Go基準（同PSNRで実全体レート −5%）に届き得るかを
 |---|---|---|---|---|---|---|---|---|---|---|
 | deep_blending | drjohnson | E001/int_lmb0.004 | 1,750,595 | 110,847 | 4.2 | 0.82+1.63 = **2.45** | **0.09**（8³, M=16） | 1.86+1.74 = **3.60** | 0.29 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8wqa4hcu) |
 | deep_blending | playroom | E001/int_lmb0.004 | 1,567,792 | 81,074 | 0.0 | 2.77+0.48 = **3.25** | **2.13**（8³, M=64） | 1.72+1.35 = **3.06** | 1.39 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/28q610o0) |
+| mipnerf360 | bicycle | E001/int_lmb0.002 | 4,150,854 | 255,949 | 4.0 | 0.72+0.51 = **1.23** | **-0.30**（16³, M=16） | 1.50+0.46 = **1.96** | 0.17 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/j9bf3r2m) |
 
 判定（事前固定の規則：上限 < 5% → no-go）：
-- **Orbit**：drjohnson no-go, playroom no-go
-- **ReCo-A**：drjohnson no-go, playroom no-go
-- **Set**：drjohnson no-go, playroom no-go
-- G1の必須シーンのうち未完了：bicycle, garden（揃うまで最終判定はしない）
+- **Orbit**：drjohnson no-go, playroom no-go, bicycle no-go
+- **ReCo-A**：drjohnson no-go, playroom no-go, bicycle no-go
+- **Set**：drjohnson no-go, playroom no-go, bicycle no-go
+- G1の必須シーンのうち未完了：garden（揃うまで最終判定はしない）
 
 #### 参考：G1対象外のrun（事前登録の母集団＝E001の公式int版ではない。判定には使わない）
 
@@ -93,7 +94,28 @@ G2の暫定Go基準（同PSNRで実全体レート −5%）に届き得るかを
 - 特徴の予測σの中央値0.64 symbol、σ>2は1.0%、ゼロシンボル61%（playroomより低レート寄り）。チャネル1が歪み寄与の最大（他チャネルの2〜5倍）で、ステップ再配分の上限はplayroomより大きいが、それでも1.6%。
 - K分布 [0, 41720, 21333, 19260, 15209, 9137, 4186, 2, 0, 0, 0]（平均2.47）。slot 0・4・8・9はほぼ不使用、slot 5が78%。slot平均位置の分離はslot内ばらつきの0.34倍。
 
-暫定：2シーンとも3案の上限が5%未満。G1の判定はbicycle・gardenの結果が揃ってから行う（事前の規則通り）。
+### mipnerf360/bicycle、int λ=0.002（G1必須シーン、[W&B](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/j9bf3r2m)、`outputs/E002/mipnerf360/bicycle/int_lmb0.002/pilot0.json`）
+
+全体 4,150,854 B、255,949 anchors、復号後PSNR 24.733 dB（テスト25視点）。rANSの実長/モデル予測ビットは0.9998〜1.0004（ほぼ全シンボル0のlatentチャネル2・3を除く）。
+
+| 量 | 値 | 全体に対する上限 |
+|---|---|---|
+| 量子化の画質損失（全属性を未量子化へ） | +0.107 dB（特徴 +0.066、Gaussスケール +0.023、offset +0.011、位置スケール +0.005） | — |
+| **Orbit** 標準化残差のTC | 0.94 bits/anchor（特徴streamは61.2 bits/anchor） | 0.72% |
+| **Orbit** ステップ再配分（高レート理論） | 0.66 bits/anchor、チャネル別歪み寄与 max/min 2.58、AM/GM 1.029 | 0.51% |
+| **ReCo-A** k-means平均シフトoracle | 全設定で正味は負（最良は16³ブロック・M=16） | −0.30% |
+| **Set** slotラベル情報 H(pattern)−H(K) | 3.31 − 1.36 = 1.94 bits/anchor | 1.50% |
+| **Set** 順序情報の上界 Σlog2(K!) | offset streamの2.32% | 0.46% |
+
+補足：
+- latentは学習途中で一時崩壊し12Kで回復（E003の追記）。最終的にチャネル0・1が生きていて（78.0 kB + 85.9 kB、全体の3.95%）、2・3はほぼ全シンボル0。
+- 特徴の予測σの中央値1.18 symbol、σ>2は32.9%、ゼロシンボル52%（deep_blendingの2シーンより高レート寄り）。特徴streamが全体の47.2%、offsetが20.0%。
+- anchorは疎で、ブロックあたり平均1.06（4³）〜1.90（32³）個。k-means oracleはどのブロック・Mでも索引のコストが特徴ビットの減少を上回る。
+- K分布 [0, 165468, 58234, 26742, 4894, 565, 41, 5, 0, 0, 0]（平均1.50）。slot 5が75%、slot 3が36%、他は17%以下。slot平均位置の分離はslot内ばらつきの0.13倍。
+- 探索的診断：2パス空間文脈はk=8で正味 −0.17%（R²平均0.035）。異属性文脈は線形予測で正味最大0.20%。チャネル別ステップの実測（追加分析4と同じ方法）はα=0.25で −0.46%、0.5で +1.24%、1.0で +1.61%（単一ステップ比のBD-rate）。感度の裾はplayroom `qat5k`より軽い（上位20 anchorの占める割合 中央値8.9%）。
+- 特徴ステップを一様に変えたときの傾き（model bits、indexを付け替えた推定）：β=0.9で +2.69%・+0.011 dB、β=1.12で −2.87%・−0.014 dB（0.1 dBあたり20〜25%）。論文float曲線のこの付近の傾き（0.1 dBあたり12〜17%）より高く、playroom `qat5k`（約6.5%）とは逆向き。実bitstreamでの検証はE005で行う（この観察で基準は変えない）。
+
+暫定：3シーン（G1必須のplayroom・bicycle、追加のdrjohnson）とも3案の上限が5%未満。G1の判定はgardenの結果が揃ってから行う（事前の規則通り）。
 
 ### 追加分析（事後・探索的、G1の判定には使わない。2026-11-02 22:00、bicycle・gardenの結果を見る前に記録）
 
@@ -106,7 +128,7 @@ E003で、E001の公式int版はlatentが崩壊（playroom）または部分崩�
    - その少数anchorでは、rasterizerのbackwardが非決定的（同一入力の2回のbackwardで最大勾配が22.8と30.7、他のanchorは相対1e-4で一致。forwardは完全一致）。
    - よってチャネル別の歪み寄与とAM/GMは外れ値の数値誤差に支配される。分散が大きいほどAM/GMは大きく出るので、G1表のステップ上限は過大側に偏る。
 4. **ステップ再配分を実測した**（学習なし。特徴をチャネル別ステップ Δ·β·c_j, c_j ∝ s_j^(−α/2)（s_jは各anchorの値をチャネル内99.9%点で打ち切った感度）で再量子化し、同じ確率モデルで符号化し直して描画。αごとにβを振ってRD曲線を作り、単一ステップ（α=0）とBD-rate比較）：α=0.25で +0.21%、0.5で +0.98%、1.0で +0.57%（打ち切りなしの感度では +0.55%、+2.8%、+6.0%）。**チャネル別ステップは利得を生まない**。
-5. 属性間のステップ配分（[`gsclab.probes.posthoc`](../../src/gsclab/probes/posthoc.py)、`outputs/E002/deep_blending/playroom/int_lmb0.004_qat5k/posthoc.json`）：特徴・offset・Gaussスケールのステップを個別に±10〜25%動かした局所的なRD傾きは属性間でほぼ揃っており、配分を変えて得られるのは同PSNRで0.6%未満。 一方、どの属性のステップを細かくしても、λを変えて学習し直したRD曲線（論文float、playroom付近で 0.1 dBあたり約18%）より少ないレート増でPSNRが上がる（特徴：0.1 dBあたり約6.5%、Gaussスケール：約3%）。学習の歪み項がL1+D-SSIMでPSNR（MSE）と異なるためと考えられ、符号化時にPSNR向けにステップを細かくすれば同PSNRで数%得られる可能性があるが、SSIM・LPIPSとのトレードオフになり得るので提案3案とは別の論点として扱う（未検証）。
+5. 属性間のステップ配分（[`gsclab.probes.posthoc`](../../src/gsclab/probes/posthoc.py)、`outputs/E002/deep_blending/playroom/int_lmb0.004_qat5k/posthoc.json`）：特徴・offset・Gaussスケールのステップを個別に±10〜25%動かした局所的なRD傾きは属性間でほぼ揃っており、配分を変えて得られるのは同PSNRで0.6%未満。 一方、どの属性のステップを細かくしても、λを変えて学習し直したRD曲線（論文float、playroom付近で 0.1 dBあたり約18%）より少ないレート増でPSNRが上がる（特徴：0.1 dBあたり約6.5%、Gaussスケール：約3%）。学習の歪み項がL1+D-SSIMでPSNR（MSE）と異なるためと考えられ、符号化時にPSNR向けにステップを細かくすれば同PSNRで数%得られる可能性があるが、SSIM・LPIPSとのトレードオフになり得るので提案3案とは別の論点として扱う（未検証）。（2026-11-03：[E005](E005_encode_time_steps.md)で実bitstream・3指標・4 runで検証した。一般的な利得ではなく、playroomだけのPSNR上の効果で、そこでもLPIPSではλ曲線より悪い）
 6. **anchor単位の事後枝刈り**（同じ`posthoc`、同じ出力）：各anchorの寄与を学習視点（1/4間引き）でのαブレンディング重みの総和（LightGaussianの重要度と同じ量。色に加えたanchorごとのバイアスに対する描画和の勾配として厳密に計算）で測り、重み/ビット の小さい順に除いてテスト視点で評価した。COSAの文脈はanchor単位なので、残りのanchorの符号長は変わらない（octreeは平均で按分）。2%除去で −1.89%・−0.038 dB、5%で −4.64%・−0.171 dB（ランダム除去は2%で −0.111 dB）。0.1 dBあたり約5%のレート削減で、λ曲線（約18%）よりはるかに非効率。寄与0のanchorは398個（0.46%）だけ。**学習後のanchor集合はRD的に無駄が少ない**。（一次近似の「除去の影響」（不透明度倍率の勾配）で順位付けすると、停留点では勾配の符号がほぼ雑音なのでランダムより悪かった：2%除去で −1.86 dB。）
 
 G1への影響：Orbitの判定量（回転TC＋ステップ上限）は事前登録どおり計算・報告するが、ステップ上限は上記3の理由で再現性がないため、bicycle・gardenで5%を超えた場合もその数値だけでは利得の存在を示さない（規則上は「no-goではない」となりPilot 1へ進む。その場合のPilot 1はチャネル別ステップの学習で、上記4の実測がその前段の証拠になる）。
