@@ -1,6 +1,6 @@
 # E008：ReCo-R — latent・offset・Gaussスケールの共有構造（学習なし）
 
-- 作成：2026-11-03 01:30（目的・仮説・判定基準は結果を見る前に固定） / 状態：Stage A 実行待ち（tmux `e008`、E006・E007の後）
+- 作成：2026-11-03 01:30（目的・仮説・判定基準は結果を見る前に固定） / 状態：Stage A完了（H8不成立）、Stage Bは健全な高レート点を待つ
 - W&B：group `E008`（job_type `analysis`）
 - 位置付け：[研究計画 §4b（Phase 1R）](../RESEARCH_PLAN.md)。G1（[E002](E002_pilot0_headroom.md)）の判定は変えない。
 
@@ -30,7 +30,38 @@ G1で測ったReCoは、特徴の残差に対する平均シフト型prototype�
 
 ReCoが主張する高PSNR側（λ=0.001）の健全なモデル（E004 Stage 2の曲線）で、E002のPilot 0とStage Aを実行する。
 
+## 結論（Stage A、2026-11-03 01:47）
+
+- **判定：候補streamなし、H8不成立**。
+- prototype oracleは、latent・offset・Gaussスケールのどのstreamでも、どのMとどの割当て（要素ごと・8³・16³ブロック）でも正味が負（−0.3〜−11.7%）。平均シフトで減る符号長より、indexと辞書のコストが大きい。latentの2パス空間文脈は +0.09〜+0.31% で、小さいがプラス。
+- 解釈：COSAの文脈（幾何文脈＋latent）を条件にした後の残差には、特徴（E002）を含めてどのstreamにも、まとめて送れる共通構造（クラスタ）が残っていない。
+- 否定されたこと：ReCoの「共通構造を一度送り、各anchorは差分だけ送る」を、残差の平均シフトとして使う形は、どのstreamでも健全なモデルに余地がない。
+- 残ること：
+  - (a) 提案が主張する高PSNR側（Stage B、E004 Stage 2の健全な曲線のλ=0.001で実行する）。
+  - (b) 提案のStage B（繰り返す物体をinstanceとして送り、anchorと座標の数そのものを減らす）。これは残差の符号化の改善ではないので、ここのoracleでは上限が出ない。繰り返す物体のあるシーンが前提になる。
+  - (c) latentの空間文脈（+0.3%まで）は、他の再定式化と組み合わせる小さな成分として記録する（1%の下限には届かない）。
+
 ## 結果
 
 <!-- results:start -->
+### Stage A 集計（`python -m gsclab.analysis.phase1r` が自動生成。値は全体ビットに対する正味の削減%）
+
+| run | stream | 全体比 | prototype 要素ごと（M=16/64/256） | 8³ブロック | 16³ブロック | 2パス空間文脈（k=1/4/8） | 最良 | W&B |
+|---|---|---|---|---|---|---|---|---|
+| E001/deep_blending/drjohnson/int_lmb0.004 | anchor_latent | 4.2% | -2.12 / -3.53 / -5.23 | -1.00 / -1.69 / -2.24 | -0.38 / -0.71 / -1.11 | +0.09 / +0.13 / +0.13 | **+0.13** | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/j649vtrs) |
+| E001/deep_blending/drjohnson/int_lmb0.004 | offset | 29.9% | -4.43 / -7.44 / -11.13 | -0.68 / -1.17 / -1.97 | -0.34 / -0.55 / -0.93 | — | **-0.34** | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/j649vtrs) |
+| E001/deep_blending/drjohnson/int_lmb0.004 | gaussian_scaling | 10.2% | -1.92 / -3.15 / -4.68 | -0.87 / -1.52 / -2.39 | -0.32 / -0.60 / -1.05 | — | **-0.32** | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/j649vtrs) |
+| E003/deep_blending/playroom/int_lmb0.004_qat5k | anchor_latent | 9.5% | -1.88 / -3.05 / -4.47 | -1.07 / -1.88 / -2.90 | -0.56 / -0.96 / -1.55 | +0.23 / +0.31 / +0.31 | **+0.31** | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/22cosq54) |
+| E003/deep_blending/playroom/int_lmb0.004_qat5k | offset | 28.5% | -5.47 / -8.22 / -11.71 | -1.07 / -1.68 / -2.59 | -0.68 / -1.00 / -1.52 | — | **-0.68** | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/22cosq54) |
+| E003/deep_blending/playroom/int_lmb0.004_qat5k | gaussian_scaling | 9.1% | -1.95 / -3.15 / -4.69 | -1.28 / -2.13 / -3.25 | -0.74 / -1.22 / -1.91 | — | **-0.74** | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/22cosq54) |
+| E003/deep_blending/playroom/int_lmb0.004_seed1 | anchor_latent | 6.8% | -1.95 / -3.35 / -4.91 | -1.16 / -2.10 / -3.20 | -0.54 / -1.04 / -1.72 | +0.19 / +0.26 / +0.26 | **+0.26** | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/xbr5tl7c) |
+| E003/deep_blending/playroom/int_lmb0.004_seed1 | offset | 28.9% | -4.57 / -7.72 / -11.55 | -0.82 / -1.50 / -2.55 | -0.46 / -0.84 / -1.44 | — | **-0.46** | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/xbr5tl7c) |
+| E003/deep_blending/playroom/int_lmb0.004_seed1 | gaussian_scaling | 10.6% | -1.84 / -3.16 / -4.79 | -1.12 / -1.99 / -3.15 | -0.53 / -0.99 / -1.70 | — | **-0.53** | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/xbr5tl7c) |
+| E001/mipnerf360/bicycle/int_lmb0.002 | anchor_latent | 4.0% | -2.06 / -3.41 / -5.03 | -1.71 / -2.79 / -3.31 | -1.35 / -2.23 / -2.79 | +0.05 / +0.08 / +0.09 | **+0.09** | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6xwvmyze) |
+| E001/mipnerf360/bicycle/int_lmb0.002 | offset | 20.0% | -3.46 / -4.50 / -6.58 | -2.10 / -2.33 / -3.57 | -1.80 / -1.82 / -2.82 | — | **-1.80** | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6xwvmyze) |
+| E001/mipnerf360/bicycle/int_lmb0.002 | gaussian_scaling | 10.0% | -1.78 / -2.95 / -4.40 | -1.43 / -2.43 / -3.70 | -1.07 / -1.84 / -2.86 | — | **-1.07** | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6xwvmyze) |
+
+- 候補stream（1%以上が3/4 run以上）：なし
+- 候補streamの合計：—
+- H8（合計 ≥ 5% が3/4 run以上）：不成立
 <!-- results:end -->

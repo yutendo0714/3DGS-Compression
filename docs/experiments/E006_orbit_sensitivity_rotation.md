@@ -1,6 +1,6 @@
 # E006：Orbit-R — 描画感度に合わせた回転＋方向別ステップ（学習なしの実測）
 
-- 作成：2026-11-03 01:20（目的・仮説・判定基準は結果を見る前に固定） / 状態：実行中（tmux `e006`）
+- 作成：2026-11-03 01:20（目的・仮説・判定基準は結果を見る前に固定） / 状態：完了（H6不成立）
 - W&B：group `E006`（job_type `analysis`）
 - 位置付け：[研究計画 §4b（Phase 1R）](../RESEARCH_PLAN.md)。G1（[E002](E002_pilot0_headroom.md)）の判定は変えない。
 
@@ -34,6 +34,15 @@ G1でOrbitは「相関除去の回転（標準化残差のTC）」と「対角�
 - −2%は学習を伴うPilotへ進むかのふるい分けの基準で、最終的な主張の基準（−5%）は変えない。
 - 前提：基準系（U = I、β = 1）のmodel bitsが元の特徴streamのmodel bitsと一致し（相対1e-6以内）、描画PSNRが元のrunと一致すること（差 < 0.001 dB）。満たさなければ判定しない。
 
+## 結論（2026-11-03 01:45）
+
+- **判定：H6不成立（0/4）**。基準系の確認（model bits・PSNRの一致）は4 runとも満たした。
+- drjohnsonでは感度回転＋配分（α=1）が3指標とも小幅に改善した（PSNR −1.66%、SSIM −0.60%、LPIPS −0.45%）が、−2%に届かない。playroomの2 run（+1.4〜+5.4%）とbicycle（+6.5%）は悪化した。相関除去のKLT回転も悪化した（+0.3〜+5.2%）。
+- 原因：全anchor共通の回転では、anchorごとにσの形（チャネル間の大小）が違うため、回転後の残差を因子化モデルで符号化するコスト（混合コスト）が配分利得と同程度以上になる（高レート理論で配分利得4.3〜4.7%、混合コスト3.5〜7.4%）。低レート側では配分利得の実現も不完全。
+- 事前規則による結論：**全anchor共通の基底では、回転と配分を同時に選んでも学習なしで余地は見えない**。
+- 注記：事前に書いた「Orbitに残るのは学習経路の違いだけ」は、全anchor共通の基底（描画MLPへ吸収できるゲージ）という前提での記述だった。
+- 次の可能性（別の仮説として[E009](E009_orbit_adaptive_basis.md)で事前登録）：復号器はanchorごとのσ（COSAの文脈予測）を持つので、σと全体の感度Sからanchorごとに感度で白色化した基底を作れる。この基底では各成分が独立になり、構成上、混合コストが0になる。高レート理論での利得は (C/2)·log₂(AM/GM(Sの固有値)) で、σに依存せず4 runで4.3〜4.7%。
+
 ## 結果
 
 <!-- results:start -->
@@ -43,6 +52,10 @@ BD-rateは基準（U = I、単一ステップ、βで振った5点）の曲線�
 
 | run | 系 | 追加ビット | BD-rate PSNR | BD-rate SSIM | BD-rate LPIPS | W&B |
 |---|---|---|---|---|---|---|
+| E001/deep_blending/drjohnson/int_lmb0.004 | klt | 16,384 | +1.19% | +0.52% | -0.03% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8lnatkl6) |
+| E001/deep_blending/drjohnson/int_lmb0.004 | sensitivity | 16,384 | -0.04% | +1.48% | +0.34% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8lnatkl6) |
+| E001/deep_blending/drjohnson/int_lmb0.004 | sensitivity_a0.5 | 16,896 | -1.40% | -0.28% | -0.90% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8lnatkl6) |
+| E001/deep_blending/drjohnson/int_lmb0.004 | sensitivity_a1 | 16,896 | -1.66% | -0.60% | -0.45% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8lnatkl6) |
 | E003/deep_blending/playroom/int_lmb0.004_qat5k | klt | 16,384 | +3.73% | +2.32% | +2.89% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rrika8tf) |
 | E003/deep_blending/playroom/int_lmb0.004_qat5k | sensitivity | 16,384 | +3.59% | +3.27% | +3.41% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rrika8tf) |
 | E003/deep_blending/playroom/int_lmb0.004_qat5k | sensitivity_a0.5 | 16,896 | +3.12% | +1.47% | +1.19% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rrika8tf) |
@@ -51,13 +64,20 @@ BD-rateは基準（U = I、単一ステップ、βで振った5点）の曲線�
 | E003/deep_blending/playroom/int_lmb0.004_seed1 | sensitivity | 16,384 | +1.70% | +1.08% | +2.80% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o7kmg6oh) |
 | E003/deep_blending/playroom/int_lmb0.004_seed1 | sensitivity_a0.5 | 16,896 | +1.64% | -0.36% | +1.44% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o7kmg6oh) |
 | E003/deep_blending/playroom/int_lmb0.004_seed1 | sensitivity_a1 | 16,896 | +1.37% | -0.36% | +1.61% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o7kmg6oh) |
+| E001/mipnerf360/bicycle/int_lmb0.002 | klt | 16,384 | +5.21% | +3.63% | +4.24% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3k8szjbh) |
+| E001/mipnerf360/bicycle/int_lmb0.002 | sensitivity | 16,384 | +7.42% | +4.34% | +4.08% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3k8szjbh) |
+| E001/mipnerf360/bicycle/int_lmb0.002 | sensitivity_a0.5 | 16,896 | +6.46% | +2.55% | +3.27% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3k8szjbh) |
+| E001/mipnerf360/bicycle/int_lmb0.002 | sensitivity_a1 | 16,896 | +6.49% | +2.57% | +2.79% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3k8szjbh) |
 
 高レート理論の参考値（全体比%、判定に使わない）と前提の確認：
 
 | run | 感度の固有値 max/min | 対角 max/min | 配分利得（固有基底） | 配分利得（対角） | 混合コスト（感度基底） | 混合コスト（KLT） | 基準系の一致 |
 |---|---|---|---|---|---|---|---|
+| E001/deep_blending/drjohnson/int_lmb0.004 | 14.7 | 5.6 | 4.69 | 1.50 | 4.55 | 3.20 | yes |
 | E003/deep_blending/playroom/int_lmb0.004_qat5k | 13.0 | 2.2 | 4.31 | 0.36 | 3.66 | 3.00 | yes |
 | E003/deep_blending/playroom/int_lmb0.004_seed1 | 12.8 | 2.8 | 4.39 | 0.65 | 3.54 | 3.06 | yes |
+| E001/mipnerf360/bicycle/int_lmb0.002 | 16.4 | 3.2 | 4.73 | 0.73 | 7.44 | 7.34 | yes |
 
-- 判定：対象4 runが揃ってから（未完了：E001/deep_blending/drjohnson/int_lmb0.004, E001/mipnerf360/bicycle/int_lmb0.002）
+- 最良系（PSNR BD-rate最小）：playroom/int_lmb0.004_qat5k sensitivity_a0.5、playroom/int_lmb0.004_seed1 sensitivity_a1、drjohnson/int_lmb0.004 sensitivity_a1、bicycle/int_lmb0.002 sensitivity_a0.5
+- H6（PSNR BD-rate ≤ -2%、SSIM・LPIPS ≤ 0 が3/4 run以上）：不成立（0/4）
 <!-- results:end -->

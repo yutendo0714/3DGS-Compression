@@ -312,3 +312,25 @@ def test_prototype_oracle_pays_for_indices_and_finds_clustered_residuals():
     gain = prototype_oracle(clustered, levels, owner, coords, total)["16"]["per_element"]
     none = prototype_oracle(noise, levels, owner, coords, total)["16"]["per_element"]
     assert gain > 0 and none < 0
+
+
+def test_adaptive_basis_is_cosa_coding_when_the_sensitivity_is_isotropic_and_inverts_with_fine_steps():
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+    from gsclab.probes import pilot0
+    from gsclab.probes.orbit_adaptive import adaptive_coding, whitening
+
+    ensure_cosa_importable()
+    generator = torch.Generator(device="cuda").manual_seed(0)
+    sigma = torch.rand(300, 6, device="cuda", dtype=torch.float64, generator=generator) * 4 + 0.5   # distinct per channel
+    residual = torch.randn(300, 6, device="cuda", dtype=torch.float64, generator=generator) * sigma
+    w, w_inv = whitening(torch.eye(6, dtype=torch.float64, device="cuda") * 3.0, 1.0)
+    bits, reconstructed = adaptive_coding(residual, sigma, w, w_inv, 1.0)
+    assert torch.allclose(reconstructed, residual.round())
+    assert float(bits.sum()) == pytest.approx(float(pilot0.model_bits(residual.round(), pilot0.nearest_level(sigma)).sum()), rel=1e-6)
+    a = torch.randn(6, 6, dtype=torch.float64, device="cuda", generator=generator)
+    w, w_inv = whitening(a @ a.T + 0.5 * torch.eye(6, dtype=torch.float64, device="cuda"), 1.0)
+    assert torch.allclose(w @ w_inv, torch.eye(6, dtype=torch.float64, device="cuda"), atol=1e-9)
+    assert abs(float(torch.linalg.det(w)) - 1.0) < 1e-9
+    _, fine = adaptive_coding(residual, sigma, w, w_inv, 1e-5)
+    assert torch.allclose(fine, residual, atol=1e-3)
