@@ -40,6 +40,7 @@ runs：`xint_lmb0.004_round_seed0`、`xint_lmb0.004_round_seed1`、`int_lmb0.004
 ### Stage 2：deep_blending 2シーンのRD曲線
 
 - 選んだ対策で playroom・drjohnson の残り4点（λ = 0.001, 0.002, 0.008, 0.016）を学習し、λ=0.004（Stage 1／E004 drjohnson追加run）と合わせて5点の曲線にする。公式int版の5点はE001（Phase B）。
+- 投入：`scripts/train/queue_E004_stage2.sh F1|F2`（引数はStage 1の選択規則の結果。λ=0.004のplayroomはStage 1のseed 0 run）。
 - **H3の判定**：シーン別BD-rate（対策 vs 公式int、PCHIP、共通PSNR区間）について
   - 2シーンの平均が −5%以下 → 「一般的な改善」として採用（研究計画のGo基準と同じ −5%）。
   - −5%より大きいが、公式int版が崩壊した点で生のサイズが5%以上小さく（ΔPSNR ≥ −0.05 dB）、崩壊しなかった点で生のサイズ比 ≤ 1.02 かつ ΔPSNR ≥ −0.05 dB → 「崩壊時だけ効く頑健化」として記録（一般的な改善とは主張しない）。
