@@ -48,3 +48,4 @@ scripts/train/tmux_run.sh baselines scripts/train/queue_E000_E001_baselines.sh
 | E004 | 崩壊しないQAT：原因除去（丸めlatent文脈）とスケジュール変更、一般性 | Stage 1実行中 | [E004_collapse_free_qat.md](experiments/E004_collapse_free_qat.md) |
 | E005 | 符号化時のステップ調整（学習後β、実bitstream、PSNR/SSIM/LPIPS） | 完了：余地なし（H5不成立。playroomだけのPSNR上の効果） | [E005_encode_time_steps.md](experiments/E005_encode_time_steps.md) |
 | E006 | Orbit-R：描画感度に合わせた回転＋方向別ステップ（学習なし、Phase 1R） | 実行中 | [E006_orbit_sensitivity_rotation.md](experiments/E006_orbit_sensitivity_rotation.md) |
+| E007 | Set-R：同じanchor内のoffset集合の相関（学習なし、Phase 1R） | 実行待ち | [E007_set_offset_geometry.md](experiments/E007_set_offset_geometry.md) |

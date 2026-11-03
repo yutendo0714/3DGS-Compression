@@ -273,3 +273,19 @@ def test_rotated_coding_is_cosa_coding_in_the_identity_basis_and_inverts_with_fi
     q, _ = torch.linalg.qr(torch.randn(8, 8, dtype=torch.float64, device="cuda", generator=generator))
     _, fine = rotated_coding(residual, sigma, q, torch.full((8,), 1e-4, dtype=torch.float64, device="cuda"))
     assert torch.allclose(fine, residual, atol=1e-3)
+
+
+def test_intra_anchor_inputs_only_use_offsets_decoded_before_the_slot():
+    import torch
+    from gsclab.probes.set_offsets import intra_anchor_inputs
+
+    mask = torch.tensor([[1, 0, 1], [0, 1, 1]], dtype=torch.bool, device="cuda")
+    values = torch.arange(18, dtype=torch.float32, device="cuda").reshape(2, 3, 3) + 1
+    z = torch.full((4, 3), 7.0, device="cuda")
+    position = torch.zeros(2, 3, device="cuda")
+    inputs, anchor, has_earlier = intra_anchor_inputs(mask, values * mask[:, :, None], z, position)
+    assert anchor.tolist() == [0, 0, 1, 1] and has_earlier.tolist() == [False, True, False, True]
+    previous_values = inputs[:, :9].reshape(4, 3, 3)
+    assert torch.equal(previous_values[1, 0], values[0, 0]) and previous_values[1, 1:].abs().sum() == 0
+    assert torch.equal(previous_values[3, 1], values[1, 1]) and previous_values[3, 2].abs().sum() == 0
+    assert previous_values[[0, 2]].abs().sum() == 0 and inputs[[0, 2], 9:18].abs().sum() == 0
