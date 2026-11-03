@@ -292,3 +292,23 @@ def test_intra_anchor_inputs_only_use_offsets_decoded_before_the_slot():
     assert torch.equal(previous_values[1, 0], values[0, 0]) and previous_values[1, 1:].abs().sum() == 0
     assert torch.equal(previous_values[3, 1], values[1, 1]) and previous_values[3, 2].abs().sum() == 0
     assert previous_values[[0, 2]].abs().sum() == 0 and inputs[[0, 2], 9:18].abs().sum() == 0
+
+
+def test_prototype_oracle_pays_for_indices_and_finds_clustered_residuals():
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+    from gsclab.probes.reco_attributes import prototype_oracle
+
+    ensure_cosa_importable()
+    generator = torch.Generator(device="cuda").manual_seed(0)
+    n = 4000
+    levels = torch.full((n, 3), 60.0, device="cuda")       # sigma of a few steps
+    coords = torch.randint(0, 64, (n, 3), device="cuda", generator=generator)
+    owner = torch.arange(n, device="cuda")
+    noise = torch.randn(n, 3, device="cuda", generator=generator)
+    centres = torch.tensor([[-12.0, 0, 0], [12.0, 0, 0]], device="cuda")
+    clustered = centres[torch.randint(0, 2, (n,), device="cuda", generator=generator)] + noise
+    total = 1e6
+    gain = prototype_oracle(clustered, levels, owner, coords, total)["16"]["per_element"]
+    none = prototype_oracle(noise, levels, owner, coords, total)["16"]["per_element"]
+    assert gain > 0 and none < 0

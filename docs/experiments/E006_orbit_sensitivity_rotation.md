@@ -37,4 +37,27 @@ G1でOrbitは「相関除去の回転（標準化残差のTC）」と「対角�
 ## 結果
 
 <!-- results:start -->
+### 集計（`python -m gsclab.analysis.orbit_rotation` が自動生成）
+
+BD-rateは基準（U = I、単一ステップ、βで振った5点）の曲線に対する全体ビットの変化（負なら得）。
+
+| run | 系 | 追加ビット | BD-rate PSNR | BD-rate SSIM | BD-rate LPIPS | W&B |
+|---|---|---|---|---|---|---|
+| E003/deep_blending/playroom/int_lmb0.004_qat5k | klt | 16,384 | +3.73% | +2.32% | +2.89% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rrika8tf) |
+| E003/deep_blending/playroom/int_lmb0.004_qat5k | sensitivity | 16,384 | +3.59% | +3.27% | +3.41% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rrika8tf) |
+| E003/deep_blending/playroom/int_lmb0.004_qat5k | sensitivity_a0.5 | 16,896 | +3.12% | +1.47% | +1.19% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rrika8tf) |
+| E003/deep_blending/playroom/int_lmb0.004_qat5k | sensitivity_a1 | 16,896 | +5.40% | +1.53% | +1.05% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rrika8tf) |
+| E003/deep_blending/playroom/int_lmb0.004_seed1 | klt | 16,384 | +0.33% | -0.87% | +1.31% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o7kmg6oh) |
+| E003/deep_blending/playroom/int_lmb0.004_seed1 | sensitivity | 16,384 | +1.70% | +1.08% | +2.80% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o7kmg6oh) |
+| E003/deep_blending/playroom/int_lmb0.004_seed1 | sensitivity_a0.5 | 16,896 | +1.64% | -0.36% | +1.44% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o7kmg6oh) |
+| E003/deep_blending/playroom/int_lmb0.004_seed1 | sensitivity_a1 | 16,896 | +1.37% | -0.36% | +1.61% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o7kmg6oh) |
+
+高レート理論の参考値（全体比%、判定に使わない）と前提の確認：
+
+| run | 感度の固有値 max/min | 対角 max/min | 配分利得（固有基底） | 配分利得（対角） | 混合コスト（感度基底） | 混合コスト（KLT） | 基準系の一致 |
+|---|---|---|---|---|---|---|---|
+| E003/deep_blending/playroom/int_lmb0.004_qat5k | 13.0 | 2.2 | 4.31 | 0.36 | 3.66 | 3.00 | yes |
+| E003/deep_blending/playroom/int_lmb0.004_seed1 | 12.8 | 2.8 | 4.39 | 0.65 | 3.54 | 3.06 | yes |
+
+- 判定：対象4 runが揃ってから（未完了：E001/deep_blending/drjohnson/int_lmb0.004, E001/mipnerf360/bicycle/int_lmb0.002）
 <!-- results:end -->
