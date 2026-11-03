@@ -1,6 +1,6 @@
 # E005：符号化時のステップ調整 — 学習後に量子化ステップを変えるとλ曲線より得か（指標依存性）
 
-- 作成：2026-11-03 01:00（目的・仮説・判定基準は結果を見る前に固定） / 状態：Stage A 実行中（tmux `e005`）
+- 作成：2026-11-03 00:15（目的・仮説・判定基準は結果を見る前に固定。その後、コミット前にパイプラインの動作確認として qat5k で対照（β=1）と特徴β=0.9 の1点だけを実行した。基準はその後も変えていない） / 状態：Stage A 実行中（tmux `e005`）
 - W&B：group `E005`（job_type `analysis`）
 - 発端：[E002](E002_pilot0_headroom.md)追加分析5。latentが健全なint版（E003 `qat5k`、playroom λ=0.004）で特徴のステップを学習後に細かくすると、0.1 dBあたり約6.5%のレート増でPSNRが上がった（model bitsでの推定、確率モデルのindexを新しいステップへ付け替えた値）。λを変えて学習し直す曲線（論文float、playroom付近）は0.1 dBあたり約18%。学習の歪み項はL1+D-SSIMでPSNR（MSE）と異なる。
 
@@ -43,4 +43,18 @@ latentが健全な5点曲線（E004 Stage 2）の各点でβを振り、β付き
 ## 結果
 
 <!-- results:start -->
+### Stage A 集計（`python -m gsclab.analysis.encode_steps` が自動生成）
+
+r_m＝同指標換算サイズ比（λ曲線より効率的なら < 1）。Δはテスト視点ごとの対応差（β=1比）の平均 ± 標準誤差。
+
+| run | 属性 | β | 全体 B | サイズ比 | ΔPSNR | ΔSSIM | ΔLPIPS | r_PSNR | r_SSIM | r_LPIPS | r（割線の傾き、参考：PSNR / SSIM / LPIPS） | 対照一致 | W&B |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| E003/deep_blending/playroom/int_lmb0.004_qat5k | none | 1 | 1,370,704 | 1.0000 | +0.0000 ± 0.0000 | +0.00000 ± 0.00000 | +0.00000 ± 0.00000 | 1.000 | 1.000 | 1.000 | 1.000 / 1.000 / 1.000 | yes | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/sftc6wyd) |
+| E003/deep_blending/playroom/int_lmb0.004_qat5k | feat | 0.8 | 1,473,227 | 1.0748 | +0.0460 ± 0.0179 | +0.00047 ± 0.00008 | -0.00041 ± 0.00014 | 0.984 | 1.014 | 1.057 | 0.984 / 1.015 / 1.059 |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/sftc6wyd) |
+| E003/deep_blending/playroom/int_lmb0.004_qat5k | feat | 0.9 | 1,412,985 | 1.0308 | +0.0433 ± 0.0164 | +0.00031 ± 0.00007 | -0.00025 ± 0.00013 | 0.949 | 0.992 | 1.020 | 0.948 / 0.993 / 1.021 |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/sftc6wyd) |
+| E003/deep_blending/playroom/int_lmb0.004_qat5k | feat | 1.12 | 1,334,795 | 0.9738 | -0.0438 ± 0.0188 | -0.00046 ± 0.00012 | +0.00058 ± 0.00012 | 1.059 | 1.032 | 0.997 | 1.060 / 1.030 / 0.994 |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/sftc6wyd) |
+| E003/deep_blending/playroom/int_lmb0.004_qat5k | gaussian_scaling | 0.8 | 1,383,690 | 1.0095 | +0.0167 ± 0.0107 | +0.00014 ± 0.00003 | -0.00009 ± 0.00006 | 0.978 | 0.992 | 1.006 | 0.978 / 0.992 / 1.006 |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/sftc6wyd) |
+| E003/deep_blending/playroom/int_lmb0.004_qat5k | gaussian_scaling | 0.9 | 1,376,136 | 1.0040 | +0.0135 ± 0.0141 | +0.00006 ± 0.00007 | -0.00004 ± 0.00006 | 0.978 | 0.996 | 1.003 | 0.978 / 0.996 / 1.003 |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/sftc6wyd) |
+
+- 判定：対象4 runが揃ってから（未完了：E003/deep_blending/playroom/int_lmb0.004_seed1, E001/deep_blending/drjohnson/int_lmb0.004, E001/mipnerf360/bicycle/int_lmb0.002）
 <!-- results:end -->

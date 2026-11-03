@@ -24,12 +24,12 @@ MIN_GEOMETRY_LEVELS = 8          # E004 H2
 SELECTION_TIE = 0.02             # E004 Stage 1: within 2% → F2
 
 
-def float_slope(dataset: str, scene: str, psnr: float) -> float:
-    """d ln(MiB)/d PSNR of the paper's float curve for the scene, at `psnr`."""
-    points = sorted((r["psnr"], math.log(r["size_mib"]))
+def float_slope(dataset: str, scene: str, value: float, metric: str = "psnr") -> float:
+    """d ln(MiB)/d metric of the paper's float curve for the scene, at `value` (negative for LPIPS)."""
+    points = sorted((r[metric], math.log(r["size_mib"]))
                     for (d, s, _), r in paper_values("float_30k").items() if (d, s) == (dataset, scene))
     x, y = np.array(points).T
-    return float(PchipInterpolator(x, y).derivative()(np.clip(psnr, x[0], x[-1])))
+    return float(PchipInterpolator(x, y).derivative()(np.clip(value, x[0], x[-1])))
 
 
 def coding_scale_at(run_dir, iterations=(5000, 30000)):

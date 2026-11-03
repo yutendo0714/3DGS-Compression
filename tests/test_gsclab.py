@@ -212,3 +212,13 @@ def test_collapse_state_separates_final_transient_and_healthy_runs(tmp_path):
     assert collapse_state(run("final", 4, {5000: 1e-5, 30000: 0.02})) == "最終"
     assert collapse_state(run("transient", 60, {5000: 1e-4, 15000: 0.01, 15500: 0.06, 30000: 0.4})) == "一時：15.5Kで回復"
     assert collapse_state(run("healthy", 90, {2500: 0.24, 5000: 0.56, 30000: 0.83})) == "なし"
+
+
+def test_metric_slopes_have_the_sign_of_better_quality_costing_more_bits():
+    from gsclab.analysis.encode_steps import secant_slope
+    from gsclab.analysis.latent_collapse import float_slope
+
+    assert float_slope("deep_blending", "playroom", 0.9087, "ssim") > 0
+    assert float_slope("deep_blending", "playroom", 0.2746, "lpips") < 0
+    assert secant_slope("deep_blending", "playroom", 0.004, "psnr") > 0
+    assert secant_slope("mipnerf360", "bicycle", 0.002, "lpips") < 0
