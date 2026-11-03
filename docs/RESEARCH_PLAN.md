@@ -43,7 +43,7 @@ COSA-GS（arXiv 2609.30245、公式実装 commit `d81f98a`）を基盤に、提�
 | Phase | 内容 | 実験ID | 状態 |
 |---|---|---|---|
 | 0 | 環境構築、Scaffold-GS 15K（全13シーン）、COSA-GS int版 5レート×13シーン | E000, E001 | **実行中** |
-| 0.5 | Pilot 0診断：各案の利得上限（実bitstream ledger＋確率モデル＋描画感度） | E002 | 実行中：playroom・bicycle・drjohnsonでは3案とも上限 < 5%、G1はgarden待ち。付随して学習後のステップ調整の余地も否定（E005） |
+| 0.5 | Pilot 0診断：各案の利得上限（実bitstream ledger＋確率モデル＋描画感度） | E002 | 完了：G1で3案ともno-go（5シーン）。付随して学習後のステップ調整の余地も否定（E005）。G1後はPhase 1R（§4b） |
 | 0.5b | ベースライン監査：int版（QAT）のanchor latent崩壊の機構と対策 | E003, E004 | E003完了（H1支持：QAT開始5Kで崩壊せずfloatと同等。公式int設定は全runが学習初期に一時崩壊し、回復の時期で最終RDが変わる）、E004 Stage 1実行中 |
 | 1 | G1を通過した案のfloat版最小実装：1 scene × 2 rates、COSA extra-steps対照 | E1xx | 未着手 |
 | 2 | int版移植、2 scenes × 3 rates、entropy復号シンボルのビット一致検査 | E2xx | 未着手 |

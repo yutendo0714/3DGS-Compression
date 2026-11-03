@@ -1,6 +1,6 @@
 # E002：Pilot 0 — 3案の利得上限（headroom）診断
 
-- 作成：2026-11-02（判定基準は結果を見る前に固定） / 状態：必須3シーン中2シーン（playroom・bicycle）＋追加1シーン（drjohnson）完了、garden待ち
+- 作成：2026-11-02（判定基準は結果を見る前に固定） / 状態：完了（G1判定済み：3案ともno-go）
 - コード：[`src/gsclab/probes/pilot0.py`](../../src/gsclab/probes/pilot0.py)
 - 実行：`python -m gsclab.probes.pilot0 --run outputs/E001/<dataset>/<scene>/int_lmb<λ>`
 - 出力：`outputs/E002/<dataset>/<scene>/int_lmb<λ>/pilot0.json`、W&B group `E002`（job_type `analysis`）
@@ -39,12 +39,13 @@ G2の暫定Go基準（同PSNRで実全体レート −5%）に届き得るかを
 | deep_blending | drjohnson | E001/int_lmb0.004 | 1,750,595 | 110,847 | 4.2 | 0.82+1.63 = **2.45** | **0.09**（8³, M=16） | 1.86+1.74 = **3.60** | 0.29 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8wqa4hcu) |
 | deep_blending | playroom | E001/int_lmb0.004 | 1,567,792 | 81,074 | 0.0 | 2.77+0.48 = **3.25** | **2.13**（8³, M=64） | 1.72+1.35 = **3.06** | 1.39 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/28q610o0) |
 | mipnerf360 | bicycle | E001/int_lmb0.002 | 4,150,854 | 255,949 | 4.0 | 0.72+0.51 = **1.23** | **-0.30**（16³, M=16） | 1.50+0.46 = **1.96** | 0.17 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/j9bf3r2m) |
+| mipnerf360 | garden | E001/int_lmb0.002 | 4,632,598 | 220,429 | 2.5 | 0.45+0.37 = **0.82** | **-0.37**（16³, M=16） | 2.05+0.56 = **2.62** | 0.11 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zv88dhqd) |
+| mipnerf360 | room | E001/int_lmb0.002 | 2,180,652 | 108,908 | 3.3 | 0.72+1.54 = **2.26** | **-0.19**（16³, M=16） | 1.08+0.84 = **1.91** | 0.35 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ihjlceap) |
 
 判定（事前固定の規則：上限 < 5% → no-go）：
-- **Orbit**：drjohnson no-go, playroom no-go, bicycle no-go
-- **ReCo-A**：drjohnson no-go, playroom no-go, bicycle no-go
-- **Set**：drjohnson no-go, playroom no-go, bicycle no-go
-- G1の必須シーンのうち未完了：garden（揃うまで最終判定はしない）
+- **Orbit**：drjohnson no-go, playroom no-go, bicycle no-go, garden no-go, room no-go
+- **ReCo-A**：drjohnson no-go, playroom no-go, bicycle no-go, garden no-go, room no-go
+- **Set**：drjohnson no-go, playroom no-go, bicycle no-go, garden no-go, room no-go
 
 #### 参考：G1対象外のrun（事前登録の母集団＝E001の公式int版ではない。判定には使わない）
 
@@ -115,7 +116,12 @@ G2の暫定Go基準（同PSNRで実全体レート −5%）に届き得るかを
 - 探索的診断：2パス空間文脈はk=8で正味 −0.17%（R²平均0.035）。異属性文脈は線形予測で正味最大0.20%。チャネル別ステップの実測（追加分析4と同じ方法）はα=0.25で −0.46%、0.5で +1.24%、1.0で +1.61%（単一ステップ比のBD-rate）。感度の裾はplayroom `qat5k`より軽い（上位20 anchorの占める割合 中央値8.9%）。
 - 特徴ステップを一様に変えたときの傾き（model bits、indexを付け替えた推定）：β=0.9で +2.69%・+0.011 dB、β=1.12で −2.87%・−0.014 dB（0.1 dBあたり20〜25%）。論文float曲線のこの付近の傾き（0.1 dBあたり12〜17%）より高く、playroom `qat5k`（約6.5%）とは逆向き。実bitstreamでの検証はE005で行う（この観察で基準は変えない）。
 
-暫定：3シーン（G1必須のplayroom・bicycle、追加のdrjohnson）とも3案の上限が5%未満。G1の判定はgardenの結果が揃ってから行う（事前の規則通り）。
+### G1の判定（2026-11-03 09:05、garden・roomの結果が揃った時点）
+
+- **3案ともno-go**（事前規則：上限 < 5%）。必須3シーン（playroom・bicycle・garden）と追加2シーン（drjohnson・room）のすべてで、3案の上限が5%未満だった。最大はSetのdrjohnson 3.60%、Orbitのplayroom 3.25%、ReCo-Aのplayroom 2.13%（latentが崩壊したモデル）。
+- garden（λ=0.002、4,632,598 B、220,429 anchors）：Orbit 0.82%、ReCo-A −0.37%、Set 2.62%。room（λ=0.002、2,180,652 B、108,908 anchors）：Orbit 2.26%、ReCo-A −0.19%、Set 1.91%。
+- Orbitのステップ上限の再現性の注記（追加分析3）は判定に影響しない（どのシーンでも5%未満）。
+- G1後の扱い：3案は「測った仕組み」についてno-goと記録し、中心的な発想のうちG1で測っていない部分を[研究計画 §4b（Phase 1R）](../RESEARCH_PLAN.md)で再定式化して測る（E006〜E009）。
 
 ### 追加分析（事後・探索的、G1の判定には使わない。2026-11-02 22:00、bicycle・gardenの結果を見る前に記録）
 

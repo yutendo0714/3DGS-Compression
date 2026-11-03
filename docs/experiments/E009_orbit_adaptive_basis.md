@@ -61,12 +61,20 @@ BD-rateは基準（U = I、単一ステップ、βで振った5点）の曲線�
 | E001/deep_blending/drjohnson/int_lmb0.004 | adaptive_g1 | 8,448 | -2.33% | -1.06% | -1.33% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/87x9cy8s) |
 | E003/deep_blending/playroom/int_lmb0.004_qat5k | adaptive_g0.5 | 8,448 | -1.56% | -1.99% | -1.70% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9qs217y9) |
 | E003/deep_blending/playroom/int_lmb0.004_qat5k | adaptive_g1 | 8,448 | +1.31% | -0.98% | -0.99% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9qs217y9) |
+| E004/deep_blending/playroom/int_lmb0.004_qat5k_seed1 | adaptive_g0.5 | 8,448 | -3.09% | +0.06% | -1.88% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/p5ucyag8) |
+| E004/deep_blending/playroom/int_lmb0.004_qat5k_seed1 | adaptive_g1 | 8,448 | -0.37% | +0.49% | -1.69% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/p5ucyag8) |
 | E003/deep_blending/playroom/int_lmb0.004_seed1 | adaptive_g0.5 | 8,448 | -0.65% | -2.06% | -1.00% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7e1iqeuu) |
 | E003/deep_blending/playroom/int_lmb0.004_seed1 | adaptive_g1 | 8,448 | +2.12% | -1.79% | -0.36% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7e1iqeuu) |
 | E004/deep_blending/playroom/xint_lmb0.004_round_seed0 | adaptive_g0.5 | 8,448 | +0.59% | -0.77% | -1.92% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7rmoka9i) |
 | E004/deep_blending/playroom/xint_lmb0.004_round_seed0 | adaptive_g1 | 8,448 | +1.28% | -0.59% | -2.13% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7rmoka9i) |
+| E004/deep_blending/playroom/xint_lmb0.004_round_seed1 | adaptive_g0.5 | 8,448 | -2.32% | -1.81% | -0.53% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0kvxeq8j) |
+| E004/deep_blending/playroom/xint_lmb0.004_round_seed1 | adaptive_g1 | 8,448 | -0.84% | -0.93% | -0.66% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0kvxeq8j) |
 | E001/mipnerf360/bicycle/int_lmb0.002 | adaptive_g0.5 | 8,448 | +1.48% | -1.16% | -0.68% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hk72i1lx) |
 | E001/mipnerf360/bicycle/int_lmb0.002 | adaptive_g1 | 8,448 | — | -0.68% | -0.18% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hk72i1lx) |
+| E001/mipnerf360/garden/int_lmb0.002 | adaptive_g0.5 | 8,448 | +0.56% | -0.70% | -1.30% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/orpl2ae1) |
+| E001/mipnerf360/garden/int_lmb0.002 | adaptive_g1 | 8,448 | -0.47% | -1.00% | -1.18% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/orpl2ae1) |
+| E001/mipnerf360/room/int_lmb0.002 | adaptive_g0.5 | 8,448 | -1.52% | -1.36% | -2.13% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4k3cbyty) |
+| E001/mipnerf360/room/int_lmb0.002 | adaptive_g1 | 8,448 | -1.26% | -1.59% | -1.81% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4k3cbyty) |
 
 高レート理論の利得（全体比%、判定に使わない）と前提の確認：
 
@@ -74,12 +82,16 @@ BD-rateは基準（U = I、単一ステップ、βで振った5点）の曲線�
 |---|---|---|---|
 | E001/deep_blending/drjohnson/int_lmb0.004 | 3.56 | 4.69 | yes |
 | E003/deep_blending/playroom/int_lmb0.004_qat5k | 3.29 | 4.31 | yes |
+| E004/deep_blending/playroom/int_lmb0.004_qat5k_seed1 | 2.66 | 3.49 | yes |
 | E003/deep_blending/playroom/int_lmb0.004_seed1 | 3.35 | 4.38 | yes |
 | E004/deep_blending/playroom/xint_lmb0.004_round_seed0 | 2.71 | 3.56 | yes |
+| E004/deep_blending/playroom/xint_lmb0.004_round_seed1 | 2.62 | 3.43 | yes |
 | E001/mipnerf360/bicycle/int_lmb0.002 | 3.67 | 4.73 | yes |
+| E001/mipnerf360/garden/int_lmb0.002 | 1.19 | 1.57 | yes |
+| E001/mipnerf360/room/int_lmb0.002 | 2.60 | 3.39 | yes |
 
 - 最良系（PSNR BD-rate最小）：playroom/int_lmb0.004_qat5k adaptive_g0.5、playroom/int_lmb0.004_seed1 adaptive_g0.5、drjohnson/int_lmb0.004 adaptive_g0.5、bicycle/int_lmb0.002 adaptive_g0.5
 - H9（PSNR BD-rate ≤ -2%、SSIM・LPIPS ≤ 0 が3/4 run以上）：不成立（1/4）
-- Stage B（γ=0.5、未見のrun、完了順）：playroom/xint_lmb0.004_round_seed0（PSNR +0.59%・SSIM -0.77%・LPIPS -1.92%）
-- H9B：未見のrunが6本以上（Mip-NeRF 360を1本以上）そろってから（現在1本）
+- Stage B（γ=0.5、未見のrun、完了順）：playroom/xint_lmb0.004_round_seed0（PSNR +0.59%・SSIM -0.77%・LPIPS -1.92%）、playroom/xint_lmb0.004_round_seed1（PSNR -2.32%・SSIM -1.81%・LPIPS -0.53%）、garden/int_lmb0.002（PSNR +0.56%・SSIM -0.70%・LPIPS -1.30%）、playroom/int_lmb0.004_qat5k_seed1（PSNR -3.09%・SSIM +0.06%・LPIPS -1.88%）、room/int_lmb0.002（PSNR -1.52%・SSIM -1.36%・LPIPS -2.13%）
+- H9B：未見のrunが6本以上（Mip-NeRF 360を1本以上）そろってから（現在5本）
 <!-- results:end -->
