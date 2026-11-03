@@ -1,6 +1,6 @@
 # E008：ReCo-R — latent・offset・Gaussスケールの共有構造（学習なし）
 
-- 作成：2026-11-03 01:40（目的・仮説・判定基準は結果を見る前に固定） / 状態：Stage A 実行待ち（tmux `e008`、E006・E007の後）
+- 作成：2026-11-03 01:30（目的・仮説・判定基準は結果を見る前に固定） / 状態：Stage A 実行待ち（tmux `e008`、E006・E007の後）
 - W&B：group `E008`（job_type `analysis`）
 - 位置付け：[研究計画 §4b（Phase 1R）](../RESEARCH_PLAN.md)。G1（[E002](E002_pilot0_headroom.md)）の判定は変えない。
 
