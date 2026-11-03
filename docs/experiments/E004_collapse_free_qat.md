@@ -68,7 +68,7 @@ Mip-NeRF 360（bicycle, garden, room）への展開。
 | 公式int seed 1（E003） | 97,646（6.77%） | no（一時：16Kで回復） | 461,339 | 1,441,760 | 94,464 | 30.989 | +0.087 ± 0.077 | 1.067 | 0.913 | 0.00016 / 0.41 | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/i85sfyvf) |
 | F1 seed 0（E003 qat5k） | 130,200（9.50%） | no | 429,600 | 1,370,704 | 86,968 | 30.990 | +0.088 ± 0.053 | 1.014 | 0.866 | 0.56 / 0.83 | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/l38239ws) |
 | F1 seed 1 | （未完了） | | | | | | | | | | |  |
-| F2 seed 0 | （未完了） | | | | | | | | | | |  |
+| F2 seed 0 | 132,636（9.75%） | no | 414,152 | 1,360,389 | 84,685 | 30.963 | +0.061 ± 0.078 | 1.007 | 0.903 | 0.86 / 1.13 | 44.8 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qfwz6a5m) |
 | F2 seed 1 | （未完了） | | | | | | | | | | |  |
 
 同PSNR換算の傾き k = d ln(サイズ)/d PSNR = 1.79 /dB（論文float曲線、PCHIP、float runのPSNRで評価）

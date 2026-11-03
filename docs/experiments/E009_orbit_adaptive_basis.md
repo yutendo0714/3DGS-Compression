@@ -63,6 +63,8 @@ BD-rateは基準（U = I、単一ステップ、βで振った5点）の曲線�
 | E003/deep_blending/playroom/int_lmb0.004_qat5k | adaptive_g1 | 8,448 | +1.31% | -0.98% | -0.99% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9qs217y9) |
 | E003/deep_blending/playroom/int_lmb0.004_seed1 | adaptive_g0.5 | 8,448 | -0.65% | -2.06% | -1.00% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7e1iqeuu) |
 | E003/deep_blending/playroom/int_lmb0.004_seed1 | adaptive_g1 | 8,448 | +2.12% | -1.79% | -0.36% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7e1iqeuu) |
+| E004/deep_blending/playroom/xint_lmb0.004_round_seed0 | adaptive_g0.5 | 8,448 | +0.59% | -0.77% | -1.92% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7rmoka9i) |
+| E004/deep_blending/playroom/xint_lmb0.004_round_seed0 | adaptive_g1 | 8,448 | +1.28% | -0.59% | -2.13% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7rmoka9i) |
 | E001/mipnerf360/bicycle/int_lmb0.002 | adaptive_g0.5 | 8,448 | +1.48% | -1.16% | -0.68% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hk72i1lx) |
 | E001/mipnerf360/bicycle/int_lmb0.002 | adaptive_g1 | 8,448 | — | -0.68% | -0.18% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hk72i1lx) |
 
@@ -73,9 +75,11 @@ BD-rateは基準（U = I、単一ステップ、βで振った5点）の曲線�
 | E001/deep_blending/drjohnson/int_lmb0.004 | 3.56 | 4.69 | yes |
 | E003/deep_blending/playroom/int_lmb0.004_qat5k | 3.29 | 4.31 | yes |
 | E003/deep_blending/playroom/int_lmb0.004_seed1 | 3.35 | 4.38 | yes |
+| E004/deep_blending/playroom/xint_lmb0.004_round_seed0 | 2.71 | 3.56 | yes |
 | E001/mipnerf360/bicycle/int_lmb0.002 | 3.67 | 4.73 | yes |
 
 - 最良系（PSNR BD-rate最小）：playroom/int_lmb0.004_qat5k adaptive_g0.5、playroom/int_lmb0.004_seed1 adaptive_g0.5、drjohnson/int_lmb0.004 adaptive_g0.5、bicycle/int_lmb0.002 adaptive_g0.5
 - H9（PSNR BD-rate ≤ -2%、SSIM・LPIPS ≤ 0 が3/4 run以上）：不成立（1/4）
-- Stage B：未見のrunはまだない
+- Stage B（γ=0.5、未見のrun、完了順）：playroom/xint_lmb0.004_round_seed0（PSNR +0.59%・SSIM -0.77%・LPIPS -1.92%）
+- H9B：未見のrunが6本以上（Mip-NeRF 360を1本以上）そろってから（現在1本）
 <!-- results:end -->
