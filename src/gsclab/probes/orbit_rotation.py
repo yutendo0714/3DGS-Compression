@@ -20,7 +20,7 @@ from pathlib import Path
 import torch
 
 from ..analysis.rd import bd_rate
-from ..bitstream import ledger
+from ..bitstream import ensure_cosa_importable, ledger
 from ..paths import OUTPUTS, ROOT
 from . import pilot0
 from .posthoc import load_train_cameras
@@ -55,6 +55,7 @@ def am_over_gm(x):
 
 
 def main(argv=None):
+    ensure_cosa_importable()
     from scaffold_codec.compress_and_evaluate import evaluate_views
     from scaffold_codec.entropy import indexed_gaussian_scale
     from scaffold_codec_int.int_nn_ops import ONE
