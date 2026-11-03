@@ -1,6 +1,6 @@
 # E009：Orbit-A — anchorごとの感度白色化基底（学習なしの実測）
 
-- 作成：2026-11-03 01:49（目的・仮説・判定基準は結果を見る前に固定） / 状態：実行中（tmux `e009`）
+- 作成：2026-11-03 01:49（目的・仮説・判定基準は結果を見る前に固定） / 状態：Stage A完了（H9不成立、ただし3指標そろった改善あり）、Stage B（未見のrunでの確認）待ち
 - W&B：group `E009`（job_type `analysis`）
 - 位置付け：[研究計画 §4b（Phase 1R）](../RESEARCH_PLAN.md)。[E006](E006_orbit_sensitivity_rotation.md)の失敗から立てた別の仮説。
 
@@ -32,6 +32,22 @@ E006で、描画感度に合わせた全anchor共通の回転＋方向別ステ�
   - H9不成立 → anchorごとの基底でも、学習なしでは余地が見えないと記録し、何が残るかを書く。
 - −2%は研究計画 §4bのふるい分けの基準。最終的な主張の基準（−5%）は変えない。
 
+## 結論（Stage A、2026-11-03 02:09）
+
+- **判定：H9不成立（1/4、drjohnsonのみ）**。基準系の確認は4 runとも満たした。
+- γ=0.5が4 runすべてでγ=1より良い（理論はγ=1が高レートの最適だが、低レート側では部分的な白色化が良い）。γ=0.5のBD-rate：drjohnson PSNR −2.55%・SSIM −1.39%・LPIPS −1.36%、playroom `qat5k` −1.56%・−1.99%・−1.70%、playroom `seed1` −0.65%・−2.06%・−1.00%、bicycle +1.48%・−1.16%・−0.68%。
+- 否定されたこと：学習なしのOrbit-Aで、PSNRの全体レートが一般に −2% 以上下がること（事前規則）。
+- 見えた可能性：E006（全anchor共通の基底）と違い、**SSIM・LPIPSは4 runすべて、PSNRも3 runで改善**し、指標の向きがそろっている（E005のような「PSNRだけ」の効果ではない）。高レート理論の利得（γ=0.5で3.3〜3.7%）のうち、Deep Blendingでは3〜7割が実現している。bicycleのPSNRだけが悪化した理由は未解明。
+- 同じ4 runを見ながらγなどを調整すると当てはめになるので、γ=0.5に固定し、まだ見ていないrunで確かめる（Stage B）。
+
+## Stage B（2026-11-03 02:09、未見のrunを見る前に固定）
+
+- 目的：Stage Aで見えた「3指標そろった改善」が、未見のrunでも同じ向きに出るかを確かめ、学習を伴うPilot（Orbit-Aの学習版）へ進むかを決める。
+- 系：Orbit-A γ=0.5（固定）。方法はStage Aと同じ（`gsclab.probes.orbit_adaptive`。基準系とγ=1も同時に出るが、判定に使うのはγ=0.5だけ）。
+- 対象：2026-11-03 02:09以降に完了する、latentが最終的に崩壊していないint版・xint版のrun（E004 Stage 1・2の各run、E001 garden・room以降の各点）。判定は、未見のrunが6本以上（うちMip-NeRF 360を1本以上）そろった時点で、そこまでのrunすべてで行う。
+- **H9B**：未見のrunの75%以上で3指標のBD-rateがすべて ≤ 0、かつPSNRのBD-rateの平均が ≤ −1%。
+- 判定：H9B成立 → Orbit-Aの学習版をPhase 1RのPilotとして設計する（float版から。int版の決定的な実装も設計する）。不成立 → 学習なしの改善はシーン限定または偶然の範囲と記録する。
+
 ## 結果
 
 <!-- results:start -->
@@ -41,11 +57,25 @@ BD-rateは基準（U = I、単一ステップ、βで振った5点）の曲線�
 
 | run | 系 | 追加ビット | BD-rate PSNR | BD-rate SSIM | BD-rate LPIPS | W&B |
 |---|---|---|---|---|---|---|
+| E001/deep_blending/drjohnson/int_lmb0.004 | adaptive_g0.5 | 8,448 | -2.55% | -1.39% | -1.36% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/87x9cy8s) |
+| E001/deep_blending/drjohnson/int_lmb0.004 | adaptive_g1 | 8,448 | -2.33% | -1.06% | -1.33% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/87x9cy8s) |
+| E003/deep_blending/playroom/int_lmb0.004_qat5k | adaptive_g0.5 | 8,448 | -1.56% | -1.99% | -1.70% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9qs217y9) |
+| E003/deep_blending/playroom/int_lmb0.004_qat5k | adaptive_g1 | 8,448 | +1.31% | -0.98% | -0.99% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9qs217y9) |
+| E003/deep_blending/playroom/int_lmb0.004_seed1 | adaptive_g0.5 | 8,448 | -0.65% | -2.06% | -1.00% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7e1iqeuu) |
+| E003/deep_blending/playroom/int_lmb0.004_seed1 | adaptive_g1 | 8,448 | +2.12% | -1.79% | -0.36% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7e1iqeuu) |
+| E001/mipnerf360/bicycle/int_lmb0.002 | adaptive_g0.5 | 8,448 | +1.48% | -1.16% | -0.68% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hk72i1lx) |
+| E001/mipnerf360/bicycle/int_lmb0.002 | adaptive_g1 | 8,448 | — | -0.68% | -0.18% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hk72i1lx) |
 
 高レート理論の利得（全体比%、判定に使わない）と前提の確認：
 
 | run | adaptive_g0.5 | adaptive_g1 | 基準系の一致 |
 |---|---|---|---|
+| E001/deep_blending/drjohnson/int_lmb0.004 | 3.56 | 4.69 | yes |
+| E003/deep_blending/playroom/int_lmb0.004_qat5k | 3.29 | 4.31 | yes |
+| E003/deep_blending/playroom/int_lmb0.004_seed1 | 3.35 | 4.38 | yes |
+| E001/mipnerf360/bicycle/int_lmb0.002 | 3.67 | 4.73 | yes |
 
-- 判定：対象4 runが揃ってから（未完了：E003/deep_blending/playroom/int_lmb0.004_qat5k, E003/deep_blending/playroom/int_lmb0.004_seed1, E001/deep_blending/drjohnson/int_lmb0.004, E001/mipnerf360/bicycle/int_lmb0.002）
+- 最良系（PSNR BD-rate最小）：playroom/int_lmb0.004_qat5k adaptive_g0.5、playroom/int_lmb0.004_seed1 adaptive_g0.5、drjohnson/int_lmb0.004 adaptive_g0.5、bicycle/int_lmb0.002 adaptive_g0.5
+- H9（PSNR BD-rate ≤ -2%、SSIM・LPIPS ≤ 0 が3/4 run以上）：不成立（1/4）
+- Stage B：未見のrunはまだない
 <!-- results:end -->

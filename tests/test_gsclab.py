@@ -334,3 +334,25 @@ def test_adaptive_basis_is_cosa_coding_when_the_sensitivity_is_isotropic_and_inv
     assert abs(float(torch.linalg.det(w)) - 1.0) < 1e-9
     _, fine = adaptive_coding(residual, sigma, w, w_inv, 1e-5)
     assert torch.allclose(fine, residual, atol=1e-3)
+
+
+def test_e009_stage_b_verdict_is_taken_on_the_first_qualifying_runs(tmp_path):
+    import os
+    from gsclab.analysis.orbit_rotation import stage_b_lines
+
+    def report(i, dataset, psnr, ssim=-1.0, lpips=-1.0):
+        path = tmp_path / f"r{i}.json"
+        path.write_text("{}")
+        os.utime(path, (1000 + i, 1000 + i))
+        return f"E004/{dataset}/s{i}/run", {"run": f"E004/{dataset}/s{i}/run", "path": path,
+                                            "arms": {"adaptive_g0.5": {"bd_rate_pct": {"PSNR": psnr, "SSIM": ssim, "LPIPS": lpips}}}}
+
+    runs = dict(report(i, "deep_blending", -2.0) for i in range(5))
+    assert "そろってから" in "\n".join(stage_b_lines(runs))
+    runs.update([report(5, "deep_blending", -2.0)])
+    assert "そろってから" in "\n".join(stage_b_lines(runs))          # six runs but no Mip-NeRF 360 yet
+    runs.update([report(6, "mipnerf360", +3.0, ssim=+1.0)])
+    text = "\n".join(stage_b_lines(runs))
+    assert "7本で判定" in text and "**成立**" in text               # 6/7 runs all <= 0, mean PSNR -1.29%
+    runs.update([report(i, "mipnerf360", +5.0) for i in range(7, 10)])
+    assert "**成立**" in "\n".join(stage_b_lines(runs)) and "判定後の追加run" in "\n".join(stage_b_lines(runs))

@@ -84,6 +84,37 @@ def judgement(exp: str, data: dict) -> list[str]:
             f"{'成立' if len(ok) >= MAJORITY else '不成立'}（{len(ok)}/4）"]
 
 
+STAGE_B = {"arm": "adaptive_g0.5", "min_runs": 6, "share": 0.75, "mean_psnr": -1.0}
+
+
+def stage_b_lines(data: dict) -> list[str]:
+    """E009 Stage B: the verdict is taken on the first unseen runs (in completion order) that
+    number at least six and include a Mip-NeRF 360 run; later runs are listed for reference."""
+    arm = STAGE_B["arm"]
+    held_out = sorted((r for run, r in data.items() if run not in POPULATION), key=lambda r: r["path"].stat().st_mtime)
+    if not held_out:
+        return ["- Stage B：未見のrunはまだない"]
+    bd = lambda r: r["arms"][arm]["bd_rate_pct"]
+    all_le0 = lambda r: all(bd(r)[m] is not None and bd(r)[m] <= 0 for m in METRICS)
+    cut = next((i + 1 for i in range(len(held_out)) if i + 1 >= STAGE_B["min_runs"]
+                and any(r["run"].split("/")[1] == "mipnerf360" for r in held_out[: i + 1])), None)
+    lines = ["- Stage B（γ=0.5、未見のrun、完了順）：" + "、".join(
+        f"{r['run'].split('/')[2]}/{r['run'].split('/')[3]}（PSNR {fmt(bd(r)['PSNR'])}・SSIM {fmt(bd(r)['SSIM'])}・LPIPS {fmt(bd(r)['LPIPS'])}）"
+        for r in held_out)]
+    if cut is None:
+        return lines + [f"- H9B：未見のrunが{STAGE_B['min_runs']}本以上（Mip-NeRF 360を1本以上）そろってから（現在{len(held_out)}本）"]
+    judged = held_out[:cut]
+    share = sum(map(all_le0, judged)) / len(judged)
+    psnr = [bd(r)["PSNR"] for r in judged if bd(r)["PSNR"] is not None]
+    mean = sum(psnr) / len(psnr) if psnr else float("inf")
+    ok = share >= STAGE_B["share"] and mean <= STAGE_B["mean_psnr"]
+    lines.append(f"- H9B（{len(judged)}本で判定。3指標とも ≤ 0 のrunの割合 {100 * share:.0f}%（基準75%以上）、"
+                 f"PSNR BD-rateの平均 {mean:+.2f}%（基準 −1%以下））：**{'成立' if ok else '不成立'}**")
+    if len(held_out) > cut:
+        lines.append(f"- 判定後の追加run（参考、判定は変えない）：{len(held_out) - cut}本")
+    return lines
+
+
 def table(exp: str) -> str:
     links, data = wandb_links(), reports(exp)
     lines = ["### 集計（`python -m gsclab.analysis.orbit_rotation` が自動生成）", "",
@@ -97,6 +128,8 @@ def table(exp: str) -> str:
             bd = v["bd_rate_pct"]
             lines.append(f"| {run} | {arm} | {v['side_bits']:,} | {fmt(bd['PSNR'])} | {fmt(bd['SSIM'])} | {fmt(bd['LPIPS'])} | {url} |")
     lines += ["", *reference_lines(exp, data), "", *judgement(exp, data)]
+    if exp == "E009":
+        lines += stage_b_lines(data)
     return "\n".join(lines) + "\n"
 
 
