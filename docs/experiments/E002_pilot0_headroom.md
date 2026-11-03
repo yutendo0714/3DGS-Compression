@@ -1,6 +1,6 @@
 # E002：Pilot 0 — 3案の利得上限（headroom）診断
 
-- 作成：2026-11-02（判定基準は結果を見る前に固定） / 状態：必須3シーン中1シーン（playroom）＋追加1シーン（drjohnson）完了、bicycle・garden待ち
+- 作成：2026-11-02（判定基準は結果を見る前に固定） / 状態：必須3シーン中2シーン（playroom・bicycle）＋追加1シーン（drjohnson）完了、garden待ち
 - コード：[`src/gsclab/probes/pilot0.py`](../../src/gsclab/probes/pilot0.py)
 - 実行：`python -m gsclab.probes.pilot0 --run outputs/E001/<dataset>/<scene>/int_lmb<λ>`
 - 出力：`outputs/E002/<dataset>/<scene>/int_lmb<λ>/pilot0.json`、W&B group `E002`（job_type `analysis`）
