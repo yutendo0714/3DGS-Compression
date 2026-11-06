@@ -386,3 +386,54 @@ def test_e009_stage_b_verdict_is_taken_on_the_first_qualifying_runs(tmp_path):
     assert "7本で判定" in text and "**成立**" in text               # 6/7 runs all <= 0, mean PSNR -1.29%
     runs.update([report(i, "mipnerf360", +5.0) for i in range(7, 10)])
     assert "**成立**" in "\n".join(stage_b_lines(runs)) and "判定後の追加run" in "\n".join(stage_b_lines(runs))
+
+
+def test_orbit_fold_keeps_the_coded_symbols_and_the_render_mlp_outputs():
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from gsclab.models.cosa_orbit import RENDER_MLPS, CompressedGaussianModel, ModelConfig
+
+    torch.manual_seed(0)
+    model = CompressedGaussianModel(ModelConfig(orbit_rotation=True, orbit_channel_steps=True)).double()
+    c = model.cfg.anchor_feat_channels
+    with torch.no_grad():
+        model.anchor_feat = torch.nn.Parameter(torch.randn(200, c, dtype=torch.double))
+        model.orbit_generator.normal_(0, 0.3)
+        model.orbit_log_channel_scale.normal_(0, 0.5)
+        for p in model.feat_context_entropy.parameters():
+            p.normal_(0, 0.3)
+        context = torch.randn(200, model.cfg.anchor_context_channels, dtype=torch.double)
+        extra = {name: torch.randn(200, getattr(model, name)[0].in_features - c, dtype=torch.double) for name in RENDER_MLPS}
+
+        q, s = model.orbit_q(), model.feat_coding_scales()
+        assert torch.allclose(q @ q.T, torch.eye(c, dtype=torch.double), atol=1e-10)
+        mean = model.feat_context_entropy(context)[:, :c]
+        symbols = ((model.anchor_feat @ q.T - mean) * s).round()
+        decoded = (mean + symbols / s) @ q
+        before = {name: getattr(model, name)(torch.cat((decoded, extra[name]), 1)) for name in RENDER_MLPS}
+
+        model.fold_gauge()
+        s0 = model.log_feat_coding_scale.exp() + 1e-8
+        assert torch.allclose(model.feat_coding_scales(), s0.expand(c))
+        folded_mean = model.feat_context_entropy(context)[:, :c]
+        folded_symbols = ((model.anchor_feat - folded_mean) * s0).round()
+        assert torch.equal(folded_symbols, symbols)
+        folded_decoded = folded_mean + folded_symbols / s0
+        for name in RENDER_MLPS:
+            after = getattr(model, name)(torch.cat((folded_decoded, extra[name]), 1))
+            assert torch.allclose(after, before[name], atol=1e-9)
+
+
+def test_orbit_switches_off_is_the_official_float_model():
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from scaffold_codec.model import CompressedGaussianModel as Official
+    from gsclab.models.cosa_orbit import CompressedGaussianModel, ModelConfig
+
+    model = CompressedGaussianModel(ModelConfig())
+    assert not model.orbit_active
+    assert [n for n, _ in model.coded_model_parameters()] == [n for n, _ in Official(ModelConfig()).coded_model_parameters()]

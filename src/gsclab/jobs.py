@@ -23,8 +23,9 @@ COSA_MODULES = {
     "int": "scaffold_codec_int.train",            # official int codec (QAT)
     "float": "scaffold_codec.train",              # official float codec
     "xint": "gsclab.models.cosa_int",             # int codec + research switches (defaults = official)
+    "orbit": "gsclab.models.cosa_orbit",          # float codec + learned coding gauge (E011; defaults = official)
 }
-FLOAT_CONTAINER = {"float"}
+FLOAT_CONTAINER = {"float", "orbit"}
 
 
 def datasets() -> dict:

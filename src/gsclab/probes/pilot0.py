@@ -658,7 +658,8 @@ def step_allocation_report(encoder, decoded, result, streams, cameras, parts,
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--run", required=True, help="finished COSA-GS int run directory")
-    parser.add_argument("--out", help="default: outputs/E002/<run path below outputs/E001>")
+    parser.add_argument("--out", help="default: outputs/<exp>/<run path below outputs/<source exp>>")
+    parser.add_argument("--exp", default="E002", help="experiment id for the output folder and the W&B group")
     parser.add_argument("--max-views", type=int, default=None)
     parser.add_argument("--no-wandb", action="store_true")
     args = parser.parse_args(argv)
@@ -666,7 +667,7 @@ def main(argv=None):
     run_dir = Path(args.run)
     run_dir = (run_dir if run_dir.is_absolute() else ROOT / run_dir).resolve()
     relative = run_dir.relative_to(OUTPUTS)
-    out_dir = Path(args.out) if args.out else OUTPUTS / "E002" / Path(*relative.parts[1:])
+    out_dir = Path(args.out) if args.out else OUTPUTS / args.exp / Path(*relative.parts[1:])
     out_dir.mkdir(parents=True, exist_ok=True)
     start = time.time()
 
@@ -702,8 +703,8 @@ def main(argv=None):
         import wandb
         from ..launch import WANDB_PROJECT, flatten, git_revision, upsert_registry
 
-        run = wandb.init(project=WANDB_PROJECT, group="E002", job_type="analysis",
-                         name=f"E002/{'/'.join(relative.parts[1:])}",
+        run = wandb.init(project=WANDB_PROJECT, group=args.exp, job_type="analysis",
+                         name=f"{args.exp}/{'/'.join(relative.parts[1:])}",
                          tags=["pilot0", *relative.parts[1:3]], dir=str(ROOT),
                          config={"source_run": str(relative), "views": len(cameras)})
         scalars = flatten("", {k: v for k, v in report.items()
@@ -713,7 +714,7 @@ def main(argv=None):
         artifact = wandb.Artifact(f"pilot0-{run.id}", type="analysis")
         artifact.add_file(str(path), name="pilot0.json")
         run.log_artifact(artifact)
-        upsert_registry({"exp": "E002", "name": "/".join(relative.parts[1:]), "status": "finished",
+        upsert_registry({"exp": args.exp, "name": "/".join(relative.parts[1:]), "status": "finished",
                          "output": str(path.relative_to(ROOT)), "wandb": run.url, "wandb_id": run.id,
                          "source_run": str(relative),
                          "project_commit": git_revision(ROOT)["commit"],
