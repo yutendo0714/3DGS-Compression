@@ -437,3 +437,30 @@ def test_orbit_switches_off_is_the_official_float_model():
     model = CompressedGaussianModel(ModelConfig())
     assert not model.orbit_active
     assert [n for n, _ in model.coded_model_parameters()] == [n for n, _ in Official(ModelConfig()).coded_model_parameters()]
+
+
+def test_e012_rule_uses_seed_means_and_the_bootstrap(monkeypatch, tmp_path):
+    import json
+    from gsclab.analysis import orbit_replicates as orr
+
+    sizes = dict(zip(orr.LAMBDAS, (3.0e6, 1.35e6, 0.55e6)))
+    psnrs = dict(zip(orr.LAMBDAS, (31.2, 30.9, 30.2)))
+
+    def fake(scale, shift, jitter):
+        data = {}
+        for arm in ("O0", "O3"):
+            for lam in orr.LAMBDAS:
+                runs = []
+                for seed in orr.SEEDS:
+                    d = tmp_path / f"{arm}_{lam}_{seed}_{scale}_{shift}"
+                    d.mkdir(parents=True, exist_ok=True)
+                    (d / "ledger.json").write_text(json.dumps({"anchor_latent": 1, "feat": 1, "total": 10}))
+                    s, p = (scale, shift) if arm == "O3" else (1.0, 0.0)
+                    runs.append({"dir": d, "bytes": sizes[lam] * s * (1 + jitter * (seed - 1)), "PSNR": psnrs[lam] + p,
+                                 "SSIM": psnrs[lam] / 34 + p / 100, "LPIPS": 1 - psnrs[lam] / 34 - p / 100})
+                data[(arm, lam)] = runs
+        monkeypatch.setattr(orr, "cells", lambda: data)
+        return orr.table()
+
+    assert "**Orbit-TをG3へ**" in fake(0.9, 0.02, 0.003)
+    assert "**Orbit-T（全anchor共通のゲージの学習）はno-go**" in fake(1.0, 0.0, 0.003)

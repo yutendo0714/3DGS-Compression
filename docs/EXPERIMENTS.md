@@ -51,5 +51,6 @@ scripts/train/tmux_run.sh baselines scripts/train/queue_E000_E001_baselines.sh
 | E007 | Set-R：同じanchor内のoffset集合の相関（学習なし、Phase 1R） | 完了：H7不成立（正味 ≤ 0.21%） | [E007_set_offset_geometry.md](experiments/E007_set_offset_geometry.md) |
 | E008 | ReCo-R：latent・offset・Gaussスケールの共有構造（学習なし、Phase 1R） | Stage A完了：H8不成立（prototypeは全stream負、latentの空間文脈 +0.3%まで） | [E008_reco_attributes.md](experiments/E008_reco_attributes.md) |
 | E009 | Orbit-A：anchorごとの感度白色化基底（学習なし、Phase 1R、E006の障害を除く） | 完了：H9・H9Bとも不成立。LPIPSは10/10、SSIMは9/10、PSNRは6/9のrunで改善（1〜2%） | [E009_orbit_adaptive_basis.md](experiments/E009_orbit_adaptive_basis.md) |
-| E010 | 3案の上限のレート依存性（Pilot 0を5点の曲線すべてで、学習なし） | 実行中 | [E010_headroom_vs_rate.md](experiments/E010_headroom_vs_rate.md) |
-| E011 | Orbit-T：学習する符号化ゲージ（直交Q＋チャネル別ステップ、提案書の最初のGo/No-Go） | 実行中 | [E011_orbit_training.md](experiments/E011_orbit_training.md) |
+| E010 | 3案の上限のレート依存性（Pilot 0を5点の曲線すべてで、学習なし） | 完了：どの案もレート域でGoに届かない。Setは低レートほど大きく、deep_blendingの最低レートで6.3%・6.1% | [E010_headroom_vs_rate.md](experiments/E010_headroom_vs_rate.md) |
+| E011 | Orbit-T：学習する符号化ゲージ（直交Q＋チャネル別ステップ、提案書の最初のGo/No-Go） | 完了：規則上はH11成立（O3 vs 公式float BD −19.3%）・H11-Q不成立。ただし効果はseedのばらつきと同程度 → E012 | [E011_orbit_training.md](experiments/E011_orbit_training.md) |
+| E012 | Orbit-Tの追試（3 seed、O0 vs O3、playroom×3レート、ブートストラップ） | 実行中 | [E012_orbit_training_replicates.md](experiments/E012_orbit_training_replicates.md) |
