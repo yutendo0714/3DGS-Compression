@@ -42,7 +42,7 @@ scripts/train/tmux_run.sh baselines scripts/train/queue_E000_E001_baselines.sh
 | ID | 名称 | 状態 | ノート |
 |---|---|---|---|
 | E000 | Scaffold-GS 15K（全13シーン） | 実行中 | [E000_scaffold15k.md](experiments/E000_scaffold15k.md) |
-| E001 | COSA-GS int版 ベースライン再現（13シーン×5レート） | 実行中 | [E001_cosa_int_baseline.md](experiments/E001_cosa_int_baseline.md) |
+| E001 | COSA-GS int版 ベースライン再現（13シーン×5レート） | 一時停止（8シーン×5点完了、kitchenは2/5点。3案を優先） | [E001_cosa_int_baseline.md](experiments/E001_cosa_int_baseline.md) |
 | E002 | Pilot 0：3案の利得上限診断 | 完了：G1で3案ともno-go（5シーンすべてで上限 < 5%） | [E002_pilot0_headroom.md](experiments/E002_pilot0_headroom.md) |
 | E003 | int版（QAT）でのanchor latent崩壊 | 完了：H1支持（QAT開始5Kで崩壊せずfloatと同等、公式int比 −12.6%）。seed1は途中で崩壊し16Kで回復（qat5k比 +5.2%）。公式int設定のrunは全て2.5〜5Kで一時崩壊 | [E003_qat_latent_collapse.md](experiments/E003_qat_latent_collapse.md) |
 | E004 | 崩壊しないQAT：原因除去（丸めlatent文脈）とスケジュール変更、一般性 | Stage 1：H2支持（F2を選択）。Stage 2：H3支持（F2は公式int比 BD-rate −19.6%、deep_blending）。Stage 3（Mip-NeRF 360）は3案を優先するため一時停止 | [E004_collapse_free_qat.md](experiments/E004_collapse_free_qat.md) |
@@ -51,3 +51,5 @@ scripts/train/tmux_run.sh baselines scripts/train/queue_E000_E001_baselines.sh
 | E007 | Set-R：同じanchor内のoffset集合の相関（学習なし、Phase 1R） | 完了：H7不成立（正味 ≤ 0.21%） | [E007_set_offset_geometry.md](experiments/E007_set_offset_geometry.md) |
 | E008 | ReCo-R：latent・offset・Gaussスケールの共有構造（学習なし、Phase 1R） | Stage A完了：H8不成立（prototypeは全stream負、latentの空間文脈 +0.3%まで） | [E008_reco_attributes.md](experiments/E008_reco_attributes.md) |
 | E009 | Orbit-A：anchorごとの感度白色化基底（学習なし、Phase 1R、E006の障害を除く） | 完了：H9・H9Bとも不成立。LPIPSは10/10、SSIMは9/10、PSNRは6/9のrunで改善（1〜2%） | [E009_orbit_adaptive_basis.md](experiments/E009_orbit_adaptive_basis.md) |
+| E010 | 3案の上限のレート依存性（Pilot 0を5点の曲線すべてで、学習なし） | 実行中 | [E010_headroom_vs_rate.md](experiments/E010_headroom_vs_rate.md) |
+| E011 | Orbit-T：学習する符号化ゲージ（直交Q＋チャネル別ステップ、提案書の最初のGo/No-Go） | 実行中 | [E011_orbit_training.md](experiments/E011_orbit_training.md) |

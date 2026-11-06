@@ -1,6 +1,6 @@
 # E001：COSA-GS 整数版（QAT）ベースライン再現
 
-- 開始：2026-11-02 / 状態：実行中（tmux `baselines`、`scripts/train/queue_E000_E001_baselines.sh`）
+- 開始：2026-11-02 / 状態：一時停止（2026-11-06 02:32、3案の実験にGPUを回すため。kitchen λ=0.001まで完了、再開は同じスクリプトで続きから）
 - W&B：group `E001`（job_type `codec`、tag `cosa-int`）
 - 出力：`outputs/E001/<dataset>/<scene>/int_lmb<λ>/`
 
