@@ -1,6 +1,6 @@
 # E004：崩壊しないQAT — 学習スケジュールに依存しない対策と一般性
 
-- 作成：2026-11-02 21:25（仮説・判定基準・選択規則は結果を見る前に固定） / 状態：Stage 1完了（H2支持、F2を選択）、Stage 2実行中（tmux `e004s2`）
+- 作成：2026-11-02 21:25（仮説・判定基準・選択規則は結果を見る前に固定） / 状態：Stage 1完了（H2支持、F2を選択）、Stage 2完了（H3支持：一般的な改善、平均BD-rate −19.6%）、Stage 3実行中（tmux `e004s3`）
 - W&B：group `E004`
 - 前提：[E003](E003_qat_latent_collapse.md)でH1を支持（QAT開始を5Kへ遅らせると崩壊せず、float版と同等のRD）。観測runで機構H1′（per-tensor活性量子化の連結入力で、∝ 1/scale に拡大する学習時latentが幾何文脈を潰す）を確認。
 - 追記（2026-11-03、Stage 1の結果を見る前）：E003 `seed1`は途中で崩壊し16Kで回復した（最終latent 6.77%、`qat5k`比 +5.2%）。公式int設定のrunはこれまで全て2.5〜5K時点で崩壊状態にあり、最終的に崩壊が残るかは回復の時期による（E003の追記）。判定基準は変えない。
@@ -50,9 +50,17 @@ runs：`xint_lmb0.004_round_seed0`、`xint_lmb0.004_round_seed1`、`int_lmb0.004
   - 追記（2026-11-03、Stage 2開始前）：一時崩壊（5K時点のlatent coding scale < 0.01で後に回復）と回復iterも記録する（定義はE003の追記。記述のみで、H3の判定には使わない）。
 - 参考として、論文のfloat曲線に対するBD-rateも併記する（本環境のfloat 5点は未学習のため）。
 
-### Stage 3（Stage 2の結果を見て設計し、ここに追記してから実行）
+### Stage 3：Mip-NeRF 360 3シーンのRD曲線（2026-11-06 01:54追記。Stage 3のrunはまだ1本も学習していない）
 
-Mip-NeRF 360（bicycle, garden, room）への展開。
+- 動機（Stage 2の結果から）：deep_blendingでは公式int版の10点すべてが5K時点で崩壊状態にあり（latent coding scale < 0.001）、最終崩壊は2点だった。Mip-NeRF 360の公式int版（bicycle・garden・roomの15点、E001）も全点が5K時点で崩壊状態だが、10〜20.5Kで全点回復しており、最終崩壊は0点。Stage 3は「最終崩壊の無いシーン群でもF2が改善するか、少なくとも悪化しないか」を調べる。
+- runs：F2（Stage 2と同じ設定：`xint` + `model.latent_context_rounding=true model.observer_log_every=100`、seed 0）で、bicycle・garden・room × λ = 0.0006, 0.001, 0.002, 0.004, 0.008 の15 run。公式int版の5点はE001（Phase A/B、全て完了済み）。
+- **H3b（Mip-NeRF 360での一般性）**：シーン別BD-rate（F2 vs 公式int、PSNR、PCHIP、共通区間）の3シーン平均について
+  - ≤ −5% → 「Mip-NeRF 360でも一般的な改善」。F2を以後のint版の基準（ベースライン）とする。
+  - −5%より大きく、全シーンで ≤ +2% → 「改善は小さいが悪化しない」と記録する（F2を基準にするかは別途判断）。
+  - いずれかのシーンで > +2% → 悪化ありとして原因を調べる。
+- 記述のみ（判定に使わない）：SSIM・LPIPSのBD-rate、論文QAT曲線・論文float曲線に対するBD-rate、各点のサイズ比と公式int版の回復iter・latent比率の関係。
+- 投入：`scripts/train/queue_E004_stage3.sh`（tmux `e004s3`）。λごとに3シーンずつ（0.002 → 0.0006 → 0.008 → 0.001 → 0.004）。Phase C（tmux `baselines`）と並行。
+- 追記（Stage 2の結果を見た後）：Stage 2の表に「SSIM・LPIPSのBD-rate」と「論文QAT曲線に対するBD-rate」を参考列として追加した。H3の判定には使わない。
 
 ## Stage 1の結論（2026-11-03 09:05）
 
@@ -60,6 +68,18 @@ Mip-NeRF 360（bicycle, garden, room）への展開。
 - **選択規則：F2**（同PSNR換算サイズ比のfloat比、2 seed平均：F1 1.037、F2 0.882）。F1 seed 1はPSNRが低く（30.798 dB、float比 −0.104 ± 0.075 dB）、傾き換算で大きく出ている。生のサイズはF1・F2とも float比1.00〜1.01。
 - 公式int版との比較（参考）：F2の2 seedは、崩壊した公式int seed 0（1,567,792 B、30.907 dB）よりPSNRが+0.06〜+0.08 dB高く、サイズが13.2%・13.7%小さい。一時崩壊の公式int seed 1（1,441,760 B、30.989 dB）とは、ほぼ同じPSNRで5.6%・6.2%小さい。
 - Stage 2は事前の選択規則どおりF2で実行する。
+
+## Stage 2の結論（2026-11-06 01:54）
+
+- **判定：H3を支持（一般的な改善）**。F2の公式int版に対するシーン別BD-rateは、playroom −24.50%、drjohnson −14.61%（平均 −19.55%、基準 −5%）。+2%を超えて悪化したシーンは無い。
+- 10点すべてで、F2の生のサイズは公式int版より小さい（0.79〜0.99倍）。ΔPSNRは8点で正、2点で負（−0.012 ± 0.075 dB、−0.022 ± 0.056 dB。どちらも標準誤差の範囲内）。
+- 公式int版は10点すべてが5K時点で崩壊状態にあった（latent coding scale < 0.001。F2は0.67〜0.90）。最終崩壊はplayroomのλ=0.004・0.008の2点だけ。一時崩壊だけの8点でも、F2の生のサイズは0.85〜0.99倍で、低レート（λが大きい）ほど差が大きい（λ=0.016で0.85倍・0.88倍）。崩壊の谷を通るだけで、回復した後もレートの損が残る。
+- 参考（判定には使わない）：
+  - F2の論文QAT曲線（論文が公表したint版の値）に対するBD-rateは、playroom −10.8%、drjohnson −1.1%。
+  - F2の論文float曲線に対するBD-rateは −0.1%・+9.2%。論文のQAT曲線自体は、論文float曲線に対して +11.3%・+6.7%。
+  - 本環境の公式int版は、論文QAT曲線に対して +17.0%・+14.4%（E001）。
+- 解釈：公式のQATスケジュールでは、学習時に文脈へ渡す `latent + noise/scale` の値域が崩壊の谷で爆発し、学習初期にlatent文脈が失われる（E003・E004 Stage 1の機構）。これは観測した全runで起きている。F2は復号器と同じ丸めlatentを文脈へ渡すことで谷そのものを消し、deep_blendingではint版のレートをfloat版にほぼ揃える。論文のQAT曲線がfloat曲線より7〜11%大きいことも、同じ谷で説明できる可能性がある。ただし論文のrunのログは無いので、未確認。
+- 次：Stage 3（Mip-NeRF 360、上記に事前登録）。
 
 ## 結果
 
@@ -88,22 +108,52 @@ Mip-NeRF 360（bicycle, garden, room）への展開。
 
 | scene | λ | 公式int PSNR / B（latent、崩壊） | 対策 PSNR / B（latent、崩壊） | サイズ比（対策/公式） | ΔPSNR（対応差 ± SE） | W&B（公式 / 対策） |
 |---|---|---|---|---|---|---|
-| playroom | 0.001 | （未完了） | （未完了） |  |  |  /  |
-| playroom | 0.002 | （未完了） | （未完了） |  |  |  /  |
+| playroom | 0.001 | 31.121 / 3,063,987（3.88%、一時：16.5Kで回復） | 31.236 / 2,981,148（5.90%、なし） | 0.973 | +0.115 ± 0.061 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/54eq1lrr) / [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/f9zh2cjf) |
+| playroom | 0.002 | 31.194 / 2,110,357（5.18%、一時：12Kで回復） | 31.201 / 2,049,944（8.17%、なし） | 0.971 | +0.007 ± 0.051 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/tmw4ssyi) / [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/amdtxnxx) |
 | playroom | 0.004 | 30.907 / 1,567,792（0.01%、最終） | 30.963 / 1,360,389（9.75%、なし） | 0.868 | +0.056 ± 0.062 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/02tcewdz) / [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qfwz6a5m) |
-| playroom | 0.008 | （未完了） | （未完了） |  |  |  /  |
-| playroom | 0.016 | （未完了） | （未完了） |  |  |  /  |
-| drjohnson | 0.001 | （未完了） | （未完了） |  |  |  /  |
-| drjohnson | 0.002 | （未完了） | （未完了） |  |  |  /  |
-| drjohnson | 0.004 | 29.553 / 1,750,595（4.16%、一時：17Kで回復） | （未完了） |  |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qou1p5lb) /  |
-| drjohnson | 0.008 | （未完了） | （未完了） |  |  |  /  |
-| drjohnson | 0.016 | （未完了） | （未完了） |  |  |  /  |
+| playroom | 0.008 | 30.589 / 1,082,175（0.01%、最終） | 30.577 / 854,265（12.62%、なし） | 0.789 | -0.012 ± 0.075 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4u4uorj4) / [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/837z9fzm) |
+| playroom | 0.016 | 29.982 / 612,633（8.17%、一時：20Kで回復） | 30.125 / 538,463（13.21%、なし） | 0.879 | +0.143 ± 0.075 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9g2s79ys) / [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pb9bxv2c) |
+| drjohnson | 0.001 | 29.936 / 3,715,612（3.29%、一時：17Kで回復） | 29.992 / 3,671,277（5.86%、なし） | 0.988 | +0.056 ± 0.036 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pe5i8nnf) / [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6q0uzijb) |
+| drjohnson | 0.002 | 29.835 / 2,653,821（3.76%、一時：19Kで回復） | 29.812 / 2,598,511（7.57%、なし） | 0.979 | -0.022 ± 0.056 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qgd834ng) / [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/evm6wmna) |
+| drjohnson | 0.004 | 29.553 / 1,750,595（4.16%、一時：17Kで回復） | 29.562 / 1,674,219（9.47%、なし） | 0.956 | +0.009 ± 0.079 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qou1p5lb) / [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/12wwsg16) |
+| drjohnson | 0.008 | 29.210 / 1,141,073（3.57%、一時：19.5Kで回復） | 29.339 / 1,042,049（12.07%、なし） | 0.913 | +0.129 ± 0.042 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pn2el418) / [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/q7sac3qx) |
+| drjohnson | 0.016 | 28.695 / 761,942（7.61%、一時：15.5Kで回復） | 28.790 / 648,849（11.89%、なし） | 0.852 | +0.094 ± 0.058 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fkkf00sh) / [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/esm8wrhj) |
 
-| scene | 点数（公式 / 対策） | BD-rate 対策 vs 公式int | BD-rate 対策 vs 論文float（参考） | BD-rate 公式int vs 論文float（参考） |
-|---|---|---|---|---|
-| playroom | 1 / 1 | — | — | — |
-| drjohnson | 1 / 0 | — | — | — |
+| scene | 点数（公式 / 対策） | BD-rate 対策 vs 公式int | SSIM・LPIPSのBD-rate 対策 vs 公式int（記述） | BD-rate 対策 vs 論文QAT（参考） | BD-rate 対策 vs 論文float（参考） | BD-rate 公式int vs 論文float（参考） |
+|---|---|---|---|---|---|---|
+| playroom | 5 / 5 | -24.50% | -15.81% ・ -13.18% | -10.80% | -0.10% | +33.61% |
+| drjohnson | 5 / 5 | -14.61% | -2.33% ・ -3.88% | -1.06% | +9.22% | +26.89% |
 
-- H3の判定：両シーンの5点が揃ってから（事前規則）
+- 2シーン平均のBD-rate（対策 vs 公式int）：-19.55%
+- H3（事前規則）：**一般的な改善**（平均 ≤ −5%）
+- 公式int版の最終崩壊：2/10点
+
+### Stage 3 集計（対策 F2 vs 公式int、Mip-NeRF 360）
+
+| scene | λ | 公式int PSNR / B（latent、崩壊） | 対策 PSNR / B（latent、崩壊） | サイズ比（対策/公式） | ΔPSNR（対応差 ± SE） | W&B（公式 / 対策） |
+|---|---|---|---|---|---|---|
+| bicycle | 0.0006 | 25.044 / 11,120,570（2.07%、一時：14.5Kで回復） | （未完了） |  |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/xcx54ify) /  |
+| bicycle | 0.001 | 25.099 / 7,491,941（3.22%、一時：11.5Kで回復） | （未完了） |  |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/91v8if1h) /  |
+| bicycle | 0.002 | 24.733 / 4,150,854（3.95%、一時：12Kで回復） | （未完了） |  |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/tnsvg1g4) /  |
+| bicycle | 0.004 | 24.368 / 2,274,473（5.94%、一時：12Kで回復） | （未完了） |  |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rzz0eala) /  |
+| bicycle | 0.008 | 24.187 / 1,799,585（10.05%、一時：12.5Kで回復） | （未完了） |  |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/lf0rsmps) /  |
+| garden | 0.0006 | 27.281 / 11,932,840（1.48%、一時：16Kで回復） | （未完了） |  |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3phu7gza) /  |
+| garden | 0.001 | 27.017 / 8,516,790（1.96%、一時：12.5Kで回復） | （未完了） |  |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/q3aont9o) /  |
+| garden | 0.002 | 26.306 / 4,632,598（2.52%、一時：16Kで回復） | （未完了） |  |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ziqgnmb7) /  |
+| garden | 0.004 | 25.603 / 2,472,074（4.87%、一時：11.5Kで回復） | （未完了） |  |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/c5uhwqki) /  |
+| garden | 0.008 | 25.241 / 1,563,343（5.68%、一時：12.5Kで回復） | （未完了） |  |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/jxfx0wuu) /  |
+| room | 0.0006 | 32.131 / 4,185,071（2.42%、一時：13.5Kで回復） | （未完了） |  |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/63dya36o) /  |
+| room | 0.001 | 32.019 / 3,323,467（2.29%、一時：20.5Kで回復） | （未完了） |  |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/r8yco9sj) /  |
+| room | 0.002 | 31.835 / 2,180,652（3.27%、一時：19Kで回復） | （未完了） |  |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2n8vn33e) /  |
+| room | 0.004 | 31.302 / 1,269,576（5.30%、一時：14.5Kで回復） | （未完了） |  |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/gu2gcxy2) /  |
+| room | 0.008 | 30.753 / 784,867（3.35%、一時：15Kで回復） | （未完了） |  |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4e99mboz) /  |
+
+| scene | 点数（公式 / 対策） | BD-rate 対策 vs 公式int | SSIM・LPIPSのBD-rate 対策 vs 公式int（記述） | BD-rate 対策 vs 論文QAT（参考） | BD-rate 対策 vs 論文float（参考） | BD-rate 公式int vs 論文float（参考） |
+|---|---|---|---|---|---|---|
+| bicycle | 5 / 0 | — | — ・ — | — | — | +13.00% |
+| garden | 5 / 0 | — | — ・ — | — | — | +4.62% |
+| room | 5 / 0 | — | — ・ — | — | — | +23.26% |
+
+- H3bの判定：3シーンの5点が揃ってから（事前規則）
 
 <!-- results:end -->

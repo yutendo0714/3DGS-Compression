@@ -45,7 +45,7 @@ scripts/train/tmux_run.sh baselines scripts/train/queue_E000_E001_baselines.sh
 | E001 | COSA-GS int版 ベースライン再現（13シーン×5レート） | 実行中 | [E001_cosa_int_baseline.md](experiments/E001_cosa_int_baseline.md) |
 | E002 | Pilot 0：3案の利得上限診断 | 完了：G1で3案ともno-go（5シーンすべてで上限 < 5%） | [E002_pilot0_headroom.md](experiments/E002_pilot0_headroom.md) |
 | E003 | int版（QAT）でのanchor latent崩壊 | 完了：H1支持（QAT開始5Kで崩壊せずfloatと同等、公式int比 −12.6%）。seed1は途中で崩壊し16Kで回復（qat5k比 +5.2%）。公式int設定のrunは全て2.5〜5Kで一時崩壊 | [E003_qat_latent_collapse.md](experiments/E003_qat_latent_collapse.md) |
-| E004 | 崩壊しないQAT：原因除去（丸めlatent文脈）とスケジュール変更、一般性 | Stage 1：H2支持、F2を選択（公式int比 −13%）。Stage 2実行中 | [E004_collapse_free_qat.md](experiments/E004_collapse_free_qat.md) |
+| E004 | 崩壊しないQAT：原因除去（丸めlatent文脈）とスケジュール変更、一般性 | Stage 1：H2支持（F2を選択）。Stage 2：H3支持（F2は公式int比 BD-rate −19.6%、deep_blending）。Stage 3（Mip-NeRF 360）実行中 | [E004_collapse_free_qat.md](experiments/E004_collapse_free_qat.md) |
 | E005 | 符号化時のステップ調整（学習後β、実bitstream、PSNR/SSIM/LPIPS） | 完了：余地なし（H5不成立。playroomだけのPSNR上の効果） | [E005_encode_time_steps.md](experiments/E005_encode_time_steps.md) |
 | E006 | Orbit-R：描画感度に合わせた回転＋方向別ステップ（学習なし、Phase 1R） | 完了：H6不成立（drjohnsonのみ3指標で小幅改善、−1.7%） | [E006_orbit_sensitivity_rotation.md](experiments/E006_orbit_sensitivity_rotation.md) |
 | E007 | Set-R：同じanchor内のoffset集合の相関（学習なし、Phase 1R） | 完了：H7不成立（正味 ≤ 0.21%） | [E007_set_offset_geometry.md](experiments/E007_set_offset_geometry.md) |

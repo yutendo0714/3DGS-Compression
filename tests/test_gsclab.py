@@ -256,6 +256,36 @@ def test_e004_stage2_applies_the_pre_registered_h3_outcomes(monkeypatch, tmp_pat
     assert "どちらの条件も満たさない" in worse and "悪化あり" in worse
 
 
+def test_e004_stage3_applies_the_pre_registered_h3b_outcomes(monkeypatch, tmp_path):
+    from gsclab.analysis import latent_collapse as lc
+
+    sizes = dict(zip(lc.STAGE3_LAMBDAS, (6.0e6, 4.5e6, 3.2e6, 2.2e6, 1.4e6)))
+    psnrs = dict(zip(lc.STAGE3_LAMBDAS, (25.6, 25.4, 25.1, 24.7, 24.2)))
+
+    def run(scales):
+        values = {}
+        for scene in lc.STAGE3_SCENES:
+            for lam in lc.STAGE3_LAMBDAS:
+                official, mine = tmp_path / scene / f"o{lam}", tmp_path / scene / f"a{lam}"
+                for d in (official, mine):
+                    d.mkdir(parents=True, exist_ok=True)
+                values[official] = {"psnr": psnrs[lam], "bytes": sizes[lam], "latent": 1e5}
+                values[mine] = {"psnr": psnrs[lam], "bytes": sizes[lam] * scales[scene], "latent": 1e5}
+        monkeypatch.setattr(lc, "arm_points", lambda arm, dataset, scene, lambdas: {
+            lam: (tmp_path / scene / f"o{lam}", tmp_path / scene / f"a{lam}") for lam in lambdas})
+        monkeypatch.setattr(lc, "summary", lambda d: values[d])
+        monkeypatch.setattr(lc, "paired_dpsnr", lambda a, b: (0.0, 0.01))
+        monkeypatch.setattr(lc, "collapse_state", lambda d: "なし")
+        monkeypatch.setattr(lc, "wandb_links", dict)
+        monkeypatch.setattr(lc, "ROOT", tmp_path)
+        return "\n".join(lc.stage3("F2"))
+
+    assert "**Mip-NeRF 360でも一般的な改善**" in run({"bicycle": 0.9, "garden": 0.95, "room": 0.97})
+    assert "**改善は小さいが悪化しない**" in run({"bicycle": 0.97, "garden": 1.0, "room": 1.01})
+    worse = run({"bicycle": 0.9, "garden": 0.93, "room": 1.03})
+    assert "平均 > −5%" in worse and "悪化あり" in worse and "room" in worse
+
+
 def test_rotated_coding_is_cosa_coding_in_the_identity_basis_and_inverts_with_fine_steps():
     import torch
     from gsclab.bitstream import ensure_cosa_importable

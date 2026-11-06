@@ -58,6 +58,15 @@ E006で、描画感度に合わせた全anchor共通の回転＋方向別ステ�
   - (b) PSNRで一貫しない理由の候補：感度 S を全anchorで共有している（anchorごとの感度の違いを無視している）こと、βを振った5点の曲線のPSNRの幅（約0.1 dB）が狭く、BD-rateが不安定なこと。
   - (c) 学習版（この基底で符号化しながら特徴を学習し直す）。SHTC（学習時の変換符号化、HAC++比 −10〜−23%）がこの系統の余地を示しているが、本環境の監査では健全なCOSAの線形の相関（TC）は小さい（E002）。学習版で取れる大きさは未知。
 
+### 判定後の追加run（2026-11-06 01:57追記、記述のみ。判定は変えない）
+
+- 監視スクリプトは判定後もPhase BとE004 Stage 2のrunを調べ続け、Stage Aと合わせて計25本になった（未見21本）。
+- 25本の集計（γ=0.5）：
+  - LPIPSのBD-rateは25/25本で ≤ 0（平均 −1.11%）。
+  - SSIMは22/25本で ≤ 0（平均 −1.26%）。
+  - PSNRは、計算できた17本のうち11本で ≤ 0（平均 −0.93%）。
+- 6本での判定時と同じ傾向になった。知覚系の指標では一貫して小さく改善し、PSNRでは一貫しない。崩壊しない設定のrun（E004のF2、計11本）でも同じだった。
+
 ## 結果
 
 <!-- results:start -->
@@ -67,20 +76,50 @@ BD-rateは基準（U = I、単一ステップ、βで振った5点）の曲線�
 
 | run | 系 | 追加ビット | BD-rate PSNR | BD-rate SSIM | BD-rate LPIPS | W&B |
 |---|---|---|---|---|---|---|
+| E001/deep_blending/drjohnson/int_lmb0.001 | adaptive_g0.5 | 8,448 | — | -1.30% | -0.72% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6rac251l) |
+| E001/deep_blending/drjohnson/int_lmb0.001 | adaptive_g1 | 8,448 | — | -1.98% | -1.20% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6rac251l) |
+| E001/deep_blending/drjohnson/int_lmb0.002 | adaptive_g0.5 | 8,448 | -3.14% | -1.22% | -1.05% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/a44p4gbi) |
+| E001/deep_blending/drjohnson/int_lmb0.002 | adaptive_g1 | 8,448 | -2.57% | -1.80% | -0.58% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/a44p4gbi) |
 | E001/deep_blending/drjohnson/int_lmb0.004 | adaptive_g0.5 | 8,448 | -2.55% | -1.39% | -1.36% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/87x9cy8s) |
 | E001/deep_blending/drjohnson/int_lmb0.004 | adaptive_g1 | 8,448 | -2.33% | -1.06% | -1.33% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/87x9cy8s) |
+| E001/deep_blending/drjohnson/int_lmb0.008 | adaptive_g0.5 | 8,448 | -1.86% | -3.09% | -1.58% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/txmidpmo) |
+| E001/deep_blending/drjohnson/int_lmb0.008 | adaptive_g1 | 8,448 | -1.47% | -1.71% | +0.63% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/txmidpmo) |
+| E001/deep_blending/drjohnson/int_lmb0.016 | adaptive_g0.5 | 8,448 | -0.63% | -1.78% | -1.46% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/gk3nupi2) |
+| E001/deep_blending/drjohnson/int_lmb0.016 | adaptive_g1 | 8,448 | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/gk3nupi2) |
+| E004/deep_blending/drjohnson/xint_lmb0.001_round_seed0 | adaptive_g0.5 | 8,448 | — | -1.49% | -0.69% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/lj45hqrb) |
+| E004/deep_blending/drjohnson/xint_lmb0.001_round_seed0 | adaptive_g1 | 8,448 | — | -2.07% | -2.61% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/lj45hqrb) |
+| E004/deep_blending/drjohnson/xint_lmb0.002_round_seed0 | adaptive_g0.5 | 8,448 | — | -1.88% | -0.77% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/cwz7c0ay) |
+| E004/deep_blending/drjohnson/xint_lmb0.002_round_seed0 | adaptive_g1 | 8,448 | +0.20% | -2.09% | -0.52% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/cwz7c0ay) |
+| E004/deep_blending/drjohnson/xint_lmb0.004_round_seed0 | adaptive_g0.5 | 8,448 | -1.98% | -0.88% | -1.54% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/du1veeac) |
+| E004/deep_blending/drjohnson/xint_lmb0.004_round_seed0 | adaptive_g1 | 8,448 | — | -0.71% | -1.36% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/du1veeac) |
+| E004/deep_blending/drjohnson/xint_lmb0.008_round_seed0 | adaptive_g0.5 | 8,448 | — | -1.24% | -0.74% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wlt8acbh) |
+| E004/deep_blending/drjohnson/xint_lmb0.008_round_seed0 | adaptive_g1 | 8,448 | — | -1.68% | +0.29% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wlt8acbh) |
+| E004/deep_blending/drjohnson/xint_lmb0.016_round_seed0 | adaptive_g0.5 | 8,448 | +0.26% | +0.17% | -1.06% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2pism2ys) |
+| E004/deep_blending/drjohnson/xint_lmb0.016_round_seed0 | adaptive_g1 | 8,448 | — | -0.80% | +0.93% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2pism2ys) |
 | E001/deep_blending/playroom/int_lmb0.001 | adaptive_g0.5 | 8,448 | — | -1.89% | -0.99% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wt578vzd) |
 | E001/deep_blending/playroom/int_lmb0.001 | adaptive_g1 | 8,448 | — | -1.33% | -1.92% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wt578vzd) |
+| E001/deep_blending/playroom/int_lmb0.002 | adaptive_g0.5 | 8,448 | +1.37% | +0.73% | -0.51% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1aqz9u3h) |
+| E001/deep_blending/playroom/int_lmb0.002 | adaptive_g1 | 8,448 | +2.29% | -0.60% | -1.18% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1aqz9u3h) |
 | E003/deep_blending/playroom/int_lmb0.004_qat5k | adaptive_g0.5 | 8,448 | -1.56% | -1.99% | -1.70% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9qs217y9) |
 | E003/deep_blending/playroom/int_lmb0.004_qat5k | adaptive_g1 | 8,448 | +1.31% | -0.98% | -0.99% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9qs217y9) |
 | E004/deep_blending/playroom/int_lmb0.004_qat5k_seed1 | adaptive_g0.5 | 8,448 | -3.09% | +0.06% | -1.88% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/p5ucyag8) |
 | E004/deep_blending/playroom/int_lmb0.004_qat5k_seed1 | adaptive_g1 | 8,448 | -0.37% | +0.49% | -1.69% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/p5ucyag8) |
 | E003/deep_blending/playroom/int_lmb0.004_seed1 | adaptive_g0.5 | 8,448 | -0.65% | -2.06% | -1.00% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7e1iqeuu) |
 | E003/deep_blending/playroom/int_lmb0.004_seed1 | adaptive_g1 | 8,448 | +2.12% | -1.79% | -0.36% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7e1iqeuu) |
+| E001/deep_blending/playroom/int_lmb0.016 | adaptive_g0.5 | 8,448 | — | -3.06% | -1.46% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/yugb4zwd) |
+| E001/deep_blending/playroom/int_lmb0.016 | adaptive_g1 | 8,448 | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/yugb4zwd) |
+| E004/deep_blending/playroom/xint_lmb0.001_round_seed0 | adaptive_g0.5 | 8,448 | — | -0.88% | -1.33% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pg1csubu) |
+| E004/deep_blending/playroom/xint_lmb0.001_round_seed0 | adaptive_g1 | 8,448 | — | -1.18% | -1.85% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pg1csubu) |
+| E004/deep_blending/playroom/xint_lmb0.002_round_seed0 | adaptive_g0.5 | 8,448 | — | -0.97% | -0.53% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/moskq3iw) |
+| E004/deep_blending/playroom/xint_lmb0.002_round_seed0 | adaptive_g1 | 8,448 | — | -0.54% | -0.74% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/moskq3iw) |
 | E004/deep_blending/playroom/xint_lmb0.004_round_seed0 | adaptive_g0.5 | 8,448 | +0.59% | -0.77% | -1.92% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7rmoka9i) |
 | E004/deep_blending/playroom/xint_lmb0.004_round_seed0 | adaptive_g1 | 8,448 | +1.28% | -0.59% | -2.13% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7rmoka9i) |
 | E004/deep_blending/playroom/xint_lmb0.004_round_seed1 | adaptive_g0.5 | 8,448 | -2.32% | -1.81% | -0.53% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0kvxeq8j) |
 | E004/deep_blending/playroom/xint_lmb0.004_round_seed1 | adaptive_g1 | 8,448 | -0.84% | -0.93% | -0.66% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0kvxeq8j) |
+| E004/deep_blending/playroom/xint_lmb0.008_round_seed0 | adaptive_g0.5 | 8,448 | -1.53% | -1.30% | -0.39% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/sfkctl4h) |
+| E004/deep_blending/playroom/xint_lmb0.008_round_seed0 | adaptive_g1 | 8,448 | +0.35% | -0.41% | +0.24% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/sfkctl4h) |
+| E004/deep_blending/playroom/xint_lmb0.016_round_seed0 | adaptive_g0.5 | 8,448 | +0.71% | -0.17% | -0.44% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/lgs5cb6o) |
+| E004/deep_blending/playroom/xint_lmb0.016_round_seed0 | adaptive_g1 | 8,448 | +2.84% | +0.25% | +2.01% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/lgs5cb6o) |
 | E001/mipnerf360/bicycle/int_lmb0.002 | adaptive_g0.5 | 8,448 | +1.48% | -1.16% | -0.68% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hk72i1lx) |
 | E001/mipnerf360/bicycle/int_lmb0.002 | adaptive_g1 | 8,448 | — | -0.68% | -0.18% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hk72i1lx) |
 | E001/mipnerf360/garden/int_lmb0.002 | adaptive_g0.5 | 8,448 | +0.56% | -0.70% | -1.30% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/orpl2ae1) |
@@ -92,19 +131,35 @@ BD-rateは基準（U = I、単一ステップ、βで振った5点）の曲線�
 
 | run | adaptive_g0.5 | adaptive_g1 | 基準系の一致 |
 |---|---|---|---|
+| E001/deep_blending/drjohnson/int_lmb0.001 | 2.05 | 2.67 | yes |
+| E001/deep_blending/drjohnson/int_lmb0.002 | 2.35 | 3.07 | yes |
 | E001/deep_blending/drjohnson/int_lmb0.004 | 3.56 | 4.69 | yes |
+| E001/deep_blending/drjohnson/int_lmb0.008 | 7.49 | 10.08 | yes |
+| E001/deep_blending/drjohnson/int_lmb0.016 | 18.95 | 25.86 | yes |
+| E004/deep_blending/drjohnson/xint_lmb0.001_round_seed0 | 1.96 | 2.57 | yes |
+| E004/deep_blending/drjohnson/xint_lmb0.002_round_seed0 | 2.61 | 3.42 | yes |
+| E004/deep_blending/drjohnson/xint_lmb0.004_round_seed0 | 3.46 | 4.57 | yes |
+| E004/deep_blending/drjohnson/xint_lmb0.008_round_seed0 | 5.86 | 7.81 | yes |
+| E004/deep_blending/drjohnson/xint_lmb0.016_round_seed0 | 10.03 | 13.48 | yes |
 | E001/deep_blending/playroom/int_lmb0.001 | 1.69 | 2.21 | yes |
+| E001/deep_blending/playroom/int_lmb0.002 | 2.06 | 2.68 | yes |
 | E003/deep_blending/playroom/int_lmb0.004_qat5k | 3.29 | 4.31 | yes |
 | E004/deep_blending/playroom/int_lmb0.004_qat5k_seed1 | 2.66 | 3.49 | yes |
 | E003/deep_blending/playroom/int_lmb0.004_seed1 | 3.35 | 4.38 | yes |
+| E001/deep_blending/playroom/int_lmb0.016 | 14.46 | 19.73 | yes |
+| E004/deep_blending/playroom/xint_lmb0.001_round_seed0 | 1.67 | 2.18 | yes |
+| E004/deep_blending/playroom/xint_lmb0.002_round_seed0 | 2.04 | 2.66 | yes |
 | E004/deep_blending/playroom/xint_lmb0.004_round_seed0 | 2.71 | 3.56 | yes |
 | E004/deep_blending/playroom/xint_lmb0.004_round_seed1 | 2.62 | 3.43 | yes |
+| E004/deep_blending/playroom/xint_lmb0.008_round_seed0 | 4.32 | 5.69 | yes |
+| E004/deep_blending/playroom/xint_lmb0.016_round_seed0 | 6.73 | 8.92 | yes |
 | E001/mipnerf360/bicycle/int_lmb0.002 | 3.67 | 4.73 | yes |
 | E001/mipnerf360/garden/int_lmb0.002 | 1.19 | 1.57 | yes |
 | E001/mipnerf360/room/int_lmb0.002 | 2.60 | 3.39 | yes |
 
 - 最良系（PSNR BD-rate最小）：playroom/int_lmb0.004_qat5k adaptive_g0.5、playroom/int_lmb0.004_seed1 adaptive_g0.5、drjohnson/int_lmb0.004 adaptive_g0.5、bicycle/int_lmb0.002 adaptive_g0.5
 - H9（PSNR BD-rate ≤ -2%、SSIM・LPIPS ≤ 0 が3/4 run以上）：不成立（1/4）
-- Stage B（γ=0.5、未見のrun、完了順）：playroom/xint_lmb0.004_round_seed0（PSNR +0.59%・SSIM -0.77%・LPIPS -1.92%）、playroom/xint_lmb0.004_round_seed1（PSNR -2.32%・SSIM -1.81%・LPIPS -0.53%）、garden/int_lmb0.002（PSNR +0.56%・SSIM -0.70%・LPIPS -1.30%）、playroom/int_lmb0.004_qat5k_seed1（PSNR -3.09%・SSIM +0.06%・LPIPS -1.88%）、room/int_lmb0.002（PSNR -1.52%・SSIM -1.36%・LPIPS -2.13%）、playroom/int_lmb0.001（PSNR —・SSIM -1.89%・LPIPS -0.99%）
+- Stage B（γ=0.5、未見のrun、完了順）：playroom/xint_lmb0.004_round_seed0（PSNR +0.59%・SSIM -0.77%・LPIPS -1.92%）、playroom/xint_lmb0.004_round_seed1（PSNR -2.32%・SSIM -1.81%・LPIPS -0.53%）、garden/int_lmb0.002（PSNR +0.56%・SSIM -0.70%・LPIPS -1.30%）、playroom/int_lmb0.004_qat5k_seed1（PSNR -3.09%・SSIM +0.06%・LPIPS -1.88%）、room/int_lmb0.002（PSNR -1.52%・SSIM -1.36%・LPIPS -2.13%）、playroom/int_lmb0.001（PSNR —・SSIM -1.89%・LPIPS -0.99%）、drjohnson/xint_lmb0.004_round_seed0（PSNR -1.98%・SSIM -0.88%・LPIPS -1.54%）、playroom/int_lmb0.002（PSNR +1.37%・SSIM +0.73%・LPIPS -0.51%）、playroom/xint_lmb0.001_round_seed0（PSNR —・SSIM -0.88%・LPIPS -1.33%）、playroom/xint_lmb0.002_round_seed0（PSNR —・SSIM -0.97%・LPIPS -0.53%）、playroom/int_lmb0.016（PSNR —・SSIM -3.06%・LPIPS -1.46%）、playroom/xint_lmb0.008_round_seed0（PSNR -1.53%・SSIM -1.30%・LPIPS -0.39%）、drjohnson/int_lmb0.001（PSNR —・SSIM -1.30%・LPIPS -0.72%）、playroom/xint_lmb0.016_round_seed0（PSNR +0.71%・SSIM -0.17%・LPIPS -0.44%）、drjohnson/int_lmb0.002（PSNR -3.14%・SSIM -1.22%・LPIPS -1.05%）、drjohnson/xint_lmb0.001_round_seed0（PSNR —・SSIM -1.49%・LPIPS -0.69%）、drjohnson/int_lmb0.008（PSNR -1.86%・SSIM -3.09%・LPIPS -1.58%）、drjohnson/xint_lmb0.002_round_seed0（PSNR —・SSIM -1.88%・LPIPS -0.77%）、drjohnson/int_lmb0.016（PSNR -0.63%・SSIM -1.78%・LPIPS -1.46%）、drjohnson/xint_lmb0.008_round_seed0（PSNR —・SSIM -1.24%・LPIPS -0.74%）、drjohnson/xint_lmb0.016_round_seed0（PSNR +0.26%・SSIM +0.17%・LPIPS -1.06%）
 - H9B（6本で判定。3指標とも ≤ 0 のrunの割合 33%（基準75%以上）、PSNR BD-rateの平均 -1.16%（基準 −1%以下））：**不成立**
+- 判定後の追加run（参考、判定は変えない）：15本
 <!-- results:end -->

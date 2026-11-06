@@ -5,8 +5,9 @@ the matched-PSNR conversion follow the pre-registered definitions in
 docs/experiments/E003_qat_latent_collapse.md: collapse = the 4 latent streams carry
 < 0.5% of the bitstream; matched-PSNR size = raw size ratio × exp(−k·ΔPSNR), where
 k = d ln(rate)/d PSNR is the local slope of the paper's float curve for that scene.
-E004 Stage 1 adds H2's observer criterion and the arm-selection rule of its note; Stage 2
-compares the chosen arm's deep_blending curves with the official int ones (BD-rate, H3).
+E004 Stage 1 adds H2's observer criterion and the arm-selection rule of its note; Stages 2
+and 3 compare the chosen arm's deep_blending and Mip-NeRF 360 curves with the official int
+ones (BD-rate; H3 and H3b).
 
     python -m gsclab.analysis.latent_collapse
 """
@@ -46,7 +47,8 @@ def summary(run_dir) -> dict | None:
     ledger = json.loads((run_dir / "ledger.json").read_text())
     results = read_results(run_dir / "results.json")
     latent = sum(v for k, v in ledger.items() if k.startswith("anchor_latent_"))
-    return {"dir": run_dir, "psnr": results["PSNR"], "bytes": results["actual_total_bytes"],
+    return {"dir": run_dir, "psnr": results["PSNR"], "ssim": results["SSIM"], "lpips": results["LPIPS"],
+            "bytes": results["actual_total_bytes"],
             "latent": latent, "feat": ledger["feat"], "anchors": results["anchors"],
             "scales": coding_scale_at(run_dir), "levels": geometry_levels(run_dir)}
 
@@ -185,27 +187,50 @@ def stage1() -> tuple[list[str], dict | None]:
 
 STAGE2_LAMBDAS = ("0.001", "0.002", "0.004", "0.008", "0.016")
 H3_GO, H3_WORSE, ROBUST_SAVING, ROBUST_RATIO, ROBUST_DPSNR = -5.0, 2.0, 0.95, 1.02, -0.05
+STAGE3_SCENES = ("bicycle", "garden", "room")                 # E004 Stage 3 (added 2026-11-06)
+STAGE3_LAMBDAS = ("0.0006", "0.001", "0.002", "0.004", "0.008")
+H3B_GO, H3B_WORSE = -5.0, 2.0
+
+
+def arm_points(arm: str, dataset: str, scene: str, lambdas) -> dict[str, tuple]:
+    """{λ: (official int run, arm run)}; Stage 1's seed-0 run is the arm's playroom λ=0.004 point."""
+    base = OUTPUTS / "E004" / dataset / scene
+    mine = {lam: base / (f"xint_lmb{lam}_round_seed0" if arm == "F2" else f"int_lmb{lam}_qat5k") for lam in lambdas}
+    if arm == "F1" and (dataset, scene) == ("deep_blending", "playroom"):
+        mine["0.004"] = OUTPUTS / "E003/deep_blending/playroom/int_lmb0.004_qat5k"
+    return {lam: (OUTPUTS / "E001" / dataset / scene / f"int_lmb{lam}", mine[lam]) for lam in lambdas}
 
 
 def stage2_points(arm: str, scene: str) -> dict[str, tuple]:
-    """{λ: (official int run, arm run)}; Stage 1's seed-0 run is the arm's playroom λ=0.004 point."""
-    base = OUTPUTS / "E004" / "deep_blending" / scene
-    mine = {lam: base / (f"xint_lmb{lam}_round_seed0" if arm == "F2" else f"int_lmb{lam}_qat5k")
-            for lam in STAGE2_LAMBDAS}
-    if arm == "F1" and scene == "playroom":
-        mine["0.004"] = OUTPUTS / "E003/deep_blending/playroom/int_lmb0.004_qat5k"
-    return {lam: (OUTPUTS / "E001" / "deep_blending" / scene / f"int_lmb{lam}", mine[lam]) for lam in STAGE2_LAMBDAS}
+    return arm_points(arm, "deep_blending", scene, STAGE2_LAMBDAS)
 
 
-def stage2(arm: str) -> list[str]:
+def metric_bd(ref: list[dict], test: list[dict], metric: str) -> float | None:
+    """BD-rate (%) of `test` vs `ref` on (bytes, metric) points; LPIPS is negated (lower is better)."""
+    if len(ref) < 2 or len(test) < 2 or any(metric not in p for p in ref + test):
+        return None
+    sign = -1.0 if metric == "lpips" else 1.0
+    curve = lambda c: ([p["bytes"] / MIB for p in c], [sign * p[metric] for p in c])
+    return bd_rate(*curve(ref), *curve(test), min_overlap_db=0.05 if metric == "psnr" else 0.0)
+
+
+def paper_curve(dataset: str, scene: str, setting: str) -> list[dict]:
+    return [{"bytes": r["size_mib"] * MIB, "psnr": r["psnr"], "ssim": r["ssim"], "lpips": r["lpips"]}
+            for (d, s, _), r in sorted(paper_values(setting).items()) if (d, s) == (dataset, scene)]
+
+
+def curve_comparison(arm: str, dataset: str, points: dict[str, dict], lambdas, title: str):
+    """Per-point table and per-scene BD-rates of the arm vs the official int curves.
+
+    Returns (lines, {scene: PSNR BD-rate or None}, per-point records, complete)."""
     links = wandb_links()
-    lines = [f"### Stage 2 集計（対策 {arm} vs 公式int、deep_blending）", "",
+    lines = [title, "",
              "| scene | λ | 公式int PSNR / B（latent、崩壊） | 対策 PSNR / B（latent、崩壊） | サイズ比（対策/公式） "
              "| ΔPSNR（対応差 ± SE） | W&B（公式 / 対策） |", "|---|---|---|---|---|---|---|"]
-    curves, points = {}, []
-    for scene in ("playroom", "drjohnson"):
+    curves, records = {}, []
+    for scene, pairs in points.items():
         curves[scene] = {"official": [], "arm": []}
-        for lam, (official, mine) in stage2_points(arm, scene).items():
+        for lam, (official, mine) in pairs.items():
             a, b = summary(official) if official.exists() else None, summary(mine) if mine.exists() else None
             cell = lambda s, d: ("（未完了）" if s is None else
                                  f"{s['psnr']:.3f} / {s['bytes']:,}（{100 * s['latent'] / s['bytes']:.2f}%、{collapse_state(d)}）")
@@ -215,30 +240,40 @@ def stage2(arm: str) -> list[str]:
                 mean, se = paired_dpsnr(mine, official)
                 ratio = b["bytes"] / a["bytes"]
                 row += [f"{ratio:.3f}", f"{mean:+.3f} ± {se:.3f}"]
-                points.append({"final_collapse": a["latent"] / a["bytes"] < COLLAPSE_SHARE, "ratio": ratio, "dpsnr": mean})
+                records.append({"scene": scene, "lambda": lam, "final_collapse": a["latent"] / a["bytes"] < COLLAPSE_SHARE,
+                                "ratio": ratio, "dpsnr": mean})
             else:
                 row += ["", ""]
             lines.append("| " + " | ".join(row + [f"{url(official)} / {url(mine)}"]) + " |")
             for key, s in (("official", a), ("arm", b)):
                 if s:
-                    curves[scene][key].append((s["bytes"] / MIB, s["psnr"]))
-    lines += ["", "| scene | 点数（公式 / 対策） | BD-rate 対策 vs 公式int | BD-rate 対策 vs 論文float（参考） "
-              "| BD-rate 公式int vs 論文float（参考） |", "|---|---|---|---|---|"]
+                    curves[scene][key].append(s)
+    fmt = lambda v: "—" if v is None else f"{v:+.2f}%"
+    lines += ["", "| scene | 点数（公式 / 対策） | BD-rate 対策 vs 公式int | SSIM・LPIPSのBD-rate 対策 vs 公式int（記述） "
+              "| BD-rate 対策 vs 論文QAT（参考） | BD-rate 対策 vs 論文float（参考） | BD-rate 公式int vs 論文float（参考） |",
+              "|---|---|---|---|---|---|---|"]
     bd = {}
     for scene, c in curves.items():
-        paper = sorted((r["size_mib"], r["psnr"]) for (d, s, _), r in paper_values("float_30k").items()
-                       if (d, s) == ("deep_blending", scene))
-        value = lambda ref, test: (bd_rate(*zip(*ref), *zip(*test)) if len(ref) >= 2 and len(test) >= 2 else None)
-        bd[scene] = value(c["official"], c["arm"])
-        fmt = lambda v: "—" if v is None else f"{v:+.2f}%"
+        paper = {setting: paper_curve(dataset, scene, setting) for setting in ("qat_30k", "float_30k")}
+        bd[scene] = metric_bd(c["official"], c["arm"], "psnr")
         lines.append(f"| {scene} | {len(c['official'])} / {len(c['arm'])} | {fmt(bd[scene])} "
-                     f"| {fmt(value(paper, c['arm']))} | {fmt(value(paper, c['official']))} |")
-    complete = all(len(c["official"]) == len(c["arm"]) == len(STAGE2_LAMBDAS) for c in curves.values())
-    if not complete or any(v is None for v in bd.values()):
+                     f"| {fmt(metric_bd(c['official'], c['arm'], 'ssim'))} ・ {fmt(metric_bd(c['official'], c['arm'], 'lpips'))} "
+                     f"| {fmt(metric_bd(paper['qat_30k'], c['arm'], 'psnr'))} | {fmt(metric_bd(paper['float_30k'], c['arm'], 'psnr'))} "
+                     f"| {fmt(metric_bd(paper['float_30k'], c['official'], 'psnr'))} |")
+    complete = (all(len(c["official"]) == len(c["arm"]) == len(lambdas) for c in curves.values())
+                and all(v is not None for v in bd.values()))
+    return lines, bd, records, complete
+
+
+def stage2(arm: str) -> list[str]:
+    points = {scene: stage2_points(arm, scene) for scene in ("playroom", "drjohnson")}
+    lines, bd, records, complete = curve_comparison(arm, "deep_blending", points, STAGE2_LAMBDAS,
+                                                    f"### Stage 2 集計（対策 {arm} vs 公式int、deep_blending）")
+    if not complete:
         return lines + ["", "- H3の判定：両シーンの5点が揃ってから（事前規則）", ""]
     mean_bd = float(np.mean(list(bd.values())))
-    collapsed = [p for p in points if p["final_collapse"]]
-    healthy = [p for p in points if not p["final_collapse"]]
+    collapsed = [p for p in records if p["final_collapse"]]
+    healthy = [p for p in records if not p["final_collapse"]]
     # with no finally-collapsed official point the robustification outcome does not apply (E004 note)
     robust = (bool(collapsed) and all(p["ratio"] <= ROBUST_SAVING and p["dpsnr"] >= ROBUST_DPSNR for p in collapsed)
               and all(p["ratio"] <= ROBUST_RATIO and p["dpsnr"] >= ROBUST_DPSNR for p in healthy))
@@ -252,13 +287,35 @@ def stage2(arm: str) -> list[str]:
     worse = [scene for scene, v in bd.items() if v > H3_WORSE]
     if worse:
         lines.append(f"- BD-rate > +{H3_WORSE:g}% のシーン：{', '.join(worse)}（悪化あり、原因を調べる）")
-    lines.append(f"- 公式int版の最終崩壊：{len(collapsed)}/{len(points)}点")
+    lines.append(f"- 公式int版の最終崩壊：{len(collapsed)}/{len(records)}点")
+    return lines + [""]
+
+
+def stage3(arm: str) -> list[str]:
+    points = {scene: arm_points(arm, "mipnerf360", scene, STAGE3_LAMBDAS) for scene in STAGE3_SCENES}
+    lines, bd, records, complete = curve_comparison(arm, "mipnerf360", points, STAGE3_LAMBDAS,
+                                                    f"### Stage 3 集計（対策 {arm} vs 公式int、Mip-NeRF 360）")
+    if not complete:
+        return lines + ["", "- H3bの判定：3シーンの5点が揃ってから（事前規則）", ""]
+    mean_bd = float(np.mean(list(bd.values())))
+    worse = [scene for scene, v in bd.items() if v > H3B_WORSE]
+    lines += ["", f"- 3シーン平均のBD-rate（対策 vs 公式int）：{mean_bd:+.2f}%"]
+    if mean_bd <= H3B_GO:
+        lines.append("- H3b（事前規則）：**Mip-NeRF 360でも一般的な改善**（平均 ≤ −5%）")
+    elif not worse:
+        lines.append("- H3b（事前規則）：**改善は小さいが悪化しない**（平均 > −5%、全シーン ≤ +2%）")
+    else:
+        lines.append("- H3b（事前規則）：平均 > −5%")
+    if worse:
+        lines.append(f"- BD-rate > +{H3B_WORSE:g}% のシーン：{', '.join(worse)}（悪化あり、原因を調べる）")
+    lines.append(f"- 公式int版の最終崩壊：{sum(p['final_collapse'] for p in records)}/{len(records)}点")
     return lines + [""]
 
 
 def e004_table() -> str:
     lines, selection = stage1()
     lines += stage2(selection["arm"]) if selection else ["### Stage 2", "", "- Stage 1の選択待ち", ""]
+    lines += stage3(selection["arm"]) if selection else []
     return "\n".join(lines) + "\n"
 
 
