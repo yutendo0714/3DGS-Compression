@@ -24,20 +24,24 @@ COSA_MODULES = {
     "float": "scaffold_codec.train",              # official float codec
     "xint": "gsclab.models.cosa_int",             # int codec + research switches (defaults = official)
     "orbit": "gsclab.models.cosa_orbit",          # float codec + learned coding gauge (E011; defaults = official)
+    "set": "gsclab.models.cosa_set",              # float codec + slot-free renderer / canonical slot order (E014)
 }
-FLOAT_CONTAINER = {"float", "orbit"}
+FLOAT_CONTAINER = {"float", "orbit", "set"}
+# Scaffold-GS 15K stage: variant -> (training module, output folder below outputs/)
+SCAFFOLD_MODULES = {"official": ("scaffold.train", "scaffold15k"),
+                    "set": ("gsclab.models.scaffold_set", "scaffold15k_set")}
 
 
 def datasets() -> dict:
     return yaml.safe_load((CONFIGS / "datasets.yaml").read_text())
 
 
-def scaffold_dir(dataset: str, scene: str) -> Path:
-    return OUTPUTS / "scaffold15k" / dataset / scene
+def scaffold_dir(dataset: str, scene: str, variant: str = "official") -> Path:
+    return OUTPUTS / SCAFFOLD_MODULES[variant][1] / dataset / scene
 
 
-def scaffold_checkpoint(dataset: str, scene: str) -> Path:
-    return scaffold_dir(dataset, scene) / "point_cloud" / "iteration_15000"
+def scaffold_checkpoint(dataset: str, scene: str, variant: str = "official") -> Path:
+    return scaffold_dir(dataset, scene, variant) / "point_cloud" / "iteration_15000"
 
 
 def lambda_tag(value: float) -> str:
@@ -63,24 +67,25 @@ class Job:
                 "--", *self.overrides]
 
 
-def scaffold_job(dataset: str, scene: str, exp: str = "E000", overrides=()) -> Job:
+def scaffold_job(dataset: str, scene: str, exp: str = "E000", overrides=(), variant: str = "official") -> Job:
     spec = datasets()[dataset]
+    module, folder = SCAFFOLD_MODULES[variant]
     return Job(
-        exp=exp, name=f"{dataset}/{scene}", module="scaffold.train",
-        config=spec["scaffold_config"], output=scaffold_dir(dataset, scene),
+        exp=exp, name=f"{dataset}/{scene}" + ("" if variant == "official" else f"/scaffold_{variant}"), module=module,
+        config=spec["scaffold_config"], output=scaffold_dir(dataset, scene, variant),
         overrides=[f"data.root={ROOT / spec['root']}", f"data.scene={scene}", *overrides],
-        tags=["scaffold15k", dataset, scene], job_type="scaffold", extra=["--no-ledger"])
+        tags=[folder, dataset, scene], job_type="scaffold", extra=["--no-ledger"])
 
 
 def cosa_job(dataset: str, scene: str, lambda_rate: float, variant: str = "int",
-             exp: str = "E001", overrides=(), suffix: str = "") -> Job:
+             exp: str = "E001", overrides=(), suffix: str = "", scaffold: str = "official") -> Job:
     spec = datasets()[dataset]
     name = f"{dataset}/{scene}/{variant}_{lambda_tag(lambda_rate)}{suffix}"
     return Job(
         exp=exp, name=name, module=COSA_MODULES[variant], config=spec["codec_config"],
         output=OUTPUTS / exp / dataset / scene / f"{variant}_{lambda_tag(lambda_rate)}{suffix}",
         overrides=[f"data.source_path={ROOT / spec['root'] / scene}",
-                   f"data.scaffold_model={scaffold_checkpoint(dataset, scene)}",
+                   f"data.scaffold_model={scaffold_checkpoint(dataset, scene, scaffold)}",
                    f"train.lambda_rate={lambda_rate}", *overrides],
         tags=[f"cosa-{variant}", dataset, scene, lambda_tag(lambda_rate)], job_type="codec",
         extra=["--float-codec"] if variant in FLOAT_CONTAINER else [])
@@ -92,7 +97,7 @@ def run(jobs: list[Job], dry_run: bool = False) -> int:
         print("[gsclab.jobs] " + " ".join(job.command()), flush=True)
         if dry_run:
             continue
-        if job.module != "scaffold.train":
+        if job.job_type != "scaffold":
             dependency = Path(next(o.split("=", 1)[1] for o in job.overrides
                                    if o.startswith("data.scaffold_model=")))
             if not (dependency / "point_cloud.ply").exists():
@@ -114,6 +119,8 @@ def main(argv=None):
         p.add_argument("--exp")
         p.add_argument("--dry-run", action="store_true")
         p.add_argument("--overrides", nargs="*", default=[])
+        p.add_argument("--scaffold", choices=sorted(SCAFFOLD_MODULES), default="official",
+                       help="Scaffold-GS stage variant (for cosa: which 15K checkpoint to start from)")
         if kind == "cosa":
             p.add_argument("--variant", choices=sorted(COSA_MODULES), default="int")
             p.add_argument("--lambdas", nargs="*", type=float, help="default: the dataset's five")
@@ -122,11 +129,11 @@ def main(argv=None):
     spec = datasets()[args.dataset]
     scenes = args.scenes or spec["scenes"]
     if args.kind == "scaffold":
-        jobs = [scaffold_job(args.dataset, s, args.exp or "E000", args.overrides) for s in scenes]
+        jobs = [scaffold_job(args.dataset, s, args.exp or "E000", args.overrides, args.scaffold) for s in scenes]
     else:
         lambdas = args.lambdas or spec["lambdas"]
         jobs = [cosa_job(args.dataset, s, lam, args.variant, args.exp or "E001",
-                         args.overrides, args.suffix)
+                         args.overrides, args.suffix, args.scaffold)
                 for s in scenes for lam in lambdas]
     return run(jobs, args.dry_run)
 

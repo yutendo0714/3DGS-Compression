@@ -45,7 +45,7 @@ def ledger(bitstream: bytes, model) -> dict[str, int]:
     else:
         entropy = render = scales = 0
         for name, parameter in model.coded_model_parameters():
-            if name.startswith(("mlp_opacity.", "mlp_cov.", "mlp_color.")):
+            if name.startswith(("mlp_opacity.", "mlp_cov.", "mlp_color.", "mlp_set_")):   # mlp_set_*: E014 slot-free renderer
                 render += parameter.numel() * 2
             elif name.endswith("_coding_scale"):
                 scales += parameter.numel() * 2

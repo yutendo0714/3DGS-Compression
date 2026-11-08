@@ -497,3 +497,68 @@ def test_e013_rules_need_two_scenes_and_the_rotation_margin(monkeypatch, tmp_pat
     assert "回転そのものの寄与は示せない" in steps_only
     one_scene = fake({"O0": ones, "O1": ones, "O3": {"drjohnson": 0.9, "room": 1.0, "garden": 1.0}})
     assert "playroomに限った改善" in one_scene
+
+
+def _set_model_with_random_state(n=64):
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from gsclab.models.cosa_set import CompressedGaussianModel, ModelConfig
+
+    torch.manual_seed(0)
+    model = CompressedGaussianModel(ModelConfig(set_renderer=True, set_canonical_order=True)).cuda().eval()
+    k, c = model.cfg.n_offsets, model.cfg.anchor_feat_channels
+    model.set_anchor(torch.randn(n, 3, device="cuda"))
+    model.anchor_feat = torch.nn.Parameter(torch.randn(n, c, device="cuda"))
+    model.offset = torch.nn.Parameter(torch.randn(n, k, 3, device="cuda"))
+    model.offset_mask_logits = torch.nn.Parameter(torch.randn(n, k, device="cuda"))
+    model.hard_offset_mask = torch.rand(n, k, device="cuda") > 0.6
+    model.log_position_scaling = torch.nn.Parameter(torch.randn(n, 1, device="cuda") * 0.1 - 3)
+    model.log_gaussian_scaling = torch.nn.Parameter(torch.randn(n, 3, device="cuda") * 0.1 - 3)
+    with torch.no_grad():
+        model.mlp_set_gaussian[-1].bias[0] = 2.0     # most Gaussians selected (opacity > 0)
+    return model
+
+
+def _gaussian_set(model):
+    import torch
+    from types import SimpleNamespace
+    from gsclab.models.cosa_set import generate_neural_gaussians
+
+    camera = SimpleNamespace(camera_center=torch.tensor([5.0, 1.0, 2.0], device="cuda"))
+    with torch.no_grad():
+        out = torch.cat(generate_neural_gaussians(camera, model), 1)
+    return out[torch.argsort(out[:, 0])]
+
+
+def test_set_renderer_is_slot_permutation_invariant_and_canonical_order_keeps_the_render():
+    import torch
+
+    model = _set_model_with_random_state()
+    before = _gaussian_set(model)
+    assert before.shape[0] > 10
+    perm = torch.argsort(torch.rand(model.offset.shape[:2], device="cuda"), dim=1)
+    with torch.no_grad():
+        model.offset.data = torch.gather(model.offset.data, 1, perm[:, :, None].expand_as(model.offset))
+        model.hard_offset_mask = torch.gather(model.hard_offset_mask, 1, perm)
+    assert torch.allclose(_gaussian_set(model), before, atol=1e-5)
+    model.canonicalize_slots()
+    mask = model.hard_offset_mask
+    counts = mask.sum(1)
+    assert torch.equal(mask, torch.arange(mask.shape[1], device="cuda")[None, :] < counts[:, None])   # first K slots
+    assert torch.allclose(_gaussian_set(model), before, atol=1e-5)
+
+
+def test_set_switches_off_is_the_official_float_model():
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from scaffold_codec.model import CompressedGaussianModel as Official
+    from gsclab.models.cosa_set import CompressedGaussianModel, ModelConfig
+
+    names = [n for n, _ in CompressedGaussianModel(ModelConfig()).coded_model_parameters()]
+    assert names == [n for n, _ in Official(ModelConfig()).coded_model_parameters()]
+    slot_free = [n for n, _ in CompressedGaussianModel(ModelConfig(set_renderer=True)).coded_model_parameters()]
+    assert not any(n.startswith(("mlp_opacity.", "mlp_cov.", "mlp_color.")) for n in slot_free)
+    assert any(n.startswith("mlp_set_") for n in slot_free)
