@@ -53,4 +53,5 @@ scripts/train/tmux_run.sh baselines scripts/train/queue_E000_E001_baselines.sh
 | E009 | Orbit-A：anchorごとの感度白色化基底（学習なし、Phase 1R、E006の障害を除く） | 完了：H9・H9Bとも不成立。LPIPSは10/10、SSIMは9/10、PSNRは6/9のrunで改善（1〜2%） | [E009_orbit_adaptive_basis.md](experiments/E009_orbit_adaptive_basis.md) |
 | E010 | 3案の上限のレート依存性（Pilot 0を5点の曲線すべてで、学習なし） | 完了：どの案もレート域でGoに届かない。Setは低レートほど大きく、deep_blendingの最低レートで6.3%・6.1% | [E010_headroom_vs_rate.md](experiments/E010_headroom_vs_rate.md) |
 | E011 | Orbit-T：学習する符号化ゲージ（直交Q＋チャネル別ステップ、提案書の最初のGo/No-Go） | 完了：規則上はH11成立（O3 vs 公式float BD −19.3%）・H11-Q不成立。ただし効果はseedのばらつきと同程度 → E012 | [E011_orbit_training.md](experiments/E011_orbit_training.md) |
-| E012 | Orbit-Tの追試（3 seed、O0 vs O3、playroom×3レート、ブートストラップ） | 実行中 | [E012_orbit_training_replicates.md](experiments/E012_orbit_training_replicates.md) |
+| E012 | Orbit-Tの追試（3 seed、O0 vs O3、playroom×3レート、ブートストラップ） | 完了：**H12成立**（3 seed平均でBD-rate PSNR −14.1%（5〜95%：−23.4〜−4.3%）、SSIM −11.6%、LPIPS −8.1%）→ G3へ | [E012_orbit_training_replicates.md](experiments/E012_orbit_training_replicates.md) |
+| E013 | Orbit-TのG3（drjohnson・room・garden × 3レート × O0/O1/O3 × 2 seed、回転の寄与） | 実行中 | [E013_orbit_g3.md](experiments/E013_orbit_g3.md) |

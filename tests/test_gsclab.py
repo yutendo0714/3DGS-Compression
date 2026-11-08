@@ -464,3 +464,36 @@ def test_e012_rule_uses_seed_means_and_the_bootstrap(monkeypatch, tmp_path):
 
     assert "**Orbit-TをG3へ**" in fake(0.9, 0.02, 0.003)
     assert "**Orbit-T（全anchor共通のゲージの学習）はno-go**" in fake(1.0, 0.0, 0.003)
+
+
+def test_e013_rules_need_two_scenes_and_the_rotation_margin(monkeypatch, tmp_path):
+    import json
+    from gsclab.analysis import orbit_g3 as g3
+
+    def fake(scale_of):   # scale_of[arm][scene] = size factor (quality equal)
+        def cells(dataset, scene):
+            lambdas = g3.SCENES[(dataset, scene)]
+            base = dict(zip(lambdas, (3.0e6, 1.4e6, 0.6e6)))
+            psnr = dict(zip(lambdas, (31.0, 30.5, 29.8)))
+            out = {}
+            for arm in g3.ARMS:
+                for lam in lambdas:
+                    runs = []
+                    for seed in g3.SEEDS:
+                        d = tmp_path / f"{scene}_{arm}_{lam}_{seed}_{id(scale_of)}"
+                        d.mkdir(parents=True, exist_ok=True)
+                        (d / "ledger.json").write_text(json.dumps({"anchor_latent": 1, "feat": 1, "total": 10}))
+                        runs.append({"dir": d, "bytes": base[lam] * scale_of[arm][scene] * (1 + 0.002 * seed),
+                                     "PSNR": psnr[lam], "SSIM": psnr[lam] / 34, "LPIPS": 1 - psnr[lam] / 34})
+                    out[(arm, lam)] = runs
+            return out
+        monkeypatch.setattr(g3, "cells", cells)
+        return g3.table()
+
+    ones = {"drjohnson": 1.0, "room": 1.0, "garden": 1.0}
+    both = fake({"O0": ones, "O1": {"drjohnson": 0.97, "room": 0.97, "garden": 0.97}, "O3": {"drjohnson": 0.9, "room": 0.92, "garden": 1.0}})
+    assert "回転を含む）は一般性あり" in both
+    steps_only = fake({"O0": ones, "O1": {"drjohnson": 0.9, "room": 0.9, "garden": 0.9}, "O3": {"drjohnson": 0.9, "room": 0.9, "garden": 0.9}})
+    assert "回転そのものの寄与は示せない" in steps_only
+    one_scene = fake({"O0": ones, "O1": ones, "O3": {"drjohnson": 0.9, "room": 1.0, "garden": 1.0}})
+    assert "playroomに限った改善" in one_scene
