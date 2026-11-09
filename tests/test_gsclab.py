@@ -909,3 +909,23 @@ def test_e017_gate_and_h17_follow_the_pre_registered_rules(monkeypatch, tmp_path
     full = fake(1.03, 30.90)
     assert "**この形のSet-Tはno-go**" in full and "| S2o vs S2 |" in full
     assert "**小さい改善**" in fake(0.98, 30.90)
+
+
+def test_launch_lock_skips_live_holders_and_takes_over_stale_locks(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    assert launch.acquire_lock(tmp_path)
+    assert (tmp_path / launch.LOCK_NAME).read_text() == str(os.getpid())
+    assert not launch.acquire_lock(tmp_path)                    # held by a live process (this one)
+    launch.release_lock(tmp_path)
+    assert not (tmp_path / launch.LOCK_NAME).exists()
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])
+    dead.wait()
+    (tmp_path / launch.LOCK_NAME).write_text(str(dead.pid))     # its launcher is gone
+    assert launch.acquire_lock(tmp_path)
+    assert (tmp_path / launch.LOCK_NAME).read_text() == str(os.getpid())
+    (tmp_path / launch.LOCK_NAME).write_text("1")               # someone else's live process (init)
+    launch.release_lock(tmp_path)                               # never removes a lock it does not hold
+    assert (tmp_path / launch.LOCK_NAME).exists() and not launch.acquire_lock(tmp_path)

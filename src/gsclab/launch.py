@@ -45,6 +45,53 @@ def environment() -> dict:
     }
 
 
+LOCK_NAME = "launch.lock"
+
+
+def acquire_lock(output: Path) -> bool:
+    """Claim `output` for this process; False if a live process already holds it.
+
+    Lets several queues share one run list (e.g. a spare GPU slot helping a long queue from
+    the other end): a run that another live launcher is training is skipped, and a lock left
+    by a process that died (killed queue) is taken over.
+    """
+    lock = output / LOCK_NAME
+    for _ in range(2):
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            try:
+                holder = int(lock.read_text().strip() or 0)
+            except (OSError, ValueError):
+                holder = 0
+            alive = False
+            if holder > 0:
+                try:
+                    os.kill(holder, 0)
+                    alive = True
+                except ProcessLookupError:
+                    alive = False
+                except PermissionError:
+                    alive = True
+            if alive:
+                return False
+            lock.unlink(missing_ok=True)       # stale: its launcher is gone
+            continue
+        with os.fdopen(fd, "w") as handle:
+            handle.write(str(os.getpid()))
+        return True
+    return False
+
+
+def release_lock(output: Path):
+    lock = output / LOCK_NAME
+    try:
+        if int(lock.read_text().strip() or 0) == os.getpid():
+            lock.unlink()
+    except (OSError, ValueError):
+        pass
+
+
 def parse_overrides(overrides: list[str]) -> dict[str, str]:
     return dict(item.split("=", 1) for item in overrides)
 
@@ -235,7 +282,16 @@ def main(argv=None):
         print(f"[gsclab] skip {args.exp}/{args.name}: {output}/results.json exists")
         return 0
     output.mkdir(parents=True, exist_ok=True)
+    if not acquire_lock(output):
+        print(f"[gsclab] skip {args.exp}/{args.name}: another live launcher is training {output}")
+        return 0
+    try:
+        return run_locked(args, output)
+    finally:
+        release_lock(output)
 
+
+def run_locked(args, output: Path) -> int:
     overrides = [*args.overrides, f"data.model_path={output}"]
     command = [str(PYTHON), "-m", args.module, args.config, *overrides]
     launch = {
