@@ -55,4 +55,5 @@ scripts/train/tmux_run.sh baselines scripts/train/queue_E000_E001_baselines.sh
 | E011 | Orbit-T：学習する符号化ゲージ（直交Q＋チャネル別ステップ、提案書の最初のGo/No-Go） | 完了：規則上はH11成立（O3 vs 公式float BD −19.3%）・H11-Q不成立。ただし効果はseedのばらつきと同程度 → E012 | [E011_orbit_training.md](experiments/E011_orbit_training.md) |
 | E012 | Orbit-Tの追試（3 seed、O0 vs O3、playroom×3レート、ブートストラップ） | 完了：**H12成立**（3 seed平均でBD-rate PSNR −14.1%（5〜95%：−23.4〜−4.3%）、SSIM −11.6%、LPIPS −8.1%）→ G3へ | [E012_orbit_training_replicates.md](experiments/E012_orbit_training_replicates.md) |
 | E013 | Orbit-TのG3（drjohnson・room・garden × 3レート × O0/O1/O3 × 2 seed、回転の寄与） | 実行中 | [E013_orbit_g3.md](experiments/E013_orbit_g3.md) |
-| E014 | Set-T：slot無しのrenderer（Scaffold-GSの段から）＋決まった順序でのslotの詰め直し（playroom×3レート×2 seed） | 実行中 | [E014_set_training.md](experiments/E014_set_training.md) |
+| E014 | Set-T：slot無しのrenderer（Scaffold-GSの段から）＋決まった順序でのslotの詰め直し（playroom×3レート×2 seed） | 実行中（9/12）。途中の記述：詰め直しでmaskのstreamが約65%減（全体の3.7〜5.6%）。一方、slot無しのScaffold-GS 15Kは30.14 dB（公式31.04）で、21%のanchorが潰れている | [E014_set_training.md](experiments/E014_set_training.md) |
+| E015 | Set-Tの対称性の崩し：offsetの初期値をU[−1/2, 1/2]³に（段階A＝Scaffold-GS 15Kの関門G15a、段階B＝E014と同じ12 run） | 事前登録・待機中（E014の後に自動で開始） | [E015_set_uniform_init.md](experiments/E015_set_uniform_init.md) |

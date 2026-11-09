@@ -1,6 +1,6 @@
-"""Slot-free Scaffold-GS (E014): `scaffold.train` with the Set renderer of gsclab.models.cosa_set.
+"""Slot-free Scaffold-GS (E014, E015): `scaffold.train` with the Set renderer of gsclab.models.cosa_set.
 
-    python -m gsclab.models.scaffold_set <scaffold config> [dotlist overrides]
+    python -m gsclab.models.scaffold_set <scaffold config> [dotlist overrides] [set.offset_init=uniform]
 
 Identical to the official Scaffold-GS 15K stage except that every anchor's Gaussians come from
 one anchor stage and a Gaussian head shared by all slots (as in gsclab.models.cosa_set),
@@ -9,6 +9,12 @@ isotropic scaling that COSA-GS converts Scaffold checkpoints to (o·s_xyz / max 
 hand-off to the codec stage is exact. The head is saved as `set_mlp.pt` next to the
 (untrained) slot MLPs, which COSA's loader still reads; gsclab.models.cosa_set then loads it
 instead of distilling. Densification is unchanged (it ignores optimizer groups named mlp*).
+
+Offset initialisation (`set.offset_init`, stripped from the dotlist before Scaffold parses it):
+  - `zeros` (default, E014): as official — every anchor, initial or grown, starts with all K
+    offsets at 0. With a slot-shared head its K Gaussians are then identical.
+  - `uniform` (E015): o_k ~ U[-1/2, 1/2]^3 in offset units (the anchor's own cell), for the
+    initial anchors and for every anchor added by growing. Nothing else changes.
 """
 import os
 import sys
@@ -23,6 +29,17 @@ import scaffold.train as scaffold_train
 from .cosa_set import offset_embedding
 
 SET_HIDDEN, SET_FOURIER = 64, 2   # = gsclab.models.cosa_set.ModelConfig defaults
+OFFSET_INITS = ("zeros", "uniform")
+OFFSET_INIT = "zeros"             # set from the command line by main()
+
+
+def initial_offsets(like: torch.Tensor, mode: str) -> torch.Tensor:
+    """Offsets for new anchors (shape (N, K, 3)): all zeros (official) or U[-1/2, 1/2]^3."""
+    if mode == "zeros":
+        return torch.zeros_like(like)
+    if mode == "uniform":
+        return torch.rand_like(like) - 0.5
+    raise ValueError(f"set.offset_init must be one of {OFFSET_INITS}, got {mode!r}")
 
 
 class SetGaussianModel(scaffold_model.GaussianModel):
@@ -35,6 +52,17 @@ class SetGaussianModel(scaffold_model.GaussianModel):
 
     def set_parameters(self):
         return [*self.mlp_set_anchor.parameters(), *self.mlp_set_gaussian.parameters()]
+
+    def create_from_pcd(self, pcd, spatial_lr_scale):
+        super().create_from_pcd(pcd, spatial_lr_scale)
+        with torch.no_grad():
+            self._offset.copy_(initial_offsets(self._offset, OFFSET_INIT))
+
+    def cat_tensors_to_optimizer(self, tensors_dict):
+        # Only anchor growing calls this; it hands the new anchors all-zero offsets.
+        if "offset" in tensors_dict:
+            tensors_dict = {**tensors_dict, "offset": initial_offsets(tensors_dict["offset"], OFFSET_INIT)}
+        return super().cat_tensors_to_optimizer(tensors_dict)
 
     def training_setup(self, training_args):
         super().training_setup(training_args)
@@ -100,5 +128,23 @@ scaffold_renderer.generate_neural_gaussians = generate_neural_gaussians
 scaffold_train.GaussianModel = SetGaussianModel
 
 
+def main(argv=None):
+    """Strip `set.*` options from the dotlist, then run the official Scaffold-GS trainer."""
+    global OFFSET_INIT
+    argv = sys.argv[1:] if argv is None else argv
+    rest = []
+    for item in argv:
+        if item.startswith("set.offset_init="):
+            OFFSET_INIT = item.split("=", 1)[1]
+            initial_offsets(torch.zeros(1, 1, 3), OFFSET_INIT)   # validate the choice
+        elif item.startswith("set."):
+            raise ValueError(f"unknown option {item!r} (known: set.offset_init)")
+        else:
+            rest.append(item)
+    print(f"[scaffold_set] offset init: {OFFSET_INIT}", flush=True)
+    sys.argv = [sys.argv[0], *rest]
+    return scaffold_train.main()
+
+
 if __name__ == "__main__":
-    sys.exit(scaffold_train.main())
+    sys.exit(main())

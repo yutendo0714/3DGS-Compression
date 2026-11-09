@@ -71,6 +71,7 @@ G1（E002）は提案の**測った仕組み**についての判定で、記録�
 - 方針（2026-11-06）：3案を**学習の中に入れる**段階へ進む（提案書の中心命題はどれも学習時の表現・座標の選択）。第一弾は[E011](experiments/E011_orbit_training.md)（Orbit-T：学習する直交Q＋チャネル別ステップ、提案書の最初のGo/No-Go）。規則上はH11成立・H11-Q不成立だが、効果がseedのばらつきと同程度だったため、3 seedの追試[E012](experiments/E012_orbit_training_replicates.md)を実行中。次はSetの学習版（slot無しrenderer＋決まった順序でslotを詰め直す。低レート側が主な対象）。
 - 結果（2026-11-08 04:55）：[E012](experiments/E012_orbit_training_replicates.md)で**H12成立**。Orbit-T（学習する直交ゲージ＋チャネル別ステップ、描画MLPへ畳み込み、追加伝送なし）は、playroomの3 seed平均で公式floatに対しBD-rate PSNR −14.1%、SSIM −11.6%、LPIPS −8.1%。同じλでは、1〜3%小さく、かつ0.03〜0.09 dB良い。3案で初めて、学習版が事前規則の基準を通った。G3（[E013](experiments/E013_orbit_g3.md)、3シーン×3レート、回転の寄与も分ける）を実行中。
 - 2026-11-08 05:25：Setの学習版[E014](experiments/E014_set_training.md)を投入した。slot無しのrendererと、決まった順序でのslotの詰め直しの2つを入れる。学習済みのslot MLPからの蒸留では、学習開始時に14 dB届かず、提案書のA1（特徴を固定したままでの描画パリティ）は成り立たなかった。そのため、Scaffold-GSの15Kの段からslot無しで学習する。
+- 2026-11-09 02:31：E014の途中（9/12）の記述。Setの符号化側は見積もりどおり効いた（詰め直しでmaskのstreamが約65%減、全体の3.7〜5.6%）。画質の不足はrenderer側で、slot無しのScaffold-GS 15Kでは21%のanchorで10個のoffsetが1点に潰れていた（公式0%）。Scaffold-GSのoffsetの0初期化と、slotで共有するヘッドの組み合わせで対称性が崩れない、という仮説を[E015](experiments/E015_set_uniform_init.md)（offsetの初期値をU[−1/2, 1/2]³に）で検証する。
 - 学習を伴うPilotへ進むかのふるい分け：学習なしの実測で同PSNRの全体レート −2%以上（SSIM・LPIPSで悪化しないこと）、または上限で5%以上。対象streamが重ならない再定式化どうしは組み合わせて評価してよい（各成分 ≥ 1%）。
 - 最終的な主張の基準（同PSNRで実全体レート −5%、COSA公式とextra-steps対照の両方に対して）は変えない。シーン限定の改善はシーン限定として報告する（DECISION_GATES G3）。
 

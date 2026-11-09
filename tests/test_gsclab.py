@@ -562,3 +562,100 @@ def test_set_switches_off_is_the_official_float_model():
     slot_free = [n for n, _ in CompressedGaussianModel(ModelConfig(set_renderer=True)).coded_model_parameters()]
     assert not any(n.startswith(("mlp_opacity.", "mlp_cov.", "mlp_color.")) for n in slot_free)
     assert any(n.startswith("mlp_set_") for n in slot_free)
+
+
+def test_scaffold_set_uniform_init_spreads_initial_and_grown_anchors_and_zeros_is_official(monkeypatch):
+    import numpy as np
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from scaffold.config import TrainConfig
+    from utils.graphics_utils import BasicPointCloud
+    from gsclab.models import scaffold_set
+
+    points = np.random.default_rng(0).uniform(-1, 1, (300, 3))
+    pcd = BasicPointCloud(points=points, colors=np.zeros_like(points), normals=np.zeros_like(points))
+    k, c, grown = 4, 8, 5
+    new = lambda: {"anchor": torch.zeros(grown, 3, device="cuda"), "offset": torch.zeros(grown, k, 3, device="cuda"),
+                   "anchor_feat": torch.zeros(grown, c, device="cuda"), "opacity": torch.zeros(grown, 1, device="cuda"),
+                   "scaling": torch.zeros(grown, 6, device="cuda"), "rotation": torch.zeros(grown, 4, device="cuda")}
+    offsets = {}
+    for mode in scaffold_set.OFFSET_INITS:
+        monkeypatch.setattr(scaffold_set, "OFFSET_INIT", mode)
+        torch.manual_seed(0)
+        model = scaffold_set.SetGaussianModel(c, k, 0.05, 0.05, appearance_dim=0)   # as config/scaffold15k_*.yaml
+        model.create_from_pcd(pcd, 1.0)
+        model.training_setup(TrainConfig())
+        initial = model._offset.detach().clone()
+        out = model.cat_tensors_to_optimizer(new())                  # what anchor growing hands over
+        assert torch.equal(out["offset"][:-grown], initial) and torch.equal(out["anchor"][-grown:], new()["anchor"])
+        offsets[mode] = (initial, out["offset"][-grown:].detach())
+    for part in offsets["zeros"]:                                    # official: all offsets start at 0
+        assert torch.equal(part, torch.zeros_like(part))
+    for part in offsets["uniform"]:                                  # E015: U[-1/2, 1/2]^3, slots distinct
+        assert part.abs().max() <= 0.5 and part.std() > 0.2
+        gaps = (part[:, :, None] - part[:, None]).norm(dim=-1) + 1e9 * torch.eye(k, device="cuda")
+        assert gaps.min() > 0
+    with pytest.raises(ValueError):
+        scaffold_set.initial_offsets(torch.zeros(1, k, 3), "ones")
+
+
+def test_scaffold_set_main_strips_its_options_before_scaffold_parses_the_dotlist(monkeypatch):
+    import sys
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from gsclab.models import scaffold_set
+
+    seen = {}
+    monkeypatch.setattr(scaffold_set, "OFFSET_INIT", "zeros")
+    monkeypatch.setattr(scaffold_set.scaffold_train, "main", lambda: seen.setdefault("argv", list(sys.argv[1:])) and 0)
+    monkeypatch.setattr(sys, "argv", ["scaffold_set"])
+    scaffold_set.main(["cfg.yaml", "data.scene=playroom", "set.offset_init=uniform"])
+    assert seen["argv"] == ["cfg.yaml", "data.scene=playroom"] and scaffold_set.OFFSET_INIT == "uniform"
+    with pytest.raises(ValueError):
+        scaffold_set.main(["cfg.yaml", "set.offset_init=gauss"])
+    with pytest.raises(ValueError):
+        scaffold_set.main(["cfg.yaml", "set.width=128"])
+
+
+def test_e015_gate_and_h15_follow_the_pre_registered_rules(monkeypatch, tmp_path):
+    import json
+    from gsclab.analysis import set_init as si
+
+    monkeypatch.setattr(si, "SCAFFOLD", tmp_path / "scaffold")
+    assert si.gate() is None and si.main(["--gate"]) == 2
+    (tmp_path / "scaffold").mkdir()
+    for psnr, expected in ((30.95, True), (30.94, False)):
+        (tmp_path / "scaffold" / "results.json").write_text(
+            json.dumps({"ours_15000": {"PSNR": psnr, "SSIM": 0.91, "LPIPS": 0.26, "anchors": 200_000}}))
+        assert si.gate() is expected and si.main(["--gate"]) == (0 if expected else 1)
+
+    sizes = dict(zip(si.LAMBDAS, (3.0e6, 1.35e6, 0.55e6)))
+    psnrs = dict(zip(si.LAMBDAS, (31.2, 30.9, 30.2)))
+
+    def fake(s2u_scale, with_s1u=True):
+        data = {}
+        for arm, seeds in si.SEEDS.items():
+            scale = s2u_scale if arm == "S2u" else 1.0
+            for lam in si.LAMBDAS:
+                runs = []
+                for seed in seeds:
+                    d = tmp_path / f"{arm}_{lam}_{seed}_{s2u_scale}"
+                    d.mkdir(exist_ok=True)
+                    (d / "ledger.json").write_text(json.dumps({"offset_mask": 10, "offset_mask_cdf": 1, "offset": 50, "total": 200}))
+                    present = with_s1u or arm != "S1u"
+                    runs.append({"dir": d, "bytes": sizes[lam] * scale * (1 + 0.002 * seed), "anchors": 100, "PSNR": psnrs[lam],
+                                 "SSIM": psnrs[lam] / 34, "LPIPS": 1 - psnrs[lam] / 34} if present else None)
+                data[(arm, lam)] = runs
+        monkeypatch.setattr(si, "cells", lambda: data)
+        monkeypatch.setattr(si, "gate", lambda: True)
+        return si.table()
+
+    early = fake(0.9, with_s1u=False)            # H15 needs only S2u and O0
+    assert "H15（S2u vs O0" in early and "：成立" in early and "**Set-T（uniform初期化）をG3へ**" in early
+    assert "分解（記述）：12 runとE014のS1・S2が揃ってから" in early
+    full = fake(1.03)
+    assert "不成立" in full and "**この形のSet-Tはno-go**" in full and "| S1u vs S1 |" in full
+    assert "**小さい改善**" in fake(0.98)

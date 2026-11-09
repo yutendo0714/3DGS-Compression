@@ -27,9 +27,11 @@ COSA_MODULES = {
     "set": "gsclab.models.cosa_set",              # float codec + slot-free renderer / canonical slot order (E014)
 }
 FLOAT_CONTAINER = {"float", "orbit", "set"}
-# Scaffold-GS 15K stage: variant -> (training module, output folder below outputs/)
-SCAFFOLD_MODULES = {"official": ("scaffold.train", "scaffold15k"),
-                    "set": ("gsclab.models.scaffold_set", "scaffold15k_set")}
+# Scaffold-GS 15K stage: variant -> (training module, output folder below outputs/, fixed overrides)
+SCAFFOLD_MODULES = {"official": ("scaffold.train", "scaffold15k", ()),
+                    "set": ("gsclab.models.scaffold_set", "scaffold15k_set", ()),                  # E014
+                    "set_uniform": ("gsclab.models.scaffold_set", "scaffold15k_set_uniform",      # E015
+                                    ("set.offset_init=uniform",))}
 
 
 def datasets() -> dict:
@@ -69,11 +71,11 @@ class Job:
 
 def scaffold_job(dataset: str, scene: str, exp: str = "E000", overrides=(), variant: str = "official") -> Job:
     spec = datasets()[dataset]
-    module, folder = SCAFFOLD_MODULES[variant]
+    module, folder, fixed = SCAFFOLD_MODULES[variant]
     return Job(
         exp=exp, name=f"{dataset}/{scene}" + ("" if variant == "official" else f"/scaffold_{variant}"), module=module,
         config=spec["scaffold_config"], output=scaffold_dir(dataset, scene, variant),
-        overrides=[f"data.root={ROOT / spec['root']}", f"data.scene={scene}", *overrides],
+        overrides=[f"data.root={ROOT / spec['root']}", f"data.scene={scene}", *fixed, *overrides],
         tags=[folder, dataset, scene], job_type="scaffold", extra=["--no-ledger"])
 
 
