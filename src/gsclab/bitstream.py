@@ -2,7 +2,10 @@
 
 Walks the container written by `compress()` (float: scaffold_codec/model.py,
 integer: scaffold_codec_int/model.py) and attributes every byte to exactly one
-component, asserting that the components sum to `len(scene.bin)`.
+component, asserting that the components sum to `len(scene.bin)`. Research models that
+append streams after the official container declare them in `model.footer_streams`
+(each stream followed by its 4-byte little-endian length, read back to front; e.g.
+`reco_codes` of gsclab.models.cosa_reco).
 """
 import importlib
 import json
@@ -54,16 +57,22 @@ def ledger(bitstream: bytes, model) -> dict[str, int]:
         parts.update(entropy_model=entropy, render_mlp=render, coding_scales=scales)
     parts["offset_mask_cdf"] = ((1 << cfg.n_offsets) - 1) * 2
 
+    end, footers = len(bitstream), {}
+    for name in reversed(tuple(getattr(model, "footer_streams", ()))):
+        length = int.from_bytes(bitstream[end - 4:end], "little")
+        footers[name] = length
+        end -= 4 + length
     position = sum(parts.values())
-    framing = 0
+    framing = 4 * len(footers)
     for name in _stream_names(cfg.anchor_latent_channels):
         length = int.from_bytes(bitstream[position:position + 4], "little")
         framing += 4
         parts[name] = length
         position += 4 + length
+    parts.update(footers)
     parts["stream_framing"] = framing
-    if position != len(bitstream):
-        raise ValueError(f"ledger covers {position} of {len(bitstream)} bytes")
+    if position != end:
+        raise ValueError(f"ledger covers {position + len(bitstream) - end} of {len(bitstream)} bytes")
 
     latent = sum(parts[f"anchor_latent_{i}"] for i in range(cfg.anchor_latent_channels))
     parts["anchor_latent"] = latent

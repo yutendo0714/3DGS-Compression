@@ -57,3 +57,4 @@ scripts/train/tmux_run.sh baselines scripts/train/queue_E000_E001_baselines.sh
 | E013 | Orbit-TのG3（drjohnson・room・garden × 3レート × O0/O1/O3 × 2 seed、回転の寄与） | 実行中 | [E013_orbit_g3.md](experiments/E013_orbit_g3.md) |
 | E014 | Set-T：slot無しのrenderer（Scaffold-GSの段から）＋決まった順序でのslotの詰め直し（playroom×3レート×2 seed） | 完了：**H14不成立（この形のSet-Tはno-go）**。S2 vs O0のBD-rate PSNR +22.3%。分解：符号化側は効いた（詰め直しでmaskのstreamが約65%減、全体の3.5〜5.4%）が、slot無しのrendererが同じλで0.44〜0.63 dB低い。slot無しのScaffold-GS 15Kは30.14 dB（公式31.04）で、21%のanchorが潰れていた → E015 | [E014_set_training.md](experiments/E014_set_training.md) |
 | E015 | Set-Tの対称性の崩し：offsetの初期値をU[−1/2, 1/2]³に（段階A＝Scaffold-GS 15Kの関門G15a、段階B＝E014と同じ12 run） | 実行中（段階A。07:42にdata_device=cpuでやり直し） | [E015_set_uniform_init.md](experiments/E015_set_uniform_init.md) |
+| E016 | ReCo-T：復号器が座標から決められる領域コード（B = 128・32セル、L = 4）をCOSAの文脈に加える（playroom×3レート×2 seed） | 事前登録・待機中（E015の決定的なrunの後に自動で開始） | [E016_reco_training.md](experiments/E016_reco_training.md) |

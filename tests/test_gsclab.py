@@ -720,3 +720,155 @@ def test_decode_check_accepts_quantisation_error_and_canonical_reorder_and_flags
     def wrong_offset(feat, offset):
         offset[int(np.argmax(state["hard_offset_mask"].numpy().sum(1))), 0, 1] += 3 * steps["offset"]
     assert not decode_check.check(write_run("bad_offset", wrong_offset))["ok"]
+
+
+def _reco_model_with_random_state(blocks=(8, 2), n=400, seed=0):
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from scaffold_codec.space_filling_curves import morton_encode_magicbits
+    from gsclab.models.cosa_reco import CompressedGaussianModel, ModelConfig
+
+    torch.manual_seed(seed)
+    model = CompressedGaussianModel(ModelConfig(reco_blocks=list(blocks), reco_channels=3)).cuda()
+    k, c = model.cfg.n_offsets, model.cfg.anchor_feat_channels
+    flat = torch.randperm(40 ** 3)[:n].cuda()
+    coords = torch.stack((flat // 1600, (flat // 40) % 40, flat % 40), 1).to(torch.int32)
+    coords = coords[torch.argsort(morton_encode_magicbits(coords, inverse=True))].contiguous()
+    with torch.no_grad():
+        model.origin = torch.zeros(3, dtype=torch.int32, device="cuda")
+        model.coord_shape = coords.amax(0) + 1
+        model.anchor_coords = coords
+        model.set_anchor(coords.float() * model.anchor_grid_size)
+        model.anchor_feat = torch.nn.Parameter(torch.randn(n, c, device="cuda"))
+        model.offset = torch.nn.Parameter(torch.randn(n, k, 3, device="cuda") * 0.3)
+        model.offset_mask_logits = torch.nn.Parameter(torch.randn(n, k, device="cuda"))
+        model.hard_offset_mask = torch.rand(n, k, device="cuda") > 0.5
+        model.log_position_scaling = torch.nn.Parameter(torch.randn(n, 1, device="cuda") * 0.2 - 3)
+        model.log_gaussian_scaling = torch.nn.Parameter(torch.randn(n, 3, device="cuda") * 0.2 - 3)
+        model.anchor_latents = torch.nn.Parameter(torch.randn(n, model.cfg.anchor_latent_channels, device="cuda"))
+        model.initialize_anchor_buffers()
+        model.anchor_coord_bitstream = model.encode_anchor_coord()
+        model.reco_initialize()
+        for code in model.reco_codes:
+            code.normal_(0, 1.5)
+        for p in model.reco_encoder[-1].parameters():
+            p.normal_(0, 0.5)
+    return model
+
+
+def test_reco_switch_off_is_the_official_float_model():
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from scaffold_codec.model import CompressedGaussianModel as Official
+    from gsclab.models.cosa_reco import CompressedGaussianModel, ModelConfig
+
+    model = CompressedGaussianModel(ModelConfig())
+    assert not model.reco_active and model.footer_streams == ()
+    assert [n for n, _ in model.coded_model_parameters()] == [n for n, _ in Official(ModelConfig()).coded_model_parameters()]
+    on = CompressedGaussianModel(ModelConfig(reco_blocks=[16]))
+    assert on.footer_streams == ("reco_codes",)
+    names = [n for n, _ in on.coded_model_parameters()]
+    assert "reco_scale_param" in names and any(n.startswith("reco_encoder.") for n in names)
+    assert all(p.abs().sum() == 0 for p in on.reco_encoder[-1].parameters())     # starts from the official context
+
+
+def test_reco_roundtrip_decodes_codes_and_attributes_and_the_ledger_covers_the_footer():
+    import torch
+    from gsclab.bitstream import components, ledger
+    from gsclab.models.cosa_reco import CompressedGaussianModel
+
+    model = _reco_model_with_random_state()
+    model.eval()
+    with torch.no_grad():
+        bitstream = model.compress()
+        context = model.construct_anchor_context()[0]
+    s = model.reco_coding_scale
+    decoded = CompressedGaussianModel(model.cfg).cuda()
+    decoded.decompress(bitstream)
+    assert torch.equal(decoded.anchor_coords, model.anchor_coords)
+    for level, code in enumerate(model.reco_codes):
+        assert torch.equal(decoded.reco_keys[level], torch.unique(model.reco_block_keys(level)))
+        assert torch.equal(decoded.reco_codes[level], torch.round(code * s) / s)
+    with torch.no_grad():
+        assert torch.allclose(decoded.construct_anchor_context()[0], context, atol=1e-5)
+        step = 1.0 / (model.log_feat_coding_scale.exp() + 1e-8)
+        assert ((decoded.anchor_feat - model.anchor_feat).abs() <= step / 2 + 1e-4).all()
+        assert torch.equal(decoded.hard_offset_mask, model.hard_offset_mask)
+    parts = ledger(bitstream, model)
+    assert parts["reco_codes"] > 0 and sum(components(parts).values()) == len(bitstream)
+
+
+def test_reco_partition_survives_pruning_and_only_occupied_blocks_are_sent():
+    import torch
+    from gsclab.models.cosa_reco import CompressedGaussianModel
+
+    model = _reco_model_with_random_state(blocks=(16,), n=300, seed=1)
+    keep = torch.rand(model.anchor.shape[0], device="cuda") > 0.7
+    with torch.no_grad():
+        for name in ("anchor_feat", "offset", "offset_mask_logits", "log_position_scaling", "log_gaussian_scaling", "anchor_latents"):
+            setattr(model, name, torch.nn.Parameter(getattr(model, name)[keep].contiguous()))
+        model.hard_offset_mask = model.hard_offset_mask[keep].contiguous()
+        model.set_anchor(model.anchor[keep])
+        model.anchor_coords = model.anchor_coords[keep].contiguous()
+        model.anchor_coord_bitstream = model.encode_anchor_coord()
+        model.initialize_anchor_buffers()
+    rows = model.reco_rows(0)                                   # rows still index the load-time partition
+    assert torch.equal(model.reco_keys[0][rows], model.reco_block_keys(0))
+    occupied = len(torch.unique(rows))
+    assert occupied < len(model.reco_keys[0])
+    model.eval()
+    with torch.no_grad():
+        bitstream = model.compress()
+    decoded = CompressedGaussianModel(model.cfg).cuda()
+    decoded.decompress(bitstream)
+    assert decoded.reco_codes[0].shape[0] == occupied
+
+
+def test_reco_rate_charges_the_codes_and_their_gradient_reaches_them():
+    import torch
+    from types import SimpleNamespace
+
+    model = _reco_model_with_random_state(blocks=(8,), n=200, seed=2)
+    model.train()
+    model.train_cfg = SimpleNamespace(position_scaling_ste_start=10_000)
+    torch.manual_seed(3)
+    rate, _ = model(rd_iteration=100)
+    code_bits = model._reco_bits
+    assert code_bits > 0
+    rate.anchor_latent_bits.backward()
+    assert model.reco_codes[0].grad is not None and model.reco_codes[0].grad.abs().sum() > 0
+    assert model.reco_scale_param.grad is not None and model.reco_scale_param.grad.abs().sum() > 0
+
+
+def test_e016_rule_follows_the_pre_registered_outcomes(monkeypatch, tmp_path):
+    import json
+    from gsclab.analysis import reco_training as rt
+
+    sizes = dict(zip(rt.LAMBDAS, (3.0e6, 1.35e6, 0.55e6)))
+    psnrs = dict(zip(rt.LAMBDAS, (31.2, 30.9, 30.2)))
+
+    def fake(r1_scale, complete=True):
+        data = {}
+        for arm, seeds in rt.SEEDS.items():
+            for lam in rt.LAMBDAS:
+                runs = []
+                for seed in seeds:
+                    d = tmp_path / f"{arm}_{lam}_{seed}_{r1_scale}_{complete}"
+                    d.mkdir(exist_ok=True)
+                    (d / "ledger.json").write_text(json.dumps({"offset_mask": 10, "offset_mask_cdf": 1, "offset": 50, "feat": 60,
+                                                               "anchor_latent": 9, "gaussian_scaling": 20, "reco_codes": 2, "total": 200}))
+                    scale = r1_scale if arm == "R1" else 1.0
+                    present = complete or not (arm == "R1" and seed == 1)
+                    runs.append({"dir": d, "bytes": sizes[lam] * scale * (1 + 0.002 * seed), "anchors": 100, "PSNR": psnrs[lam],
+                                 "SSIM": psnrs[lam] / 34, "LPIPS": 1 - psnrs[lam] / 34} if present else None)
+                data[(arm, lam)] = runs
+        monkeypatch.setattr(rt, "cells", lambda: data)
+        return rt.table()
+
+    assert "R1の6 runが揃ってから" in fake(0.9, complete=False)
+    assert "：成立" in fake(0.9) and "**ReCo-T（領域コード）をG3へ**" in fake(0.9)
+    assert "**小さい改善**" in fake(0.98)
+    assert "**この形のReCo-Tはno-go**" in fake(1.03)

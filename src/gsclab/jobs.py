@@ -25,8 +25,9 @@ COSA_MODULES = {
     "xint": "gsclab.models.cosa_int",             # int codec + research switches (defaults = official)
     "orbit": "gsclab.models.cosa_orbit",          # float codec + learned coding gauge (E011; defaults = official)
     "set": "gsclab.models.cosa_set",              # float codec + slot-free renderer / canonical slot order (E014)
+    "reco": "gsclab.models.cosa_reco",            # float codec + decoder-deterministic region codes (E016; defaults = official)
 }
-FLOAT_CONTAINER = {"float", "orbit", "set"}
+FLOAT_CONTAINER = {"float", "orbit", "set", "reco"}
 # Scaffold-GS 15K stage: variant -> (training module, output folder below outputs/, fixed overrides)
 SCAFFOLD_MODULES = {"official": ("scaffold.train", "scaffold15k", ()),
                     "set": ("gsclab.models.scaffold_set", "scaffold15k_set", ()),                  # E014
