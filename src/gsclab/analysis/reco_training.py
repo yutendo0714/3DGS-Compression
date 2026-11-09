@@ -34,7 +34,8 @@ def cells() -> dict:
 
 
 def code_usage(run) -> dict | None:
-    """Per level: occupied blocks, share of non-zero code symbols, learned prior std (symbols)."""
+    """Per level, over the blocks that are sent (occupied by the final anchors): their number, the share
+    of non-zero code symbols, the learned prior std (symbols) and the level's bytes in scene.bin."""
     path = run["dir"] / "checkpoints" / "final.pt"
     if not path.exists():
         return None
@@ -47,14 +48,25 @@ def code_usage(run) -> dict | None:
 
     checkpoint = torch.load(path, map_location="cpu", weights_only=False)
     state = checkpoint["model_state"]
-    scale = float(yaml.safe_load((run["dir"] / "config.yaml").read_text())["model"]["anchor_latent_coding_scale_init"])
+    model_cfg = yaml.safe_load((run["dir"] / "config.yaml").read_text())["model"]
+    grid, scale = float(model_cfg["anchor_grid_size"]), float(model_cfg["anchor_latent_coding_scale_init"])
+    q = torch.round(state["anchor"].double() / grid).long() - checkpoint["origin"].long()
+    shape = checkpoint["coord_shape"].long()
     index = gaussian_scale_index_for_scale(RECO_SCALE_INIT) + RECO_INDEX_GAIN * state["reco_scale_param"].float()
     sigma = indexed_gaussian_scale(index.round())
-    levels = []
-    for level in range(sigma.shape[0]):
-        code = state[f"reco_codes.{level}"]
-        levels.append({"blocks": code.shape[0], "nonzero": float((torch.round(code * scale) != 0).double().mean()),
-                       "sigma": [round(float(v), 2) for v in sigma[level]]})
+    bitstream = (run["dir"] / "scene.bin").read_bytes()
+    stream = bitstream[-4 - int.from_bytes(bitstream[-4:], "little"):-4]
+    levels, position = [], 0
+    for level, size in enumerate(model_cfg["reco_blocks"]):
+        blocks = torch.div(q, size, rounding_mode="floor")
+        extent = torch.div(shape, size, rounding_mode="floor") + 1
+        keys = (blocks[:, 0] * extent[1] + blocks[:, 1]) * extent[2] + blocks[:, 2]
+        sent = torch.searchsorted(checkpoint["reco_keys"][level], torch.unique(keys))
+        symbols = torch.round(state[f"reco_codes.{level}"][sent] * scale)
+        length = int.from_bytes(stream[position:position + 4], "little")
+        position += 4 + length
+        levels.append({"blocks": len(sent), "nonzero": float((symbols != 0).double().mean()),
+                       "sigma": [round(float(v), 2) for v in sigma[level]], "bytes": length})
     return {"levels": levels}
 
 
@@ -78,11 +90,11 @@ def table() -> str:
     lines += ["streamの割合（全体に対する%、seed平均）：", ""] + stream_rows(data)
     usage = [(lam, seed, code_usage(r)) for lam in LAMBDAS for seed, r in zip(SEEDS["R1"], data[("R1", lam)]) if r]
     if usage:
-        lines += ["コードの使われ方（R1、levelごと：占有ブロック数／0でないシンボルの割合／学習したσ）：", ""]
+        lines += ["コードの使われ方（R1、levelごと、送られるブロックについて：ブロック数／0でないシンボルの割合／学習したσ／streamのバイト数）：", ""]
         for lam, seed, u in usage:
             if u:
                 lines.append(f"- λ={lam} seed {seed}：" + "；".join(
-                    f"level {i}：{lv['blocks']:,}ブロック、{100 * lv['nonzero']:.1f}%、σ={lv['sigma']}" for i, lv in enumerate(u["levels"])))
+                    f"level {i}：{lv['blocks']:,}ブロック、{100 * lv['nonzero']:.1f}%、σ={lv['sigma']}、{lv['bytes']:,} B" for i, lv in enumerate(u["levels"])))
         lines.append("")
     complete = all(all(r is not None for r in runs) for runs in data.values())
     if not complete:
