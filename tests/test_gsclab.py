@@ -659,3 +659,64 @@ def test_e015_gate_and_h15_follow_the_pre_registered_rules(monkeypatch, tmp_path
     full = fake(1.03)
     assert "不成立" in full and "**この形のSet-Tはno-go**" in full and "| S1u vs S1 |" in full
     assert "**小さい改善**" in fake(0.98)
+
+
+def test_decode_check_accepts_quantisation_error_and_canonical_reorder_and_flags_a_wrong_value(tmp_path):
+    import numpy as np
+    import torch
+    import yaml
+    from plyfile import PlyData, PlyElement
+    from gsclab.analysis import decode_check
+
+    rng = np.random.default_rng(0)
+    n, k, c, grid = 50, 4, 8, 0.01
+    q = rng.choice(10_000, size=n, replace=False)
+    anchor = np.stack([q % 20, (q // 20) % 25, q // 500], 1).astype(np.float32) * grid
+    steps = {"feat": 0.25, "offset": 0.1, "gaussian_scaling": 0.05, "position_scaling": 0.05}
+    state = {"anchor": anchor, "anchor_feat": rng.normal(size=(n, c)), "offset": rng.normal(size=(n, k, 3)),
+             "log_position_scaling": rng.normal(size=(n, 1)), "log_gaussian_scaling": rng.normal(size=(n, 3)),
+             "hard_offset_mask": np.arange(k)[None] < rng.integers(0, k + 1, n)[:, None]}   # first K slots (after 25K)
+    state = {key: torch.tensor(v, dtype=torch.bool if v.dtype == bool else torch.float32) for key, v in state.items()}
+    state.update({f"log_{name}_coding_scale": torch.tensor(float(np.log(1 / s))) for name, s in steps.items()})
+
+    def write_run(name, perturb=None):
+        run = tmp_path / name
+        (run / "checkpoints").mkdir(parents=True)
+        (run / "point_cloud").mkdir()
+        torch.save({"model_state": state}, run / "checkpoints" / "final.pt")
+        (run / "config.yaml").write_text(yaml.safe_dump({"model": {"anchor_grid_size": grid}}))
+        order = rng.permutation(n)                                     # decoder order differs from training order
+        quant = lambda x, s: (np.round(x / s + 0.3) - 0.3) * s           # grid offset by a "mean", error <= s/2
+        feat = quant(state["anchor_feat"].numpy(), steps["feat"])
+        offset = quant(state["offset"].numpy(), steps["offset"]) * state["hard_offset_mask"].numpy()[..., None]
+        mask = state["hard_offset_mask"].numpy().copy()
+        count = mask.sum(1)                                            # decoder: same K, active slots re-ordered
+        slots = np.array([list(np.roll(np.arange(kk), 1)) + list(range(kk, k)) for kk in count])
+        offset = np.take_along_axis(offset, slots[..., None], 1)
+        if perturb:
+            perturb(feat, offset)
+        pos = quant(state["log_position_scaling"].numpy(), steps["position_scaling"])
+        gs = quant(state["log_gaussian_scaling"].numpy(), steps["gaussian_scaling"])
+        columns = {"x": anchor[:, 0], "y": anchor[:, 1], "z": anchor[:, 2]}
+        flat = offset.transpose(0, 2, 1).reshape(n, -1)
+        columns.update({f"f_offset_{i}": flat[:, i] for i in range(flat.shape[1])})
+        columns.update({f"f_anchor_feat_{i}": feat[:, i] for i in range(c)})
+        scale = np.concatenate([np.repeat(pos, 3, 1), gs], 1)
+        columns.update({f"scale_{i}": scale[:, i] for i in range(6)})
+        elements = np.empty(n, dtype=[(name, "f4") for name in columns])
+        for name, values in columns.items():
+            elements[name] = values[order]
+        PlyData([PlyElement.describe(elements, "vertex")]).write(str(run / "point_cloud" / "decoded.ply"))
+        torch.save(torch.tensor(mask[order]), run / "point_cloud" / "decoded_mask.pt")
+        return run
+
+    good = decode_check.check(write_run("good"))
+    assert good["ok"] and good["coordinates"] and good["mask"] and good["offset_nearest"] <= 0.5 + 1e-3
+
+    def wrong_feature(feat, offset):
+        feat[3, 2] += 2 * steps["feat"]
+    assert not decode_check.check(write_run("bad_feat", wrong_feature))["ok"]
+
+    def wrong_offset(feat, offset):
+        offset[int(np.argmax(state["hard_offset_mask"].numpy().sum(1))), 0, 1] += 3 * steps["offset"]
+    assert not decode_check.check(write_run("bad_offset", wrong_offset))["ok"]

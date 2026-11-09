@@ -12,7 +12,10 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 alive() { tmux list-panes -t "$1" -F '#{pane_dead}' 2>/dev/null | grep -q 0; }
 while alive e014; do sleep 300; done
 echo "[$(date -Is)] e014 has exited; E015 Stage A"
-.venv/bin/python -m gsclab.jobs scaffold --dataset deep_blending --scenes playroom --scaffold set_uniform --exp E015
+# Training images stay on the CPU (data.data_device=cpu; moved to the GPU per iteration, numerically identical):
+# with two E013 jobs on the GPU, the official data_device=cuda pushed memory to the limit (2026-11-09).
+.venv/bin/python -m gsclab.jobs scaffold --dataset deep_blending --scenes playroom --scaffold set_uniform --exp E015 \
+    --overrides data.data_device=cpu
 .venv/bin/python -m gsclab.analysis.set_init
 if ! .venv/bin/python -m gsclab.analysis.set_init --gate; then
     echo "[$(date -Is)] G15a does not hold (or Stage A is missing): Stage B is not run"

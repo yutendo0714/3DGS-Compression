@@ -84,6 +84,17 @@ E014の9/12 runと、slot無しのScaffold-GS 15K（`outputs/scaffold15k_set`）
 - H15不成立だが、S2u vs O0の3指標のBD-rateがすべて0以下 → 「小さい改善」と記録する。Orbit-Tとの組み合わせ（対象が重ならない）を、別のノートで設計する。
 - それ以外 → この形のSet-Tはno-goと記録する。分解から原因を書く。
 
+## 実行メモ
+
+- 2026-11-09 07:19：E014が終わり、段階Aが自動で始まった。
+- 07:42：段階Aを止めて、最初からやり直した。
+  - 理由：E013の2本と同時に動かすと、GPUメモリが24.5 GB中23.4 GBに達した。E013の2本が3〜6倍遅くなった（gardenは1.36 it/sから0.1〜0.5 it/sへ）。
+  - 公式のScaffold-GSの設定は、学習画像をすべてGPUに置く（`data.data_device=cuda`）。やり直しでは`data.data_device=cpu`にした。
+  - 画像は各iterationで使うときにGPUへ移すだけ（`scaffold/train.py`の`camera.original_image.to(image.device)`）なので、計算の値は変わらない。
+  - 判定基準と方法（初期化、学習の予算、評価）は変えていない。
+  - やり直し後のメモリは約20.6 GBで、3本とも元の速度に戻った。
+  - 止めたrunの途中の出力は`outputs/scaffold15k_set_uniform/deep_blending/playroom_aborted_20261109T0742`に残した。性能の判断には使わない。
+
 ## 結果
 
 <!-- results:start -->
