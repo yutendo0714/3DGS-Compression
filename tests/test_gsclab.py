@@ -872,3 +872,40 @@ def test_e016_rule_follows_the_pre_registered_outcomes(monkeypatch, tmp_path):
     assert "：成立" in fake(0.9) and "**ReCo-T（領域コード）をG3へ**" in fake(0.9)
     assert "**小さい改善**" in fake(0.98)
     assert "**この形のReCo-Tはno-go**" in fake(1.03)
+
+
+def test_e017_gate_and_h17_follow_the_pre_registered_rules(monkeypatch, tmp_path):
+    import json
+    from gsclab.analysis import set_swap as sw
+
+    sizes = dict(zip(sw.LAMBDAS, (3.0e6, 1.35e6, 0.55e6)))
+    psnrs = dict(zip(sw.LAMBDAS, (31.2, 30.9, 30.2)))
+
+    def fake(s2o_scale, gate_psnr, with_s1o=True):
+        data = {}
+        for arm, seeds in sw.SEEDS.items():
+            scale = s2o_scale if arm == "S2o" else 1.0
+            for lam in sw.LAMBDAS:
+                runs = []
+                for seed in seeds:
+                    d = tmp_path / f"{arm}_{lam}_{seed}_{s2o_scale}_{gate_psnr}_{with_s1o}"
+                    d.mkdir(exist_ok=True)
+                    (d / "ledger.json").write_text(json.dumps({"offset_mask": 10, "offset_mask_cdf": 1, "offset": 50, "total": 200}))
+                    psnr = gate_psnr if (arm, lam, seed) == sw.GATE_RUN else psnrs[lam]
+                    present = with_s1o or arm != "S1o"
+                    runs.append({"dir": d, "bytes": sizes[lam] * scale * (1 + 0.002 * seed), "anchors": 100, "PSNR": psnr,
+                                 "SSIM": psnr / 34, "LPIPS": 1 - psnr / 34} if present else None)
+                data[(arm, lam)] = runs
+        monkeypatch.setattr(sw, "cells", lambda: data)
+        monkeypatch.setattr(sw, "point", lambda path: data[(sw.GATE_RUN[0], sw.GATE_RUN[1])][sw.GATE_RUN[2]])
+        return sw.table()
+
+    monkeypatch.setattr(sw, "point", lambda path: None)
+    assert sw.gate() is None and sw.main(["--gate"]) == 2
+    assert "不成立 → 段階Bは回さない" in fake(0.9, 30.80)
+    early = fake(0.9, 30.90, with_s1o=False)            # H17 needs only S2o and O0
+    assert "成立 → 段階Bへ" in early and "**Set-T（コーデックの段でrendererを差し替える形）をG3へ**" in early
+    assert "分解（記述）：12 runが揃ってから" in early
+    full = fake(1.03, 30.90)
+    assert "**この形のSet-Tはno-go**" in full and "| S2o vs S2 |" in full
+    assert "**小さい改善**" in fake(0.98, 30.90)

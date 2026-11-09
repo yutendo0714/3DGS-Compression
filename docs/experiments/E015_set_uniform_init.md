@@ -1,6 +1,6 @@
 # E015：Set-T の対称性の崩し — offsetの初期値をanchorのセルの中にばらけさせる
 
-- 作成：2026-11-09 02:31（目的・仮説・判定基準は結果を見る前に固定） / 状態：事前登録（E014の最後のrunの後に投入）
+- 作成：2026-11-09 02:31（目的・仮説・判定基準は結果を見る前に固定） / 状態：完了（2026-11-09 08:20、G15a不成立 → 段階Bは回さない）
 - W&B：group `E015`
 - 位置付け：[E014](E014_set_training.md)の次の一手。E014の途中経過では、slotの詰め直し（Setの符号化側）は予想どおりに効いた。一方で、slot無しのrendererの画質が足りず、その原因の候補がoffsetの初期化にあると分かった。その候補だけを変える。
 
@@ -84,6 +84,24 @@ E014の9/12 runと、slot無しのScaffold-GS 15K（`outputs/scaffold15k_set`）
 - H15不成立だが、S2u vs O0の3指標のBD-rateがすべて0以下 → 「小さい改善」と記録する。Orbit-Tとの組み合わせ（対象が重ならない）を、別のノートで設計する。
 - それ以外 → この形のSet-Tはno-goと記録する。分解から原因を書く。
 
+## 結論（2026-11-09 11:38）
+
+- **判定：G15a不成立 → 段階Bは回さない**（事前規則）。
+  - slot無し＋uniform初期化のScaffold-GS 15K：テストPSNR 29.586 dB（関門30.944 dB）、SSIM 0.8943、LPIPS 0.3044、107,138 anchors（[W&B](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1jyrlnp8)）。
+- **対称性の崩しは、設計どおりに働いた**：
+  - 潰れたanchorは0.0%になった（E014は21.3%）。
+  - 異なるoffsetの数の平均は9.90/10になった（E014は7.77/10）。
+- **それでも画質は、0初期化（E014、30.138 dB）より0.55 dB低い**。潰れが画質の不足の原因だった、という仮説は否定された。
+  - 潰れたanchorは、1個のGaussianで足りる場所でモデルが選んだ形だった可能性がある。
+  - 公式でも、異なるoffsetの数は平均5.97/10で、半分近いslotが他のslotと重なっている（公式はslotごとに出力が違うので、重なっても別のGaussianになる）。
+- **残る差はanchorの数**：
+  - slot無しの2本（E014・E015）は97,177・107,138 anchorsで、公式の222,434の半分にとどまる。
+  - Scaffold-GSのanchorの成長は、Gaussianごとの画面上の勾配の蓄積で決まる。そのため、rendererの違いが成長の違いになる。
+  - コーデックの段でも、slot無しの系は枝刈り後のanchorが少なかった（E014：同じλで34K〜59K、公式50K〜130K）。
+- 次：[E017](E017_set_swap.md)。公式のScaffold-GS 15K（anchorの集合は公式と同じ）から出発し、コーデックの段でrendererを差し替える。
+  - 共有ヘッドは、読み込み時に公式のslot MLPから蒸留する（`set_distill_steps`、E014で実装済み）。
+  - E014の最初の試みでは、学習開始時の訓練PSNR（19.96 dB）だけを見て、この形を採らなかった。30Kのコーデックの段で回復するかは確かめていなかった。
+
 ## 実行メモ
 
 - 2026-11-09 07:19：E014が終わり、段階Aが自動で始まった。
@@ -102,10 +120,12 @@ E014の9/12 runと、slot無しのScaffold-GS 15K（`outputs/scaffold15k_set`）
 
 **段階A（Scaffold-GS 15K、playroom、seed 0）**
 
+slot無し＋uniform初期化（E015）：PSNR 29.586、SSIM 0.8943、LPIPS 0.3044、107,138 anchors、潰れたanchor 0.0%（異なるoffsetの数の平均 9.90/10）
+
 slot無し＋0初期化（E014）：PSNR 30.138、SSIM 0.8997、LPIPS 0.2938、97,177 anchors、潰れたanchor 21.3%（異なるoffsetの数の平均 7.77/10）
 
 公式：PSNR 31.044、SSIM 0.9110、LPIPS 0.2625、222,434 anchors、潰れたanchor 0.0%（異なるoffsetの数の平均 5.97/10）
 
-- G15a：段階Aの結果待ち
+- G15a（テストPSNR ≥ 30.944 dB）：不成立 → 段階Bは回さない
 
 <!-- results:end -->
