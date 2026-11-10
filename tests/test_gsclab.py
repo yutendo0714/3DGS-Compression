@@ -550,6 +550,32 @@ def test_set_renderer_is_slot_permutation_invariant_and_canonical_order_keeps_th
     assert torch.allclose(_gaussian_set(model), before, atol=1e-5)
 
 
+def test_set_activation_checkpoint_gives_the_same_outputs_and_gradients():
+    import torch
+    from torch.utils.checkpoint import checkpoint
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from gsclab.models.cosa_set import CompressedGaussianModel, ModelConfig, slot_free_outputs
+
+    torch.manual_seed(0)
+    model = CompressedGaussianModel(ModelConfig(set_renderer=True)).cuda()
+    n, k, c = 300, model.cfg.n_offsets, model.cfg.anchor_feat_channels
+    fvd = torch.randn(n, c + 4, device="cuda", requires_grad=True)
+    offsets = torch.randn(n, k, 3, device="cuda", requires_grad=True)
+    weights = [torch.randn(n * k, d, device="cuda") for d in (1, 3, 7)]
+
+    def grads(outputs):
+        loss = sum((o * w).sum() for o, w in zip(outputs, weights))
+        params = [fvd, offsets, *model.set_parameters()]
+        return [o.detach() for o in outputs], torch.autograd.grad(loss, params)
+
+    plain = grads(slot_free_outputs(model, fvd, offsets))
+    stored = grads(checkpoint(slot_free_outputs, model, fvd, offsets, use_reentrant=False))
+    for a, b in zip(plain[0] + list(plain[1]), stored[0] + list(stored[1])):
+        assert torch.allclose(a, b, atol=1e-6, rtol=1e-5)
+
+
 def test_set_switches_off_is_the_official_float_model():
     from gsclab.bitstream import ensure_cosa_importable
 
@@ -721,17 +747,29 @@ def test_decode_check_accepts_quantisation_error_and_canonical_reorder_and_flags
         offset[int(np.argmax(state["hard_offset_mask"].numpy().sum(1))), 0, 1] += 3 * steps["offset"]
     assert not decode_check.check(write_run("bad_offset", wrong_offset))["ok"]
 
+    # Orbit-T: the container holds the folded features (f Qᵀ)·s/s0, compared on the step 1/s0
+    a, g = rng.normal(0, 0.3, size=(c, c)), rng.normal(0, 0.5, size=c)
+    state["orbit_generator"], state["orbit_log_channel_scale"] = torch.tensor(a, dtype=torch.float32), torch.tensor(g, dtype=torch.float32)
+    folded = decode_check.folded_features(state).numpy()
 
-def _reco_model_with_random_state(blocks=(8, 2), n=400, seed=0):
+    def folded_decoder(feat, offset):
+        feat[:] = (np.round(folded / steps["feat"] + 0.3) - 0.3) * steps["feat"]
+    assert decode_check.check(write_run("orbit", folded_decoder))["ok"]
+    assert not decode_check.check(write_run("orbit_unfolded"))["ok"]
+
+
+def _reco_model_with_random_state(blocks=(8, 2), n=400, seed=0, module="gsclab.models.cosa_reco", **cfg):
+    import importlib
+
     import torch
     from gsclab.bitstream import ensure_cosa_importable
 
     ensure_cosa_importable()
     from scaffold_codec.space_filling_curves import morton_encode_magicbits
-    from gsclab.models.cosa_reco import CompressedGaussianModel, ModelConfig
 
+    variant = importlib.import_module(module)
     torch.manual_seed(seed)
-    model = CompressedGaussianModel(ModelConfig(reco_blocks=list(blocks), reco_channels=3)).cuda()
+    model = variant.CompressedGaussianModel(variant.ModelConfig(reco_blocks=list(blocks), reco_channels=3, **cfg)).cuda()
     k, c = model.cfg.n_offsets, model.cfg.anchor_feat_channels
     flat = torch.randperm(40 ** 3)[:n].cuda()
     coords = torch.stack((flat // 1600, (flat // 40) % 40, flat % 40), 1).to(torch.int32)
@@ -843,6 +881,60 @@ def test_reco_rate_charges_the_codes_and_their_gradient_reaches_them():
     assert model.reco_scale_param.grad is not None and model.reco_scale_param.grad.abs().sum() > 0
 
 
+def test_orbit_reco_switches_are_those_of_each_method_and_off_is_the_official_float_model():
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from scaffold_codec.model import CompressedGaussianModel as Official
+    from gsclab.models import cosa_orbit, cosa_reco
+    from gsclab.models.cosa_orbit_reco import CompressedGaussianModel, ModelConfig
+
+    mro = CompressedGaussianModel.__mro__
+    assert mro.index(cosa_orbit.CompressedGaussianModel) < mro.index(cosa_reco.CompressedGaussianModel) < mro.index(Official)
+    off = CompressedGaussianModel(ModelConfig())
+    assert not off.orbit_active and not off.reco_active and off.footer_streams == ()
+    assert [n for n, _ in off.coded_model_parameters()] == [n for n, _ in Official(ModelConfig()).coded_model_parameters()]
+    orbit = CompressedGaussianModel(ModelConfig(orbit_rotation=True, orbit_channel_steps=True))
+    assert orbit.orbit_active and orbit.footer_streams == ()
+    both = CompressedGaussianModel(ModelConfig(orbit_rotation=True, orbit_channel_steps=True, reco_blocks=[16]))
+    names = [n for n, _ in both.coded_model_parameters()]
+    assert both.footer_streams == ("reco_codes",) and "reco_scale_param" in names
+    assert not any(n.startswith(("orbit_", "reco_codes.")) for n in names)     # folded / sent in the footer
+
+
+def test_orbit_reco_roundtrip_folds_the_gauge_and_decodes_the_codes():
+    import torch
+    from gsclab.bitstream import components, ledger
+    from gsclab.models.cosa_orbit_reco import CompressedGaussianModel
+
+    model = _reco_model_with_random_state(module="gsclab.models.cosa_orbit_reco", orbit_rotation=True, orbit_channel_steps=True)
+    with torch.no_grad():
+        model.orbit_generator.normal_(0, 0.3)
+        model.orbit_log_channel_scale.normal_(0, 0.5)
+    before = [t.detach().clone() for t in model.folded_tensors()]
+    model.eval()
+    with torch.no_grad():
+        bitstream = model.compress()
+        context = model.construct_anchor_context()[0]
+        q = model.orbit_q()
+        s0 = model.log_feat_coding_scale.exp() + 1e-8
+        folded = (model.anchor_feat @ q.T) * (model.feat_coding_scales() / s0)
+    for value, saved in zip(model.folded_tensors(), before):        # the fold is undone after compress (the official
+        assert torch.equal(value, saved)                             # compress still rounds other coded tensors to fp16)
+    decoded = CompressedGaussianModel(model.cfg).cuda()
+    decoded.decompress(bitstream)
+    s = model.reco_coding_scale
+    for level, code in enumerate(model.reco_codes):
+        assert torch.equal(decoded.reco_codes[level], torch.round(code * s) / s)
+    with torch.no_grad():
+        assert torch.allclose(decoded.construct_anchor_context()[0], context, atol=1e-5)
+        assert ((decoded.anchor_feat - folded).abs() <= 0.5 / s0 + 1e-4).all()
+        assert torch.allclose(decoded.orbit_q(), torch.eye(q.shape[0], device=q.device))
+        assert torch.equal(decoded.hard_offset_mask, model.hard_offset_mask)
+    parts = ledger(bitstream, model)
+    assert parts["reco_codes"] > 0 and sum(components(parts).values()) == len(bitstream)
+
+
 def test_e016_rule_follows_the_pre_registered_outcomes(monkeypatch, tmp_path):
     import json
     from gsclab.analysis import reco_training as rt
@@ -872,6 +964,39 @@ def test_e016_rule_follows_the_pre_registered_outcomes(monkeypatch, tmp_path):
     assert "：成立" in fake(0.9) and "**ReCo-T（領域コード）をG3へ**" in fake(0.9)
     assert "**小さい改善**" in fake(0.98)
     assert "**この形のReCo-Tはno-go**" in fake(1.03)
+
+
+def test_e018_rule_compares_the_combination_with_orbit_alone(monkeypatch, tmp_path):
+    import json
+    from gsclab.analysis import orbit_reco as e018
+
+    sizes = dict(zip(e018.LAMBDAS, (3.0e6, 1.35e6, 0.55e6)))
+    psnrs = dict(zip(e018.LAMBDAS, (31.2, 30.9, 30.2)))
+    parts = {"offset_mask": 10, "offset_mask_cdf": 1, "offset": 50, "feat": 60, "anchor_latent": 9, "anchor_latent_0": 5000,
+             "anchor_latent_1": 4000, "anchor_latent_2": 100, "gaussian_scaling": 20, "reco_codes": 2, "total": 200}
+
+    def fake(or_scale, complete=True):
+        data = {}
+        for arm, seeds in e018.SEEDS.items():
+            for lam in e018.LAMBDAS:
+                runs = []
+                for seed in seeds:
+                    d = tmp_path / f"{arm}_{lam}_{seed}_{or_scale}_{complete}"
+                    d.mkdir(exist_ok=True)
+                    (d / "ledger.json").write_text(json.dumps(parts))
+                    scale = {"O0": 1.10, "R1": 1.05, "O3": 1.0}.get(arm, or_scale)     # OR is judged against O3 only
+                    present = complete or not (arm == "OR" and seed == 1)
+                    runs.append({"dir": d, "bytes": sizes[lam] * scale * (1 + 0.002 * seed), "anchors": 100, "PSNR": psnrs[lam],
+                                 "SSIM": psnrs[lam] / 34, "LPIPS": 1 - psnrs[lam] / 34} if present else None)
+                data[(arm, lam)] = runs
+        monkeypatch.setattr(e018, "cells", lambda: data)
+        return e018.table()
+
+    assert "ORの6 runが揃ってから" in fake(0.9, complete=False)
+    assert "| [2, 2, 2] |" in fake(0.9, complete=False)                 # live latent channels: streams >= 2,000 B
+    assert "：成立" in fake(0.9) and "組み合わせ（OR）をG3の候補へ" in fake(0.9)
+    assert "**Orbit-Tの上の小さい改善**" in fake(0.98)
+    assert "**ReCo-Tの得はOrbit-Tの得と重なる**" in fake(1.03)       # better than O0 and R1, worse than O3
 
 
 def test_e017_gate_and_h17_follow_the_pre_registered_rules(monkeypatch, tmp_path):

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # E017 (Set-T with the renderer swapped at the codec stage, from the official Scaffold-GS 15K;
-# docs/experiments/E017_set_swap.md). Waits for the E016 queue (tmux e016) to exit, then
+# docs/experiments/E017_set_swap.md). Waits for the E018 queue (tmux e018) to exit, then
 #   Stage A: S2o (canonical order) at λ = 0.004, seed 0; gate G17a (gsclab.analysis.set_swap --gate);
 #   Stage B (only if G17a holds): the other five S2o runs (they decide H17), then S1o (renderer only).
 # Resumable: gsclab.launch skips finished runs.
@@ -8,8 +8,10 @@
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 alive() { tmux list-panes -t "$1" -F '#{pane_dead}' 2>/dev/null | grep -q 0; }
-while alive e016; do sleep 300; done
-echo "[$(date -Is)] e016 has exited; E017 Stage A"
+# 2026-11-10: first started after E016 and stopped at 01:23 (GPU memory, see the note's execution log);
+# now after E018, with the shared head's activations recomputed in the backward pass (set_activation_checkpoint).
+while alive e018; do sleep 300; done
+echo "[$(date -Is)] e018 has exited; E017 Stage A"
 JOBS=(.venv/bin/python -m gsclab.jobs cosa --dataset deep_blending --scenes playroom --exp E017 --variant set --scaffold official)
 CANONICAL=(model.set_renderer=true model.set_canonical_order=true)
 RENDER=(model.set_renderer=true)

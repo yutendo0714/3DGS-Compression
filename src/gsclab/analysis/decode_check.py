@@ -12,6 +12,9 @@ coordinate; every decoded value must lie within half a quantisation step of the 
   order that can postdate final.pt, E014/E015) each decoded active offset against the nearest
   trained active offset of the same anchor.
 
+Orbit-T runs (E011-E013, E018) code the folded features y·s/s0 = (f Qᵀ)·s/s0 (gsclab.models.cosa_orbit);
+their trained features are folded the same way before the comparison (step 1/s0).
+
     python -m gsclab.analysis.decode_check outputs/E014/deep_blending/playroom/set_lmb0.001_canonical_seed0 ...
 """
 import argparse
@@ -36,6 +39,15 @@ def decoded_attributes(run: Path) -> dict:
             "mask": torch.load(run / "point_cloud" / "decoded_mask.pt").numpy().astype(bool)}
 
 
+def folded_features(state: dict) -> torch.Tensor:
+    """The features an Orbit-T model writes into the official container: (f Qᵀ)·s/s0 (CompressedGaussianModel.fold_gauge)."""
+    a = state["orbit_generator"].double()
+    q = torch.linalg.matrix_exp(a - a.T)
+    log_s0 = state["log_feat_coding_scale"].double()
+    d = (torch.exp(log_s0 + state["orbit_log_channel_scale"].double()) + 1e-8) / (torch.exp(log_s0) + 1e-8)
+    return (state["anchor_feat"].double() @ q.T) * d
+
+
 def check(run: Path) -> dict:
     state = torch.load(run / "checkpoints" / "final.pt", map_location="cpu", weights_only=False)["model_state"]
     decoded = decoded_attributes(run)
@@ -45,6 +57,8 @@ def check(run: Path) -> dict:
     decoded_order = np.lexsort(integer(decoded["anchor"]).T)
     trained = {name: state[name].numpy()[trained_order] for name in
                ("anchor", "anchor_feat", "log_position_scaling", "log_gaussian_scaling", "offset")}
+    if "orbit_generator" in state:
+        trained["anchor_feat"] = folded_features(state).numpy()[trained_order]
     trained["mask"] = state["hard_offset_mask"].numpy()[trained_order].astype(bool)
     decoded = {name: value[decoded_order] for name, value in decoded.items()}
     step = lambda name: float(1.0 / (np.exp(float(state[f"log_{name}_coding_scale"])) + 1e-8))

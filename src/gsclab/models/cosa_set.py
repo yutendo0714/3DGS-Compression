@@ -11,6 +11,9 @@ Extra `model.*` fields (all off = the official float codec):
   Scaffold-GS slot MLPs when the Scaffold checkpoint is loaded (`set_distill_steps`), then
   trained with the official schedule (learning rate of `mlp_cov`). Only they are transmitted.
 - `set_hidden` (int), `set_fourier` (int): width of both stages and number of octaves of φ.
+- `set_activation_checkpoint` (bool, default on): in training, the shared head's activations
+  (n·K rows) are recomputed in the backward pass instead of being stored (torch.utils.checkpoint);
+  the same values and gradients for about 2.5 GB less GPU memory at 222K anchors (E017).
 - `set_canonical_order` (bool, needs `set_renderer`): after the final mask pruning, every
   `set_sort_every` iterations and before compress, the active Gaussians of every anchor are
   moved to slots 0..K−1 in a fixed order (lexicographic in the quantised offset, x first),
@@ -25,6 +28,7 @@ from dataclasses import dataclass, field
 
 import torch
 from torch import nn
+from torch.utils.checkpoint import checkpoint
 
 import scaffold_codec.renderer as cosa_renderer
 from scaffold_codec.config import ExperimentConfig as FloatExperimentConfig
@@ -43,6 +47,7 @@ class ModelConfig(FloatModelConfig):
     set_distill_steps: int = 2000
     set_canonical_order: bool = False
     set_sort_every: int = 500
+    set_activation_checkpoint: bool = True
 
 
 @dataclass
@@ -92,7 +97,11 @@ def generate_neural_gaussians(viewpoint_camera, model, attrs=None, visible_mask=
     view = anchor - viewpoint_camera.camera_center
     distance = view.norm(dim=1, keepdim=True)
     feat_view_distance = torch.cat((feat, view / distance, distance / model.distance_scale), 1)
-    neural_opacity, color, scale_rotation = slot_free_outputs(model, feat_view_distance, offsets)
+    if is_training and torch.is_grad_enabled() and getattr(model.cfg, "set_activation_checkpoint", False):
+        neural_opacity, color, scale_rotation = checkpoint(slot_free_outputs, model, feat_view_distance, offsets,
+                                                           use_reentrant=False)
+    else:
+        neural_opacity, color, scale_rotation = slot_free_outputs(model, feat_view_distance, offsets)
 
     k = model.cfg.n_offsets
     selection_mask = neural_opacity[:, 0] > 0.0
