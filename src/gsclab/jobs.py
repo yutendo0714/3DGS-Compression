@@ -27,6 +27,7 @@ COSA_MODULES = {
     "set": "gsclab.models.cosa_set",              # float codec + slot-free renderer / canonical slot order (E014)
     "reco": "gsclab.models.cosa_reco",            # float codec + decoder-deterministic region codes (E016; defaults = official)
     "orbit_reco": "gsclab.models.cosa_orbit_reco",  # Orbit-T + ReCo-T in one float codec (E018; defaults = official)
+    "orbit_int": "gsclab.models.cosa_orbit_int",    # Orbit-T on the int codec + xint switches (Orbit Phase 2; defaults = official int)
 }
 FLOAT_CONTAINER = {"float", "orbit", "set", "reco", "orbit_reco"}
 # Scaffold-GS 15K stage: variant -> (training module, output folder below outputs/, fixed overrides)

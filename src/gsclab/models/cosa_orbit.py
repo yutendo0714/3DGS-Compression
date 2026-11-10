@@ -73,6 +73,17 @@ class CompressedGaussianModel(FloatModel):
     def feat_coding_scales(self) -> torch.Tensor:
         return (self.log_feat_coding_scale + self.orbit_log_channel_scale).exp() + 1e-8
 
+    def restore_model_state(self, checkpoint):
+        # COSA restores only the transmitted parameters; the gauge is not transmitted (it is folded at compress)
+        # but is part of the trained state (resume, re-evaluation from final.pt)
+        super().restore_model_state(checkpoint)
+        state = checkpoint["model_state"]
+        with torch.no_grad():
+            for name in ("orbit_generator", "orbit_log_channel_scale"):
+                if name in state:
+                    parameter = getattr(self, name)
+                    parameter.copy_(state[name].to(device=parameter.device, dtype=parameter.dtype))
+
     def coded_model_parameters(self):
         # Q and the channel scales are folded before compress, never transmitted
         for name, parameter in super().coded_model_parameters():

@@ -966,6 +966,132 @@ def test_e016_rule_follows_the_pre_registered_outcomes(monkeypatch, tmp_path):
     assert "**この形のReCo-Tはno-go**" in fake(1.03)
 
 
+def test_orbit_restore_brings_back_the_gauge_and_the_region_codes():
+    import torch
+    from gsclab.models.cosa_orbit_reco import CompressedGaussianModel
+
+    model = _reco_model_with_random_state(module="gsclab.models.cosa_orbit_reco", orbit_rotation=True, orbit_channel_steps=True)
+    model.optimizer = None
+    with torch.no_grad():
+        model.orbit_generator.normal_(0, 0.3)
+        model.orbit_log_channel_scale.normal_(0, 0.5)
+    checkpoint = model.checkpoint_dict(100)
+    restored = CompressedGaussianModel(model.cfg).cuda()
+    restored.restore_model_state(checkpoint)
+    for name in ("orbit_generator", "orbit_log_channel_scale", "anchor_feat"):
+        assert torch.equal(getattr(restored, name), getattr(model, name)), name
+    for level, code in enumerate(model.reco_codes):
+        assert torch.equal(restored.reco_codes[level], code)
+    assert torch.allclose(restored.orbit_q(), model.orbit_q())
+
+
+def _orbit_int_model_with_observed_quantizers(cfg, n=400, seed=0):
+    """An Orbit-T int model with a random Morton-sorted state whose QAT observers have seen three forward passes."""
+    from types import SimpleNamespace
+
+    import torch
+    from scaffold_codec.space_filling_curves import morton_encode_magicbits
+    from scaffold_codec_int.qat import QATLinear
+    from gsclab.models import cosa_orbit_int
+
+    torch.manual_seed(seed)
+    model = cosa_orbit_int.CompressedGaussianModel(cfg).cuda()
+    k, c = model.cfg.n_offsets, model.cfg.anchor_feat_channels
+    flat = torch.randperm(40 ** 3)[:n].cuda()
+    coords = torch.stack((flat // 1600, (flat // 40) % 40, flat % 40), 1).to(torch.int32)
+    coords = coords[torch.argsort(morton_encode_magicbits(coords, inverse=True))].contiguous()
+    with torch.no_grad():
+        model.origin = torch.zeros(3, dtype=torch.int32, device="cuda")
+        model.coord_shape = coords.amax(0) + 1
+        model.anchor_coords = coords
+        model.set_anchor(coords.float() * model.anchor_grid_size)
+        model.anchor_feat = torch.nn.Parameter(torch.randn(n, c, device="cuda"))
+        model.offset = torch.nn.Parameter(torch.randn(n, k, 3, device="cuda") * 0.3)
+        model.offset_mask_logits = torch.nn.Parameter(torch.randn(n, k, device="cuda"))
+        model.hard_offset_mask = torch.rand(n, k, device="cuda") > 0.5
+        model.log_position_scaling = torch.nn.Parameter(torch.randn(n, 1, device="cuda") * 0.2 - 3)
+        model.log_gaussian_scaling = torch.nn.Parameter(torch.randn(n, 3, device="cuda") * 0.2 - 3)
+        model.anchor_latents = torch.nn.Parameter(torch.randn(n, model.cfg.anchor_latent_channels, device="cuda"))
+        model.initialize_anchor_buffers()
+        model.anchor_coord_bitstream = model.encode_anchor_coord()
+    model.train_cfg = SimpleNamespace(position_scaling_ste_start=10_000)
+    quantizers = [q for m in model.modules() if isinstance(m, QATLinear) for q in (m.activation_fake_quant, m.weight_fake_quant)]
+    for q in quantizers:
+        q.enable_fake_quant(True)
+        q.enable_observer(True)
+    model.train()
+    with torch.no_grad():
+        for _ in range(3):
+            model(rd_iteration=100)
+    for q in quantizers:
+        q.enable_observer(False)
+    return model
+
+
+def test_orbit_int_folds_the_gauge_into_the_official_integer_container(monkeypatch, tmp_path):
+    import torch
+    from gsclab.paths import COSA_ROOT, ensure_cosa_importable
+
+    ensure_cosa_importable()
+    monkeypatch.chdir(COSA_ROOT)
+    from gsclab.bitstream import components, ledger
+    from gsclab.models import cosa_int, cosa_orbit_int
+    from gsclab.models.cosa_orbit import RENDER_MLPS
+
+    config = "config/codec30k_deep_blending.yaml"
+    off = cosa_orbit_int.CompressedGaussianModel(cosa_orbit_int.load_config(config, [f"data.model_path={tmp_path}"]).model)
+    xint = cosa_int.CompressedGaussianModel(cosa_int.load_config(config, [f"data.model_path={tmp_path}"]).model)
+    assert not off.orbit_active
+    assert list(off.make_integer_modules(False).state_dict()) == list(xint.make_integer_modules(False).state_dict())
+
+    cfg = cosa_orbit_int.load_config(config, [f"data.model_path={tmp_path}", "model.orbit_rotation=true",
+                                              "model.orbit_channel_steps=true"]).model
+    model = _orbit_int_model_with_observed_quantizers(cfg)
+    c = cfg.anchor_feat_channels
+    with torch.no_grad():
+        model.orbit_generator.normal_(0, 0.3)
+        model.orbit_log_channel_scale.normal_(0, 0.5)
+    model.eval()
+    with torch.no_grad():
+        q, s0 = model.orbit_q(), model.log_feat_coding_scale.exp() + 1e-8
+        d = model.feat_coding_scales() / s0
+        folded = (model.anchor_feat @ q.T) * d
+        render = {name: getattr(model, name)[0].weight[:, :c] @ q.T / d for name in RENDER_MLPS}
+
+        # the folded integer head: same int8 weights and biases, mean outputs scaled by d, scale indices unchanged
+        unfolded_head = model.make_integer_modules(True)["feat_context_entropy"]
+        saved = [t.detach().clone() for t in model.folded_tensors()]
+        model.fold_gauge()
+        folded_head = model.make_integer_modules(True)["feat_context_entropy"]
+        for tensor, value in zip(model.folded_tensors(), saved):
+            tensor.copy_(value)
+        x = (torch.randn(300, cfg.anchor_context_channels, device="cuda") * (1 << 20)).to(torch.int32)
+        before, after = unfolded_head.to("cuda")(x), folded_head.to("cuda")(x)
+        assert torch.equal(after[:, c:], before[:, c:])
+        last = folded_head[-1]
+        unit = last.requant_mul[:c].double() / 2.0 ** int(last.requant_shift)    # output change per accumulator unit
+        expected = before[:, :c].double() * d.double()
+        assert ((after[:, :c].double() - expected).abs() <= 2 + unit).all()     # a bias at a rounding tie may move by one
+        for (name, a), (_, b) in zip(unfolded_head.state_dict().items(), folded_head.state_dict().items()):
+            if name.endswith(".weight"):
+                assert torch.equal(a, b), name
+            elif name.endswith(".bias"):
+                assert (a.long() - b.long()).abs().max() <= 1, name
+
+        saved = [t.detach().clone() for t in model.folded_tensors()]
+        bitstream = model.compress()
+    for tensor, value in zip(model.folded_tensors(), saved):      # the fold is undone after compress
+        assert torch.equal(tensor, value)
+    decoded = cosa_orbit_int.CompressedGaussianModel(cfg).cuda()
+    decoded.decompress(bitstream)
+    step = 1.0 / s0
+    assert ((decoded.anchor_feat - folded).abs() <= step / 2 + 1e-4).all()
+    for name in RENDER_MLPS:
+        assert torch.allclose(getattr(decoded, name)[0].weight[:, :c], render[name].half().float(), rtol=1e-3, atol=1e-4)
+    assert torch.equal(decoded.hard_offset_mask, model.hard_offset_mask)
+    assert sum(components(ledger(bitstream, model)).values()) == len(bitstream)
+
+
 def test_e018_rule_compares_the_combination_with_orbit_alone(monkeypatch, tmp_path):
     import json
     from gsclab.analysis import orbit_reco as e018
