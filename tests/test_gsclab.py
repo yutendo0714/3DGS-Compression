@@ -426,6 +426,53 @@ def test_orbit_fold_keeps_the_coded_symbols_and_the_render_mlp_outputs():
             assert torch.allclose(after, before[name], atol=1e-9)
 
 
+def test_orbit_klt_basis_decorrelates_and_folds_like_the_learned_rotation():
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from gsclab.analysis import decode_check
+    from gsclab.models.cosa_orbit import RENDER_MLPS
+    from gsclab.models.cosa_orbit_klt import CompressedGaussianModel, ModelConfig, klt_basis
+
+    torch.manual_seed(0)
+    model = CompressedGaussianModel(ModelConfig(orbit_klt=True, orbit_channel_steps=True)).double()
+    c = model.cfg.anchor_feat_channels
+    mix = torch.randn(c, c, dtype=torch.double)
+    with torch.no_grad():
+        model.anchor_feat = torch.nn.Parameter(torch.randn(500, c, dtype=torch.double) @ mix)
+        model.orbit_klt_basis.copy_(klt_basis(model.anchor_feat).double())
+        model.orbit_log_channel_scale.normal_(0, 0.5)
+        for p in model.feat_context_entropy.parameters():
+            p.normal_(0, 0.3)
+    b = model.orbit_klt_basis
+    assert torch.allclose(b @ b.T, torch.eye(c, dtype=torch.double), atol=1e-5)
+    y = (model.anchor_feat - model.anchor_feat.mean(0)) @ b.T
+    cov = y.T @ y / (len(y) - 1)
+    assert (cov - torch.diag(torch.diag(cov))).abs().max() < 1e-3 * cov.diag().max()
+    assert (cov.diag()[:-1] >= cov.diag()[1:] - 1e-6).all()
+    assert torch.allclose(model.orbit_q(), b)                    # A stays 0: the rotation is the KLT
+    assert not model.orbit_generator.requires_grad
+
+    with torch.no_grad():
+        context = torch.randn(500, model.cfg.anchor_context_channels, dtype=torch.double)
+        extra = {name: torch.randn(500, getattr(model, name)[0].in_features - c, dtype=torch.double) for name in RENDER_MLPS}
+        s = model.feat_coding_scales()
+        mean = model.feat_context_entropy(context)[:, :c]
+        symbols = ((model.anchor_feat @ b.T - mean) * s).round()
+        before = {name: getattr(model, name)(torch.cat(((mean + symbols / s) @ b, extra[name]), 1)) for name in RENDER_MLPS}
+        state = {k: v.detach().clone().float() for k, v in model.state_dict().items()}
+        model.fold_gauge()
+        s0 = model.log_feat_coding_scale.exp() + 1e-8
+        folded_mean = model.feat_context_entropy(context)[:, :c]
+        assert torch.equal(((model.anchor_feat - folded_mean) * s0).round(), symbols)
+        decoded = folded_mean + symbols / s0
+        for name in RENDER_MLPS:
+            assert torch.allclose(getattr(model, name)(torch.cat((decoded, extra[name]), 1)), before[name], atol=1e-8)
+        # decode_check folds the trained features of a KLT run the same way
+        assert torch.allclose(decode_check.folded_features(state), model.anchor_feat.double(), atol=1e-3)
+
+
 def test_orbit_switches_off_is_the_official_float_model():
     import torch
     from gsclab.bitstream import ensure_cosa_importable

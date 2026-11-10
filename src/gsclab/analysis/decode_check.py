@@ -43,6 +43,8 @@ def folded_features(state: dict) -> torch.Tensor:
     """The features an Orbit-T model writes into the official container: (f Qᵀ)·s/s0 (CompressedGaussianModel.fold_gauge)."""
     a = state["orbit_generator"].double()
     q = torch.linalg.matrix_exp(a - a.T)
+    if "orbit_klt_basis" in state:              # gsclab.models.cosa_orbit_klt: Q = exp(A − Aᵀ) B
+        q = q @ state["orbit_klt_basis"].double()
     log_s0 = state["log_feat_coding_scale"].double()
     d = (torch.exp(log_s0 + state["orbit_log_channel_scale"].double()) + 1e-8) / (torch.exp(log_s0) + 1e-8)
     return (state["anchor_feat"].double() @ q.T) * d
