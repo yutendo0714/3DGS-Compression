@@ -9,7 +9,8 @@ time (the basis of `gsclab.models.cosa_orbit_klt`) and B₁ the KLT of the train
   G(M) = ½ Σ log₂ diag(M C Mᵀ) − ½ log₂ det C (bits/anchor; 0 = decorrelated, B₁ attains it) and the share of
   the variance in the 4 / 8 largest coordinates;
 - the same for the coded residuals y − μ(c) given COSA's context (`--residuals`, needs the GPU), i.e. after
-  the feature head has predicted what it can;
+  the feature head has predicted what it can, with the coded bits per coordinate (how many coordinates carry
+  the stream) and the share of zero symbols;
 - alignment of Q with B₁: for each row of Q, the largest |cos| with a row of B₁ (1 = the same axis up to
   sign and order) and the participation ratio 1/Σⱼ cos⁴ (how many KLT axes it mixes);
 - the step factors against the variances of the coordinates (Spearman), and their range.
@@ -53,20 +54,28 @@ def scaffold_features(run: Path) -> np.ndarray:
     return np.stack([np.asarray(ply[n]) for n in names], 1).astype(np.float64)
 
 
-def coded_residuals(run: Path) -> np.ndarray:
-    """y − μ(c) of every anchor, in the coded coordinates (the unfolded model's feature head predicts μ of y)."""
+def coded_residuals(run: Path):
+    """y − μ(c) of every anchor in the coded coordinates (the unfolded model's feature head predicts μ and σ of
+    y), and per coordinate the coded bits (summed over anchors) and the share of zero symbols."""
     from ..bitstream import ensure_cosa_importable, model_and_config_loader
 
     ensure_cosa_importable()
+    from scaffold_codec.entropy import gaussian_log_prob, indexed_gaussian_scale
+
     model_class, load_config = model_and_config_loader(run, int_codec=False)
     model = model_class(load_config(str(run / "config.yaml")).model).cuda()
     model.restore_model_state(torch.load(run / "checkpoints" / "final.pt", map_location="cpu", weights_only=False))
     model.eval()
     with torch.no_grad():
         context, _, _ = model.construct_anchor_context()
-        mean, _ = model.feat_context_entropy(context).chunk(2, 1)
-        y = model.anchor_feat @ model.orbit_q().T if hasattr(model, "orbit_q") else model.anchor_feat
-    return (y - mean).detach().double().cpu().numpy()
+        mean, index = model.feat_context_entropy(context).chunk(2, 1)
+        orbit = hasattr(model, "orbit_q")
+        y = model.anchor_feat @ model.orbit_q().T if orbit else model.anchor_feat
+        scale = model.feat_coding_scales() if orbit else model.log_feat_coding_scale.exp() + 1e-8
+        symbols = ((y - mean) * scale).round()
+        bits = -gaussian_log_prob(symbols, indexed_gaussian_scale(index.round())) / np.log(2.0)
+    numpy = lambda t: t.detach().double().cpu().numpy()
+    return numpy(y - mean), numpy(bits.sum(0)), numpy((symbols == 0).double().mean(0))
 
 
 def report(label: str, c: np.ndarray, bases: dict) -> None:
@@ -93,8 +102,14 @@ def main(argv=None):
         bases = {"I": np.eye(len(c)), "Q": q, "B0": b0, "B1": b1}
         report("features", c, bases)
         if args.residuals:
-            r = coded_residuals(run)                       # coordinates y = f Qᵀ; map back with Q to compare bases
+            r, bits, zeros = coded_residuals(run)          # coordinates y = f Qᵀ; map back with Q to compare bases
             report("residual", np.cov(r @ q, rowvar=False), bases)
+            order = np.argsort(bits)[::-1]
+            share = np.cumsum(bits[order]) / bits.sum()
+            print(f"  coded bits: {bits.sum() / len(f):.2f} bits/anchor; top-4 / top-8 coordinates carry "
+                  f"{100 * share[3]:.1f}% / {100 * share[7]:.1f}%; {int(np.searchsorted(share, 0.9)) + 1} coordinates carry 90%; "
+                  f"zero symbols per coordinate: median {100 * np.median(zeros):.1f}%, max {100 * zeros.max():.1f}%, "
+                  f"{int((zeros > 0.95).sum())} coordinates > 95%")
         cos = np.abs(q @ b1.T)
         participation = 1.0 / (cos ** 4).sum(1)
         print(f"  Q vs B1: max |cos| per Q row mean {cos.max(1).mean():.3f} (min {cos.max(1).min():.3f}), "
