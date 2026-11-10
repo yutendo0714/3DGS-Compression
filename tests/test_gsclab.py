@@ -1227,3 +1227,123 @@ def test_launch_lock_skips_live_holders_and_takes_over_stale_locks(tmp_path):
     (tmp_path / launch.LOCK_NAME).write_text("1")               # someone else's live process (init)
     launch.release_lock(tmp_path)                               # never removes a lock it does not hold
     assert (tmp_path / launch.LOCK_NAME).exists() and not launch.acquire_lock(tmp_path)
+
+
+def _prefix_model_with_random_state(n=300, seed=0, **cfg):
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from scaffold_codec.space_filling_curves import morton_encode_magicbits
+    from gsclab.models.cosa_prefix import CompressedGaussianModel, ModelConfig
+
+    torch.manual_seed(seed)
+    model = CompressedGaussianModel(ModelConfig(**cfg)).cuda()
+    k, c = model.cfg.n_offsets, model.cfg.anchor_feat_channels
+    flat = torch.randperm(40 ** 3)[:n].cuda()
+    coords = torch.stack((flat // 1600, (flat // 40) % 40, flat % 40), 1).to(torch.int32)
+    coords = coords[torch.argsort(morton_encode_magicbits(coords, inverse=True))].contiguous()
+    with torch.no_grad():
+        model.origin = torch.zeros(3, dtype=torch.int32, device="cuda")
+        model.coord_shape = coords.amax(0) + 1
+        model.anchor_coords = coords
+        model.set_anchor(coords.float() * model.anchor_grid_size)
+        model.anchor_feat = torch.nn.Parameter(torch.randn(n, c, device="cuda"))
+        model.offset = torch.nn.Parameter(torch.randn(n, k, 3, device="cuda") * 0.3)
+        model.offset_mask_logits = torch.nn.Parameter(torch.ones(n, k, device="cuda"))    # COSA's initial value
+        model.log_position_scaling = torch.nn.Parameter(torch.randn(n, 1, device="cuda") * 0.2 - 3)
+        model.log_gaussian_scaling = torch.nn.Parameter(torch.randn(n, 3, device="cuda") * 0.2 - 3)
+        model.anchor_latents = torch.nn.Parameter(torch.randn(n, model.cfg.anchor_latent_channels, device="cuda"))
+        model.initialize_anchor_buffers()
+        model.anchor_coord_bitstream = model.encode_anchor_coord()
+    return model
+
+
+def test_nonincreasing_projection_is_isotonic_regression():
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from gsclab.models.cosa_prefix import nonincreasing_projection
+
+    def pool_adjacent_violators(row):
+        blocks = []                                              # [sum, count], means non-increasing
+        for value in row:
+            blocks.append([value, 1])
+            while len(blocks) > 1 and blocks[-2][0] / blocks[-2][1] < blocks[-1][0] / blocks[-1][1]:
+                total, count = blocks.pop()
+                blocks[-1][0] += total
+                blocks[-1][1] += count
+        return [total / count for total, count in blocks for _ in range(count)]
+
+    torch.manual_seed(0)
+    x = torch.randn(500, 10, dtype=torch.float64)
+    p = nonincreasing_projection(x)
+    assert (p[:, 1:] <= p[:, :-1] + 1e-12).all()
+    expected = torch.tensor([pool_adjacent_violators(row.tolist()) for row in x], dtype=torch.float64)
+    assert torch.allclose(p, expected, atol=1e-10)
+    assert torch.allclose(p.sum(1), x.sum(1))                    # the projection keeps each row's mean
+    ordered = x.sort(1, descending=True).values
+    assert torch.allclose(nonincreasing_projection(ordered), ordered)    # feasible rows stay where they are
+
+
+def test_prefix_mask_stays_a_prefix_through_optimizer_steps_and_pruning():
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from scaffold_codec.config import TrainConfig
+
+    def steps(model, count=5):
+        model.train()
+        model.training_setup(TrainConfig())
+        torch.manual_seed(1)
+        for _ in range(count):
+            for group in model.optimizer.param_groups:
+                group["lr"] = 0.5                                # large steps: violations every time
+            model.optimizer.zero_grad(set_to_none=True)
+            model.offset_mask_logits.grad = torch.randn_like(model.offset_mask_logits)
+            model.optimizer.step()
+        return model.offset_mask_logits.detach()
+
+    on = _prefix_model_with_random_state(set_prefix_mask=True)
+    logits = steps(on)
+    assert (logits[:, 1:] <= logits[:, :-1] + 1e-6).all()
+    hard = logits.sigmoid() > on.cfg.offset_mask_threshold
+    counts = hard.sum(1)
+    assert torch.equal(hard, torch.arange(hard.shape[1], device="cuda")[None, :] < counts[:, None])   # prefixes
+    assert len(torch.unique(counts)) > 1                                 # the steps did move the boundaries
+    on.apply_offset_mask(finalize=False, preserve_optimizer=1)          # pruning rebuilds the optimizer
+    on.optimizer.zero_grad(set_to_none=True)
+    on.offset_mask_logits.grad = torch.randn_like(on.offset_mask_logits)
+    on.optimizer.step()
+    after = on.offset_mask_logits.detach()
+    assert (after[:, 1:] <= after[:, :-1] + 1e-6).all()                 # the hook survived the rebuild
+
+    off = _prefix_model_with_random_state(set_prefix_mask=False)
+    logits = steps(off)
+    assert (logits[:, 1:] > logits[:, :-1] + 1e-6).any()                # the official mask is not constrained
+
+
+def test_prefix_mask_off_is_the_official_float_model_and_the_official_decoder_reads_it():
+    import torch
+    from gsclab.bitstream import components, ensure_cosa_importable, ledger
+
+    ensure_cosa_importable()
+    from scaffold_codec.model import CompressedGaussianModel as Official
+    from gsclab.models.cosa_prefix import ModelConfig, CompressedGaussianModel
+
+    assert [n for n, _ in CompressedGaussianModel(ModelConfig()).coded_model_parameters()] == \
+        [n for n, _ in Official(ModelConfig()).coded_model_parameters()]
+    model = _prefix_model_with_random_state(set_prefix_mask=True)
+    k = model.cfg.n_offsets
+    counts = torch.randint(1, k + 1, (model.anchor.shape[0],), device="cuda")
+    model.hard_offset_mask = torch.arange(k, device="cuda")[None, :] < counts[:, None]
+    model.eval()
+    with torch.no_grad():
+        bitstream = model.compress()
+    decoded = Official(ModelConfig()).cuda()                             # the official decoder, unchanged
+    decoded.decompress(bitstream)
+    assert torch.equal(decoded.hard_offset_mask, model.hard_offset_mask)
+    parts = ledger(bitstream, decoded)
+    assert sum(components(parts).values()) == len(bitstream)

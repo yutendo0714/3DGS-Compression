@@ -29,8 +29,9 @@ COSA_MODULES = {
     "orbit_reco": "gsclab.models.cosa_orbit_reco",  # Orbit-T + ReCo-T in one float codec (E018; defaults = official)
     "orbit_int": "gsclab.models.cosa_orbit_int",    # Orbit-T on the int codec + xint switches (Orbit Phase 2; defaults = official int)
     "orbit_klt": "gsclab.models.cosa_orbit_klt",    # Orbit-T with a fixed KLT basis (control for the learned rotation; defaults = official)
+    "prefix": "gsclab.models.cosa_prefix",          # Set-P: prefix-shaped offset mask, official renderer and decoder (defaults = official)
 }
-FLOAT_CONTAINER = {"float", "orbit", "set", "reco", "orbit_reco", "orbit_klt"}
+FLOAT_CONTAINER = {"float", "orbit", "set", "reco", "orbit_reco", "orbit_klt", "prefix"}
 # Scaffold-GS 15K stage: variant -> (training module, output folder below outputs/, fixed overrides)
 SCAFFOLD_MODULES = {"official": ("scaffold.train", "scaffold15k", ()),
                     "set": ("gsclab.models.scaffold_set", "scaffold15k_set", ()),                  # E014

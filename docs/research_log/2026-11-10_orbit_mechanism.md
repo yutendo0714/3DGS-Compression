@@ -154,3 +154,26 @@ E017（slot無しのヘッドを、公式のanchorから蒸留して始める）
 - 危険：
   - どのslotを落とすかを、anchorごとに選べなくなる。番号の大きいslotから落ちる。
   - Scaffold-GSの段で学んだslotの役割と合わないぶん、画質を失うかもしれない。1 runで確かめられる。
+
+**Set-Pの実装と試運転（04:16）：先頭からのmaskは、公式のScaffold-GSから出発すると、ほとんどのanchorを捨てる。full runはしない。**
+- 実装：[`gsclab.models.cosa_prefix`](../../src/gsclab/models/cosa_prefix.py)（variant `prefix`、`model.set_prefix_mask=true`）。
+  - optimizerの各stepの後に、anchorごとのmaskのlogitを、slotの方向に非増加な列へ射影する（ユークリッド射影＝isotonic regression）。COSAの学習・枝刈り・符号化が使う閾値処理後のmaskは、毎step先頭からの形になる。
+  - テスト3件：
+    - 射影が、隣接違反の併合（PAV）と一致する。
+    - 実際のoptimizerのstepと、枝刈りでのoptimizerの作り直しを通して、maskが先頭からの形のまま。
+    - スイッチを切ると公式と同じで、公式の復号器がそのまま読める（台帳が全バイトを覆う）。
+- 試運転：playroom・解像度1/4・600 iter・λ=0.004・maskの確定400。maskが動くよう、maskの学習率を20倍にした。一時出力で、判定には使わない。
+
+| 系 | 残ったanchor | 有効なoffsetの割合 | 有効なGaussian（anchorあたり平均） | maskのパターンの種類 | テストPSNR |
+|---|---|---|---|---|---|
+| 公式float（同じ設定） | 58,451 | 4.3% | 1.64 | 107 | 29.60 dB |
+| Set-P | 185 | 0.05% | 5.75 | 6（すべて先頭から） | 13.35 dB |
+
+- 読み取り：
+  - Scaffold-GS 15Kのあと、各anchorで役に立つGaussianは、ばらばらのslotにいる。先頭からのmaskで、slot kのGaussianを残すには、その前のk個も残して符号化する必要がある。射影は、役に立つslotのlogitを前の役に立たないslotと平均するので、レートの勾配が全体を閾値の下へ引く。
+  - 残ったのは、長い先頭（平均5.75個）を払う価値のあるanchorだけだった。
+  - maskの学習率を上げた試運転なので、程度は誇張されている。しかし、向きは仕組みから来る。
+- 結論（探索）：
+  - slotの番号は、公式のrendererで単なるラベルではない。どのslotを残すかの自由は、画質を支えている。
+  - Setの得（slotの識別の分）を取るには、slotの番号に依存しないrendererが要る。それを確かめるのがE017。
+  - Set-Pは、full runに進めない。累積積（stick-breaking）の形に変えても、先頭から残す制約そのものは同じなので、試さない。
