@@ -28,7 +28,7 @@ def entropy_bits(counts: np.ndarray, test: np.ndarray) -> float:
 
 def fit(inputs, targets, loss, outputs, steps=1500, seed=0):
     torch.manual_seed(seed)
-    net = torch.nn.Sequential(torch.nn.Linear(inputs.shape[1], 64), torch.nn.GELU(), torch.nn.Linear(64, outputs))
+    net = torch.nn.Sequential(torch.nn.Linear(inputs.shape[1], 64), torch.nn.GELU(), torch.nn.Linear(64, outputs)).to(inputs.device)
     optimizer = torch.optim.Adam(net.parameters(), lr=3e-3, weight_decay=1e-4)
     for _ in range(steps):
         optimizer.zero_grad()
