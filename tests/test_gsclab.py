@@ -1347,3 +1347,73 @@ def test_prefix_mask_off_is_the_official_float_model_and_the_official_decoder_re
     assert torch.equal(decoded.hard_offset_mask, model.hard_offset_mask)
     parts = ledger(bitstream, decoded)
     assert sum(components(parts).values()) == len(bitstream)
+
+
+def test_e020_rule_compares_the_learned_rotation_with_the_klt(monkeypatch, tmp_path):
+    import json
+    from gsclab.analysis import orbit_klt as e020
+
+    sizes = dict(zip(e020.LAMBDAS, (4.0e6, 2.0e6, 0.75e6)))
+    psnrs = dict(zip(e020.LAMBDAS, (32.1, 31.8, 30.8)))
+    parts = {"anchor_latent": 9, "anchor_latent_0": 5000, "anchor_latent_1": 4000, "anchor_latent_2": 100, "feat": 60, "total": 200}
+
+    def fake(scale, complete=True):   # scale[arm] = size factor at equal quality
+        data = {}
+        for arm in e020.ARMS:
+            for lam in e020.LAMBDAS:
+                runs = []
+                for seed in e020.SEEDS:
+                    d = tmp_path / f"{arm}_{lam}_{seed}_{sorted(scale.items())}_{complete}"
+                    d.mkdir(exist_ok=True)
+                    (d / "ledger.json").write_text(json.dumps(parts))
+                    present = complete or not (arm == "OK" and seed == 1)
+                    runs.append({"dir": d, "bytes": sizes[lam] * scale[arm] * (1 + 0.002 * seed), "PSNR": psnrs[lam],
+                                 "SSIM": psnrs[lam] / 34, "LPIPS": 1 - psnrs[lam] / 34} if present else None)
+                data[(arm, lam)] = runs
+        monkeypatch.setattr(e020, "cells", lambda: data)
+        return e020.table()
+
+    base = {"O0": 1.0, "O1": 0.97, "O3": 0.92}
+    assert "OKの6 runが揃ってから" in fake({**base, "OK": 0.96}, complete=False)
+    assert "| [2, 2] |" in fake({**base, "OK": 0.96}, complete=False)
+    assert "**学習する回転は、固定したKLTより良い**" in fake({**base, "OK": 0.96})        # O3 4% smaller than OK
+    assert "学習する回転はKLTより良くない**" in fake({**base, "OK": 0.92})             # OK = O3, 5% below O1
+    assert "**KLTはステップだけより良くもなく" in fake({**base, "O3": 0.95, "OK": 0.96})  # O3 vs OK −1.0%, OK vs O1 −1.0%
+
+
+def test_e019_rule_needs_both_scenes_and_uses_e004_baselines_where_registered(monkeypatch, tmp_path):
+    import json
+    from gsclab.analysis import orbit_int as e019
+
+    assert "E004" in str(e019.run_dir("deep_blending", "playroom", "F2", "0.004", 1))
+    assert "E019" in str(e019.run_dir("deep_blending", "playroom", "F2", "0.016", 1))
+    assert "E019" in str(e019.run_dir("mipnerf360", "room", "F2", "0.002", 0))
+    parts = {"anchor_latent": 9, "anchor_latent_0": 5000, "feat": 60, "total": 200}
+
+    def fake(scale, complete=True):   # scale[scene] = OI size factor vs F2 at equal quality
+        def cells(dataset, scene):
+            lambdas = e019.SCENES[(dataset, scene)]
+            base = dict(zip(lambdas, (3.0e6, 1.4e6, 0.6e6)))
+            psnr = dict(zip(lambdas, (31.0, 30.5, 29.8)))
+            out = {}
+            for arm in e019.ARMS:
+                for lam in lambdas:
+                    runs = []
+                    for seed in e019.SEEDS:
+                        d = tmp_path / f"{scene}_{arm}_{lam}_{seed}_{sorted(scale.items())}_{complete}"
+                        d.mkdir(parents=True, exist_ok=True)
+                        (d / "ledger.json").write_text(json.dumps(parts))
+                        present = complete or not (scene == "room" and arm == "OI" and seed == 1)
+                        factor = scale[scene] if arm == "OI" else 1.0
+                        runs.append({"dir": d, "bytes": base[lam] * factor * (1 + 0.002 * seed), "PSNR": psnr[lam],
+                                     "SSIM": psnr[lam] / 34, "LPIPS": 1 - psnr[lam] / 34} if present else None)
+                    out[(arm, lam)] = runs
+            return out
+        monkeypatch.setattr(e019, "cells", cells)
+        monkeypatch.setattr(e019, "official_int", lambda dataset, scene, lam: None)
+        return e019.table()
+
+    assert "2シーンの24 runが揃ってから" in fake({"playroom": 0.9, "room": 0.9}, complete=False)
+    assert "**Orbit-Tは整数版でも効く" in fake({"playroom": 0.9, "room": 0.92})
+    assert "**整数版では小さい改善**" in fake({"playroom": 0.9, "room": 0.98})      # room only −2%
+    assert "**整数版への移植で得が失われる**" in fake({"playroom": 0.9, "room": 1.03})
