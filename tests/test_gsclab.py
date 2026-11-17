@@ -1419,17 +1419,20 @@ def test_e019_rule_needs_both_scenes_and_uses_e004_baselines_where_registered(mo
     assert "**整数版への移植で得が失われる**" in fake({"playroom": 0.9, "room": 1.03})
 
 
-def _orbit_gl_model_with_random_state(n=300, seed=0, **cfg):
+def _orbit_gl_model_with_random_state(n=300, seed=0, module="gsclab.models.cosa_orbit_gl", **cfg):
+    import importlib
     import torch
     from gsclab.bitstream import ensure_cosa_importable
 
     ensure_cosa_importable()
     from scaffold_codec.space_filling_curves import morton_encode_magicbits
-    from gsclab.models.cosa_orbit_gl import CompressedGaussianModel, ModelConfig
+    variant = importlib.import_module(module)
+    CompressedGaussianModel, ModelConfig = variant.CompressedGaussianModel, variant.ModelConfig
 
     torch.manual_seed(seed)
     model = CompressedGaussianModel(ModelConfig(**cfg)).cuda()
     k, c = model.cfg.n_offsets, model.cfg.anchor_feat_channels
+    torch.manual_seed(seed + 1000)               # the scene does not depend on how many networks the variant has
     flat = torch.randperm(40 ** 3)[:n].cuda()
     coords = torch.stack((flat // 1600, (flat // 40) % 40, flat % 40), 1).to(torch.int32)
     coords = coords[torch.argsort(morton_encode_magicbits(coords, inverse=True))].contiguous()
@@ -1450,7 +1453,8 @@ def _orbit_gl_model_with_random_state(n=300, seed=0, **cfg):
         if model.cfg.orbit_klt:
             from gsclab.models.cosa_orbit_klt import klt_basis
             model.orbit_klt_basis.copy_(klt_basis(model.anchor_feat))
-        model.orbit_linear_generator.normal_(0, 0.15)        # a general, non-orthogonal M
+        if model.cfg.orbit_linear:
+            model.orbit_linear_generator.normal_(0, 0.15)    # a general, non-orthogonal M
         model.log_feat_coding_scale.fill_(2.0)
     return model
 
@@ -1593,3 +1597,161 @@ def test_e021_rules_pick_the_orbit_method(monkeypatch, tmp_path):
     assert "**方法はO3のまま**" in fake({**base, "OK": 0.97, "OL": 0.92, "OKR": 0.94})         # OKR below OK, above O3
     assert "**OLをOrbitの方法にする**" in fake({**base, "OL": 0.86, "OKR": 0.88})             # both hold, OL smaller
     assert "Orbit-Tを改善しない**" in fake({**base, "OL": 0.92, "OKR": 0.92})
+
+
+def test_reco_steps_at_zero_are_the_base_codec_bit_for_bit_and_off_is_official():
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from scaffold_codec.entropy import IndexedGaussianCoder
+    from scaffold_codec.model import CompressedGaussianModel as Official
+    from gsclab.models.cosa_reco_steps import CompressedGaussianModel, ModelConfig
+
+    off = CompressedGaussianModel(ModelConfig())
+    assert not off.reco_steps_active and isinstance(off.gaussian_coder_class(4), IndexedGaussianCoder)
+    assert [n for n, _ in off.coded_model_parameters()] == [n for n, _ in Official(ModelConfig()).coded_model_parameters()]
+    streams = ["offset", "gaussian_scaling", "feat"]
+    for orbit in ({}, {"orbit_rotation": True, "orbit_channel_steps": True}):
+        base = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_orbit_gl", **orbit)
+        steps = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_reco_steps", reco_step_streams=streams, **orbit)
+        with torch.no_grad():
+            if orbit:
+                for m in (base, steps):
+                    m.orbit_generator.copy_(torch.randn(m.orbit_generator.shape, device="cuda",
+                                                        generator=torch.Generator("cuda").manual_seed(1)) * 0.3)
+                    m.orbit_log_channel_scale.copy_(torch.linspace(-0.5, 0.5, len(m.orbit_log_channel_scale), device="cuda"))
+            state = {k: v for k, v in base.state_dict().items()}
+            steps.load_state_dict(state, strict=False)                 # same networks; the step head stays at zero
+        base.eval(), steps.eval()
+        with torch.no_grad():
+            a, b = base.compress(), steps.compress()
+        head = sum(p.numel() for p in steps.reco_step_head.parameters()) * 2   # fp16 head in the model state
+        assert len(b) == len(a) + head
+        assert torch.all(steps._reco_log_steps == 0)
+        # every byte after the header and the model state is the same: zero step factors are the base codec
+        tail = len(a) - base.coded_model_bits() // 8 - 64                 # the header is < 64 bytes
+        assert b[-tail:] == a[-tail:]
+
+
+def test_reco_steps_roundtrip_dequantises_with_the_per_anchor_steps():
+    import torch
+    from gsclab.bitstream import components, ensure_cosa_importable, ledger
+
+    ensure_cosa_importable()
+    from gsclab.models.cosa_reco_steps import CompressedGaussianModel
+
+    streams = ["offset", "gaussian_scaling", "feat"]
+    for orbit in ({}, {"orbit_rotation": True, "orbit_channel_steps": True}):
+        model = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_reco_steps", reco_step_streams=streams, **orbit)
+        with torch.no_grad():
+            for p in model.reco_step_head.parameters():
+                p.normal_(0, 0.5)                                        # step factors that vary across anchors
+            if orbit:
+                model.orbit_generator.normal_(0, 0.3)
+                model.orbit_log_channel_scale.normal_(0, 0.4)
+            model.log_offset_coding_scale.fill_(3.0)
+            model.log_gaussian_scaling_coding_scale.fill_(3.0)
+        model.eval()
+        with torch.no_grad():
+            bitstream = model.compress()
+            log_steps = model._reco_log_steps.clone()
+            assert log_steps.std(0).min() > 0.05
+            y, s = model.coded_feature()
+            s0 = model.log_feat_coding_scale.exp() + 1e-8
+            folded = y * (s / s0)                                       # what Orbit's fold writes (y for the official form)
+        decoded = CompressedGaussianModel(model.cfg).cuda()
+        decoded.decompress(bitstream)
+        assert torch.allclose(decoded._reco_log_steps, log_steps)      # the decoder derives the same steps
+        assert torch.equal(decoded.hard_offset_mask, model.hard_offset_mask)
+        g = log_steps.exp()
+        col = model.reco_step_columns
+        tol = 1e-4
+        assert ((decoded.anchor_feat - folded).abs() <= 0.5 / (s0 * g[:, col["feat"], None]) + tol).all()
+        s_gs = model.log_gaussian_scaling_coding_scale.exp() + 1e-8
+        assert ((decoded.log_gaussian_scaling - model.log_gaussian_scaling).abs()
+                <= 0.5 / (s_gs * g[:, col["gaussian_scaling"], None]) + tol).all()
+        s_off = model.log_offset_coding_scale.exp() + 1e-8
+        active = model.hard_offset_mask[:, :, None].expand_as(model.offset)
+        bound = (0.5 / (s_off * g[:, col["offset"], None, None])).expand_as(model.offset)
+        assert ((decoded.offset - model.offset).abs()[active] <= bound[active] + tol).all()
+        assert g.max() > 1.2 and g.min() < 0.8                       # finer and coarser steps than the official ones
+        parts = ledger(bitstream, decoded)
+        assert sum(components(parts).values()) == len(bitstream)
+
+
+def test_reco_steps_training_noise_and_bits_follow_the_steps():
+    import math
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from scaffold_codec.config import TrainConfig
+    from gsclab.models.cosa_reco_steps import INDEX_STEP
+
+    model = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_reco_steps", reco_step_streams=["feat", "gaussian_scaling"])
+    model.train_cfg = TrainConfig()
+    with torch.no_grad():
+        for p in model.reco_step_head.parameters():
+            p.normal_(0, 0.5)
+    from scaffold_codec.entropy import gaussian_log_prob, indexed_gaussian_scale
+
+    model.train()
+    rate, noise = model(1)
+    g = model._reco_log_steps.exp()
+    col = model.reco_step_columns
+    u = noise[0] * g[:, col["feat"], None]                       # the attribute noise is u / g, u ~ U(−½, ½)
+    assert u.abs().max() <= 0.5 + 1e-6 and abs(float(u.std()) - 12 ** -0.5) < 0.01
+    v = noise[4] * g[:, col["gaussian_scaling"], None]
+    assert v.abs().max() <= 0.5 + 1e-6
+    assert noise[1].abs().max() <= 0.5 + 1e-6                     # offsets are not adapted here
+    assert rate.feat_bits.requires_grad and torch.isfinite(rate.feat_bits)
+    assert INDEX_STEP == pytest.approx(math.log(2560.0) / 127)
+
+    model.eval()                                                  # rounded symbols: the bits by hand
+    with torch.no_grad():
+        rate, _ = model(1)
+        context = model.construct_anchor_context()[0]
+        mean, index = model.feat_context_entropy(context).chunk(2, 1)
+        log_g = model._reco_log_steps[:, col["feat"], None]
+        s0 = model.log_feat_coding_scale.exp() + 1e-8
+        symbols = ((model.anchor_feat - mean) * s0 * log_g.exp()).round()
+        expected = -gaussian_log_prob(symbols, indexed_gaussian_scale((index + log_g / INDEX_STEP).round())).sum() / math.log(2.0)
+    assert float(rate.feat_bits) == pytest.approx(float(expected), rel=1e-6)
+
+
+def test_e022_rules_pick_the_reco_steps_form(monkeypatch, tmp_path):
+    import json
+    from gsclab.analysis import reco_steps as e022
+
+    assert "E022" in str(e022.run_dir("RS", "0.002", 0)) and "_rotsteps_og_seed0" in str(e022.run_dir("RS", "0.002", 0))
+    assert "E013" in str(e022.run_dir("O3", "0.002", 1))
+    sizes = dict(zip(e022.LAMBDAS, (4.0e6, 2.0e6, 0.75e6)))
+    psnrs = dict(zip(e022.LAMBDAS, (32.1, 31.8, 30.8)))
+    parts = {"anchor_latent": 9, "anchor_latent_0": 5000, "anchor_latent_1": 4000, "feat": 60, "offset": 50,
+             "gaussian_scaling": 20, "total": 200}
+
+    def fake(scale, complete=True):
+        data = {}
+        for arm in e022.ARMS:
+            for lam in e022.LAMBDAS:
+                runs = []
+                for seed in e022.SEEDS:
+                    d = tmp_path / f"{arm}_{lam}_{seed}_{sorted(scale.items())}_{complete}"
+                    d.mkdir(exist_ok=True)
+                    (d / "ledger.json").write_text(json.dumps(parts))
+                    present = complete or not (arm == "RSF" and seed == 1)
+                    runs.append({"dir": d, "bytes": sizes[lam] * scale[arm] * (1 + 0.002 * seed), "PSNR": psnrs[lam],
+                                 "SSIM": psnrs[lam] / 34, "LPIPS": 1 - psnrs[lam] / 34} if present else None)
+                data[(arm, lam)] = runs
+        monkeypatch.setattr(e022, "cells", lambda: data)
+        return e022.table()
+
+    base = {"O0": 1.0, "O3": 0.92}
+    text = fake({**base, "RS": 0.88, "RSF": 0.92}, complete=False)
+    assert "H22-S（RS vs O3：PSNR BD ≤ −2%、SSIM・LPIPS ≤ 0）：成立" in text and "RSFの6 runが揃ってから" in text
+    assert "**ReCo-S（offset・Gaussのスケール）はOrbit-Tに得を足す**" in fake({**base, "RS": 0.88, "RSF": 0.92})
+    assert "**得は特徴のステップから来る**" in fake({**base, "RS": 0.92, "RSF": 0.88})
+    assert "**RSF（特徴も含める）をReCo-Sの形にする**" in fake({**base, "RS": 0.88, "RSF": 0.86})
+    assert "**RS（offset・Gaussのスケール）をReCo-Sの形にする**" in fake({**base, "RS": 0.86, "RSF": 0.88})
+    assert "Orbit-Tを改善しない**" in fake({**base, "RS": 0.92, "RSF": 0.93})

@@ -14,7 +14,8 @@ coordinate; every decoded value must lie within half a quantisation step of the 
 
 Orbit-T runs (E011-E013, E018) code the folded features y·s/s0 = (f Qᵀ)·s/s0 (gsclab.models.cosa_orbit),
 KLT runs (E020) the same with Q = exp(A − Aᵀ) B, Orbit-L runs (E021) z = f (exp(G) B)ᵀ; their trained
-features are folded the same way before the comparison (step 1/s0).
+features are folded the same way before the comparison (step 1/s0). ReCo-S runs (gsclab.models.cosa_reco_steps)
+quantise the adapted streams with per-anchor steps 1/(s·g); g is recomputed from the trained state on the GPU.
 
     python -m gsclab.analysis.decode_check outputs/E014/deep_blending/playroom/set_lmb0.001_canonical_seed0 ...
 """
@@ -54,6 +55,27 @@ def folded_features(state: dict) -> torch.Tensor:
     return folded
 
 
+def reco_log_steps(run: Path) -> dict:
+    """ReCo-S runs (gsclab.models.cosa_reco_steps): {stream: per-anchor log step factor, in the checkpoint's anchor
+    order}, recomputed from the trained state on the GPU with the networks rounded to fp16 as COSA's compress does
+    (the factors the encoder used). Other runs: {}."""
+    config = yaml.safe_load((run / "config.yaml").read_text())
+    streams = config["model"].get("reco_step_streams") or []
+    if not streams:
+        return {}
+    from ..bitstream import ensure_cosa_importable, model_and_config_loader
+
+    ensure_cosa_importable()
+    model_class, load_config = model_and_config_loader(run, int_codec=False)
+    model = model_class(load_config(str(run / "config.yaml")).model).cuda()
+    model.restore_model_state(torch.load(run / "checkpoints" / "final.pt", map_location="cpu", weights_only=False))
+    model.eval()
+    with torch.no_grad():
+        model.load_coded_model_state(model.coded_model_state())     # the fp16 networks the encoder used (COSA's compress)
+        model.construct_anchor_context()
+    return {stream: model.anchor_log_steps(stream).double().cpu().numpy() for stream in streams}
+
+
 def check(run: Path) -> dict:
     state = torch.load(run / "checkpoints" / "final.pt", map_location="cpu", weights_only=False)["model_state"]
     decoded = decoded_attributes(run)
@@ -67,7 +89,13 @@ def check(run: Path) -> dict:
         trained["anchor_feat"] = folded_features(state).numpy()[trained_order]
     trained["mask"] = state["hard_offset_mask"].numpy()[trained_order].astype(bool)
     decoded = {name: value[decoded_order] for name, value in decoded.items()}
-    step = lambda name: float(1.0 / (np.exp(float(state[f"log_{name}_coding_scale"])) + 1e-8))
+    log_steps = {k: v[trained_order] for k, v in reco_log_steps(run).items()}
+    shapes = {"feat": (-1, 1), "gaussian_scaling": (-1, 1), "position_scaling": (-1, 1), "offset": (-1, 1, 1)}
+
+    def step(name):     # the global step, or per anchor (broadcastable) where ReCo-S adapts the stream
+        base = float(1.0 / (np.exp(float(state[f"log_{name}_coding_scale"])) + 1e-8))
+        return base / np.exp(log_steps[name]).reshape(shapes[name]) if name in log_steps else base
+
     result = {"run": str(run), "anchors": len(trained_order),
               "coordinates": bool(integer(trained["anchor"]).shape == integer(decoded["anchor"]).shape
                                   and (integer(trained["anchor"]) == integer(decoded["anchor"])).all())}
@@ -78,13 +106,13 @@ def check(run: Path) -> dict:
                          ("log_position_scaling", "position_scaling")):
         result[name] = float((np.abs(trained[name] - decoded[name]) / step(coding)).max())
     result["mask"] = bool((trained["mask"] == decoded["mask"]).all())
-    s = step("offset")
+    s = np.broadcast_to(step("offset"), (len(trained_order), 1, 1))[:, :, 0]      # (N, 1): per anchor
     both = trained["mask"] & decoded["mask"]
     result["offset_slot_order"] = float((np.abs(trained["offset"] - decoded["offset"]).max(-1) / s)[both].max(initial=0.0))
     nearest = 0.0
-    for a, d, ma, md in zip(trained["offset"], decoded["offset"], trained["mask"], decoded["mask"]):
+    for a, d, ma, md, sa in zip(trained["offset"], decoded["offset"], trained["mask"], decoded["mask"], s):
         if md.any():
-            nearest = max(nearest, float((np.abs(d[md][:, None] - a[ma][None]).max(-1).min(1) / s).max()))
+            nearest = max(nearest, float((np.abs(d[md][:, None] - a[ma][None]).max(-1).min(1) / sa[0]).max()))
     result["offset_nearest"] = nearest
     result["ok"] = (result["mask"] and result["offset_nearest"] <= TOLERANCE
                     and all(result[n] <= TOLERANCE for n in ("anchor_feat", "log_gaussian_scaling", "log_position_scaling")))
