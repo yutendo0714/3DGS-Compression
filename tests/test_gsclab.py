@@ -1856,3 +1856,39 @@ def test_pool_does_not_start_a_job_whose_earlier_process_still_runs(tmp_path):
         alive.kill()
         alive.wait()
     assert not spec.running_elsewhere()
+
+
+def test_step_oracle_allocation_and_high_rate_prediction():
+    """E024: the oracle is the high-rate optimum ½(ln w − m), unseen anchors get −R, the prediction is ½·log2(AM/GM),
+    and at l = 0 the bits are COSA's own."""
+    import math
+
+    import torch
+
+    from gsclab.paths import ensure_cosa_importable
+    from gsclab.probes import step_oracle
+
+    ensure_cosa_importable()
+    from scaffold_codec.entropy import gaussian_log_prob, indexed_gaussian_scale
+
+    w = torch.tensor([1.0, 4.0, 0.0, 16.0], dtype=torch.float64)
+    count = torch.tensor([1.0, 1.0, 1.0, 0.0], dtype=torch.float64)
+    ell = step_oracle.oracle_log_steps(w, count, alpha=1.0, bound=2.0)
+    half = 0.5 * math.log(2.0)                         # m = (ln 1 + ln 4) / 2 = ln 2
+    assert torch.allclose(ell[:2], torch.tensor([-half, half], dtype=torch.float64))
+    assert ell[2] == -2.0                              # coded but never seen: the coarsest step
+    assert torch.allclose(step_oracle.oracle_log_steps(w * 1e6, count, 3.0, 0.5)[:2],
+                          torch.tensor([-0.5, 0.5], dtype=torch.float64))   # clipped, and blind to the level of w
+
+    e = {"x": torch.tensor([0.3, -1.2]), "mean": torch.zeros(2), "index": torch.tensor([40.0, 60.0]),
+         "scale": torch.tensor(4.0), "anchor": torch.tensor([0, 1]), "flat": torch.tensor([0, 1])}
+    h = {"feat": torch.tensor([1.0, 4.0], dtype=torch.float64) * 16.0}      # w = h / s² = [1, 4]
+    saved = step_oracle.high_rate_saving_bits({"feat": e}, h, {"feat": ell[:2]})
+    assert saved == pytest.approx(2 * 0.5 * math.log2(2.5 / 2.0))           # n · ½ log2(AM / GM)
+
+    zero = torch.zeros(2)
+    official = -gaussian_log_prob((e["x"] * 4.0).round(), indexed_gaussian_scale(e["index"].round())) / math.log(2.0)
+    assert torch.equal(step_oracle.element_bits(e, zero), official)
+    assert torch.allclose(step_oracle.requantised(e, zero), (e["x"] * 4.0).round() / 4.0)
+    finer = step_oracle.requantised(e, torch.full((2,), math.log(4.0)))     # 4× finer steps stay within half a step
+    assert ((finer - e["x"]).abs() <= 0.5 / 16.0 + 1e-6).all()
