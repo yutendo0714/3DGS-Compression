@@ -17,7 +17,10 @@ approximation. With gsclab.probes.step_oracle's loading, sensitivities and codin
   same model's uniform curve (all three steps scaled by e^{+-0.1}), as in E024.
 
 The modelled change of the training views' squared error is reported beside the measured PSNR (a check of the
-quadratic model). The oracle uses sensitivities the decoder does not have and sends nothing for them.
+quadratic model). The oracle uses sensitivities the decoder does not have and sends nothing for them. It also
+picks, per unit, among 17 actual rounding patterns, a luck no decoder-side predictor can exploit; the descriptive
+`anchor_expected` variant takes the error of a nonzero symbol at its expectation step^2/12 (a zero symbol's error is
+the residual itself) to show how much of the gain is that luck.
 
     python -m gsclab.probes.step_lagrangian outputs/E013/mipnerf360/room/orbit_lmb0.002_rotsteps_seed0 ...
 """
@@ -35,7 +38,9 @@ from .step_oracle import (STREAMS, attributes, coded_elements, element_bits, loa
 
 EXP = "E025"
 GRID = tuple(0.25 * k for k in range(-8, 9))        # step factors e^l, l in [-2, 2]
-GRANULARITIES = ("anchor", "slot")                  # slot: offsets per Gaussian (anchor, slot); the others per anchor
+VARIANTS = (("anchor", "anchor", False),            # (name, granularity, expected error); "anchor" decides
+            ("slot", "slot", False),                # slot: offsets per Gaussian (anchor, slot); the others per anchor
+            ("anchor_expected", "anchor", True))
 SLOPE_BETA = 0.1
 
 
@@ -47,8 +52,9 @@ def units(stream: str, e, granularity: str, n_offsets: int):
     return e["anchor"], n
 
 
-def tables(elements, h, granularity: str, n_offsets: int) -> dict:
-    """{stream: (unit index per element, bits (U, G), modelled distortion (U, G))}, float64."""
+def tables(elements, h, granularity: str, n_offsets: int, expected: bool = False) -> dict:
+    """{stream: (unit index per element, bits (U, G), modelled distortion (U, G))}, float64. With `expected`, a
+    nonzero symbol's squared error is step^2/12 instead of its actual rounding error."""
     out = {}
     for stream, e in elements.items():
         unit, count = units(stream, e, granularity, n_offsets)
@@ -58,8 +64,13 @@ def tables(elements, h, granularity: str, n_offsets: int) -> dict:
         for g, ell in enumerate(GRID):
             log_step = torch.full_like(e["x"], ell)
             bits[:, g].index_add_(0, unit, element_bits(e, log_step).double())
-            error = (requantised(e, log_step) - e["x"]).double()
-            distortion[:, g].index_add_(0, unit, weight * error.square())
+            squared = (requantised(e, log_step) - e["x"]).double().square()
+            if expected:
+                residual = (e["x"] - e["mean"]).double()
+                step = 1.0 / (float(e["scale"]) * math.exp(ell))
+                squared = torch.where((residual / step).round() == 0, residual.square(),
+                                      torch.full_like(residual, step * step / 12.0))
+            distortion[:, g].index_add_(0, unit, weight * squared)
         out[stream] = (unit, bits, distortion)
     return out
 
@@ -119,8 +130,8 @@ def probe(run: Path) -> dict:
 
     h = sensitivities(model, attributes(model, elements, log_position_scaling, zero), train_cameras)
     report["oracles"] = []
-    for granularity in GRANULARITIES:
-        table = tables(elements, h, granularity, cfg.model.n_offsets)
+    for name, granularity, expected in VARIANTS:
+        table = tables(elements, h, granularity, cfg.model.n_offsets, expected)
         uniform = {s: torch.full((t[1].shape[0],), GRID.index(0.0), device=t[1].device) for s, t in table.items()}
         mu = solve_mu(table, total0)
         choice = choose(table, mu)
@@ -131,7 +142,7 @@ def probe(run: Path) -> dict:
         shares = {s: {f"{GRID[g]:+.2f}": float((choice[s] == g).double().mean()) for g in range(len(GRID))
                       if float((choice[s] == g).double().mean()) >= 0.005} for s in STREAMS}
         report["oracles"].append({
-            "granularity": granularity, "mu": mu, "bytes_change": (sum(bits.values()) - total0) / 8.0,
+            "granularity": name, "mu": mu, "bytes_change": (sum(bits.values()) - total0) / 8.0,
             "stream_bytes_change": {s: (bits[s] - bits0[s]) / 8.0 for s in STREAMS},
             "modelled_sse_change_per_view": chosen_sum(table, choice, 2) - chosen_sum(table, uniform, 2),
             "d_psnr": gain, "equal_psnr_saving": 1.0 - math.exp(-gain / slope), "choice_shares": shares})
