@@ -6,7 +6,7 @@ outputs/E024/**/step_oracle.json and outputs/E025/**/step_lagrangian.json:
 - E024: S = the larger of the two R = 2 oracles' mean equal-PSNR savings over the six O3 runs (H24-A >= 5%,
   H24-B 2-5%, H24-0 < 2%); E025: S_L = the anchor Lagrangian oracle's mean saving (H25-A/B/0, same thresholds);
 - descriptive: the gain in dB at equal bits (independent of the slope), and the saving converted with the slope of
-  the retrained curve instead (E013's O3 curve, seed means: centred at lambda = 0.002, one-sided at the ends).
+  the retrained curve instead (the arm's E013 curve, seed means: centred at lambda = 0.002, one-sided at the ends).
 
     python -m gsclab.analysis.reco_oracle
 """
@@ -38,13 +38,13 @@ def report(exp: str, arm: str, lam: str, seed: int) -> dict | None:
     return json.loads(path.read_text()) if path.exists() else None
 
 
-def retrained_slopes() -> dict:
-    """{lambda: dB per ln(size)} of E013's O3 curve on room (seed means)."""
+def retrained_slopes(arm: str) -> dict:
+    """{lambda: dB per ln(size)} of the arm's E013 curve on room (seed means)."""
     points = {}
     for lam in LAMBDAS:
         rows = []
         for seed in SEEDS:
-            run = SCENE / run_name("O3", lam, seed)
+            run = SCENE / run_name(arm, lam, seed)
             psnr = next(iter(json.loads((run / "results.json").read_text()).values()))["PSNR"]
             rows.append((math.log((run / "scene.bin").stat().st_size), psnr))
         points[lam] = tuple(sum(v) / len(v) for v in zip(*rows))
@@ -87,7 +87,7 @@ def run_rows(exp: str, arm: str, cases, slopes) -> tuple[list[str], dict]:
         cells = []
         for o in r["oracles"]:
             key = oracle_key(exp, o)
-            refit = 1.0 - math.exp(-o["d_psnr"] / slopes[lam])
+            refit = 1.0 - math.exp(-o["d_psnr"] / slopes[arm][lam])
             savings.setdefault(key, []).append((o["equal_psnr_saving"], refit))
             extra = f"、高レートの予測 {pct(o['high_rate_saving'])}" if "high_rate_saving" in o else ""
             cells.append(f"{key}：{o['d_psnr']:+.4f} dB → {pct(o['equal_psnr_saving'])}（学習し直した傾きで {pct(refit)}{extra}）")
@@ -96,15 +96,16 @@ def run_rows(exp: str, arm: str, cases, slopes) -> tuple[list[str], dict]:
 
 
 def table(exp: str) -> str:
-    slopes = retrained_slopes()
+    slopes = {arm: retrained_slopes(arm) for arm in ARMS}
     head = ["| 系 | λ | seed | 再現の確認 | 一様な曲線の傾き（dB / ln サイズ） | 理想の割り当て：同じビットでのΔPSNR → 同じPSNRでの節約 |",
             "|---|---|---|---|---|---|"]
     o3_rows, o3 = run_rows(exp, "O3", POPULATION, slopes)
     o0_rows, _ = run_rows(exp, "O0", DESCRIPTIVE, slopes)
     complete = sum(report(exp, "O3", lam, seed) is not None for lam, seed in POPULATION)
     lines = [f"### 集計（`python -m gsclab.analysis.reco_oracle` が自動生成。O3 {complete}/6 run）", "", *head, *o3_rows, *o0_rows, ""]
-    lines.append(f"学習し直した曲線（E013のO3、seedの平均）の傾き：" + "、".join(f"λ={lam} {s:.3f}" for lam, s in slopes.items())
-                 + " dB / ln サイズ（記述）")
+    for arm, values in slopes.items():
+        lines.append(f"- 学習し直した曲線（E013の{arm}、seedの平均）の傾き：" + "、".join(f"λ={lam} {s:.3f}" for lam, s in values.items())
+                     + " dB / ln サイズ（記述）")
     lines.append("")
     if complete < len(POPULATION):
         lines.append(f"- 判定：O3の6 runが揃ってから（事前規則）")
