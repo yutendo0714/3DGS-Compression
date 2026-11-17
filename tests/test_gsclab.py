@@ -1892,3 +1892,32 @@ def test_step_oracle_allocation_and_high_rate_prediction():
     assert torch.allclose(step_oracle.requantised(e, zero), (e["x"] * 4.0).round() / 4.0)
     finer = step_oracle.requantised(e, torch.full((2,), math.log(4.0)))     # 4× finer steps stay within half a step
     assert ((finer - e["x"]).abs() <= 0.5 / 16.0 + 1e-6).all()
+
+
+def test_step_lagrangian_spends_the_target_bits_and_refines_where_the_view_is_sensitive():
+    """E025: per-unit tables of exact bits and modelled distortion; a sensitive anchor gets the finer step at the
+    multiplier that spends the trained point's bits; offsets split per Gaussian slot."""
+    import torch
+
+    from gsclab.paths import ensure_cosa_importable
+    from gsclab.probes import step_lagrangian, step_oracle
+
+    ensure_cosa_importable()
+    generator = torch.Generator().manual_seed(0)
+    x = torch.randn(2, 40, generator=generator) * 2.0
+    e = {"x": x.reshape(-1), "mean": torch.zeros(80), "index": torch.full((80,), 60.0), "scale": torch.tensor(1.0),
+         "anchor": torch.arange(2).repeat_interleave(40), "flat": torch.arange(80)}
+    h = {"feat": torch.cat([torch.full((40,), 100.0), torch.full((40,), 0.01)]).double()}
+    table = step_lagrangian.tables({"feat": e}, h, "anchor", 10)
+    unit, bits, distortion = table["feat"]
+    assert bits.shape == distortion.shape == (2, len(step_lagrangian.GRID))
+    assert (bits[:, 0] <= bits[:, -1]).all() and (distortion[:, 0] >= distortion[:, -1]).all()
+    zero = step_lagrangian.GRID.index(0.0)
+    target = float(bits[:, zero].sum())
+    assert target == float(step_oracle.element_bits(e, torch.zeros(80)).double().sum())
+    choice = step_lagrangian.choose(table, step_lagrangian.solve_mu(table, target))
+    assert step_lagrangian.chosen_sum(table, choice, 1) <= target + 1e-6
+    assert choice["feat"][0] > zero > choice["feat"][1]          # finer where sensitive, coarser elsewhere
+    assert step_lagrangian.chosen_sum(table, choice, 2) < float(distortion[:, zero].sum())
+    slots, count = step_lagrangian.units("offset", {"anchor": torch.tensor([0, 0, 0, 1]), "flat": torch.tensor([0, 2, 3, 31])}, "slot", 10)
+    assert slots.tolist() == [0, 0, 1, 10] and count == 20
