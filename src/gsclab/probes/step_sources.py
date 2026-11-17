@@ -23,6 +23,7 @@ the same model's uniform curve (all three steps scaled by e^{+-0.1}), as in E024
   number of blocks, per stream) is charged to the saving.
 
     python -m gsclab.probes.step_sources outputs/E013/mipnerf360/room/orbit_lmb0.002_rotsteps_seed0 ...
+    python -m gsclab.probes.step_sources --blocks 64 128 256 <runs>   # other block sizes (written beside, descriptive)
 """
 import argparse
 import json
@@ -170,7 +171,7 @@ def region_codes(half_log_w, count, seen, index, blocks, alpha):
 
 # ---------------------------------------------------------------- per run
 
-def probe(run: Path) -> dict:
+def probe(run: Path, blocks=BLOCKS) -> dict:
     start = time.time()
     cfg, model = load_model(run)
     train_cameras, test_cameras, extent = load_cameras(cfg)
@@ -227,15 +228,15 @@ def probe(run: Path) -> dict:
         measure(f"w({alpha:g})", steps, beta=beta)
         steps, beta = spend(elements, levels, {s: allocation(predicted[s], coded[s], alpha) for s in STREAMS}, total0)
         measure(f"pred({alpha:g})", steps, beta=beta)
-    for size in BLOCKS:
-        index, blocks = blocks_of(model, size)
+    for size in blocks:
+        index, count_blocks = blocks_of(model, size)
         for alpha in ALPHAS:
             per_anchor, side = {}, 0.0
             for s in STREAMS:
-                per_anchor[s], side_bits = region_codes(half[s], count[s], seen[s], index, blocks, alpha)
+                per_anchor[s], side_bits = region_codes(half[s], count[s], seen[s], index, count_blocks, alpha)
                 side += side_bits
             steps, beta = spend(elements, levels, per_anchor, total0)
-            measure(f"region({size},{alpha:g})", steps, side_bits=side, beta=beta, blocks=blocks)
+            measure(f"region({size},{alpha:g})", steps, side_bits=side, beta=beta, blocks=count_blocks)
     report["variants"] = variants
     report["seconds"] = time.time() - start
     return report
@@ -258,12 +259,15 @@ def print_report(report: dict):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("runs", type=Path, nargs="+")
+    parser.add_argument("--blocks", type=int, nargs="+", default=list(BLOCKS))
     args = parser.parse_args(argv)
+    blocks = tuple(args.blocks)
+    name = "step_sources.json" if blocks == BLOCKS else f"step_sources_blocks{'-'.join(map(str, blocks))}.json"
     for run in args.runs:
         run = (run if run.is_absolute() else ROOT / run).resolve()
-        report = probe(run)
+        report = probe(run, blocks)
         print_report(report)
-        out = OUTPUTS / EXP / run.relative_to(OUTPUTS) / "step_sources.json"
+        out = OUTPUTS / EXP / run.relative_to(OUTPUTS) / name
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(report, indent=2))
         print(f"  wrote {out.relative_to(ROOT)}")

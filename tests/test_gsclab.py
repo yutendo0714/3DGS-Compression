@@ -1951,3 +1951,30 @@ def test_step_sources_stream_levels_region_codes_and_cross_fitting():
     y = x @ torch.tensor([1.0, -2.0, 0.5, 3.0], dtype=torch.float64) + 0.01 * torch.randn(400, generator=generator, dtype=torch.float64)
     prediction, r2 = step_sources.cross_fitted(x, y, torch.ones(400, dtype=torch.bool))
     assert r2 > 0.99 and math.isclose(float(prediction.mean()), float(y.mean()), abs_tol=0.05)
+
+
+def test_orbit_ar_bits_match_cosa_at_zero_and_a_fitted_scale_correction_saves_bits():
+    """E027: with no correction the hard bits are COSA's eval bits; a correction fitted to a scale that depends on an
+    earlier group's value saves bits on the held-out half."""
+    import math
+
+    import torch
+
+    from gsclab.paths import ensure_cosa_importable
+    from gsclab.probes import orbit_ar
+
+    ensure_cosa_importable()
+    from scaffold_codec.entropy import gaussian_log_prob, indexed_gaussian_scale
+
+    generator = torch.Generator().manual_seed(0)
+    n = 4000
+    earlier = torch.randn(n, 1, generator=generator)
+    sigma = torch.exp(1.0 + 0.8 * earlier)                                   # scale driven by the earlier value
+    residual = sigma * torch.randn(n, 2, generator=generator)
+    index = torch.full((n, 2), 60.0)                                         # one scale for everyone
+    official = -gaussian_log_prob(residual.round(), indexed_gaussian_scale(index.round())) / math.log(2.0)
+    assert torch.equal(orbit_ar.bits(residual, index), official)
+    train = torch.rand(n, generator=generator) < 0.5
+    inputs = orbit_ar.standardise(earlier, train)
+    _, new = orbit_ar.fit_group(inputs, residual, index, train, None, False, steps=300)
+    assert float(new[~train].sum()) < 0.95 * float(official[~train].sum())
