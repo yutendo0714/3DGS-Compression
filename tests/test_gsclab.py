@@ -1921,3 +1921,33 @@ def test_step_lagrangian_spends_the_target_bits_and_refines_where_the_view_is_se
     assert step_lagrangian.chosen_sum(table, choice, 2) < float(distortion[:, zero].sum())
     slots, count = step_lagrangian.units("offset", {"anchor": torch.tensor([0, 0, 0, 1]), "flat": torch.tensor([0, 2, 3, 31])}, "slot", 10)
     assert slots.tolist() == [0, 0, 1, 10] and count == 20
+
+
+def test_step_sources_stream_levels_region_codes_and_cross_fitting():
+    """E026: the stream-level Lagrangian refines the stream whose distortion costs more per bit, block codes are
+    the quantised block means with their entropy as side bits, and cross-fitting recovers a linear signal."""
+    import math
+
+    import torch
+
+    from gsclab.probes import step_sources
+
+    fine = torch.tensor(step_sources.FINE, dtype=torch.float64)
+    curves = {"a": (1000.0 * (fine + 1.0), 10.0 * torch.exp(-2.0 * fine)),
+              "b": (1000.0 * (fine + 1.0), 1000.0 * torch.exp(-2.0 * fine))}
+    target = 2000.0                                              # both at l = 0
+    levels = step_sources.stream_levels(curves, target)
+    spent = sum(float(curves[s][0][step_sources.FINE.index(l)]) for s, l in levels.items())
+    assert spent <= target + 1e-9 and levels["b"] > 0.0 > levels["a"]
+
+    half = torch.tensor([1.0, 1.0, -1.0, -1.0], dtype=torch.float64)
+    count, seen = torch.ones(4, dtype=torch.float64), torch.ones(4, dtype=torch.bool)
+    index = torch.tensor([0, 0, 1, 1])
+    per_anchor, side = step_sources.region_codes(half, count, seen, index, 2, alpha=1.0)
+    assert per_anchor.tolist() == [1.0, 1.0, -1.0, -1.0] and side == 2.0     # codes ±4 → 1 bit each
+
+    generator = torch.Generator().manual_seed(0)
+    x = torch.cat([torch.randn(400, 3, generator=generator, dtype=torch.float64), torch.ones(400, 1, dtype=torch.float64)], 1)
+    y = x @ torch.tensor([1.0, -2.0, 0.5, 3.0], dtype=torch.float64) + 0.01 * torch.randn(400, generator=generator, dtype=torch.float64)
+    prediction, r2 = step_sources.cross_fitted(x, y, torch.ones(400, dtype=torch.bool))
+    assert r2 > 0.99 and math.isclose(float(prediction.mean()), float(y.mean()), abs_tol=0.05)
