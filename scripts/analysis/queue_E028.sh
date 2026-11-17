@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# E028: E028 fitted to the coded bits (docs/experiments/E028_orbit_ar_hard.md).
+# E028: E027's channel-group AR prior fitted to the coded bits (docs/experiments/E028_orbit_ar_hard.md).
 # Population: E013 room O3 (3 rates x seeds 0, 1); descriptive: O0 seed 0. Nothing is rendered or trained; the probe
 # runs beside the training queues with its GPU memory capped. Resumable.
 #   scripts/train/tmux_run.sh e028 scripts/analysis/queue_E028.sh
