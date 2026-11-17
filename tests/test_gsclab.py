@@ -1835,3 +1835,24 @@ def test_e023_rules_judge_each_dataset_on_its_average_curve(monkeypatch):
     assert "Go基準を満たすのはmipnerf360だけ" in fake({"mipnerf360": 0.94, "tandt": 0.97, "deep_blending": 0.9})
     assert "**開発に使っていないシーンでは、小さい改善**" in fake({"mipnerf360": 0.97, "tandt": 0.97, "deep_blending": 0.9})
     assert "持ち越されない**" in fake({"mipnerf360": 0.97, "tandt": 1.01, "deep_blending": 0.9})
+
+
+def test_pool_does_not_start_a_job_whose_earlier_process_still_runs(tmp_path):
+    import subprocess
+    import sys
+    from gsclab import pool
+
+    out = tmp_path / "run"
+    spec = pool.Spec(id="x", gb=5, argv=[], output=str(out))
+    assert not spec.running_elsewhere()
+    alive = subprocess.Popen([sys.executable, "-c", "import time, sys; time.sleep(30)", str(out)])
+    try:
+        spec.lock().write_text(f"{alive.pid}\n")
+        assert spec.running_elsewhere()
+        other = pool.Spec(id="y", gb=5, argv=[], output=str(tmp_path / "other"))
+        other.lock().write_text(f"{alive.pid}\n")                  # a pid that now belongs to another job
+        assert not other.running_elsewhere()
+    finally:
+        alive.kill()
+        alive.wait()
+    assert not spec.running_elsewhere()

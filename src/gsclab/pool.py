@@ -16,8 +16,10 @@ once scenes differ in size, so this pool admits a job only when its memory fits:
 
 The job file (JSON lines: {"id", "gb", "argv", "output"}) is re-read before every start, so jobs
 appended later are picked up. A job whose `output` already has results.json is skipped, so a
-restarted pool resumes. A job that fails is not retried until the pool is restarted. After every
-job the `--after` commands run (to refresh the experiment notes' tables).
+restarted pool resumes. A started job leaves `<output>.pool.pid`; while that process lives, a
+restarted pool counts the job as running elsewhere (its memory is then reserved through the external
+processes on the GPU) and does not start it twice. A job that fails is not retried until the pool is
+restarted. After every job the `--after` commands run (to refresh the experiment notes' tables).
 
     python -m gsclab.pool scripts/train/jobs_E023.jsonl --slots 3 --budget 21.5 \
         --after "python -m gsclab.analysis.heldout"
@@ -47,6 +49,21 @@ class Spec:
 
     def done(self) -> bool:
         return bool(self.output) and (Path(self.output) / "results.json").exists()
+
+    def lock(self) -> Path | None:
+        return Path(self.output + ".pool.pid") if self.output else None
+
+    def running_elsewhere(self) -> bool:
+        """Whether a process started for this job (by this or an earlier pool) is still alive."""
+        lock = self.lock()
+        if lock is None or not lock.exists():
+            return False
+        try:
+            pid = int(lock.read_text().split()[0])
+            command = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
+        except (OSError, ValueError, IndexError):
+            return False
+        return self.output in command          # the same job, not a later process that reused the pid
 
 
 def read_jobs(path: Path) -> list[Spec]:
@@ -154,7 +171,8 @@ def main(argv=None) -> int:
             log(f"cannot read {args.jobs}: {error}")
             time.sleep(args.poll)
             continue
-        pending = [j for j in jobs if j.id not in running and j.id not in finished | failed and not j.done()]
+        pending = [j for j in jobs if j.id not in running and j.id not in finished | failed and not j.done()
+                   and not j.running_elsewhere()]
         if not pending and not running:
             log(f"pool {args.jobs} done: {len(finished)} finished, {len(failed)} failed"
                 + (f" ({', '.join(sorted(failed))})" if failed else ""))
@@ -183,6 +201,12 @@ def main(argv=None) -> int:
                 with path.open("a") as out:
                     process = subprocess.Popen(spec.argv, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT)
                 running[spec.id] = (spec, process)
+                if spec.lock() is not None:
+                    try:
+                        spec.lock().parent.mkdir(parents=True, exist_ok=True)
+                        spec.lock().write_text(f"{process.pid}\n")
+                    except OSError as error:
+                        log(f"cannot write {spec.lock()}: {error}")
                 waiting_for = None
                 log(f"start ({spec.gb:g} GB; {state}): {spec.id} -> {shown(path)}")
                 time.sleep(args.stagger)
