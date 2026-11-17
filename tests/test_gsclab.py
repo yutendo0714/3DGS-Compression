@@ -1755,3 +1755,83 @@ def test_e022_rules_pick_the_reco_steps_form(monkeypatch, tmp_path):
     assert "**RSF（特徴も含める）をReCo-Sの形にする**" in fake({**base, "RS": 0.88, "RSF": 0.86})
     assert "**RS（offset・Gaussのスケール）をReCo-Sの形にする**" in fake({**base, "RS": 0.86, "RSF": 0.88})
     assert "Orbit-Tを改善しない**" in fake({**base, "RS": 0.92, "RSF": 0.93})
+
+
+def test_pool_admits_by_reserved_memory_holds_slots_and_resumes(monkeypatch, tmp_path):
+    import json
+    import sys
+    from gsclab import pool
+
+    spec = lambda gb, name="j": pool.Spec(id=name, gb=gb, argv=[])
+    assert pool.admits(spec(15.5), [spec(5.0)], 0, 4.5, 3, 21.5, 6.5)           # large + small
+    assert not pool.admits(spec(15.5), [spec(6.8)], 0, 4.5, 3, 21.5, 6.5)       # 22.3 GB reserved
+    assert not pool.admits(spec(5.0), [spec(6.0)] * 3, 0, 8.0, 3, 21.5, 6.5)    # no slot
+    assert not pool.admits(spec(5.0), [], 0, 18.0, 3, 21.5, 6.5)                # what the GPU reports in use
+    assert not pool.admits(spec(8.0), [], 3, 15.0, 3, 21.5, 6.5, held=[6.5] * 3)  # three holds fill the slots
+    assert pool.admits(spec(8.0), [], 2, 13.0, 3, 21.5, 6.5, held=[6.5] * 2)    # 13 + 8 GB
+    assert not pool.admits(spec(8.0), [], 3, 13.0, 3, 21.5, 6.5, held=[6.5] * 2)  # one more process outside the holds
+    log = tmp_path / "queue.log"
+    log.write_text("training...\n")
+    released = set()
+    holds = [f"{log}:queue 0 done:6.5"]
+    assert pool.active_holds(holds, released) == [6.5]
+    log.write_text("training...\n[t] queue 0 done\n")
+    assert pool.active_holds(holds, released) == [] and released == set(holds)
+
+    out = lambda name: tmp_path / "runs" / name
+    write = "import pathlib, sys; p = pathlib.Path(sys.argv[1]); p.mkdir(parents=True, exist_ok=True); (p / 'results.json').write_text('{}')"
+    out("done").mkdir(parents=True)
+    (out("done") / "results.json").write_text("{}")
+    jobs = tmp_path / "jobs.jsonl"
+    jobs.write_text("\n".join([pool.job_line("a", 5, [sys.executable, "-c", write, out("a")], out("a")),
+                               pool.job_line("done", 5, [sys.executable, "-c", "raise SystemExit(3)"], out("done")),
+                               pool.job_line("bad", 5, [sys.executable, "-c", "raise SystemExit(2)"], out("bad")),
+                               pool.job_line("b", 5, [sys.executable, "-c", write, out("b")], out("b"))]) + "\n")
+    monkeypatch.setattr(pool, "gpu_state", lambda: (0.0, []))
+    monkeypatch.setattr(pool, "LOGS", tmp_path / "logs")
+    after = tmp_path / "after.txt"
+    code = pool.main([str(jobs), "--slots", "2", "--poll", "0.01", "--stagger", "0", "--after", f"echo x >> {after}"])
+    assert code == 1                                                   # "bad" failed and is not retried
+    assert (out("a") / "results.json").exists() and (out("b") / "results.json").exists()
+    assert after.read_text().count("x") == 3                           # a, bad, b ("done" was skipped)
+    assert (tmp_path / "logs" / "pool" / "jobs" / "bad.log").exists()
+    jobs.write_text(jobs.read_text() + "{not json\n")
+    try:
+        pool.read_jobs(jobs)
+        raise AssertionError("a malformed job file must not parse")
+    except json.JSONDecodeError:
+        pass
+
+
+def test_e023_rules_judge_each_dataset_on_its_average_curve(monkeypatch):
+    from gsclab.analysis import heldout as e023
+    from gsclab.jobs import cosa_job
+
+    job = cosa_job("tandt", "truck", 0.004, "orbit", "E023", list(e023.ORBIT_OVERRIDES) + ["train.seed=0"], "_rotsteps_seed0")
+    assert job.output == e023.run_dir("tandt", "truck", "O3", "0.004")
+    sizes = {"mipnerf360": (4.0e6, 2.0e6, 0.75e6), "tandt": (9.0e6, 4.0e6, 1.5e6), "deep_blending": (6e6, 3e6, 1e6)}
+    psnrs = {"mipnerf360": (27.1, 26.8, 26.0), "tandt": (24.2, 23.8, 22.9), "deep_blending": (31.0, 30.6, 29.8)}
+
+    def fake(scale, complete=True):   # scale[dataset] = O3 size factor at equal quality (the same in every scene)
+        def curves(dataset, scenes):
+            data = {}
+            for k, s in enumerate(scenes):
+                for arm in e023.ARMS:
+                    factor = scale[dataset] if arm == "O3" else 1.0
+                    data[(arm, s)] = [{"bytes": b * factor * (1 + 0.1 * k), "PSNR": p + 0.3 * k, "SSIM": (p + 0.3 * k) / 34,
+                                       "LPIPS": 1 - (p + 0.3 * k) / 34}
+                                      for b, p in zip(sizes[dataset], psnrs[dataset])]
+            if not complete and dataset == "tandt":
+                data[("O3", scenes[-1])][0] = None
+            return data
+        monkeypatch.setattr(e023, "curves", curves)
+        return e023.table()
+
+    text = fake({"mipnerf360": 0.94, "tandt": 0.94, "deep_blending": 0.9}, complete=False)
+    assert "H23-M（mipnerf360の平均曲線：PSNR BD ≤ −5%、SSIM・LPIPS ≤ 0）：成立" in text
+    assert "H23-T：tandtの12 runが揃ってから" in text and "両方のデータセットが揃ってから" in text
+    text = fake({"mipnerf360": 0.94, "tandt": 0.94, "deep_blending": 0.9})
+    assert "両方のデータセットでGo基準（−5%）を満たす**" in text and "| deep_blending | 2（開発 2） |" in text
+    assert "Go基準を満たすのはmipnerf360だけ" in fake({"mipnerf360": 0.94, "tandt": 0.97, "deep_blending": 0.9})
+    assert "**開発に使っていないシーンでは、小さい改善**" in fake({"mipnerf360": 0.97, "tandt": 0.97, "deep_blending": 0.9})
+    assert "持ち越されない**" in fake({"mipnerf360": 0.97, "tandt": 1.01, "deep_blending": 0.9})
