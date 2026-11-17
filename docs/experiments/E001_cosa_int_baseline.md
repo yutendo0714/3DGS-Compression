@@ -1,6 +1,6 @@
 # E001：COSA-GS 整数版（QAT）ベースライン再現
 
-- 開始：2026-11-02 / 状態：一時停止（2026-11-06 02:32、3案の実験にGPUを回すため。kitchen λ=0.001まで完了、再開は同じスクリプトで続きから）
+- 開始：2026-11-02 / 状態：完了（2026-11-16 17:43、13シーン×5点＝65 run。2026-11-06〜11-14は3案のため一時停止、11/14 07:58に止めたtreehillのrunは最初からやり直した）
 - W&B：group `E001`（job_type `codec`、tag `cosa-int`）
 - 出力：`outputs/E001/<dataset>/<scene>/int_lmb<λ>/`
 
@@ -34,6 +34,18 @@
 - **bicycle λ=0.002（2026-11-03）**：24.733 dB / 3.959 MiB（4,150,854 B、255,949 anchors。学習開始時は993,097）。論文QAT値（25.100 dB / 6.400 MiB）に対し −0.37 dB / −38.1%で、再現目安から大きく外れる。ただし論文曲線上の同サイズの点（λ=0.004と0.002の点の間の対数線形補間）と比べると、float曲線に対してPSNR −0.03 dB（SSIM −0.007、LPIPS +0.013）、QAT曲線に対して −0.10 dB（SSIM −0.015、LPIPS +0.022）。同じλでも論文より低レート側の点に落ちている。1点だけなので、判断は5点曲線（Phase B）で行う。
   - latentは一時崩壊（5Kでscale 1.8e-4、12Kで回復）、最終latent 3.95%（チャネル0・1のみ）。
   - 学習秒14,401はGPU共有下の値（計時は比較に使わない）。
+
+## 結論（2026-11-17 03:15）
+
+- 全13シーン×5レート（65 run）が揃った。比較の基準には、事前の取り決めどおり**本環境の実測値**を使う。
+- 論文のQAT値のデータセット平均との差（同じλ、PSNR / サイズ）：
+  - deep_blending：−0.06〜−0.14 dB / −7.5%〜+2.1%。平均の曲線どうしのBD-rateは+10.8%。
+  - mipnerf360：−0.12〜−0.28 dB / −18.0%〜−7.8%。BD-rateは+9.4%。
+  - tandt：−0.03〜+0.05 dB / −10.5%〜+7.7%。BD-rateは−7.0%。
+- 目安（PSNR ±0.1 dB、サイズ ±5%）に入るのはtandtの一部の点だけ。mipnerf360とdeep_blendingでは、同じλで論文より低レート・低PSNRの点に落ち、曲線としても約10%悪い。
+  - シーン別のBD-rateは−22.5%（treehill）〜+43.0%（stump）とばらつく。stumpは高レート側でPSNRが平ら（26.71〜26.76 dB）で、BD-rateが不安定になる。
+  - 原因の候補は、int版のlatentの崩壊（[E003](E003_qat_latent_collapse.md)：公式int設定のrunは学習途中で必ず崩れ、多くは後で回復する）と、乱数・環境の違い。切り分けはE003・E004で行い、崩壊の直し（F2）は[E004](E004_collapse_free_qat.md)に記録した。
+- 提案手法の比較では、公式intのこの65 runか、同じ環境で学習した対照（F2など）を基準にする。
 
 ## 結果
 
@@ -84,11 +96,35 @@ latent崩壊：最終＝latent 4本が全体の0.5%未満（E003の定義）、�
 | mipnerf360 | garden | 0.004 | 25.603 | 0.7377 | 0.3213 | 2.358 | 26.014 | 2.877 | -0.411 | -18.0% | 4.87%、一時：11.5Kで回復 | 7076 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/c5uhwqki) |
 | mipnerf360 | garden | 0.008 | 25.241 | 0.7122 | 0.3491 | 1.491 | 25.173 | 1.453 | +0.068 | +2.6% | 5.68%、一時：12.5Kで回復 | 7226 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/jxfx0wuu) |
 | mipnerf360 | kitchen | 0.0006 | 31.780 | 0.9280 | 0.1278 | 5.930 | 31.986 | 6.725 | -0.206 | -11.8% | 2.10%、一時：16Kで回復 | 4353 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/a5d6blei) |
+| mipnerf360 | kitchen | 0.001 | 31.591 | 0.9250 | 0.1345 | 4.660 | 31.827 | 5.421 | -0.236 | -14.0% | 2.63%、一時：13Kで回復 | 5792 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rgweco1t) |
+| mipnerf360 | kitchen | 0.002 | 31.175 | 0.9175 | 0.1490 | 3.119 | 31.437 | 3.638 | -0.262 | -14.3% | 3.54%、一時：14.5Kで回復 | 4105 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/b9pc3kw2) |
+| mipnerf360 | kitchen | 0.004 | 30.382 | 0.9015 | 0.1821 | 1.706 | 30.888 | 2.267 | -0.506 | -24.8% | 5.28%、一時：13Kで回復 | 4340 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o8n8i8zm) |
+| mipnerf360 | kitchen | 0.008 | 29.176 | 0.8737 | 0.2348 | 0.898 | 30.232 | 1.327 | -1.056 | -32.4% | 3.67%、一時：12.5Kで回復 | 4321 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/s9i4fhaq) |
 | mipnerf360 | room | 0.0006 | 32.131 | 0.9259 | 0.2051 | 3.991 | 32.484 | 4.556 | -0.354 | -12.4% | 2.42%、一時：13.5Kで回復 | 3779 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/63dya36o) |
 | mipnerf360 | room | 0.001 | 32.019 | 0.9227 | 0.2141 | 3.170 | 32.340 | 3.675 | -0.322 | -13.8% | 2.29%、一時：20.5Kで回復 | 3741 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/r8yco9sj) |
 | mipnerf360 | room | 0.002 | 31.835 | 0.9151 | 0.2340 | 2.080 | 32.116 | 2.470 | -0.282 | -15.8% | 3.27%、一時：19Kで回復 | 7472 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2n8vn33e) |
 | mipnerf360 | room | 0.004 | 31.302 | 0.9036 | 0.2599 | 1.211 | 31.680 | 1.544 | -0.378 | -21.6% | 5.30%、一時：14.5Kで回復 | 3944 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/gu2gcxy2) |
 | mipnerf360 | room | 0.008 | 30.753 | 0.8913 | 0.2844 | 0.749 | 31.122 | 1.021 | -0.369 | -26.7% | 3.35%、一時：15Kで回復 | 3751 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4e99mboz) |
+| mipnerf360 | stump | 0.0006 | 26.711 | 0.7594 | 0.2792 | 8.621 | 26.749 | 9.664 | -0.038 | -10.8% | 1.55%、一時：15.5Kで回復 | 5957 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/43ufmgpk) |
+| mipnerf360 | stump | 0.001 | 26.738 | 0.7595 | 0.2838 | 6.850 | 26.770 | 7.633 | -0.032 | -10.3% | 1.87%、一時：16.5Kで回復 | 6040 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0dcum9m3) |
+| mipnerf360 | stump | 0.002 | 26.758 | 0.7588 | 0.2894 | 5.146 | 26.718 | 5.081 | +0.040 | +1.3% | 1.61%、一時：12.5Kで回復 | 6377 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/oqiyg63m) |
+| mipnerf360 | stump | 0.004 | 26.416 | 0.7337 | 0.3337 | 2.591 | 26.636 | 3.058 | -0.220 | -15.2% | 3.23%、一時：13.5Kで回復 | 6338 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zxnyq948) |
+| mipnerf360 | stump | 0.008 | 25.716 | 0.6811 | 0.3978 | 1.184 | 26.118 | 1.576 | -0.402 | -24.9% | 3.46%、一時：12.5Kで回復 | 6635 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6awugc48) |
+| mipnerf360 | treehill | 0.0006 | 23.225 | 0.6428 | 0.3603 | 11.158 | 23.229 | 12.018 | -0.004 | -7.2% | 1.79%、一時：18Kで回復 | 22404 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/n5i6o1na) |
+| mipnerf360 | treehill | 0.001 | 23.220 | 0.6408 | 0.3710 | 7.964 | 23.237 | 9.127 | -0.017 | -12.7% | 2.46%、一時：14Kで回復 | 22842 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3u87kbfu) |
+| mipnerf360 | treehill | 0.002 | 23.226 | 0.6355 | 0.3848 | 5.237 | 23.175 | 5.701 | +0.051 | -8.1% | 3.38%、一時：11Kで回復 | 22667 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wl7xclec) |
+| mipnerf360 | treehill | 0.004 | 23.109 | 0.6121 | 0.4340 | 2.549 | 23.114 | 3.316 | -0.005 | -23.1% | 5.31%、一時：11.5Kで回復 | 18040 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/39mbpsbh) |
+| mipnerf360 | treehill | 0.008 | 22.880 | 0.5917 | 0.4575 | 1.488 | 22.945 | 1.866 | -0.064 | -20.2% | 6.98%、一時：13Kで回復 | 15968 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/tludthom) |
+| tandt | train | 0.001 | 22.750 | 0.8241 | 0.2129 | 4.706 | 22.844 | 5.042 | -0.094 | -6.7% | 2.75%、一時：16Kで回復 | 7929 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bn7soq1c) |
+| tandt | train | 0.002 | 22.690 | 0.8221 | 0.2196 | 3.607 | 22.702 | 4.016 | -0.011 | -10.2% | 3.91%、一時：11.5Kで回復 | 8089 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wrw21253) |
+| tandt | train | 0.004 | 22.499 | 0.8124 | 0.2353 | 2.619 | 22.500 | 2.879 | -0.001 | -9.0% | 3.92%、一時：15Kで回復 | 7878 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/livp1vow) |
+| tandt | train | 0.008 | 22.336 | 0.7899 | 0.2715 | 1.671 | 22.225 | 2.073 | +0.110 | -19.4% | 0.01%、最終 | 2897 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2pl8i31t) |
+| tandt | train | 0.016 | 21.868 | 0.7683 | 0.2992 | 1.380 | 21.916 | 1.288 | -0.048 | +7.2% | 2.02%、一時 | 2882 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/jk48k0ex) |
+| tandt | truck | 0.001 | 26.108 | 0.8874 | 0.1471 | 5.213 | 26.075 | 5.085 | +0.033 | +2.5% | 3.03%、一時：17.5Kで回復 | 3938 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/umnlrwts) |
+| tandt | truck | 0.002 | 26.024 | 0.8839 | 0.1563 | 3.883 | 26.011 | 3.950 | +0.014 | -1.7% | 2.13%、一時：16Kで回復 | 4010 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4by19o1n) |
+| tandt | truck | 0.004 | 25.791 | 0.8735 | 0.1790 | 3.266 | 25.737 | 2.586 | +0.055 | +26.3% | 1.71%、一時 | 3800 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/94yp7cbh) |
+| tandt | truck | 0.008 | 25.435 | 0.8643 | 0.1962 | 1.653 | 25.442 | 1.639 | -0.007 | +0.8% | 6.05%、一時：12.5Kで回復 | 3920 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/q4b8u26x) |
+| tandt | truck | 0.016 | 24.973 | 0.8490 | 0.2223 | 1.086 | 24.887 | 1.130 | +0.086 | -3.9% | 8.69%、一時：13Kで回復 | 3752 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/y222v99y) |
 
 ### シーン別BD（論文QAT値を基準、PCHIP、2点以上の共通区間）
 
@@ -101,7 +137,12 @@ latent崩壊：最終＝latent 4本が全体の0.5%未満（E003の定義）、�
 | mipnerf360 | counter | 5 | -1.00% | +0.01 dB |
 | mipnerf360 | flowers | 5 | +6.43% | -0.01 dB |
 | mipnerf360 | garden | 5 | +14.59% | -0.14 dB |
+| mipnerf360 | kitchen | 5 | +10.39% | -0.12 dB |
 | mipnerf360 | room | 5 | +16.07% | -0.15 dB |
+| mipnerf360 | stump | 5 | +42.99% | -0.06 dB |
+| mipnerf360 | treehill | 5 | -22.49% | +0.04 dB |
+| tandt | train | 5 | -14.99% | +0.11 dB |
+| tandt | truck | 5 | +3.07% | -0.02 dB |
 
 ### データセット平均（全シーンが揃ったλのみ）
 
@@ -112,6 +153,16 @@ latent崩壊：最終＝latent 4本が全体の0.5%未満（E003の定義）、�
 | deep_blending | 0.004 | 2 | 30.230 | 1.582 | 30.346 | 1.646 |
 | deep_blending | 0.008 | 2 | 29.899 | 1.060 | 30.037 | 1.038 |
 | deep_blending | 0.016 | 2 | 29.338 | 0.655 | 29.405 | 0.708 |
+| mipnerf360 | 0.0006 | 9 | 27.820 | 7.999 | 27.952 | 8.675 |
+| mipnerf360 | 0.001 | 9 | 27.738 | 5.949 | 27.861 | 6.702 |
+| mipnerf360 | 0.002 | 9 | 27.467 | 3.827 | 27.650 | 4.472 |
+| mipnerf360 | 0.004 | 9 | 27.019 | 2.119 | 27.249 | 2.583 |
+| mipnerf360 | 0.008 | 9 | 26.413 | 1.271 | 26.694 | 1.483 |
+| tandt | 0.001 | 2 | 24.429 | 4.959 | 24.460 | 5.064 |
+| tandt | 0.002 | 2 | 24.357 | 3.745 | 24.356 | 3.983 |
+| tandt | 0.004 | 2 | 24.145 | 2.942 | 24.118 | 2.732 |
+| tandt | 0.008 | 2 | 23.885 | 1.662 | 23.834 | 1.856 |
+| tandt | 0.016 | 2 | 23.421 | 1.233 | 23.402 | 1.209 |
 
 ### bitstream構成（ledger、全体に対する%）
 
@@ -153,9 +204,33 @@ latent崩壊：最終＝latent 4本が全体の0.5%未満（E003の定義）、�
 | mipnerf360 | garden | 0.004 | 12.7 | 4.9 | 41.3 | 20.0 | 3.6 | 4.8 | 11.2 | 1.6 | 61.3 |
 | mipnerf360 | garden | 0.008 | 18.0 | 5.7 | 29.2 | 21.5 | 4.8 | 5.4 | 12.9 | 2.5 | 50.7 |
 | mipnerf360 | kitchen | 0.0006 | 5.6 | 2.1 | 59.0 | 20.6 | 1.7 | 3.1 | 7.4 | 0.6 | 79.5 |
+| mipnerf360 | kitchen | 0.001 | 6.4 | 2.6 | 57.7 | 19.7 | 1.8 | 3.2 | 7.7 | 0.8 | 77.4 |
+| mipnerf360 | kitchen | 0.002 | 8.2 | 3.5 | 53.8 | 19.0 | 2.0 | 3.6 | 8.6 | 1.2 | 72.8 |
+| mipnerf360 | kitchen | 0.004 | 11.6 | 5.3 | 45.6 | 18.6 | 2.4 | 4.2 | 10.1 | 2.2 | 64.2 |
+| mipnerf360 | kitchen | 0.008 | 13.8 | 3.7 | 43.6 | 16.8 | 2.4 | 4.6 | 11.1 | 4.1 | 60.3 |
 | mipnerf360 | room | 0.0006 | 6.9 | 2.4 | 54.6 | 21.5 | 1.8 | 3.6 | 8.3 | 0.9 | 76.1 |
 | mipnerf360 | room | 0.001 | 7.7 | 2.3 | 53.2 | 21.3 | 2.0 | 3.8 | 8.6 | 1.2 | 74.5 |
 | mipnerf360 | room | 0.002 | 9.7 | 3.3 | 47.5 | 21.7 | 2.3 | 4.2 | 9.5 | 1.8 | 69.2 |
 | mipnerf360 | room | 0.004 | 12.4 | 5.3 | 39.1 | 22.0 | 2.9 | 4.5 | 10.7 | 3.1 | 61.2 |
 | mipnerf360 | room | 0.008 | 15.0 | 3.3 | 34.9 | 21.6 | 3.4 | 5.0 | 11.7 | 5.0 | 56.5 |
+| mipnerf360 | stump | 0.0006 | 5.5 | 1.5 | 57.9 | 22.0 | 2.3 | 3.2 | 7.0 | 0.4 | 80.0 |
+| mipnerf360 | stump | 0.001 | 6.5 | 1.9 | 56.0 | 21.6 | 2.5 | 3.5 | 7.4 | 0.5 | 77.6 |
+| mipnerf360 | stump | 0.002 | 9.0 | 1.6 | 50.7 | 22.5 | 3.0 | 4.2 | 8.2 | 0.7 | 73.3 |
+| mipnerf360 | stump | 0.004 | 11.2 | 3.2 | 47.7 | 19.8 | 3.2 | 4.4 | 9.2 | 1.4 | 67.4 |
+| mipnerf360 | stump | 0.008 | 14.1 | 3.5 | 43.3 | 17.9 | 3.2 | 4.6 | 10.3 | 3.1 | 61.2 |
+| mipnerf360 | treehill | 0.0006 | 5.7 | 1.8 | 53.6 | 24.9 | 2.9 | 3.4 | 7.4 | 0.3 | 78.5 |
+| mipnerf360 | treehill | 0.001 | 6.7 | 2.5 | 51.1 | 24.7 | 3.1 | 3.7 | 7.8 | 0.5 | 75.7 |
+| mipnerf360 | treehill | 0.002 | 10.5 | 3.4 | 41.4 | 26.4 | 4.0 | 4.8 | 8.9 | 0.7 | 67.8 |
+| mipnerf360 | treehill | 0.004 | 13.5 | 5.3 | 35.0 | 24.7 | 4.1 | 5.1 | 10.9 | 1.5 | 59.7 |
+| mipnerf360 | treehill | 0.008 | 21.5 | 7.0 | 21.2 | 23.7 | 6.5 | 6.1 | 11.7 | 2.5 | 44.9 |
+| tandt | train | 0.001 | 4.5 | 2.8 | 54.0 | 25.3 | 1.7 | 3.5 | 7.5 | 0.8 | 79.3 |
+| tandt | train | 0.002 | 5.3 | 3.9 | 50.4 | 25.6 | 2.0 | 3.8 | 7.9 | 1.0 | 76.0 |
+| tandt | train | 0.004 | 6.7 | 3.9 | 46.2 | 25.7 | 2.5 | 4.3 | 9.2 | 1.4 | 71.9 |
+| tandt | train | 0.008 | 7.4 | 0.0 | 50.5 | 22.8 | 2.6 | 4.8 | 9.7 | 2.2 | 73.3 |
+| tandt | train | 0.016 | 7.7 | 2.0 | 35.9 | 26.7 | 2.4 | 4.4 | 18.3 | 2.7 | 62.6 |
+| tandt | truck | 0.001 | 5.6 | 3.0 | 45.6 | 30.8 | 3.2 | 3.6 | 7.5 | 0.7 | 76.4 |
+| tandt | truck | 0.002 | 7.2 | 2.1 | 41.5 | 31.9 | 3.9 | 4.2 | 8.2 | 1.0 | 73.4 |
+| tandt | truck | 0.004 | 6.4 | 1.7 | 39.1 | 34.7 | 3.3 | 3.7 | 9.9 | 1.1 | 73.8 |
+| tandt | truck | 0.008 | 12.7 | 6.1 | 26.0 | 31.4 | 6.3 | 5.7 | 9.7 | 2.2 | 57.3 |
+| tandt | truck | 0.016 | 17.4 | 8.7 | 18.1 | 28.3 | 8.4 | 5.9 | 9.9 | 3.4 | 46.4 |
 <!-- results:end -->

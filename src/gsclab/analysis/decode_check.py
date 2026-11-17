@@ -12,8 +12,9 @@ coordinate; every decoded value must lie within half a quantisation step of the 
   order that can postdate final.pt, E014/E015) each decoded active offset against the nearest
   trained active offset of the same anchor.
 
-Orbit-T runs (E011-E013, E018) code the folded features y·s/s0 = (f Qᵀ)·s/s0 (gsclab.models.cosa_orbit);
-their trained features are folded the same way before the comparison (step 1/s0).
+Orbit-T runs (E011-E013, E018) code the folded features y·s/s0 = (f Qᵀ)·s/s0 (gsclab.models.cosa_orbit),
+KLT runs (E020) the same with Q = exp(A − Aᵀ) B, Orbit-L runs (E021) z = f (exp(G) B)ᵀ; their trained
+features are folded the same way before the comparison (step 1/s0).
 
     python -m gsclab.analysis.decode_check outputs/E014/deep_blending/playroom/set_lmb0.001_canonical_seed0 ...
 """
@@ -47,7 +48,10 @@ def folded_features(state: dict) -> torch.Tensor:
         q = q @ state["orbit_klt_basis"].double()
     log_s0 = state["log_feat_coding_scale"].double()
     d = (torch.exp(log_s0 + state["orbit_log_channel_scale"].double()) + 1e-8) / (torch.exp(log_s0) + 1e-8)
-    return (state["anchor_feat"].double() @ q.T) * d
+    folded = (state["anchor_feat"].double() @ q.T) * d
+    if "orbit_linear_generator" in state:       # gsclab.models.cosa_orbit_gl: z = exp(G) B f (A = 0, d = 1 there)
+        folded = folded @ torch.linalg.matrix_exp(state["orbit_linear_generator"].double()).T
+    return folded
 
 
 def check(run: Path) -> dict:

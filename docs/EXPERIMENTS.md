@@ -41,8 +41,8 @@ scripts/train/tmux_run.sh baselines scripts/train/queue_E000_E001_baselines.sh
 
 | ID | 名称 | 状態 | ノート |
 |---|---|---|---|
-| E000 | Scaffold-GS 15K（全13シーン） | 実行中 | [E000_scaffold15k.md](experiments/E000_scaffold15k.md) |
-| E001 | COSA-GS int版 ベースライン再現（13シーン×5レート） | 一時停止（8シーン×5点完了、kitchenは2/5点。3案を優先） | [E001_cosa_int_baseline.md](experiments/E001_cosa_int_baseline.md) |
+| E000 | Scaffold-GS 15K（全13シーン） | 完了（2026-11-16） | [E000_scaffold15k.md](experiments/E000_scaffold15k.md) |
+| E001 | COSA-GS int版 ベースライン再現（13シーン×5レート） | 完了（65 run、2026-11-16）。論文QAT値の平均の曲線に対しBD-rate：deep_blending +10.8%、mipnerf360 +9.4%、tandt −7.0%。比較の基準は本環境の実測値 | [E001_cosa_int_baseline.md](experiments/E001_cosa_int_baseline.md) |
 | E002 | Pilot 0：3案の利得上限診断 | 完了：G1で3案ともno-go（5シーンすべてで上限 < 5%） | [E002_pilot0_headroom.md](experiments/E002_pilot0_headroom.md) |
 | E003 | int版（QAT）でのanchor latent崩壊 | 完了：H1支持（QAT開始5Kで崩壊せずfloatと同等、公式int比 −12.6%）。seed1は途中で崩壊し16Kで回復（qat5k比 +5.2%）。公式int設定のrunは全て2.5〜5Kで一時崩壊 | [E003_qat_latent_collapse.md](experiments/E003_qat_latent_collapse.md) |
 | E004 | 崩壊しないQAT：原因除去（丸めlatent文脈）とスケジュール変更、一般性 | Stage 1：H2支持（F2を選択）。Stage 2：H3支持（F2は公式int比 BD-rate −19.6%、deep_blending）。Stage 3（Mip-NeRF 360）は3案を優先するため一時停止 | [E004_collapse_free_qat.md](experiments/E004_collapse_free_qat.md) |
@@ -60,5 +60,6 @@ scripts/train/tmux_run.sh baselines scripts/train/queue_E000_E001_baselines.sh
 | E016 | ReCo-T：復号器が座標から決められる領域コード（B = 128・32セル、L = 4）をCOSAの文脈に加える（playroom×3レート×2 seed） | 完了：**H16不成立・小さい改善**（R1 vs O0のBD-rate：PSNR −6.6%（5〜95%：−14.6〜+1.5%）、SSIM −13.1%、LPIPS −9.0%）。コードは主にlatentの情報を置き換えた（latent＋特徴 −2.2〜−3.5%、コード +1.3〜2.9%）→ E018 | [E016_reco_training.md](experiments/E016_reco_training.md) |
 | E017 | Set-T：公式のScaffold-GS 15Kから出発し、コーデックの段でrendererを差し替える（段階A＝関門G17a、S2o λ=0.004の1 run。段階B＝S2o・S1oの12 run） | 完了：**G17a不成立**（30.233 dB、関門30.802）→ 段階Bなし。サイズはO0より11.9%小さい（maskが半分以下）が、0.67 dB低い。anchorの数をそろえても画質は戻らず、不足はslot無しのヘッドそのもの | [E017_set_swap.md](experiments/E017_set_swap.md) |
 | E018 | Orbit-T＋ReCo-T：2つを1つのコーデックに（OR vs O3で、ReCo-TがOrbit-Tの上に得を足すか。playroom×3レート×2 seed） | 完了：**H18不成立 → ReCo-Tの得はOrbit-Tと重なる**（OR vs O3：PSNR +5.9%、SSIM −4.4%、LPIPS −2.9%。OR vs O0はPSNR −8.6%）。Orbit-Tの上では、コードは特徴のビットを置き換え、正味はほぼ0 | [E018_orbit_reco.md](experiments/E018_orbit_reco.md) |
-| E019 | Orbit Phase 2：整数版（F2の上）でのOrbit-T（OI vs F2、playroom・room × 3レート × 2 seed） | 実行中（tmux `e019a`・`e019b`） | [E019_orbit_int.md](experiments/E019_orbit_int.md) |
-| E020 | Orbit-Tの回転 vs 固定したKLT（SHTC型の対照、O3 vs OK、room × 3レート × 2 seed） | 実行中（tmux `e020`） | [E020_orbit_klt.md](experiments/E020_orbit_klt.md) |
+| E019 | Orbit Phase 2：整数版（F2の上）でのOrbit-T（OI vs F2、playroom・room × 3レート × 2 seed） | 完了：**H19不成立**（OI vs F2のPSNR BD：room −7.6%（SSIM −9.3%、LPIPS −9.3%）、playroom +1.5%）→ 分岐「整数版への移植で得が失われる」。調査：回転・ステップ・同じλでのサイズ削減（約−3%）はfloat版と同じで、playroomの差はPSNRのseedの揺れの中。全24 runが別プロセスでビット一致 | [E019_orbit_int.md](experiments/E019_orbit_int.md) |
+| E020 | Orbit-Tの回転 vs 固定したKLT（SHTC型の対照、O3 vs OK、room × 3レート × 2 seed） | 完了：**H20不成立**（O3 vs OK：PSNR +0.4%、SSIM −3.8%、LPIPS −3.5%）→ 分岐「得の主な部分はステップの割り当て。学習する回転はKLTより良くない」（OK vs O1：PSNR −5.0%） | [E020_orbit_klt.md](experiments/E020_orbit_klt.md) |
+| E021 | Orbitの次の形：一般の線形ゲージ（OL）とKLTから始める回転（OKR）、room × 3レート × 2 seed | 実行中（tmux `e021a`・`e021b`・`e021c`、2026-11-17 03:07〜） | [E021_orbit_gl.md](experiments/E021_orbit_gl.md) |

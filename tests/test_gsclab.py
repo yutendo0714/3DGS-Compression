@@ -1417,3 +1417,179 @@ def test_e019_rule_needs_both_scenes_and_uses_e004_baselines_where_registered(mo
     assert "**Orbit-Tは整数版でも効く" in fake({"playroom": 0.9, "room": 0.92})
     assert "**整数版では小さい改善**" in fake({"playroom": 0.9, "room": 0.98})      # room only −2%
     assert "**整数版への移植で得が失われる**" in fake({"playroom": 0.9, "room": 1.03})
+
+
+def _orbit_gl_model_with_random_state(n=300, seed=0, **cfg):
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from scaffold_codec.space_filling_curves import morton_encode_magicbits
+    from gsclab.models.cosa_orbit_gl import CompressedGaussianModel, ModelConfig
+
+    torch.manual_seed(seed)
+    model = CompressedGaussianModel(ModelConfig(**cfg)).cuda()
+    k, c = model.cfg.n_offsets, model.cfg.anchor_feat_channels
+    flat = torch.randperm(40 ** 3)[:n].cuda()
+    coords = torch.stack((flat // 1600, (flat // 40) % 40, flat % 40), 1).to(torch.int32)
+    coords = coords[torch.argsort(morton_encode_magicbits(coords, inverse=True))].contiguous()
+    with torch.no_grad():
+        model.origin = torch.zeros(3, dtype=torch.int32, device="cuda")
+        model.coord_shape = coords.amax(0) + 1
+        model.anchor_coords = coords
+        model.set_anchor(coords.float() * model.anchor_grid_size)
+        model.anchor_feat = torch.nn.Parameter(torch.randn(n, c, device="cuda") @ torch.randn(c, c, device="cuda"))
+        model.offset = torch.nn.Parameter(torch.randn(n, k, 3, device="cuda") * 0.3)
+        model.offset_mask_logits = torch.nn.Parameter(torch.ones(n, k, device="cuda"))
+        model.log_position_scaling = torch.nn.Parameter(torch.randn(n, 1, device="cuda") * 0.2 - 3)
+        model.log_gaussian_scaling = torch.nn.Parameter(torch.randn(n, 3, device="cuda") * 0.2 - 3)
+        model.anchor_latents = torch.nn.Parameter(torch.randn(n, model.cfg.anchor_latent_channels, device="cuda"))
+        model.initialize_anchor_buffers()
+        model.anchor_coord_bitstream = model.encode_anchor_coord()
+        model.hard_offset_mask = torch.rand(n, k, device="cuda") < 0.6
+        if model.cfg.orbit_klt:
+            from gsclab.models.cosa_orbit_klt import klt_basis
+            model.orbit_klt_basis.copy_(klt_basis(model.anchor_feat))
+        model.orbit_linear_generator.normal_(0, 0.15)        # a general, non-orthogonal M
+        model.log_feat_coding_scale.fill_(2.0)
+    return model
+
+
+def test_orbit_linear_fold_keeps_the_coded_symbols_and_the_render_mlp_outputs():
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from gsclab.analysis import decode_check
+    from gsclab.models.cosa_orbit import RENDER_MLPS
+    from gsclab.models.cosa_orbit_gl import CompressedGaussianModel, ModelConfig
+    from gsclab.models.cosa_orbit_klt import klt_basis
+
+    for klt in (False, True):
+        torch.manual_seed(0)
+        model = CompressedGaussianModel(ModelConfig(orbit_linear=True, orbit_klt=klt)).double()
+        c = model.cfg.anchor_feat_channels
+        with torch.no_grad():
+            model.anchor_feat = torch.nn.Parameter(torch.randn(300, c, dtype=torch.double) @ torch.randn(c, c, dtype=torch.double))
+            if klt:
+                model.orbit_klt_basis.copy_(klt_basis(model.anchor_feat).double())
+            model.orbit_linear_generator.normal_(0, 0.15)
+            for p in model.feat_context_entropy.parameters():
+                p.normal_(0, 0.3)
+            m = model.orbit_m()
+            gram = m @ m.T
+            assert (gram - torch.diag(torch.diag(gram))).abs().max() > 1e-2        # rows not orthogonal: not diag(d) Q
+            context = torch.randn(300, model.cfg.anchor_context_channels, dtype=torch.double)
+            extra = {name: torch.randn(300, getattr(model, name)[0].in_features - c, dtype=torch.double) for name in RENDER_MLPS}
+            s0 = model.log_feat_coding_scale.exp() + 1e-8
+            mean = model.feat_context_entropy(context)[:, :c]
+            symbols = ((model.anchor_feat @ m.T - mean) * s0).round()
+            decoded = (mean + symbols / s0) @ torch.linalg.inv(m).T
+            before = {name: getattr(model, name)(torch.cat((decoded, extra[name]), 1)) for name in RENDER_MLPS}
+            state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+
+            model.fold_gauge()
+            assert torch.allclose(model.orbit_m(), torch.eye(c, dtype=torch.double))
+            folded_mean = model.feat_context_entropy(context)[:, :c]
+            assert torch.equal(folded_mean, mean)                                  # the head already predicts z
+            folded_symbols = ((model.anchor_feat - folded_mean) * s0).round()
+            assert torch.equal(folded_symbols, symbols)
+            for name in RENDER_MLPS:
+                after = getattr(model, name)(torch.cat((mean + folded_symbols / s0, extra[name]), 1))
+                assert torch.allclose(after, before[name], atol=1e-8)
+            assert torch.allclose(decode_check.folded_features(state), model.anchor_feat, atol=1e-8)
+
+
+def test_orbit_linear_training_noise_is_the_decoded_noise_and_the_official_decoder_reads_the_stream():
+    import torch
+    from gsclab.bitstream import components, ensure_cosa_importable, ledger
+
+    ensure_cosa_importable()
+    from scaffold_codec.model import CompressedGaussianModel as Official
+    from gsclab.models.cosa_orbit_gl import ModelConfig
+
+    from scaffold_codec.config import TrainConfig
+
+    model = _orbit_gl_model_with_random_state(orbit_linear=True, orbit_klt=True)
+    model.train_cfg = TrainConfig()                                                # training_attrs reads the STE start
+    c = model.cfg.anchor_feat_channels
+    with torch.no_grad():
+        m = model.orbit_m()
+        s0 = model.log_feat_coding_scale.exp() + 1e-8
+        u = torch.rand_like(model.anchor_feat) - 0.5
+        zero = lambda t: torch.zeros_like(t)
+        attrs = model.training_attrs(1, (u, zero(model.offset), zero(model.log_position_scaling),
+                                         zero(model.log_position_scaling), zero(model.log_gaussian_scaling)))
+        assert torch.allclose(attrs[0], (model.anchor_feat @ m.T + u / s0) @ torch.linalg.inv(m).T, atol=1e-4)
+        folded = model.anchor_feat @ m.T
+    before = [t.detach().clone() for t in model.folded_tensors()]
+    model.eval()
+    with torch.no_grad():
+        bitstream = model.compress()
+    for value, saved in zip(model.folded_tensors(), before):                       # the fold is undone after compress
+        assert torch.equal(value, saved)
+    decoded = Official(ModelConfig()).cuda()                                       # the official decoder, unchanged
+    decoded.decompress(bitstream)
+    assert torch.equal(decoded.hard_offset_mask, model.hard_offset_mask)
+    assert ((decoded.anchor_feat - folded).abs() <= 0.5 / s0 + 1e-4).all()
+    with torch.no_grad():                                                          # render MLPs read decoded z with W M⁻¹
+        x = torch.cat((decoded.anchor_feat, torch.randn(len(folded), decoded.mlp_color[0].in_features - c, device="cuda")), 1)
+        y = torch.cat((decoded.anchor_feat @ torch.linalg.inv(m).T, x[:, c:]), 1)
+        assert torch.allclose(decoded.mlp_color(x), model.mlp_color(y), atol=2e-2)   # fp16-coded MLP weights
+    parts = ledger(bitstream, decoded)
+    assert sum(components(parts).values()) == len(bitstream)
+
+
+def test_orbit_gl_switches_off_is_the_official_float_model_and_the_config_rules(monkeypatch, tmp_path):
+    import pytest as _pytest
+    from gsclab.paths import COSA_ROOT, ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from scaffold_codec.model import CompressedGaussianModel as Official
+    from gsclab.models.cosa_orbit_gl import CompressedGaussianModel, ModelConfig, load_config
+
+    model = CompressedGaussianModel(ModelConfig())
+    assert not model.orbit_active
+    assert [n for n, _ in model.coded_model_parameters()] == [n for n, _ in Official(ModelConfig()).coded_model_parameters()]
+    monkeypatch.chdir(COSA_ROOT)
+    config, path = "config/codec30k_mipnerf360.yaml", [f"data.model_path={tmp_path}"]
+    cfg = load_config(config, path + ["model.orbit_klt=true", "model.orbit_rotation=true", "model.orbit_channel_steps=true"])
+    assert cfg.model.orbit_klt and cfg.model.orbit_rotation            # the KLT-started rotation is allowed here
+    assert load_config(config, path + ["model.orbit_linear=true", "model.orbit_klt=true"]).model.orbit_linear
+    with _pytest.raises(AssertionError):
+        load_config(config, path + ["model.orbit_linear=true", "model.orbit_channel_steps=true"])
+
+
+def test_e021_rules_pick_the_orbit_method(monkeypatch, tmp_path):
+    import json
+    from gsclab.analysis import orbit_gl as e021
+
+    sizes = dict(zip(e021.LAMBDAS, (4.0e6, 2.0e6, 0.75e6)))
+    psnrs = dict(zip(e021.LAMBDAS, (32.1, 31.8, 30.8)))
+    parts = {"anchor_latent": 9, "anchor_latent_0": 5000, "anchor_latent_1": 4000, "feat": 60, "total": 200}
+
+    def fake(scale, complete=True):   # scale[arm] = size factor at equal quality
+        data = {}
+        for arm in e021.ARMS:
+            for lam in e021.LAMBDAS:
+                runs = []
+                for seed in e021.SEEDS:
+                    d = tmp_path / f"{arm}_{lam}_{seed}_{sorted(scale.items())}_{complete}"
+                    d.mkdir(exist_ok=True)
+                    (d / "ledger.json").write_text(json.dumps(parts))
+                    present = complete or not (arm == "OL" and seed == 1)
+                    runs.append({"dir": d, "bytes": sizes[lam] * scale[arm] * (1 + 0.002 * seed), "PSNR": psnrs[lam],
+                                 "SSIM": psnrs[lam] / 34, "LPIPS": 1 - psnrs[lam] / 34} if present else None)
+                data[(arm, lam)] = runs
+        monkeypatch.setattr(e021, "cells", lambda: data)
+        return e021.table()
+
+    base = {"O0": 1.0, "O1": 0.97, "O3": 0.92, "OK": 0.92}
+    text = fake({**base, "OL": 0.88, "OKR": 0.92}, complete=False)
+    assert "OLの6 runが揃ってから" in text and "H21-K（OKR vs OK" in text and "12 runが揃ってから" in text
+    text = fake({**base, "OL": 0.88, "OKR": 0.92})                           # OL 4% below O3, OKR = OK
+    assert "H21-L（OL vs O3：PSNR BD ≤ −2%、SSIM・LPIPS ≤ 0）：成立" in text and "**OL（一般の線形ゲージ）をOrbitの方法にする**" in text
+    assert "**OKRを方法の候補にする**" in fake({**base, "OL": 0.92, "OKR": 0.88})             # OKR below OK and O3
+    assert "**方法はO3のまま**" in fake({**base, "OK": 0.97, "OL": 0.92, "OKR": 0.94})         # OKR below OK, above O3
+    assert "**OLをOrbitの方法にする**" in fake({**base, "OL": 0.86, "OKR": 0.88})             # both hold, OL smaller
+    assert "Orbit-Tを改善しない**" in fake({**base, "OL": 0.92, "OKR": 0.92})

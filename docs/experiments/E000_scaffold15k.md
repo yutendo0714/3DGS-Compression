@@ -1,6 +1,6 @@
 # E000：Scaffold-GS 15K（全手法共通の初期値）
 
-- 開始：2026-11-02 / 状態：実行中（tmux `baselines`）
+- 開始：2026-11-02 / 状態：完了（全13シーン。最後のtandt/truckは2026-11-16、tmux `chain`のPhase C）
 - W&B：group `E000`（job_type `scaffold`）
 - 出力：`outputs/scaffold15k/<dataset>/<scene>/point_cloud/iteration_15000/`
 
@@ -27,4 +27,8 @@ COSA-GSと全提案手法のRD学習が共有する初期Scaffold-GS（15K itera
 | mipnerf360 | garden | 26.873 | 0.8400 | 0.1462 | 861,280 | 1662 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/sfob20qt) |
 | mipnerf360 | kitchen | 30.899 | 0.9249 | 0.1296 | 347,723 | 864 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/toqvsktl) |
 | mipnerf360 | room | 31.404 | 0.9236 | 0.2031 | 318,846 | 1489 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/90os8aeu) |
+| mipnerf360 | stump | 26.325 | 0.7460 | 0.2934 | 761,194 | 535 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/m81aeqax) |
+| mipnerf360 | treehill | 22.969 | 0.6374 | 0.3627 | 801,756 | 731 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/n62k0h3y) |
+| tandt | train | 21.632 | 0.8041 | 0.2318 | 238,517 | 979 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/vxrgkttz) |
+| tandt | truck | 25.623 | 0.8818 | 0.1524 | 401,320 | 501 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/vt6xu4xr) |
 <!-- results:end -->
