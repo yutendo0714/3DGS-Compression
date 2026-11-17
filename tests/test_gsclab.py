@@ -1978,3 +1978,24 @@ def test_orbit_ar_bits_match_cosa_at_zero_and_a_fitted_scale_correction_saves_bi
     inputs = orbit_ar.standardise(earlier, train)
     _, new = orbit_ar.fit_group(inputs, residual, index, train, None, False, steps=300)
     assert float(new[~train].sum()) < 0.95 * float(official[~train].sum())
+
+
+def test_orbit_ar_hard_objective_is_the_coded_bits_and_a_scale_fit_never_hurts_on_skewed_data():
+    """E028: with integer scale indices and no correction, the fitting objective equals the coded bits; a scale-only
+    correction fitted to it saves bits on the held-out half where symbols are mostly 0."""
+    import torch
+
+    from gsclab.paths import ensure_cosa_importable
+    from gsclab.probes import orbit_ar, orbit_ar_hard
+
+    ensure_cosa_importable()
+    generator = torch.Generator().manual_seed(1)
+    n = 4000
+    earlier = torch.randn(n, 1, generator=generator)
+    residual = torch.exp(-0.5 + 0.9 * earlier) * torch.randn(n, 2, generator=generator)   # mostly |r| < 0.5
+    index = torch.full((n, 2), 40.0)
+    zero = torch.zeros(n, 2)
+    assert torch.allclose(orbit_ar_hard.hard_bits(residual, index, None, zero), orbit_ar.bits(residual, index))
+    train = torch.rand(n, generator=generator) < 0.5
+    _, new = orbit_ar_hard.fit_group(orbit_ar.standardise(earlier, train), residual, index, train, None, False, steps=300)
+    assert float(new[~train].sum()) < 0.97 * float(orbit_ar.bits(residual, index)[~train].sum())
