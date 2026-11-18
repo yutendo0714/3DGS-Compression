@@ -1,6 +1,6 @@
 # E031：Set-R（2）— Orbit-Tの上で、描画MLPの行を有効なoffsetの順位で割り当て、slotを順位の順に詰める（段階B、room × 3レート × 2 seed、O3と比べる）
 
-- 作成：2026-11-18 16:10（目的・仮説・判定基準は結果を見る前に固定） / 状態：事前登録（tmux `e031`、GPUの空きを待って、段階B0から1本ずつ）
+- 作成：2026-11-18 16:10（目的・仮説・判定基準は結果を見る前に固定） / 状態：完了（2026-11-18 16:44、**G31a不成立** → 段階Bは回さない）
 - 位置付け：
   - [E030](E030_set_rank.md)（段階A）で、**G30a**が成立した。行をoffsetの順位に結ぶrendererは、playroomのScaffold-GS 15Kで公式から−0.067 dBだった（関門−0.10 dB）。
   - 段階Bでは、COSAの段（コーデック30K）で、符号化の得が取れるかを確かめる。
@@ -79,6 +79,30 @@
   - 段階B0（roomのScaffold-GS 15K、anchorはplayroomより多い）：予約9 GB、上限0.37（約8.8 GB）。段階Bの各run（roomのコーデックの段のピークは約6.3 GB）：予約8 GB、上限0.33（約7.9 GB）。
 - 各runの後に`decode_check`と`gsclab.analysis.set_rank_codec`を回す。
 
+## 結論（2026-11-18 16:48）
+
+- **判定：G31a不成立 → 段階Bは回さない**（事前規則）。
+  - roomの順位のScaffold-GS 15K（seed 0）：テストPSNR **31.194 dB**。関門は31.304 dB（公式31.404 dB − 0.10 dB）。
+  - W&B：[E031 scaffold_rank（room）](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ogapm8lg)。16:11に始まり、16:44に終わった。
+- 記述（判定に使わない）：
+
+  | | 順位のラベル | 公式 | 差 |
+  |---|---|---|---|
+  | PSNR | 31.194 dB | 31.404 dB | −0.210 dB |
+  | SSIM | 0.9225 | 0.9236 | −0.0011 |
+  | LPIPS | 0.2042 | 0.2031 | +0.0011 |
+  | anchors | 260,707 | 318,846 | −18.2% |
+
+  - playroom（E030）の損は−0.067 dBだった。roomでは3倍になった。
+- 判定の後の調べ（記述）：損の出どころ。
+  - anchorの数は、最初の成長の時点から開く（2,000 iter：room 116,722対132,854、playroom 63,344対68,076）。15K iterの差は、room −18%、playroom −23%。
+  - 公式のScaffold-GS 15Kでは、**offsetの半分ほどが初期値の0のまま一度も動かない**（room 55.2%、playroom 50.0%。anchorあたり10 slot中5.5と5.0）。そのslotの行は、そのanchorの特徴に対して不透明度 ≤ 0を出す。描画されないので勾配も来ない。slotの番号のおかげで、anchorごとに使うGaussianの数を変えられる（休ませたslotは、COSAの段でmaskが切る）。
+  - 順位のラベルでは、0のままのoffsetは1.8%と0.8%しかない。行がoffsetの位置で決まるので、休んでいたoffsetにも、ほかのoffsetが動いたときに生きた行が回ってくる。休ませておけず、ほぼすべてのoffsetが使われる。
+  - つまり、slotの番号には2つの役目がある。(1) 描画の行のラベル、(2) anchorごとに使う数を変えるための「休み」の印。順位のラベルは(1)を集合から決められるが、Scaffold-GSの段には(2)の仕組み（mask）がない。
+- 次（設計のメモ、事前登録ではない）：
+  - Setの次の形の候補は、Scaffold-GSの段から「生きているかどうか」を学ぶmaskを持たせ、生きたoffsetの中での順位をラベルにする形（休んだoffsetは順位の外に置く）。生きているかどうかを学ぶ信号（疎にする重み）という、新しいハイパーパラメータが要る。
+  - Setの上限は全体の2〜3.5%と小さい。これまでの画質の損（0.07〜0.21 dB）は、roomの傾き（約1 dB / ln サイズ）では数%〜20%のサイズに当たり、上限を上回る。上の候補は、OrbitとReCoの判断（E023とPhase 3、E029とReCo-S2）の後に回す。
+
 ## 結果
 
 <!-- results:start -->
@@ -88,9 +112,9 @@
 
 | renderer | PSNR | SSIM | LPIPS | anchors | 順位がslotの番号と違うoffset | W&B |
 |---|---|---|---|---|---|---|
-| 順位のラベル（E031） | — | — | — | — | — | — |
+| 順位のラベル（E031） | 31.194 | 0.9225 | 0.2042 | 260,707 | 89.3% | [W&B](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ogapm8lg) |
 | 公式（E000） | 31.404 | 0.9236 | 0.2031 | 318,846 | 83.5% | [W&B](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/90os8aeu) |
 
-- G31a：段階B0の結果待ち
+- G31a（テストPSNR ≥ 31.304 dB）：**不成立** → 段階Bは回さない
 
 <!-- results:end -->
