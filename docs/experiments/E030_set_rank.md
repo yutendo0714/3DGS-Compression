@@ -1,6 +1,6 @@
 # E030：Set-R（1）— 描画MLPの出力の行を、slotの番号ではなく、anchorの中のoffsetの順位で割り当てる（段階A＝Scaffold-GSの段の画質の関門）
 
-- 作成：2026-11-18 12:29（目的・仮説・判定基準は結果を見る前に固定） / 状態：事前登録
+- 作成：2026-11-18 12:29（目的・仮説・判定基準は結果を見る前に固定） / 状態：完了（2026-11-18 15:49、**G30a成立** → 段階Bを別のノートで設計する）
 - 位置付け：
   - Setの上限（[E002](E002_pilot0_headroom.md)・[E010](E010_headroom_vs_rate.md)）は2つある。
     - slotのラベルの情報 H(pattern) − H(K)：全体の1.5〜1.9%。
@@ -52,6 +52,27 @@
   - 走っている間は、`logs/gpu_reservations/e030.json`に8 GBを予約する。E029の調査は、`gsclab.gpuroom`でこの予約も数える。プールは、このrunを外部の6.5 GBとして数える。
   - 学習のプロセスのGPUメモリは、カードの0.33（約7.9 GB）を上限にする。超えると、共有メモリにあふれる代わりに、メモリ不足で止まる。
 
+## 結論（2026-11-18 15:52）
+
+- **判定：G30a成立**（事前規則）→ 段階B（COSAの段）を、別のノートで設計して事前登録する。
+  - 順位のラベルのScaffold-GS 15K（playroom、seed 0）：テストPSNR **30.977 dB**。関門は30.944 dB（公式31.044 dB − 0.10 dB）。
+  - W&B：[E030 scaffold_rank](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/s89joo4m)。15:17に始まり、15:49に終わった（学習1,809秒、E023の2本と並行）。
+- 記述（判定に使わない）：
+
+  | | 順位のラベル | 公式 | 差 |
+  |---|---|---|---|
+  | PSNR | 30.977 dB | 31.044 dB | −0.067 dB |
+  | SSIM | 0.9098 | 0.9110 | −0.0012 |
+  | LPIPS | 0.2662 | 0.2625 | +0.0037 |
+  | anchors | 171,547 | 222,434 | −22.9% |
+
+  - 最後のcheckpointで、offsetの89.1%は、順位がslotの番号と違った（公式のcheckpointは88.9%、でたらめな順なら90%）。順位のラベルは実際に働いており、その上で画質が保たれた。
+  - slotの番号を使わない共有のヘッドは、どの出発点からでも0.4〜0.7 dB失った（E014・E015・E017。E015はこの段で29.586 dB）。行ごとの重みを残して、行をoffsetの順位に結ぶ形では、損は0.07 dBにとどまった。
+  - anchorは公式より23%少ない。画質が少し下がったのか、成長が変わったのかは、この1 runでは分けられない。
+- 段階Bで確かめること：
+  - COSAの段では、maskが学習で変わる。残ったoffsetの中での順位をラベルにすると、maskが切り替わるたびに、同じanchorのほかのoffsetの行が入れ替わる。この揺れで画質が保てるか。
+  - 符号化の側の得：有効なoffsetを順位の順にslotの先頭へ詰めれば、maskのパターンは「先頭からK個」だけになる。公式の符号器は、パターンの頻度表のまま、H(K)の費用になる（E014・E017のS2では見積もりどおりmaskの費用が半分以下になった）。offsetの確率モデルは、順位ごとの分布（順序統計量）を学べる。
+
 ## 結果
 
 <!-- results:start -->
@@ -59,10 +80,10 @@
 
 | renderer | PSNR | SSIM | LPIPS | anchors | 学習の秒数 | 順位がslotの番号と違うoffset | W&B |
 |---|---|---|---|---|---|---|---|
-| 順位のラベル（E030） | — | — | — | — | — | — | — |
+| 順位のラベル（E030） | 30.977 | 0.9098 | 0.2662 | 171,547 | 1,809 | 89.1% | [W&B](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/s89joo4m) |
 | 公式（E000） | 31.044 | 0.9110 | 0.2625 | 222,434 | 454 | 88.9% | [W&B](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0f75y5j8) |
 | slot無しの共有ヘッド＋uniform初期化（E015、参考） | 29.586 | 0.8943 | 0.3044 | 107,138 | 2,168 | 89.9% | [W&B](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1jyrlnp8) |
 
-- G30a：段階Aの結果待ち
+- G30a（テストPSNR ≥ 30.944 dB）：**成立** → 段階B（COSAの段）を別のノートで設計する
 
 <!-- results:end -->
