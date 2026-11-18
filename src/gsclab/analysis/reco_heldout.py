@@ -8,14 +8,16 @@ gsclab.probes.step_sources_heldout) and writes the results block of docs/experim
   G_pred = max over alpha of pred(alpha), G_region = max over (B, alpha) of region(B, alpha) and
   delta = max(G_pred, G_region) - G_stream. H29-M (mipnerf360) and H29-T (tandt): delta >= 2 %, decided once all of
   the dataset's runs exist and pass the validation;
-- descriptive: per-scene delta (room from E026 beside them) and the values converted with the slopes of the
-  retrained three-point O3 curve of each scene.
+- descriptive: per-scene delta (room beside them: E026's six runs, and the same six runs through E029's probe,
+  i.e. the coder's bits and all six block sizes) and the values converted with the slopes of the retrained
+  three-point O3 curve of each scene.
 
     python -m gsclab.analysis.reco_heldout
 """
 import json
 import math
 
+from ..paths import OUTPUTS
 from ..probes.step_sources_heldout import output_path
 from .baselines import NOTES, replace_block
 from .heldout import HELDOUT, LAMBDAS, run_dir
@@ -31,6 +33,12 @@ STREAMS = ("offset", "gaussian_scaling", "feat")
 
 def load(dataset: str, scene: str, lam: str) -> dict | None:
     path = output_path(run_dir(dataset, scene, "O3", lam))
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def room_e029(lam: str, seed: int) -> dict | None:
+    """E029's probe on one of room's six O3 runs of E026 (descriptive)."""
+    path = output_path(OUTPUTS / "E013" / "mipnerf360" / "room" / f"orbit_lmb{lam}_rotsteps_seed{seed}")
     return json.loads(path.read_text()) if path.exists() else None
 
 
@@ -148,7 +156,14 @@ def table() -> str:
         d = decide(summarise({"room": room}))
         scene_rows.append(f"| mipnerf360（開発、E026） | room（6 run） | {d['stream']:+.2f}% | {d['pred']:+.2f}% "
                           f"| {d['region_form']}：{d['region']:+.2f}% | {d['delta']:+.2f}% |")
-    lines.append("シーンごと（記述。3 runの平均。roomはE026の6 runで、ブロックは8・16・32だけ）：")
+    room = [room_e029(lam, seed) for lam, seed in ROOM_RUNS]
+    if all(r is not None for r in room):
+        d = decide(summarise({"room": room}))
+        scene_rows.append(f"| mipnerf360（開発、E029の調査） | room（6 run{'' if all(map(validated, room)) else '、**再現の確認NG**'}） "
+                          f"| {d['stream']:+.2f}% | {d['pred']:+.2f}% "
+                          f"| {d['region_form']}：{d['region']:+.2f}% | {d['delta']:+.2f}% |")
+    lines.append("シーンごと（記述。3 runの平均。roomは6 run：E026の値（厳密なガウスのビット、ブロックは8・16・32だけ）と、"
+                 "同じ6 runをE029の調査（符号器のビット、ブロック6つ）で測った値）：")
     lines.append("")
     lines.append("| データセット | シーン | stream | 最良のpred | 最良のregion | Δ |")
     lines.append("|---|---|---|---|---|---|")

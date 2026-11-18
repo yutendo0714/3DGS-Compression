@@ -24,6 +24,10 @@ the same model's uniform curve (all three steps scaled by e^{+-0.1}), as in E024
 
     python -m gsclab.probes.step_sources outputs/E013/mipnerf360/room/orbit_lmb0.002_rotsteps_seed0 ...
     python -m gsclab.probes.step_sources --blocks 64 128 256 <runs>   # other block sizes (written beside, descriptive)
+
+Bits are the exact discretised Gaussian (step_oracle.element_bits), as E026 ran. `--rate coder` counts them with
+the rANS coder's own tables and escapes instead (gsclab.probes.coder_rate; E029), which differ from the Gaussian
+only in the far tails.
 """
 import argparse
 import json
@@ -34,8 +38,9 @@ from pathlib import Path
 import torch
 
 from ..paths import OUTPUTS, ROOT
+from .coder_rate import coder_element_bits
 from .step_oracle import (STREAMS, attributes, coded_elements, element_bits, load_cameras, load_model, requantised,
-                          sensitivities, stream_bits, test_psnr)
+                          sensitivities, test_psnr)
 
 EXP = "E026"
 FINE = tuple(0.02 * k for k in range(-50, 51))
@@ -45,11 +50,17 @@ CODE_STEP = 0.25
 RANGE = 2.0
 SLOPE_BETA = 0.1
 RIDGE = 1e-2
+RATES = {"gaussian": element_bits,        # the exact discretised Gaussian (E026)
+         "coder": coder_element_bits}     # the rANS coder's own tables and escapes (E029)
+
+
+def stream_bits(elements, log_steps, rate=element_bits) -> dict:
+    return {stream: float(rate(e, log_steps[stream]).double().sum()) for stream, e in elements.items()}
 
 
 # ---------------------------------------------------------------- the stream-level control
 
-def stream_curves(elements, h) -> dict:
+def stream_curves(elements, h, rate=element_bits) -> dict:
     """{stream: (bits (G,), modelled distortion (G,))} for one step factor per stream on FINE."""
     out = {}
     for stream, e in elements.items():
@@ -57,7 +68,7 @@ def stream_curves(elements, h) -> dict:
         bits, distortion = [], []
         for ell in FINE:
             log_step = torch.full_like(e["x"], ell)
-            bits.append(float(element_bits(e, log_step).double().sum()))
+            bits.append(float(rate(e, log_step).double().sum()))
             distortion.append(float((weight * (requantised(e, log_step) - e["x"]).double().square()).sum()))
         out[stream] = (torch.tensor(bits, dtype=torch.float64), torch.tensor(distortion, dtype=torch.float64))
     return out
@@ -101,7 +112,7 @@ def allocation(half_log_w, seen, alpha):
     return torch.where(seen, ell, torch.full_like(ell, -RANGE))
 
 
-def spend(elements, levels: dict, per_anchor: dict | None, target_bits: float):
+def spend(elements, levels: dict, per_anchor: dict | None, target_bits: float, rate=element_bits):
     """(per-element log steps, beta) with l = l_k + per-anchor term + beta spending exactly the target bits."""
     def steps(beta):
         out = {}
@@ -113,7 +124,7 @@ def spend(elements, levels: dict, per_anchor: dict | None, target_bits: float):
     low, high = -2.0, 2.0
     for _ in range(40):
         middle = 0.5 * (low + high)
-        if sum(stream_bits(elements, steps(middle)).values()) > target_bits:
+        if sum(stream_bits(elements, steps(middle), rate).values()) > target_bits:
             high = middle
         else:
             low = middle
@@ -171,8 +182,10 @@ def region_codes(half_log_w, count, seen, index, blocks, alpha):
 
 # ---------------------------------------------------------------- per run
 
-def probe(run: Path, blocks=BLOCKS) -> dict:
+def probe(run: Path, blocks=BLOCKS, rate: str = "gaussian") -> dict:
+    """The report of one run; `rate` is the bit model of every form (RATES)."""
     start = time.time()
+    rate_name, rate = rate, RATES[rate]
     cfg, model = load_model(run)
     train_cameras, test_cameras, extent = load_cameras(cfg)
     model.distance_scale = extent
@@ -180,17 +193,18 @@ def probe(run: Path, blocks=BLOCKS) -> dict:
     ledger = json.loads((run / "ledger.json").read_text())
     reported_psnr = next(iter(json.loads((run / "results.json").read_text()).values()))["PSNR"]
     zero = {s: torch.zeros_like(e["x"]) for s, e in elements.items()}
-    bits0 = stream_bits(elements, zero)
+    bits0 = stream_bits(elements, zero, rate)
     total0 = sum(bits0.values())
     psnr = lambda steps: test_psnr(model, test_cameras, attributes(model, elements, log_position_scaling, steps))
     psnr0 = psnr(zero)
     report = {"run": str(run.relative_to(ROOT)), "total_bytes": ledger["total"], "anchors": int(model.anchor.shape[0]),
-              "validation": {"psnr": psnr0, "reported_psnr": reported_psnr,
+              "rate_model": rate_name, "validation": {"psnr": psnr0, "reported_psnr": reported_psnr,
                              "streams": {s: {"model_bytes": bits0[s] / 8, "actual_bytes": ledger[s]} for s in STREAMS}}}
     points = []
     for beta in (-SLOPE_BETA, SLOPE_BETA):
         steps = {s: torch.full_like(e["x"], beta) for s, e in elements.items()}
-        points.append((math.log(ledger["total"] + (sum(stream_bits(elements, steps).values()) - total0) / 8.0), psnr(steps)))
+        points.append((math.log(ledger["total"] + (sum(stream_bits(elements, steps, rate).values()) - total0) / 8.0),
+                       psnr(steps)))
     slope = (points[1][1] - points[0][1]) / (points[1][0] - points[0][0])
     report["uniform_slope_db_per_ln_size"] = slope
 
@@ -199,7 +213,7 @@ def probe(run: Path, blocks=BLOCKS) -> dict:
     variants = []
 
     def measure(name, steps, side_bits=0.0, **extra):
-        bits = stream_bits(elements, steps)
+        bits = stream_bits(elements, steps, rate)
         gain = psnr(steps) - psnr0
         saving = 1.0 - math.exp(-gain / slope)
         variants.append({"name": name, "d_psnr": gain, "equal_psnr_saving": saving,
@@ -207,8 +221,8 @@ def probe(run: Path, blocks=BLOCKS) -> dict:
                          "bytes_change": (sum(bits.values()) - total0) / 8.0,
                          "stream_bytes_change": {s: (bits[s] - bits0[s]) / 8.0 for s in STREAMS}, **extra})
 
-    levels = stream_levels(stream_curves(elements, h), total0)
-    steps, beta = spend(elements, levels, None, total0)
+    levels = stream_levels(stream_curves(elements, h, rate), total0)
+    steps, beta = spend(elements, levels, None, total0, rate)
     measure("stream", steps, levels=levels, beta=beta)
 
     features = decoder_features(model, log_position_scaling)
@@ -224,9 +238,10 @@ def probe(run: Path, blocks=BLOCKS) -> dict:
     report["prediction_r2"] = r2
     coded = {s: count[s] > 0 for s in STREAMS}
     for alpha in ALPHAS:
-        steps, beta = spend(elements, levels, {s: allocation(half[s], seen[s], alpha) for s in STREAMS}, total0)
+        steps, beta = spend(elements, levels, {s: allocation(half[s], seen[s], alpha) for s in STREAMS}, total0, rate)
         measure(f"w({alpha:g})", steps, beta=beta)
-        steps, beta = spend(elements, levels, {s: allocation(predicted[s], coded[s], alpha) for s in STREAMS}, total0)
+        steps, beta = spend(elements, levels, {s: allocation(predicted[s], coded[s], alpha) for s in STREAMS}, total0,
+                            rate)
         measure(f"pred({alpha:g})", steps, beta=beta)
     for size in blocks:
         index, count_blocks = blocks_of(model, size)
@@ -235,7 +250,7 @@ def probe(run: Path, blocks=BLOCKS) -> dict:
             for s in STREAMS:
                 per_anchor[s], side_bits = region_codes(half[s], count[s], seen[s], index, count_blocks, alpha)
                 side += side_bits
-            steps, beta = spend(elements, levels, per_anchor, total0)
+            steps, beta = spend(elements, levels, per_anchor, total0, rate)
             measure(f"region({size},{alpha:g})", steps, side_bits=side, beta=beta, blocks=count_blocks)
     report["variants"] = variants
     report["seconds"] = time.time() - start
@@ -260,12 +275,14 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("runs", type=Path, nargs="+")
     parser.add_argument("--blocks", type=int, nargs="+", default=list(BLOCKS))
+    parser.add_argument("--rate", choices=sorted(RATES), default="gaussian", help="bit model (E026: gaussian)")
     args = parser.parse_args(argv)
     blocks = tuple(args.blocks)
-    name = "step_sources.json" if blocks == BLOCKS else f"step_sources_blocks{'-'.join(map(str, blocks))}.json"
+    name = ("step_sources" + ("" if blocks == BLOCKS else f"_blocks{'-'.join(map(str, blocks))}")
+            + ("" if args.rate == "gaussian" else f"_{args.rate}") + ".json")
     for run in args.runs:
         run = (run if run.is_absolute() else ROOT / run).resolve()
-        report = probe(run, blocks)
+        report = probe(run, blocks, args.rate)
         print_report(report)
         out = OUTPUTS / EXP / run.relative_to(OUTPUTS) / name
         out.parent.mkdir(parents=True, exist_ok=True)

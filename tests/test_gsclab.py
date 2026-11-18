@@ -1,4 +1,5 @@
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -2037,6 +2038,7 @@ def test_e029_rules_average_runs_then_scenes_and_take_the_best_form(monkeypatch)
         monkeypatch.setattr(e029, "load", load)
         monkeypatch.setattr(e029, "retrained_slopes", lambda dataset, scene: {lam: 0.8 for lam in e029.LAMBDAS[dataset]})
         monkeypatch.setattr(e029, "room_report", lambda *args: None)
+        monkeypatch.setattr(e029, "room_e029", lambda *args: None)
         return e029.table()
 
     text = setup({"mipnerf360": (0.005, 0.030, 0.020), "tandt": (0.005, 0.015, 0.010)})
@@ -2052,3 +2054,37 @@ def test_e029_rules_average_runs_then_scenes_and_take_the_best_form(monkeypatch)
     assert "O3 26/27 run" in text
     text = setup({"mipnerf360": (0.005, 0.030, 0.020), "tandt": (0.005, 0.015, 0.010)}, invalid={("counter", "0.002")})
     assert "H29-M：再現の確認に通らないrunがある" in text and "判定：両方のデータセットが揃ってから" in text
+
+
+def test_coder_rate_counts_the_bytes_the_rans_encoder_writes_and_the_gaussian_overcounts_the_far_tails():
+    import torch
+
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from scaffold_codec.entropy import IndexedGaussianCoder, gaussian_log_prob, indexed_gaussian_scale
+
+    from gsclab.probes import step_oracle, step_sources
+    from gsclab.probes.coder_rate import coder_element_bits, symbol_bits
+
+    generator = torch.Generator().manual_seed(0)
+    n, tails = 200_000, 500
+    level = torch.randint(0, 128, (n,), generator=generator).float()
+    sigma = indexed_gaussian_scale(level)
+    symbols = (torch.randn(n, generator=generator) * sigma).round()
+    symbols[:tails] = (30 * sigma[:tails] + 3).round() * torch.where(torch.arange(tails) % 2 == 0, 1.0, -1.0)
+    blocks = 4
+    stream = IndexedGaussianCoder(block_count=blocks).encode_symbols(
+        symbols.to(torch.int16).numpy(), level.to(torch.int64).numpy().astype("uint16"))
+    payload = len(stream) - 4 - 4 * blocks - 4 * blocks         # block count, lengths, rANS flush states
+    coder = float(symbol_bits(symbols, level).double().sum()) / 8
+    assert abs(coder / payload - 1) < 1e-3
+    gaussian = float((-gaussian_log_prob(symbols, sigma) / math.log(2)).double().sum()) / 8
+    assert gaussian > 1.05 * payload                            # the 500 symbols 30 sigma out
+
+    # As elements: the coder's cost at l = 0; step_sources keeps the Gaussian unless asked (E026).
+    e = {"x": symbols, "mean": torch.zeros(n), "scale": torch.tensor(1.0), "index": level}
+    zero = torch.zeros(n)
+    assert torch.equal(coder_element_bits(e, zero), symbol_bits(symbols, level))
+    assert step_sources.stream_bits({"offset": e}, {"offset": zero}) == step_oracle.stream_bits({"offset": e}, {"offset": zero})
+    assert step_sources.RATES["coder"] is coder_element_bits
