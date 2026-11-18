@@ -2088,3 +2088,92 @@ def test_coder_rate_counts_the_bytes_the_rans_encoder_writes_and_the_gaussian_ov
     assert torch.equal(coder_element_bits(e, zero), symbol_bits(symbols, level))
     assert step_sources.stream_bits({"offset": e}, {"offset": zero}) == step_oracle.stream_bits({"offset": e}, {"offset": zero})
     assert step_sources.RATES["coder"] is coder_element_bits
+
+
+def _rank_fixture(n=40, k=10, c=16, seed=0):
+    import torch
+    from types import SimpleNamespace
+
+    torch.manual_seed(seed)
+    mlp = lambda out: torch.nn.Sequential(torch.nn.Linear(c + 3, 16), torch.nn.ReLU(), torch.nn.Linear(16, out))
+    pc = SimpleNamespace(rank_labels=True, _anchor_feat=torch.randn(n, c), get_anchor=torch.randn(n, 3),
+                         _offset=torch.randn(n, k, 3), get_scaling=torch.rand(n, 6) + 0.1, spatial_lr_scale=1.0,
+                         use_feat_bank=False, appearance_dim=0, add_opacity_dist=False, add_color_dist=False,
+                         add_cov_dist=False, n_offsets=k, get_opacity_mlp=mlp(k), get_color_mlp=mlp(3 * k),
+                         get_cov_mlp=mlp(7 * k), rotation_activation=torch.nn.functional.normalize)
+    camera = SimpleNamespace(camera_center=torch.tensor([0.0, 0.0, 6.0]), uid=0)
+    return pc, camera
+
+
+def _rank_gaussian_set(outputs):
+    """The rendered Gaussians as rows sorted by position (order-free comparison)."""
+    import torch
+
+    import numpy as np
+
+    rows = torch.cat([o.reshape(o.shape[0], -1) for o in outputs], 1)
+    order = np.lexsort((rows[:, 2].numpy(), rows[:, 1].numpy(), rows[:, 0].numpy()))
+    return rows[torch.from_numpy(order)]
+
+
+def test_rank_labels_order_offsets_along_the_direction_with_ties_in_slot_order():
+    import torch
+
+    from gsclab.models.rank_labels import by_rank, direction, offset_rank, relabelled_share
+
+    u = direction(torch.zeros(3))
+    offsets = torch.stack([3.0 * u, 1.0 * u, 2.0 * u])[None]                       # keys 3, 1, 2
+    assert offset_rank(offsets, torch.ones(1, 6)).tolist() == [[2, 0, 1]]
+    assert offset_rank(torch.zeros(2, 10, 3), torch.ones(2, 6)).tolist() == [list(range(10))] * 2
+    assert relabelled_share(torch.zeros(2, 10, 3), torch.ones(2, 6)) == 0.0
+    # a positive per-axis scaling of the offsets with the inverse scaling keeps the displacement, hence the rank
+    o, s = torch.randn(5, 10, 3), torch.rand(5, 3) + 0.1
+    assert torch.equal(offset_rank(o, s), offset_rank(o * s[:, None], torch.ones(5, 3)))
+    rows = torch.arange(6.0).reshape(1, 6)                                         # K = 3 rows of width 2
+    assert by_rank(rows, torch.tensor([[2, 0, 1]]), 2).tolist() == [[4.0, 5.0], [0.0, 1.0], [2.0, 3.0]]
+
+
+def test_rank_renderer_is_official_for_sorted_offsets_and_renders_a_set():
+    import torch
+
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from gsclab.models import scaffold_rank
+    from gsclab.models.rank_labels import offset_rank
+
+    pc, camera = _rank_fixture()
+    with torch.no_grad():
+        # offsets already in rank order: the rank renderer is the official one, output for output
+        rank = offset_rank(pc._offset, pc.get_scaling)
+        sorted_offsets = torch.empty_like(pc._offset).scatter_(1, rank[:, :, None].expand_as(pc._offset), pc._offset)
+        pc._offset = sorted_offsets
+        assert torch.equal(offset_rank(pc._offset, pc.get_scaling), torch.arange(10).expand(pc._offset.shape[0], 10))
+        ours = scaffold_rank.generate_neural_gaussians(camera, pc, is_training=True)
+        official = scaffold_rank._official_generate(camera, pc, is_training=True)
+        for a, b in zip(ours, official):
+            assert torch.equal(a, b)
+        # permuting every anchor's slots renders the same set of Gaussians; the official renderer does not
+        perm = torch.stack([torch.randperm(10) for _ in range(pc._offset.shape[0])])
+        before = _rank_gaussian_set(scaffold_rank.generate_neural_gaussians(camera, pc))
+        official_before = _rank_gaussian_set(scaffold_rank._official_generate(camera, pc))
+        pc._offset = pc._offset.gather(1, perm[:, :, None].expand_as(pc._offset))
+        after = _rank_gaussian_set(scaffold_rank.generate_neural_gaussians(camera, pc))
+        official_after = _rank_gaussian_set(scaffold_rank._official_generate(camera, pc))
+        assert before.shape == after.shape and torch.allclose(before, after)
+        assert official_before.shape != official_after.shape or not torch.allclose(official_before, official_after)
+
+
+def test_gpuroom_counts_the_reservations_of_live_long_jobs_only(tmp_path):
+    import os
+    import subprocess
+
+    from gsclab import gpuroom
+
+    dead = subprocess.Popen(["true"])
+    dead.wait()
+    (tmp_path / "live.json").write_text(json.dumps({"pid": os.getpid(), "gb": 3.0}))
+    (tmp_path / "dead.json").write_text(json.dumps({"pid": dead.pid, "gb": 8.0}))
+    (tmp_path / "broken.json").write_text("{")
+    assert gpuroom.external(tmp_path) == 3.0
+    assert gpuroom.external(tmp_path / "missing") == 0.0

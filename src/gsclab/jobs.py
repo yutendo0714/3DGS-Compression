@@ -38,7 +38,8 @@ FLOAT_CONTAINER = {"float", "orbit", "set", "reco", "orbit_reco", "orbit_klt", "
 SCAFFOLD_MODULES = {"official": ("scaffold.train", "scaffold15k", ()),
                     "set": ("gsclab.models.scaffold_set", "scaffold15k_set", ()),                  # E014
                     "set_uniform": ("gsclab.models.scaffold_set", "scaffold15k_set_uniform",      # E015
-                                    ("set.offset_init=uniform",))}
+                                    ("set.offset_init=uniform",)),
+                    "rank": ("gsclab.models.scaffold_rank", "scaffold15k_rank", ())}               # E030
 
 
 def datasets() -> dict:
