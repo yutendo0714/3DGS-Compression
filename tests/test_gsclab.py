@@ -2177,3 +2177,80 @@ def test_gpuroom_counts_the_reservations_of_live_long_jobs_only(tmp_path):
     (tmp_path / "broken.json").write_text("{")
     assert gpuroom.external(tmp_path) == 3.0
     assert gpuroom.external(tmp_path / "missing") == 0.0
+
+
+def _orbit_rank_model(n=64, **switches):
+    import torch
+
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from gsclab.models.cosa_orbit_rank import CompressedGaussianModel, ModelConfig
+
+    torch.manual_seed(0)
+    flags = dict(rank_renderer=True, rank_canonical_order=True, orbit_rotation=True, orbit_channel_steps=True)
+    model = CompressedGaussianModel(ModelConfig(**{**flags, **switches})).cuda().eval()
+    k, c = model.cfg.n_offsets, model.cfg.anchor_feat_channels
+    model.set_anchor(torch.randn(n, 3, device="cuda"))
+    model.anchor_feat = torch.nn.Parameter(torch.randn(n, c, device="cuda"))
+    model.offset = torch.nn.Parameter(torch.randn(n, k, 3, device="cuda"))
+    model.offset_mask_logits = torch.nn.Parameter(torch.randn(n, k, device="cuda"))
+    model.hard_offset_mask = torch.rand(n, k, device="cuda") > 0.4
+    model.log_position_scaling = torch.nn.Parameter(torch.randn(n, 1, device="cuda") * 0.1 - 3)
+    model.log_gaussian_scaling = torch.nn.Parameter(torch.randn(n, 3, device="cuda") * 0.1 - 3)
+    model.distance_scale = 1.0
+    with torch.no_grad():
+        model.mlp_opacity[2].bias.fill_(2.0)         # most Gaussians selected (opacity > 0)
+    return model
+
+
+def _orbit_rank_set(model, official=False):
+    import torch
+    from types import SimpleNamespace
+
+    from gsclab.models import cosa_orbit_rank
+
+    camera = SimpleNamespace(camera_center=torch.tensor([5.0, 1.0, 2.0], device="cuda"))
+    generate = cosa_orbit_rank._official_generate if official else cosa_orbit_rank.generate_neural_gaussians
+    with torch.no_grad():
+        out = torch.cat(generate(camera, model), 1)
+    return out[torch.argsort(out[:, 0])]
+
+
+def test_orbit_rank_renderer_is_official_in_rank_order_and_renders_the_set_of_active_offsets():
+    import torch
+
+    from gsclab.models.rank_labels import active_rank
+
+    model = _orbit_rank_model()
+    with torch.no_grad():
+        # all active and already in rank order: identical to the official renderer
+        model.hard_offset_mask = torch.ones_like(model.hard_offset_mask)
+        rank = active_rank(model.offset, model.log_position_scaling.exp(), model.hard_offset_mask)
+        model.offset.data = torch.empty_like(model.offset).scatter_(1, rank[:, :, None].expand_as(model.offset), model.offset)
+        assert torch.equal(_orbit_rank_set(model), _orbit_rank_set(model, official=True))
+    # some slots off: permuting every anchor's slots (offsets with their masks) renders the same Gaussians
+    model = _orbit_rank_model()
+    before = _orbit_rank_set(model)
+    assert before.shape[0] > 100
+    perm = torch.argsort(torch.rand(model.offset.shape[:2], device="cuda"), dim=1)
+    with torch.no_grad():
+        model.offset.data = torch.gather(model.offset.data, 1, perm[:, :, None].expand_as(model.offset))
+        model.hard_offset_mask = torch.gather(model.hard_offset_mask, 1, perm)
+    assert torch.allclose(_orbit_rank_set(model), before, atol=1e-5)
+    official = _orbit_rank_set(model, official=True)
+    assert official.shape != before.shape or not torch.allclose(official, before, atol=1e-5)
+    # canonical order: active offsets first in rank order (a prefix mask), same rendering
+    model.canonicalize_slots()
+    mask = model.hard_offset_mask
+    assert torch.equal(mask, torch.arange(mask.shape[1], device="cuda")[None, :] < mask.sum(1, keepdim=True))
+    rank = active_rank(model.offset, model.log_position_scaling.exp(), mask)
+    assert torch.equal(rank, torch.arange(mask.shape[1], device="cuda").expand_as(rank))
+    assert torch.allclose(_orbit_rank_set(model), before, atol=1e-5)
+
+
+def test_orbit_rank_switches_off_is_orbit_t():
+    import torch
+
+    model = _orbit_rank_model(rank_renderer=False, rank_canonical_order=False)
+    assert torch.equal(_orbit_rank_set(model), _orbit_rank_set(model, official=True))
