@@ -1999,3 +1999,56 @@ def test_orbit_ar_hard_objective_is_the_coded_bits_and_a_scale_fit_never_hurts_o
     train = torch.rand(n, generator=generator) < 0.5
     _, new = orbit_ar_hard.fit_group(orbit_ar.standardise(earlier, train), residual, index, train, None, False, steps=300)
     assert float(new[~train].sum()) < 0.97 * float(orbit_ar.bits(residual, index)[~train].sum())
+
+
+def test_gpuroom_fits_only_within_both_the_reservations_and_the_reported_use():
+    from gsclab import gpuroom
+
+    assert gpuroom.fits(13.6, 12.0, 2.7, 21.5)                  # two small runs reserved, room for a probe
+    assert not gpuroom.fits(15.5 + 5.0, 14.0, 2.0, 21.5)        # bicycle + train reserved
+    assert not gpuroom.fits(13.6, 19.5, 2.7, 21.5)              # the GPU reports more than the reservations
+
+
+def test_e029_rules_average_runs_then_scenes_and_take_the_best_form(monkeypatch):
+    from gsclab.analysis import reco_heldout as e029
+
+    blocks = (8, 16, 32, 64, 128, 256)
+
+    def fake(dataset, scene, lam, stream, pred, region, valid=True):
+        names = ["stream"] + [f"{kind}({a})" for a in ("0.25", "0.5") for kind in ("w", "pred")] + \
+                [f"region({b},{a})" for b in blocks for a in ("0.25", "0.5")]
+        value = {"stream": stream, "pred(0.5)": pred, "pred(0.25)": pred - 0.01, "w(0.5)": pred + 0.01,
+                 "w(0.25)": pred, "region(64,0.5)": region}
+        return {"run": f"outputs/E023/{dataset}/{scene}/orbit_lmb{lam}_rotsteps_seed0", "total_bytes": 1e6,
+                "validation": {"psnr": 30.0, "reported_psnr": 30.0 if valid else 30.1,
+                               "streams": {s: {"model_bytes": 1.0, "actual_bytes": 1.0} for s in e029.STREAMS}},
+                "uniform_slope_db_per_ln_size": 0.8, "prediction_r2": {s: 0.3 for s in e029.STREAMS},
+                "variants": [{"name": n, "net_saving": value.get(n, region - 0.005), "d_psnr": 0.008, "side_bytes": 0.0}
+                             for n in names]}
+
+    def setup(savings, missing=(), invalid=()):
+        def load(dataset, scene, lam):
+            if (scene, lam) in missing:
+                return None
+            stream, pred, region = savings[dataset]
+            k = e029.LAMBDAS[dataset].index(lam)
+            # the three runs of a scene differ; their mean is the dataset's value
+            return fake(dataset, scene, lam, stream, pred + (k - 1) * 0.004, region, valid=(scene, lam) not in invalid)
+        monkeypatch.setattr(e029, "load", load)
+        monkeypatch.setattr(e029, "retrained_slopes", lambda dataset, scene: {lam: 0.8 for lam in e029.LAMBDAS[dataset]})
+        monkeypatch.setattr(e029, "room_report", lambda *args: None)
+        return e029.table()
+
+    text = setup({"mipnerf360": (0.005, 0.030, 0.020), "tandt": (0.005, 0.015, 0.010)})
+    assert "G_stream = +0.50%、G_pred = +3.00%、G_region = +2.00%（region(64,0.5)） → Δ = +2.50% → **H29-M成立**" in text
+    assert "Δ = +1.00% → **H29-T不成立**" in text
+    assert "**H29-M成立** →" in text and "mipnerf360：予測の形" in text
+    text = setup({"mipnerf360": (0.005, 0.010, 0.030), "tandt": (0.005, 0.015, 0.010)})
+    assert "Δ = +2.50% → **H29-M成立**" in text and "mipnerf360：領域コードの形（region(64,0.5)）" in text
+    text = setup({"mipnerf360": (0.005, 0.020, 0.010), "tandt": (0.005, 0.015, 0.010)})
+    assert "**H29-M・H29-Tとも不成立**" in text
+    text = setup({"mipnerf360": (0.005, 0.030, 0.020), "tandt": (0.005, 0.015, 0.010)}, missing={("truck", "0.016")})
+    assert "H29-T：tandtの6 runが揃ってから" in text and "判定：両方のデータセットが揃ってから" in text
+    assert "O3 26/27 run" in text
+    text = setup({"mipnerf360": (0.005, 0.030, 0.020), "tandt": (0.005, 0.015, 0.010)}, invalid={("counter", "0.002")})
+    assert "H29-M：再現の確認に通らないrunがある" in text and "判定：両方のデータセットが揃ってから" in text
