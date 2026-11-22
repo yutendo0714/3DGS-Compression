@@ -2326,3 +2326,86 @@ def test_reco_steps2_zero_mean_detach_and_decoder_inputs_roundtrip():
     assert torch.isfinite(rate.feat_bits) and rate.feat_bits.requires_grad
     assert (noise[0] * g[:, col["feat"], None]).abs().max() <= 0.5 + 1e-6
     assert model._reco_log_steps.mean(0).abs().max() < 1e-5
+
+
+def _reco_regions_model(**cfg):
+    model = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_reco_regions", **cfg)
+    if model.reco_steps_active:
+        model.initialize_codes()
+    return model
+
+
+def test_reco_regions_off_is_orbit_t_bit_for_bit():
+    import torch
+
+    orbit = {"orbit_rotation": True, "orbit_channel_steps": True}
+    base = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_orbit_gl", **orbit)
+    off = _reco_regions_model(**orbit)
+    assert not off.reco_steps_active and off.footer_streams == ()
+    with torch.no_grad():
+        off.load_state_dict(base.state_dict(), strict=False)
+    base.eval(), off.eval()
+    with torch.no_grad():
+        assert base.compress() == off.compress()
+
+
+def test_reco_regions_roundtrip_codes_zero_mean_steps_and_ledger():
+    import torch
+    from gsclab.bitstream import components, ledger
+
+    from gsclab.models.cosa_reco_regions import CompressedGaussianModel
+
+    streams = ["offset", "gaussian_scaling", "feat"]
+    model = _reco_regions_model(reco_step_streams=streams, reco_step_block=8, orbit_rotation=True, orbit_channel_steps=True)
+    assert not hasattr(model, "reco_step_head") and len(model.reco_step_keys) > 10
+    with torch.no_grad():
+        model.reco_step_codes.normal_(0, 0.6)
+        model.orbit_generator.normal_(0, 0.3)
+        model.orbit_log_channel_scale.normal_(0, 0.4)
+        model.log_offset_coding_scale.fill_(3.0)
+        model.log_gaussian_scaling_coding_scale.fill_(3.0)
+    model.eval()
+    with torch.no_grad():
+        bitstream = model.compress()
+        log_steps = model._reco_log_steps.clone()
+        assert log_steps.mean(0).abs().max() < 1e-5 and log_steps.std(0).min() > 0.2
+        y, s = model.coded_feature()
+        s0 = model.log_feat_coding_scale.exp() + 1e-8
+        folded = y * (s / s0)
+    decoded = CompressedGaussianModel(model.cfg).cuda()
+    decoded.decompress(bitstream)
+    q = model.code_scale
+    assert torch.equal(decoded.reco_step_keys, model.reco_step_keys)
+    assert torch.allclose(decoded.reco_step_codes, torch.round(model.reco_step_codes * q) / q)
+    assert torch.allclose(decoded._reco_log_steps, log_steps, atol=1e-6)
+    g, col, tol = log_steps.exp(), model.reco_step_columns, 1e-4
+    assert ((decoded.anchor_feat - folded).abs() <= 0.5 / (s0 * g[:, col["feat"], None]) + tol).all()
+    s_off = model.log_offset_coding_scale.exp() + 1e-8
+    active = model.hard_offset_mask[:, :, None].expand_as(model.offset)
+    bound = (0.5 / (s_off * g[:, col["offset"], None, None])).expand_as(model.offset)
+    assert ((decoded.offset - model.offset).abs()[active] <= bound[active] + tol).all()
+    parts = ledger(bitstream, decoded)
+    assert parts["reco_codes"] > 0 and sum(components(parts).values()) == len(bitstream)
+
+
+def test_reco_regions_training_charges_the_codes_and_shares_the_noise():
+    import torch
+    from scaffold_codec.config import TrainConfig
+
+    streams = ["offset", "gaussian_scaling", "feat"]
+    model = _reco_regions_model(reco_step_streams=streams, reco_step_block=8)
+    model.train_cfg = TrainConfig()
+    with torch.no_grad():
+        model.reco_step_codes.normal_(0, 0.6)
+    model.train()
+    rate, noise = model(1)
+    g = model._reco_log_steps.exp()
+    col = model.reco_step_columns
+    assert (noise[0] * g[:, col["feat"], None]).abs().max() <= 0.5 + 1e-6       # the same steps as the rate
+    assert float(model._reco_code_bits.detach()) > 0
+    # COSA's order: the rate is backpropagated first, then the distortion through the attribute noise
+    (rate.anchor_latent_bits + rate.feat_bits + rate.offset_bits + rate.gaussian_scaling_bits).backward()
+    assert model.reco_step_codes.grad is not None and model.reco_step_codes.grad.abs().sum() > 0
+    rate_grad = model.reco_step_codes.grad.clone()
+    sum(n.square().sum() for n in noise if n is not None and n.requires_grad).backward()
+    assert not torch.equal(model.reco_step_codes.grad, rate_grad)          # the distortion reaches the codes too
