@@ -58,8 +58,8 @@ class ExperimentConfig(scaffold_config.ExperimentConfig):
 
 def load_config(path, overrides=()):
     cfg = ExperimentConfig()
-    cfg.data.data_device = "cpu"
     cfg.merge_with_yaml(path)
+    cfg.data.data_device = "cpu"            # the scaffold configs say cuda; K scenes' images would not fit
     cfg.merge_with_dotlist(overrides)
     cfg.check()
     assert cfg.pretrain.scenes, "pretrain.scenes is empty"
