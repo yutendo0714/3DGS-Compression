@@ -2455,3 +2455,186 @@ def test_orbit_dict_off_is_orbit_t_and_on_round_trips_with_the_dictionary_contex
     assert sum(components(parts).values()) == len(bitstream)
     n_dict = sum(p.numel() for n, p in model.named_parameters() if n.startswith("dict_"))
     assert parts["entropy_model"] - ledger(base.compress(), base)["entropy_model"] == 2 * n_dict   # sent in fp16
+
+
+def _float_model_with_random_state(module, n=300, seed=0, **cfg):
+    """A float-codec model (official or a gsclab variant without Orbit) with a random scene, as in the Orbit tests."""
+    import importlib
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from scaffold_codec.space_filling_curves import morton_encode_magicbits
+    if module == "official":
+        from scaffold_codec.config import ModelConfig
+        from scaffold_codec.model import CompressedGaussianModel
+    else:
+        variant = importlib.import_module(module)
+        CompressedGaussianModel, ModelConfig = variant.CompressedGaussianModel, variant.ModelConfig
+    torch.manual_seed(seed)
+    model = CompressedGaussianModel(ModelConfig(**cfg)).cuda()
+    k, c = model.cfg.n_offsets, model.cfg.anchor_feat_channels
+    torch.manual_seed(seed + 1000)
+    flat = torch.randperm(40 ** 3)[:n].cuda()
+    coords = torch.stack((flat // 1600, (flat // 40) % 40, flat % 40), 1).to(torch.int32)
+    coords = coords[torch.argsort(morton_encode_magicbits(coords, inverse=True))].contiguous()
+    with torch.no_grad():
+        model.origin = torch.zeros(3, dtype=torch.int32, device="cuda")
+        model.coord_shape = coords.amax(0) + 1
+        model.anchor_coords = coords
+        model.set_anchor(coords.float() * model.anchor_grid_size)
+        model.anchor_feat = torch.nn.Parameter(torch.randn(n, c, device="cuda"))
+        model.offset = torch.nn.Parameter(torch.randn(n, k, 3, device="cuda") * 0.3)
+        model.offset_mask_logits = torch.nn.Parameter(torch.ones(n, k, device="cuda"))
+        model.log_position_scaling = torch.nn.Parameter(torch.randn(n, 1, device="cuda") * 0.2 - 3)
+        model.log_gaussian_scaling = torch.nn.Parameter(torch.randn(n, 3, device="cuda") * 0.2 - 3)
+        model.anchor_latents = torch.nn.Parameter(torch.randn(n, model.cfg.anchor_latent_channels, device="cuda"))
+        model.initialize_anchor_buffers()
+        model.anchor_coord_bitstream = model.encode_anchor_coord()
+        model.hard_offset_mask = torch.rand(n, k, device="cuda") < 0.6
+        model.log_feat_coding_scale.fill_(2.0)
+    return model
+
+
+def test_shared_render_set_saves_loads_by_fingerprint_and_installs_frozen(tmp_path):
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from gsclab.models import shared_render
+    from gsclab.models.cosa_shared import CompressedGaussianModel, ModelConfig
+
+    model = CompressedGaussianModel(ModelConfig())
+    spec = shared_render.spec_of(model)
+    assert spec == {"feat": 32, "n_offsets": 10, "opacity_dist": model.cfg.add_opacity_dist,
+                    "cov_dist": model.cfg.add_cov_dist, "color_dist": model.cfg.add_color_dist, "appearance_dim": 0}
+    mlps = shared_render.build(spec, 48, seed=3)
+    assert shared_render.fingerprint(mlps) == shared_render.fingerprint(shared_render.build(spec, 48, seed=3))
+    assert shared_render.fingerprint(mlps) != shared_render.fingerprint(shared_render.build(spec, 48, seed=4))
+    shared_render.save(tmp_path / "set.pt", mlps, spec, meta={"scenes": ["a"]})
+    loaded, payload = shared_render.load(tmp_path / "set.pt", device="cpu")
+    assert payload["hidden"] == 48 and payload["meta"] == {"scenes": ["a"]}
+    assert shared_render.fingerprint(loaded) == shared_render.fingerprint(mlps)
+    shared_render.install(model, loaded, freeze=True)
+    assert model.mlp_cov[0].out_features == 48 and shared_render.frozen(model)
+    assert model.mlp_opacity is loaded["opacity"]                 # the objects themselves (shared between models)
+    wrong = shared_render.build({**spec, "feat": 16}, 32)
+    try:
+        shared_render.install(model, wrong, freeze=True)
+        raise AssertionError("a set of other widths was installed")
+    except AssertionError as error:
+        assert "feeds" in str(error)
+
+
+def test_cosa_shared_off_is_the_official_float_codec_bit_for_bit():
+    import torch
+
+    official = _float_model_with_random_state("official")
+    off = _float_model_with_random_state("gsclab.models.cosa_shared")
+    with torch.no_grad():
+        off.load_state_dict(official.state_dict())
+    official.eval(), off.eval()
+    with torch.no_grad():
+        assert official.compress() == off.compress()
+
+
+def test_cosa_shared_sends_no_render_mlp_and_the_decoder_rebuilds_it(tmp_path):
+    import torch
+    from gsclab.bitstream import components, ensure_cosa_importable, ledger
+
+    ensure_cosa_importable()
+    from gsclab.models import shared_render
+    from gsclab.models.cosa_shared import CompressedGaussianModel
+
+    official = _float_model_with_random_state("official")
+    spec = shared_render.spec_of(official)
+    shared_render.save(tmp_path / "set32.pt", shared_render.build(spec, 32, seed=1), spec)
+    model = _float_model_with_random_state("gsclab.models.cosa_shared", shared_mlp=str(tmp_path / "set32.pt"))
+    with torch.no_grad():            # the same scene and entropy model as the official one; only the MLPs differ
+        state = {k: v for k, v in official.state_dict().items() if not k.startswith(("mlp_opacity", "mlp_cov",
+                                                                                     "mlp_color"))}
+        model.load_state_dict(state, strict=False)
+    official.eval(), model.eval()
+    assert shared_render.frozen(model)
+    with torch.no_grad():
+        reference, bitstream = official.compress(), model.compress()
+    official_parts, parts = ledger(reference, official), ledger(bitstream, model)
+    assert parts["render_mlp"] == 0 and sum(components(parts).values()) == len(bitstream)
+    assert len(reference) - len(bitstream) == official_parts["render_mlp"]
+    assert parts["entropy_model"] == official_parts["entropy_model"]
+    decoded = CompressedGaussianModel(model.cfg).cuda()
+    decoded.decompress(bitstream)
+    assert decoded.current_fingerprint() == model.shared_fingerprint == model.current_fingerprint()
+    s_off = model.log_offset_coding_scale.exp() + 1e-8
+    active = model.hard_offset_mask[:, :, None].expand_as(model.offset)
+    assert ((decoded.offset - model.offset).abs()[active] <= 0.5 / s_off + 1e-4).all()
+    s_feat = model.log_feat_coding_scale.exp() + 1e-8
+    assert ((decoded.anchor_feat - model.anchor_feat).abs() <= 0.5 / s_feat + 1e-4).all()
+    # a wider random set (the control) round-trips the same way
+    wide = _float_model_with_random_state("gsclab.models.cosa_shared", shared_random_hidden=48, shared_random_seed=2)
+    wide.eval()
+    with torch.no_grad():
+        stream = wide.compress()
+    again = CompressedGaussianModel(wide.cfg).cuda()
+    again.decompress(stream)
+    assert again.mlp_color[0].out_features == 48 and again.current_fingerprint() == wide.shared_fingerprint
+    assert ledger(stream, again)["render_mlp"] == 0
+
+
+def test_scaffold_shared_model_installs_the_set_frozen_and_saves_it(tmp_path):
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from gsclab.models import scaffold_shared, shared_render
+
+    official = scaffold_shared.scaffold_model.GaussianModel(32, 10, 0.001, 0.002, [16, 4, 1], [8, 2, 1], [1, 2, 4],
+                                                            False, 0, 1, True, True, False)
+    spec = shared_render.spec_of(official)
+    shared_render.save(tmp_path / "set.pt", shared_render.build(spec, 40, seed=5), spec)
+    scaffold_shared._CONFIG[:] = [scaffold_shared.ExperimentConfig()]
+    scaffold_shared._CONFIG[0].shared.mlp = str(tmp_path / "set.pt")
+    try:
+        model = scaffold_shared.SharedGaussianModel(32, 10, 0.001, 0.002, [16, 4, 1], [8, 2, 1], [1, 2, 4],
+                                                    False, 0, 1, True, True, False)
+    finally:
+        scaffold_shared._CONFIG.clear()
+    assert shared_render.frozen(model) and model.mlp_opacity[0].out_features == 40
+    assert model.shared_description["kind"] == "shared"
+    (tmp_path / "ckpt").mkdir()
+    model.save_mlp_checkpoints(tmp_path / "ckpt")
+    traced = torch.jit.load(str(tmp_path / "ckpt" / "cov_mlp.pt"))
+    reference = shared_render.load(tmp_path / "set.pt")[0]["cov"]
+    for a, b in zip(traced.state_dict().values(), reference.state_dict().values()):
+        assert torch.equal(a.cpu(), b.cpu())
+    plain = scaffold_shared.SharedGaussianModel(32, 10, 0.001, 0.002, [16, 4, 1], [8, 2, 1], [1, 2, 4],
+                                                False, 0, 1, True, True, False)
+    assert plain.shared_description is None and not shared_render.frozen(plain)   # no config: the official stage
+
+
+def test_shape_tables_save_on_non_gaussian_symbols_and_not_on_gaussian_ones():
+    import numpy as np
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from gsclab.probes import shape_tables as st
+
+    rng = np.random.default_rng(0)
+    level = 40                                                    # sigma about 1.2
+    sigma = st.sigma_of(level)
+    n = 200_000
+    gauss = np.round(rng.normal(0, sigma, n)).astype(np.int64)
+    laplace = np.round(rng.laplace(0, sigma / np.sqrt(2), n)).astype(np.int64)   # the same variance, another shape
+    levels = np.full(n, level)
+    b0 = np.full(n, 99.0)                                        # never used: every symbol is tabled
+    for r, shaped in ((gauss, False), (laplace, True)):
+        c = st.counts([(r, levels, b0)])
+        reference = st.gaussian_bits(r, levels, b0)
+        table = st.table_bits(r, levels, b0, c)
+        refit = st.refit_sigma_bits(r, levels, b0, c)
+        if shaped:
+            assert table < 0.97 * reference and table < refit      # the shape, not just sigma, is what saves
+        else:
+            assert abs(table / reference - 1) < 0.002 and abs(refit / reference - 1) < 0.002
+    high = np.full(n, st.table_levels() + 3)                     # a level above the tabled ones keeps b0
+    assert st.table_bits(gauss, high, b0, st.counts([(gauss, high, b0)])) == float(b0.sum())

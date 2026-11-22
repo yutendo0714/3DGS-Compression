@@ -1,0 +1,91 @@
+# E035：形3の関門 — シーンをまたいで共有する描画MLP（DL3DVで学び、固定し、送らない）で、Scaffold-GSの段の画質がどれだけ落ちるか
+
+- 作成：2026-11-22 11:26（目的・仮説・判定基準は結果を見る前に固定） / 状態：事前登録
+- 位置付け：
+  - 新テーマ（[RESEARCH_PLAN.md](../RESEARCH_PLAN.md) §7）の形3（共通の特徴空間）の最初の関門。
+  - COSAでは、特徴を絵に戻す描画MLP（opacity・共分散・色の3つ）をシーンごとに学び、ファイルで送る。MLPの1層目は特徴の任意の可逆な線形変換を吸収するので、特徴の座標はシーンごとに違う。そこから先の確率モデルも、すべてシーンごとである。シーンをまたいで学んだ辞書を特徴に使うには、特徴の意味を全シーンで同じにする必要がある。
+  - 画像の圧縮（DCAEを含む）では、符号器と復号器がすべての画像で共通なので、潜在空間が共通になり、辞書が意味を持つ。描画MLPをシーンをまたいで共有すれば、3DGSでも同じ状況になる。そうすれば、次の段階（確率モデルの共有、特徴の典型構造の辞書）に進める。
+  - 共有したMLPは送らなくてよい（λ0.002で約0.45%、λ0.008で約1.3%）。また、送らないので、幅を大きくしても費用がかからない（容量のただ乗り）。
+  - 最大の危険は画質。COSAの率と画質の傾きでは、0.1 dBは約6%のレートにあたる。この関門で、まず画質の損を測る。
+- 開発用のシーン：counter・kitchen・bonsai（新テーマの開発用、§7）。共有MLPを学ぶシーンは、評価に使わないDL3DVから取る。
+
+## 方法
+
+- 共有MLPの学習：[`gsclab.models.scaffold_shared_pretrain`](../../src/gsclab/models/scaffold_shared_pretrain.py)。
+  - DL3DV（[DATASETS.md](../DATASETS.md)）の223シーンから、seed 20261122で8シーンを選んだ（下の表）。
+  - 8シーンで同時に、公式のScaffold-GS 15Kを回す。描画MLPの3つだけを全シーンで共有し、1つのAdamで、公式のMLPの学習率の予定で学ぶ。シーンは1 iterationずつ交代する。各シーンは15K iteration、共有MLPは12万回更新される。
+  - 各シーンの残りは公式どおり（自分のanchor・密度の調整・学習率の予定）。DL3DVの画像は約960×540（`resolution: -1`で縮小なし）。voxelの大きさは自動（`physical_voxel_size: 0`）。
+  - 2つの幅で学ぶ：**S32**（隠れ層32、公式と同じ）、**S128**（隠れ層128）。
+
+  | 学習に使うDL3DVのシーン（hashの先頭10文字） | 画像の数 |
+  |---|---|
+  | 074b659720 | 317 |
+  | 43975facb2 | 417 |
+  | 6fbb0354e2 | 338 |
+  | 9689fea83d | 372 |
+  | a9b62a7796 | 328 |
+  | bc292846dd | 335 |
+  | bd0f9df661 | 320 |
+  | c54e29f37a | 326 |
+
+- 開発用のシーンでのScaffold-GS 15K：[`gsclab.models.scaffold_shared`](../../src/gsclab/models/scaffold_shared.py)。描画MLPを入れ替えて固定し、anchorだけを学ぶ。それ以外は公式の段と同じ（設定・iteration・seed 0）。
+
+  | 系 | 描画MLP |
+  |---|---|
+  | A0 | 公式（シーン自身のMLPを学ぶ。既存の`outputs/scaffold15k`） |
+  | A-S32 | S32を固定 |
+  | A-S128 | S128を固定 |
+  | A-R32 | 乱数で初期化したままの幅32のMLP（seed 0）を固定（対照：どのシーンからも学んでいない復号器） |
+
+- 実装の確認（テスト、[`tests/test_gsclab.py`](../../tests/test_gsclab.py)）：
+  - 共有MLPは指紋（重みのsha256）で読み書きでき、入れたモデルでは固定される。Scaffold-GSの段の保存は、共有MLPをそのまま書き出す。
+  - 符号化の段（[`gsclab.models.cosa_shared`](../../src/gsclab/models/cosa_shared.py)、段階Bで使う）：共有MLPを使わない設定は公式のfloatと1バイトも違わない。使うと、ファイルは公式の描画MLPのバイトのちょうど分だけ短くなり（台帳の`render_mlp`が0）、復号器は設定から同じMLPを作り、属性を半ステップ以内に戻す。
+- 試運転（本番の前）：DL3DVの2シーン・解像度1/4・各300 iterationの共有学習と、counterでの固定したMLPの段が、最後まで通ることを確かめる。
+
+## 判定基準（事前固定）
+
+- 指標：テスト視点のPSNR（8 bitに丸めた描画、公式の評価）。3シーンの平均。
+- **G35a**：max(A-S32, A-S128) ≥ A0 − 0.10 dB。
+- 3つの系の3シーンが揃った時点で判定する。外れ値は除外しない。
+
+判定：
+
+- 成立 → 段階B（符号化の段）を、別のノートで事前登録する：COSAのfloatに、成立した共有MLP（2つとも成立なら平均PSNRの高いほう）を固定して入れ、描画MLPを送らない。開発用の3シーン × 3レートで、E023のO0（公式のfloat）とBD-rateで比べる。そのあと、確率モデルの共有と、特徴の典型構造の辞書（段階C）へ進む。
+- 不成立 → 「8シーンで学んだ共有の描画MLPは、Scaffold-GSの段で0.1 dBより大きく画質を落とす」と記録する。形3は閉じずに、次の形を設計する：シーンごとの小さな補正（例：共有MLPの最後の層だけをシーンごとに学んで送る、FiLM）、学習に使うシーンを増やす、幅をさらに大きくする。
+
+記述（判定に使わない）：シーンごとのPSNR・SSIM・LPIPS、anchorの数、学習の時間、A-R32との差（共有MLPを学ぶことの効果）、共有学習の各DL3DVシーンの最後のPSNR（共有MLPがそのシーンたちにどれだけ合ったか）。
+
+## 実行
+
+- 共有学習（S32 → S128）と、開発用の9 run（A-S32・A-S128・A-R32 × 3シーン）を、`gsclab.launch`経由で回す（W&Bと`runs.jsonl`）。
+- E032のプールは、いま走っているflowers λ0.002が終わったところで一時停止する（GPUのメモリの枠をE035に回すため。E032の設計は変えない。E035のあとで再開する）。
+- 各runは`GSCLAB_GPU_FRACTION`で上限をかけ、`gsclab.gpuroom`で空きを確かめてから始める。
+
+## 結果
+
+（揃ってから）
+
+<!-- results:start -->
+### 集計（`python -m gsclab.analysis.shared_render` が自動生成）
+
+開発用のシーンでのScaffold-GS 15K（テスト視点、8 bitに丸めた描画）：
+
+| シーン | 系 | PSNR | SSIM | LPIPS | anchor | A0との差（dB） | W&B |
+|---|---|---|---|---|---|---|---|
+| counter | A0 | 29.027 | 0.9104 | 0.1979 | 302688 |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ni6c6mz5) |
+| counter | A-R32 | — | — | — | — | — | |
+| counter | A-S32 | — | — | — | — | — | |
+| counter | A-S128 | — | — | — | — | — | |
+| kitchen | A0 | 30.899 | 0.9249 | 0.1296 | 347723 |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/toqvsktl) |
+| kitchen | A-R32 | — | — | — | — | — | |
+| kitchen | A-S32 | — | — | — | — | — | |
+| kitchen | A-S128 | — | — | — | — | — | |
+| bonsai | A0 | 31.712 | 0.9410 | 0.1925 | 529534 |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/392es1nf) |
+| bonsai | A-R32 | — | — | — | — | — | |
+| bonsai | A-S32 | — | — | — | — | — | |
+| bonsai | A-S128 | — | — | — | — | — | |
+
+3シーンの平均PSNR：A0 30.546
+
+- G35a：3つの系の3シーンが揃ってから（事前規則）
+<!-- results:end -->

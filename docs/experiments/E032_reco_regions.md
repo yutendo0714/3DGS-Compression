@@ -68,13 +68,14 @@
 
 - tmux `e032`：`gsclab.pool`（[`scripts/train/jobs_E032.py`](../../scripts/train/jobs_E032.py)で作るジョブのファイル、予算21.5 GB、各runのGPUメモリの見積もりはE023と同じ）。各runの後に`gsclab.analysis.reco_regions_heldout`で表を更新する。
 - GPUはほかに使っていない（E023とE029は2026-11-21に終わった）。
+- 2026-11-22 11:27の追記（一時停止）：新テーマのE035（共有の描画MLPの関門）にGPUのメモリの枠を回すため、プールが走っているflowers λ0.002の後に新しいrunを始めないようにした。残りの19 runのジョブは`scripts/train/E032.jobs.held.jsonl`に移した（設計・設定は変えていない）。E035の段階Aが終わったら、ジョブのファイルに戻してプールを再開する（`gsclab.pool scripts/train/E032.jobs.jsonl --slots 3 --budget 21.5 --after ".venv/bin/python -m gsclab.analysis.reco_regions_heldout"`、終わったrunは飛ばされる）。
 
 ## 結果
 
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.reco_regions_heldout` が自動生成。mipnerf360の開発に使っていない7シーン、seed 0）
 
-完了：OR2 0/21
+完了：OR2 1/21
 
 | シーン | λ | O3：PSNR / SSIM / LPIPS / MB | OR2：PSNR / SSIM / LPIPS / MB | サイズ OR2/O3 − 1 | ΔPSNR dB | 符号の割合（lの標準偏差：offset / Gaussのスケール / 特徴） |
 |---|---|---|---|---|---|---|
@@ -85,7 +86,7 @@
 | bonsai | 0.002 | 32.349 / 0.9369 / 0.2059 / 2.509 | — | — | — | — |
 | bonsai | 0.008 | 30.413 / 0.9014 / 0.2634 / 0.950 | — | — | — | — |
 | counter | 0.0006 | 29.834 / 0.9154 / 0.1921 / 5.580 | — | — | — | — |
-| counter | 0.002 | 29.412 / 0.9020 / 0.2186 / 3.110 | — | — | — | — |
+| counter | 0.002 | 29.412 / 0.9020 / 0.2186 / 3.110 | 29.439 / 0.9025 / 0.2172 / 3.083 | -0.87% | +0.026 | 0.41%（l の標準偏差 0.75 / 0.55 / 0.71） |
 | counter | 0.008 | 27.766 / 0.8505 / 0.2946 / 1.092 | — | — | — | — |
 | flowers | 0.0006 | 21.326 / 0.5752 / 0.3831 / 10.212 | — | — | — | — |
 | flowers | 0.002 | 21.335 / 0.5692 / 0.4015 / 4.929 | — | — | — | — |

@@ -36,9 +36,10 @@ COSA_MODULES = {
     "reco_steps2": "gsclab.models.cosa_reco_steps2",  # ReCo-S2: ReCo-S with zero-mean steps, detached head, decoder inputs (defaults = ReCo-S)
     "reco_regions": "gsclab.models.cosa_reco_regions",  # ReCo-S2, region form: zero-mean steps from sent block codes (E032; defaults = Orbit)
     "orbit_dict": "gsclab.models.cosa_orbit_dict",      # DCAE's dictionary cross-attention in the fused context (E033; defaults = Orbit)
+    "shared": "gsclab.models.cosa_shared",              # render MLPs shared across scenes, frozen, not sent (E035; defaults = official)
 }
 FLOAT_CONTAINER = {"float", "orbit", "set", "reco", "orbit_reco", "orbit_klt", "orbit_gl", "reco_steps", "prefix", "orbit_rank",
-                   "reco_steps2", "reco_regions", "orbit_dict"}
+                   "reco_steps2", "reco_regions", "orbit_dict", "shared"}
 # Scaffold-GS 15K stage: variant -> (training module, output folder below outputs/, fixed overrides)
 SCAFFOLD_MODULES = {"official": ("scaffold.train", "scaffold15k", ()),
                     "set": ("gsclab.models.scaffold_set", "scaffold15k_set", ()),                  # E014
