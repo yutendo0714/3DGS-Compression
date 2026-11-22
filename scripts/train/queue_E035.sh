@@ -2,6 +2,8 @@
 # E035 stage A (docs/experiments/E035_shared_render.md): render MLPs shared across scenes.
 # 1. learn the shared sets on 8 DL3DV scenes at once (S32, then S128; gsclab.models.scaffold_shared_pretrain);
 # 2. Scaffold-GS 15K on the development scenes with a set frozen (A-R32: a random width-32 set; A-S32; A-S128).
+#    The training images stay on the CPU (data.data_device=cpu; the official config keeps them on the GPU, about
+#    5 GB for these scenes, which the 6 GB cap does not hold). Placement only: the computation is the same.
 # One job at a time beside the other queues: each starts when its need fits next to the reservations and the GPU's
 # reported use (gsclab.gpuroom, checked twice 30 s apart), reserves it in logs/gpu_reservations/e035.json while it
 # runs, and is capped with GSCLAB_GPU_FRACTION. Resumable: gsclab.launch skips finished runs.
@@ -56,7 +58,8 @@ for arm in r32 s32 s128; do
     esac
     for scene in counter kitchen bonsai; do
         launch "${SCAFFOLD_GB}" "mipnerf360/${scene}/scaffold_${arm}" gsclab.models.scaffold_shared \
-            "${OUT}/scaffold15k_${arm}/mipnerf360/${scene}" "data.root=$(pwd)/data/mipnerf360" "data.scene=${scene}" "${extra[@]}"
+            "${OUT}/scaffold15k_${arm}/mipnerf360/${scene}" "data.root=$(pwd)/data/mipnerf360" "data.scene=${scene}" \
+            data.data_device=cpu "${extra[@]}"
     done
 done
 .venv/bin/python -m gsclab.analysis.shared_render

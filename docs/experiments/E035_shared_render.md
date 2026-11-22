@@ -72,6 +72,10 @@
 - 12:26、本番を開始した（tmux `e035`、[`scripts/train/queue_E035.sh`](../../scripts/train/queue_E035.sh)）。
 - 15:12、S32の共有学習が終わり（8シーンの平均31.00 dB、2.7時間）、S128を始めた。
 - 18:32、S128の共有学習が終わった（平均31.07 dB、3.3時間。S32より+0.08 dB）。開発用のシーンの9 run（A-R32・A-S32・A-S128 × 3シーン、各約20分）を始めた。
+- 18:48〜18:52、開発用のシーンの最初の2 run（A-R32のcounterとkitchen）が、GPUメモリの上限（6 GB）で落ちた。
+  - 原因：Scaffold-GSの設定（`data.data_device: cuda`）は、学習画像をGPUに置く。これらのシーンでは画像だけで約5 GBになる。counterは学習の終わり近く、kitchenは開始から1.5分で落ちた。
+  - 対処：キューを止め、Scaffold-GSの段の3つの系すべてで`data.data_device=cpu`にして、最初から回し直した（18:52）。画像の置き場所だけの違いで、計算は変わらない。A0（公式の段）は画像をGPUに置いて学習したrunのまま使う。
+  - 落ちたrunの出力は消した（標準出力は`logs/failed_runs/E035/`に残した。W&Bのrunは失敗として残る：[counter](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8xoo81sx)、[kitchen](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/enuwx2r5)、bonsai（止めたrun）[a5ij3bvt](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/a5ij3bvt)）。判定基準は変えていない。
 
 ## 結果
 
