@@ -14,8 +14,9 @@ coordinate; every decoded value must lie within half a quantisation step of the 
 
 Orbit-T runs (E011-E013, E018) code the folded features y·s/s0 = (f Qᵀ)·s/s0 (gsclab.models.cosa_orbit),
 KLT runs (E020) the same with Q = exp(A − Aᵀ) B, Orbit-L runs (E021) z = f (exp(G) B)ᵀ; their trained
-features are folded the same way before the comparison (step 1/s0). ReCo-S runs (gsclab.models.cosa_reco_steps)
-quantise the adapted streams with per-anchor steps 1/(s·g); g is recomputed from the trained state on the GPU.
+features are folded the same way before the comparison (step 1/s0). ReCo-S runs (gsclab.models.cosa_reco_steps, and
+ReCo-S2's gsclab.models.cosa_reco_steps2) quantise the adapted streams with per-anchor steps 1/(s·g); g is recomputed
+from the trained state on the GPU.
 
     python -m gsclab.analysis.decode_check outputs/E014/deep_blending/playroom/set_lmb0.001_canonical_seed0 ...
 """
@@ -72,7 +73,7 @@ def reco_log_steps(run: Path) -> dict:
     model.eval()
     with torch.no_grad():
         model.load_coded_model_state(model.coded_model_state())     # the fp16 networks the encoder used (COSA's compress)
-        model.construct_anchor_context()
+        model(0)                    # eval pass: the fused context, and for ReCo-S2's decoder inputs the position scaling
     return {stream: model.anchor_log_steps(stream).double().cpu().numpy() for stream in streams}
 
 

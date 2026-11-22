@@ -33,8 +33,10 @@ COSA_MODULES = {
     "reco_steps": "gsclab.models.cosa_reco_steps",  # ReCo-S: per-anchor steps from the decoded context, on any Orbit form (defaults = official)
     "prefix": "gsclab.models.cosa_prefix",          # Set-P: prefix-shaped offset mask, official renderer and decoder (defaults = official)
     "orbit_rank": "gsclab.models.cosa_orbit_rank",  # Set-R on Orbit-T: render rows by offset rank, canonical slot order (E031; defaults = Orbit's)
+    "reco_steps2": "gsclab.models.cosa_reco_steps2",  # ReCo-S2: ReCo-S with zero-mean steps, detached head, decoder inputs (defaults = ReCo-S)
 }
-FLOAT_CONTAINER = {"float", "orbit", "set", "reco", "orbit_reco", "orbit_klt", "orbit_gl", "reco_steps", "prefix", "orbit_rank"}
+FLOAT_CONTAINER = {"float", "orbit", "set", "reco", "orbit_reco", "orbit_klt", "orbit_gl", "reco_steps", "prefix", "orbit_rank",
+                   "reco_steps2"}
 # Scaffold-GS 15K stage: variant -> (training module, output folder below outputs/, fixed overrides)
 SCAFFOLD_MODULES = {"official": ("scaffold.train", "scaffold15k", ()),
                     "set": ("gsclab.models.scaffold_set", "scaffold15k_set", ()),                  # E014

@@ -2254,3 +2254,75 @@ def test_orbit_rank_switches_off_is_orbit_t():
 
     model = _orbit_rank_model(rank_renderer=False, rank_canonical_order=False)
     assert torch.equal(_orbit_rank_set(model), _orbit_rank_set(model, official=True))
+
+
+def test_reco_steps2_switches_off_are_reco_s_bit_for_bit():
+    import torch
+
+    streams = ["offset", "gaussian_scaling", "feat"]
+    orbit = {"orbit_rotation": True, "orbit_channel_steps": True}
+    old = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_reco_steps", reco_step_streams=streams, **orbit)
+    new = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_reco_steps2", reco_step_streams=streams, **orbit)
+    with torch.no_grad():
+        for p in old.reco_step_head.parameters():
+            p.normal_(0, 0.5)
+        new.load_state_dict(old.state_dict())
+    old.eval(), new.eval()
+    with torch.no_grad():
+        assert old.compress() == new.compress()
+        assert torch.equal(old._reco_log_steps, new._reco_log_steps)
+
+
+def test_reco_steps2_zero_mean_detach_and_decoder_inputs_roundtrip():
+    import torch
+    from scaffold_codec.config import TrainConfig
+
+    from gsclab.models.cosa_reco_steps2 import CompressedGaussianModel
+
+    streams = ["offset", "gaussian_scaling", "feat"]
+    orbit = {"orbit_rotation": True, "orbit_channel_steps": True}
+    # detach: the head's output carries no gradient into the context it reads
+    model = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_reco_steps2", reco_step_streams=streams,
+                                              reco_step_detach=True, **orbit)
+    fused = torch.randn(model.anchor.shape[0], model.cfg.anchor_context_channels, device="cuda", requires_grad=True)
+    out = model.reco_head_log_steps(fused)
+    assert torch.autograd.grad(out.sum(), fused, allow_unused=True)[0] is None
+    # decoder inputs + zero mean: the decoder derives the same steps; attributes within half a per-anchor step
+    model = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_reco_steps2", reco_step_streams=streams,
+                                              reco_step_zero_mean=True, reco_step_inputs="decoder", **orbit)
+    assert model.reco_step_head[0].in_features == model.cfg.anchor_context_channels + 2
+    with torch.no_grad():
+        for p in model.reco_step_head.parameters():
+            p.normal_(0, 0.5)
+        model.orbit_generator.normal_(0, 0.3)
+        model.orbit_log_channel_scale.normal_(0, 0.4)
+        model.log_offset_coding_scale.fill_(3.0)
+        model.log_gaussian_scaling_coding_scale.fill_(3.0)
+    model.eval()
+    with torch.no_grad():
+        bitstream = model.compress()
+        log_steps = model._reco_log_steps.clone()
+        assert log_steps.mean(0).abs().max() < 1e-5 and log_steps.std(0).min() > 0.05
+        y, s = model.coded_feature()
+        s0 = model.log_feat_coding_scale.exp() + 1e-8
+        folded = y * (s / s0)
+    decoded = CompressedGaussianModel(model.cfg).cuda()
+    decoded.decompress(bitstream)
+    assert torch.allclose(decoded._reco_log_steps, log_steps, atol=1e-6)
+    g, col, tol = log_steps.exp(), model.reco_step_columns, 1e-4
+    assert ((decoded.anchor_feat - folded).abs() <= 0.5 / (s0 * g[:, col["feat"], None]) + tol).all()
+    s_gs = model.log_gaussian_scaling_coding_scale.exp() + 1e-8
+    assert ((decoded.log_gaussian_scaling - model.log_gaussian_scaling).abs()
+            <= 0.5 / (s_gs * g[:, col["gaussian_scaling"], None]) + tol).all()
+    s_off = model.log_offset_coding_scale.exp() + 1e-8
+    active = model.hard_offset_mask[:, :, None].expand_as(model.offset)
+    bound = (0.5 / (s_off * g[:, col["offset"], None, None])).expand_as(model.offset)
+    assert ((decoded.offset - model.offset).abs()[active] <= bound[active] + tol).all()
+    # training: the rate and the attribute noise use the same (zero-mean) steps
+    model.train_cfg = TrainConfig()
+    model.train()
+    rate, noise = model(1)
+    g = model._reco_log_steps.exp()
+    assert torch.isfinite(rate.feat_bits) and rate.feat_bits.requires_grad
+    assert (noise[0] * g[:, col["feat"], None]).abs().max() <= 0.5 + 1e-6
+    assert model._reco_log_steps.mean(0).abs().max() < 1e-5
