@@ -91,7 +91,11 @@ def components(parts: dict[str, int]) -> dict[str, int]:
 def model_and_config_loader(run_dir: Path, int_codec: bool):
     """The model class and config loader the run was trained with (from launch.json)."""
     launch = run_dir / "launch.json"
-    module = json.loads(launch.read_text()).get("module", "") if launch.exists() else ""
+    record = json.loads(launch.read_text()) if launch.exists() else {}
+    module = record.get("module", "")
+    if module == "gsclab.models.warmstart":           # E040: the variant the warm run trained
+        from .models.warmstart import target_module
+        module = target_module(record.get("overrides", []))
     if module.startswith("gsclab.models."):
         variant = importlib.import_module(module)
         return variant.CompressedGaussianModel, variant.load_config

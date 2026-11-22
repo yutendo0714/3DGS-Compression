@@ -2720,3 +2720,89 @@ def test_orbit_slices_training_rate_reaches_the_heads_and_the_features():
     assert all(h[0].weight.grad is not None and h[0].weight.grad.abs().sum() > 0 for h in heads.heads)
     assert heads.table.grad is not None and model.anchor_feat.grad.abs().sum() > 0
     assert model.orbit_generator.grad is not None
+
+
+def _official_checkpoint(tmp_path, iteration=30000):
+    """A random official float model saved as a trained run's final.pt (30K schedule, mask finalised at 25K)."""
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from scaffold_codec.config import TrainConfig
+
+    source = _float_model_with_random_state("official")
+    train_cfg = TrainConfig()
+    train_cfg.iterations, train_cfg.offset_mask_prune_iterations = iteration, [25000]
+    source.training_setup(train_cfg)
+    path = tmp_path / "final.pt"
+    source.save_checkpoint(path, iteration)
+    return source, train_cfg, path
+
+
+def test_warmstart_continues_a_source_as_orbit_t_with_final_rates_and_the_same_coder(tmp_path):
+    import copy
+    import torch
+    from gsclab.models.warmstart import load_warm
+
+    source, train_cfg, path = _official_checkpoint(tmp_path)
+    run_cfg = copy.copy(train_cfg)
+    run_cfg.iterations = 35000                                          # the warm run continues for K = 5,000
+    orbit = _float_model_with_random_state("gsclab.models.cosa_orbit", n=120, seed=7,
+                                           orbit_rotation=True, orbit_channel_steps=True)
+    assert load_warm(orbit, path, run_cfg) == 30000
+    for name in ("anchor", "anchor_feat", "offset", "anchor_latents", "log_gaussian_scaling", "log_feat_coding_scale"):
+        assert torch.equal(getattr(orbit, name), getattr(source, name)), name
+    assert torch.equal(orbit.hard_offset_mask, source.hard_offset_mask)
+    assert not orbit.offset_mask_logits.requires_grad                      # the source's mask stays final
+    assert not orbit.orbit_generator.any() and not orbit.orbit_log_channel_scale.any()     # Q = I, unit steps
+    assert len(orbit.optimizer.state) == 0                                 # Adam starts empty
+    names = {g["name"] for g in orbit.optimizer.param_groups if any(p is orbit.orbit_generator for p in g["params"])}
+    assert names == {"codec"}
+    orbit.update_learning_rate(30001, 30001)
+    lr = {g["name"]: g["lr"] for g in orbit.optimizer.param_groups}
+    for group, final in (("offset", train_cfg.offset_lr_final), ("codec", train_cfg.codec_lr_final),
+                         ("anchor_latent", train_cfg.anchor_latent_lr_final), ("feat", train_cfg.feat_lr_final),
+                         ("mlp_color", train_cfg.mlp_color_lr_final)):
+        assert abs(lr[group] - final) <= 1e-9 * max(final, 1e-12) + 1e-15, group
+    orbit.update_learning_rate(35000, 35000)
+    assert {g["name"]: g["lr"] for g in orbit.optimizer.param_groups} == lr     # flat to the end of the run
+    source.eval(), orbit.eval()
+    with torch.no_grad():
+        assert orbit.compress() == source.compress()                        # K = 0 reproduces the source bit for bit
+
+
+def test_warmstart_keeps_the_initial_values_of_parameters_the_source_lacks(tmp_path):
+    import torch
+    from gsclab.models.warmstart import load_warm
+
+    source, train_cfg, path = _official_checkpoint(tmp_path)
+    model = _float_model_with_random_state("gsclab.models.cosa_orbit_dict", n=120, seed=3, dict_entries=16,
+                                           orbit_rotation=True, orbit_channel_steps=True)
+    initial = {n: p.detach().clone() for n, p in model.named_parameters() if n.startswith("dict_")}
+    assert initial and load_warm(model, path, train_cfg) == 30000
+    for name, value in initial.items():
+        assert torch.equal(dict(model.named_parameters())[name], value), name
+    assert torch.equal(model.anchor_feat, source.anchor_feat)
+    head, source_head = model.feat_context_entropy[-1], source.feat_context_entropy[-1]
+    assert torch.equal(head.weight, source_head.weight)
+
+
+def test_warm_runs_resolve_the_variant_they_trained(tmp_path):
+    import json
+    from gsclab.bitstream import ensure_cosa_importable, model_and_config_loader
+    from gsclab.models.warmstart import split_warm
+
+    ensure_cosa_importable()
+    import gsclab.models.cosa_orbit as orbit
+    from scaffold_codec import CompressedGaussianModel as Official
+
+    assert split_warm(["c.yaml", "warm.module=m", "a=1", "warm.iterations=5"]) == (
+        {"module": "m", "iterations": "5"}, ["c.yaml", "a=1"])
+    run = tmp_path / "run"
+    run.mkdir()
+    launch = {"module": "gsclab.models.warmstart",
+              "overrides": ["warm.module=gsclab.models.cosa_orbit", "warm.source=x", "warm.iterations=5"]}
+    (run / "launch.json").write_text(json.dumps(launch))
+    assert model_and_config_loader(run, int_codec=False) == (orbit.CompressedGaussianModel, orbit.load_config)
+    launch["overrides"][0] = "warm.module=scaffold_codec.train"
+    (run / "launch.json").write_text(json.dumps(launch))
+    assert model_and_config_loader(run, int_codec=False)[0] is Official
