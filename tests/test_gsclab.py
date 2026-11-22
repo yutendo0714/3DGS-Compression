@@ -2409,3 +2409,49 @@ def test_reco_regions_training_charges_the_codes_and_shares_the_noise():
     rate_grad = model.reco_step_codes.grad.clone()
     sum(n.square().sum() for n in noise if n is not None and n.requires_grad).backward()
     assert not torch.equal(model.reco_step_codes.grad, rate_grad)          # the distortion reaches the codes too
+
+
+def test_orbit_dict_off_is_orbit_t_and_on_round_trips_with_the_dictionary_context():
+    import torch
+    from gsclab.bitstream import components, ensure_cosa_importable, ledger
+
+    ensure_cosa_importable()
+    from gsclab.models.cosa_orbit_dict import CompressedGaussianModel
+
+    orbit = {"orbit_rotation": True, "orbit_channel_steps": True}
+    base = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_orbit_gl", **orbit)
+    off = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_orbit_dict", **orbit)
+    with torch.no_grad():
+        off.load_state_dict(base.state_dict())
+    base.eval(), off.eval()
+    with torch.no_grad():
+        assert base.compress() == off.compress()
+    # on: the dictionary changes the attribute priors; the decoder rebuilds the same context and attributes
+    model = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_orbit_dict", dict_entries=16, **orbit)
+    with torch.no_grad():
+        for p in model.dict_ffn.parameters():
+            p.normal_(0, 0.3)
+        model.orbit_generator.normal_(0, 0.3)
+    model.eval()
+    with torch.no_grad():
+        context = model.construct_anchor_context()[0]
+        attention = model.dict_last_attention
+        assert torch.allclose(attention.sum(1), torch.ones(len(attention), device="cuda"))
+        last = model.dict_ffn[-1]
+        saved = [last.weight.clone(), last.bias.clone()]
+        last.weight.zero_(), last.bias.zero_()
+        plain = model.construct_anchor_context()[0]                 # the same pass without the dictionary's output
+        last.weight.copy_(saved[0]), last.bias.copy_(saved[1])
+        assert (context - plain).abs().max() > 1e-3
+        bitstream = model.compress()
+    decoded = CompressedGaussianModel(model.cfg).cuda()
+    decoded.decompress(bitstream)
+    s_gs = model.log_gaussian_scaling_coding_scale.exp() + 1e-8
+    assert ((decoded.log_gaussian_scaling - model.log_gaussian_scaling).abs() <= 0.5 / s_gs + 1e-4).all()
+    s_off = model.log_offset_coding_scale.exp() + 1e-8
+    active = model.hard_offset_mask[:, :, None].expand_as(model.offset)
+    assert ((decoded.offset - model.offset).abs()[active] <= 0.5 / s_off + 1e-4).all()
+    parts = ledger(bitstream, decoded)
+    assert sum(components(parts).values()) == len(bitstream)
+    n_dict = sum(p.numel() for n, p in model.named_parameters() if n.startswith("dict_"))
+    assert parts["entropy_model"] - ledger(base.compress(), base)["entropy_model"] == 2 * n_dict   # sent in fp16

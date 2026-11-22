@@ -35,9 +35,10 @@ COSA_MODULES = {
     "orbit_rank": "gsclab.models.cosa_orbit_rank",  # Set-R on Orbit-T: render rows by offset rank, canonical slot order (E031; defaults = Orbit's)
     "reco_steps2": "gsclab.models.cosa_reco_steps2",  # ReCo-S2: ReCo-S with zero-mean steps, detached head, decoder inputs (defaults = ReCo-S)
     "reco_regions": "gsclab.models.cosa_reco_regions",  # ReCo-S2, region form: zero-mean steps from sent block codes (E032; defaults = Orbit)
+    "orbit_dict": "gsclab.models.cosa_orbit_dict",      # DCAE's dictionary cross-attention in the fused context (E033; defaults = Orbit)
 }
 FLOAT_CONTAINER = {"float", "orbit", "set", "reco", "orbit_reco", "orbit_klt", "orbit_gl", "reco_steps", "prefix", "orbit_rank",
-                   "reco_steps2", "reco_regions"}
+                   "reco_steps2", "reco_regions", "orbit_dict"}
 # Scaffold-GS 15K stage: variant -> (training module, output folder below outputs/, fixed overrides)
 SCAFFOLD_MODULES = {"official": ("scaffold.train", "scaffold15k", ()),
                     "set": ("gsclab.models.scaffold_set", "scaffold15k_set", ()),                  # E014
