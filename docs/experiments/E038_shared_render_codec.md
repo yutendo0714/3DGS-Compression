@@ -40,3 +40,7 @@
 ## 結果
 
 （揃ってから）
+
+<!-- results:start -->
+（runがまだない）
+<!-- results:end -->
