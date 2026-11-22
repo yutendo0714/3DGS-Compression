@@ -78,6 +78,12 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.shared_render` が自動生成）
 
+共有学習（DL3DVの8シーン、各シーンの最後のテストPSNR）：
+
+| 共有MLP | 平均PSNR | シーンごとのPSNR | 学習（時間） |
+|---|---|---|---|
+| S32 | 30.997 | 36.06 / 31.09 / 33.02 / 30.12 / 30.30 / 30.76 / 27.01 / 29.63 | 2.68 |
+
 開発用のシーンでのScaffold-GS 15K（テスト視点、8 bitに丸めた描画）：
 
 | シーン | 系 | PSNR | SSIM | LPIPS | anchor | A0との差（dB） | W&B |
