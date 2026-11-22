@@ -68,7 +68,7 @@
 
 - tmux `e032`：`gsclab.pool`（[`scripts/train/jobs_E032.py`](../../scripts/train/jobs_E032.py)で作るジョブのファイル、予算21.5 GB、各runのGPUメモリの見積もりはE023と同じ）。各runの後に`gsclab.analysis.reco_regions_heldout`で表を更新する。
 - GPUはほかに使っていない（E023とE029は2026-11-21に終わった）。
-- 2026-11-22 11:27の追記（一時停止）：新テーマのE035（共有の描画MLPの関門）にGPUのメモリの枠を回すため、プールが走っているflowers λ0.002の後に新しいrunを始めないようにした。残りの19 runのジョブは`scripts/train/E032.jobs.held.jsonl`に移した（設計・設定は変えていない）。E035の段階Aが終わったら、ジョブのファイルに戻してプールを再開する（`gsclab.pool scripts/train/E032.jobs.jsonl --slots 3 --budget 21.5 --after ".venv/bin/python -m gsclab.analysis.reco_regions_heldout"`、終わったrunは飛ばされる）。
+- 2026-11-22 11:27の追記（一時停止）：新テーマのE035（共有の描画MLPの関門）にGPUのメモリの枠を回すため、プールが走っているflowers λ0.002の後に新しいrunを始めないようにした。残りの19 runのジョブは`scripts/train/E032.jobs.held.jsonl`に移した（設計・設定は変えていない）。再開は、新テーマの予備実験（E033・E035・E037・E038・E039）が使う枠が空いたところで、ジョブのファイルに戻してプールを再開する（2026-11-22 14:40に、E035の段階Aの後から、この順に改めた）（`gsclab.pool scripts/train/E032.jobs.jsonl --slots 3 --budget 21.5 --after ".venv/bin/python -m gsclab.analysis.reco_regions_heldout"`、終わったrunは飛ばされる）。
 
 ## 結果
 
