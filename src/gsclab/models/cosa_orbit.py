@@ -18,6 +18,7 @@ decoder are used unchanged and nothing extra is transmitted
 that training continues from the unfolded state.
 """
 import math
+import os
 import sys
 from dataclasses import dataclass, field
 
@@ -147,5 +148,15 @@ class CompressedGaussianModel(FloatModel):
                     tensor.copy_(value)
 
 
+def main(argv=None):
+    """Train (scaffold_codec.train's main) with this model; GSCLAB_GPU_FRACTION caps the process's GPU memory."""
+    if argv is not None:
+        sys.argv = [sys.argv[0], *argv]
+    fraction = os.environ.get("GSCLAB_GPU_FRACTION")
+    if fraction:
+        torch.cuda.set_per_process_memory_fraction(float(fraction))
+    return train_main(CompressedGaussianModel, load_config)
+
+
 if __name__ == "__main__":
-    sys.exit(train_main(CompressedGaussianModel, load_config))
+    sys.exit(main())

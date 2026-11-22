@@ -1,0 +1,45 @@
+# E039：新テーマの予備実験の物差しの誤差 — 開発用の3シーンで、O3（Orbit-T）をseedだけ変えて学習し直す（記述のみ、判定なし）
+
+- 作成：2026-11-22 13:39（目的と測り方は結果を見る前に固定） / 状態：事前登録
+- 位置付け：
+  - 新テーマの予備実験（[E033](E033_dict_context.md)・[E037](E037_feature_slices.md)・[E038](E038_shared_render_codec.md)）は、どれも開発用の3シーン（counter・kitchen・bonsai）× 3レート × seed 0で、E023のO3（seed 0）と比べ、3シーンの平均曲線のBD-rateで−1%などの基準で判定する。
+  - seedだけを変えた差は小さくない。[E013](E013_orbit_g3.md)の2 seed（garden・room・drjohnson）では、同じ系・同じλのseed 0とseed 1の差は、PSNRで±0.03〜0.08 dB（最大0.22 dB）、サイズで±0.2〜3%だった。0.05 dBは、この範囲の傾きで約3%のレートにあたる。
+  - E033の最初の点（counter λ0.002、OD vs O3：サイズ−0.70%、PSNR +0.055 dB）も、この範囲に入る。
+  - 予備実験の判定基準は変えない（事前登録のまま）。この実験は、同じ物差しで「何も変えないときの差」（O3 seed 1 vs O3 seed 0のBD-rate）を測り、予備実験の数字を読むときの参照にする。
+- 判定はしない（記述のみ）。
+
+## 方法
+
+- 系：O3（E023と同じ設定：`gsclab.models.cosa_orbit`、`model.orbit_rotation=true model.orbit_channel_steps=true`）、**seed 1**。
+- シーン：counter・kitchen・bonsai。λ = 0.0006、0.002、0.008。9 run。公式のScaffold-GS 15K（seed 0のもの）から始める（E023と同じ。seedは符号化の段だけ変わる）。
+- 測るもの：
+  - O3 seed 1 vs O3 seed 0の、3シーンの平均曲線のBD-rate（PSNR・SSIM・LPIPS）と、シーンごとのBD-rate。予備実験のBD-rateと同じ関数で計算する。
+  - 同じλでの、サイズとPSNRの差。
+  - あわせて、予備実験の系がseed 0と比べてどれだけ動いたかを、このnullの差の大きさと並べて書く（それぞれのノートの記述の欄）。
+
+## 実行
+
+- E033のキューが終わった後に、同じGPUの枠で1本ずつ回す（`scripts/train/queue_E039.sh`。`gsclab.gpuroom`で空きを確かめて予約し、`GSCLAB_GPU_FRACTION`で上限をかける）。
+
+## 結果
+
+（揃ってから）
+
+<!-- results:start -->
+### 集計（`python -m gsclab.analysis.o3_seed_reference` が自動生成。O3 seed 1：0/9 run）
+
+| シーン | λ | seed 0：PSNR / MB | seed 1：PSNR / MB | サイズ s1/s0 − 1 | ΔPSNR dB |
+|---|---|---|---|---|---|
+| counter | 0.0006 | 29.834 / 5.580 | — | — | — |
+| counter | 0.002 | 29.412 / 3.110 | — | — | — |
+| counter | 0.008 | 27.766 / 1.092 | — | — | — |
+| kitchen | 0.0006 | 31.788 / 5.985 | — | — | — |
+| kitchen | 0.002 | 31.180 / 2.955 | — | — | — |
+| kitchen | 0.008 | 29.370 / 0.978 | — | — | — |
+| bonsai | 0.0006 | 33.015 / 4.875 | — | — | — |
+| bonsai | 0.002 | 32.349 / 2.509 | — | — | — |
+| bonsai | 0.008 | 30.413 / 0.950 | — | — | — |
+
+- BD-rate：9 runが揃ってから
+
+<!-- results:end -->
