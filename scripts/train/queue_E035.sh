@@ -25,7 +25,7 @@ launch() {   # launch <gb> <name> <module> <output> [overrides...]
     [[ -f "${output}/results.json" ]] && return 0
     reserve "${gb}"
     echo "[$(date -u +%FT%T)] E035 ${name} starts (reserved ${gb} GB)"
-    GSCLAB_GPU_FRACTION=$(fraction "${gb}") .venv/bin/python -m gsclab.launch --exp E035 --name "${name}" \
+    OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 GSCLAB_GPU_FRACTION=$(fraction "${gb}") .venv/bin/python -m gsclab.launch --exp E035 --name "${name}" \
         --module "${module}" --config config/scaffold15k_mipnerf360.yaml --output "${output}" --job-type scaffold \
         --tags "e035,shared-render" --no-ledger -- "$@" \
         || echo "[$(date -u +%FT%T)] E035 ${name} failed"
@@ -40,13 +40,13 @@ SCENES+=",${DL3DV}/a9b62a7796b03c591b1cf55f4dcd7b26e39853eb4ab9c1ea7143785a269fe
 SCENES+=",${DL3DV}/bc292846ddda1896ed49dca9adb6d12b997a84846b53e4b4d13d150dbd4ae123"
 SCENES+=",${DL3DV}/bd0f9df661fc4a9fb14fa4283c929030ecf92bda6e774ea679f7c3298158970e"
 SCENES+=",${DL3DV}/c54e29f37afa1e39674e91579ec6738eb24ca300acc7c50b5ab02b0f626d8569]"
-PRETRAIN_GB=${PRETRAIN_GB:-8.0}
+PRETRAIN_GB=${PRETRAIN_GB:-9.0}
 SCAFFOLD_GB=${SCAFFOLD_GB:-6.0}
 OUT=outputs/E035
 
 for hidden in 32 128; do
     launch "${PRETRAIN_GB}" "shared/s${hidden}" gsclab.models.scaffold_shared_pretrain "${OUT}/shared/s${hidden}" \
-        model.physical_voxel_size=0 "pretrain.scenes=${SCENES}" "pretrain.hidden=${hidden}"
+        model.physical_voxel_size=0.0 "pretrain.scenes=${SCENES}" "pretrain.hidden=${hidden}"
 done
 for arm in r32 s32 s128; do
     case ${arm} in
