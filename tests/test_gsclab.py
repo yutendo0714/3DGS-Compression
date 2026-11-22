@@ -2638,3 +2638,85 @@ def test_shape_tables_save_on_non_gaussian_symbols_and_not_on_gaussian_ones():
             assert abs(table / reference - 1) < 0.002 and abs(refit / reference - 1) < 0.002
     high = np.full(n, st.table_levels() + 3)                     # a level above the tabled ones keeps b0
     assert st.table_bits(gauss, high, b0, st.counts([(gauss, high, b0)])) == float(b0.sum())
+
+
+def test_orbit_slices_off_is_orbit_t_bit_for_bit():
+    import torch
+
+    orbit = {"orbit_rotation": True, "orbit_channel_steps": True}
+    base = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_orbit_gl", **orbit)
+    off = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_orbit_slices", **orbit)
+    with torch.no_grad():
+        off.load_state_dict(base.state_dict())
+        base.orbit_generator.normal_(0, 0.2), base.orbit_log_channel_scale.normal_(0, 0.3)
+        off.orbit_generator.copy_(base.orbit_generator), off.orbit_log_channel_scale.copy_(base.orbit_log_channel_scale)
+    base.eval(), off.eval()
+    with torch.no_grad():
+        assert base.compress() == off.compress()
+
+
+def _orbit_slices_model(**cfg):
+    import torch
+
+    orbit = {"orbit_rotation": True, "orbit_channel_steps": True}
+    model = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_orbit_slices", feat_slices=4, **orbit, **cfg)
+    with torch.no_grad():
+        for p in model.feat_slice_entropy.parameters():
+            p.add_(torch.randn_like(p) * 0.2)                    # heads that read the slices before them
+        model.orbit_generator.normal_(0, 0.2)
+        model.orbit_log_channel_scale.normal_(0, 0.3)
+    return model
+
+
+def test_orbit_slices_round_trip_slice_by_slice_with_and_without_the_dictionary():
+    import torch
+    from gsclab.bitstream import components, ledger
+
+    from gsclab.models.cosa_orbit_slices import CompressedGaussianModel
+
+    for entries in (0, 16):
+        model = _orbit_slices_model(slice_dict_entries=entries)
+        model.eval()
+        heads = model.feat_slice_entropy
+        with torch.no_grad():
+            context = model.construct_anchor_context()[0]
+            y = model.anchor_feat @ model.orbit_q().T
+            m1, _ = heads.predict(1, context, [y[:, heads.columns(0)]])
+            m1b, _ = heads.predict(1, context, [y[:, heads.columns(0)] + 1.0])
+            assert (m1 - m1b).abs().max() > 1e-3                 # slice 1 reads slice 0
+            s0 = model.log_feat_coding_scale.exp() + 1e-8
+            folded = y * (model.feat_coding_scales() / s0)
+            before = [t.detach().clone() for t in model.folded_tensors()]
+            bitstream = model.compress()
+            assert all(torch.equal(a, b) for a, b in zip(before, model.folded_tensors()))   # the fold is undone
+        decoded = CompressedGaussianModel(model.cfg).cuda()
+        decoded.decompress(bitstream)
+        assert ((decoded.anchor_feat - folded).abs() <= 0.5 / s0 + 1e-4).all()
+        parts = ledger(bitstream, decoded)
+        assert sum(components(parts).values()) == len(bitstream)
+        n_slices = sum(p.numel() for p in model.feat_slice_entropy.parameters())
+        base = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_orbit_gl", orbit_rotation=True,
+                                                 orbit_channel_steps=True)
+        base.eval()
+        with torch.no_grad():
+            base_parts = ledger(base.compress(), base)
+        n_head = sum(p.numel() for p in base.feat_context_entropy.parameters())
+        assert parts["entropy_model"] - base_parts["entropy_model"] == 2 * (n_slices - n_head)   # fp16, head replaced
+        if entries:
+            assert torch.allclose(heads.last_attention.sum(1), torch.ones(len(heads.last_attention), device="cuda"))
+
+
+def test_orbit_slices_training_rate_reaches_the_heads_and_the_features():
+    import torch
+    from scaffold_codec.config import TrainConfig
+
+    model = _orbit_slices_model(slice_dict_entries=8)
+    model.train_cfg = TrainConfig()
+    model.train()
+    rate, noise = model(1)
+    assert torch.isfinite(rate.feat_bits) and float(rate.feat_bits.detach()) > 0
+    rate.feat_bits.backward()
+    heads = model.feat_slice_entropy
+    assert all(h[0].weight.grad is not None and h[0].weight.grad.abs().sum() > 0 for h in heads.heads)
+    assert heads.table.grad is not None and model.anchor_feat.grad.abs().sum() > 0
+    assert model.orbit_generator.grad is not None
