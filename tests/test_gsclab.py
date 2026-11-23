@@ -2179,6 +2179,45 @@ def test_gpuroom_counts_the_reservations_of_live_long_jobs_only(tmp_path):
     assert gpuroom.external(tmp_path / "missing") == 0.0
 
 
+def test_gpuroom_serves_queues_in_their_order_while_others_wait_or_are_between_jobs(tmp_path):
+    import os
+
+    from gsclab import gpuroom
+
+    me = os.getpid()
+    (tmp_path / "e041.json").write_text(json.dumps({"pid": me, "gb": 6.0}))       # running
+    (tmp_path / "e042.json").write_text(json.dumps({"pid": me, "gb": 9.0}))
+    ranking = ["e033", "e042", "e041", "e037"]
+    running = {"e033": 50.0, "e037": 60.0, "e041": 10.0, "e042": 20.0}
+    held = gpuroom.external(tmp_path)                                               # 15 GB
+    # no order: the budget alone decides (as before)
+    assert gpuroom.decide("e037", 6.0, held, 10.0, 21.5, tmp_path, [], running, 1000.0) == (True, {})
+    # e033 (first) is waiting for 9.6 GB: e037 (later) may not take the room it would need
+    assert not gpuroom.decide("e033", 9.6, held, 10.0, 21.5, tmp_path, ranking, running, 1000.0)[0]
+    ok, ahead = gpuroom.decide("e037", 6.0, held, 10.0, 21.5, tmp_path, ranking, running, 1010.0)
+    assert not ok and ahead == {"e033": 9.6}
+    assert gpuroom.decide(None, 1.0, held, 10.0, 21.5, tmp_path, ranking, running, 1020.0) == (True, {})  # a probe
+    # e033 gets its room once e042 is gone; it is then between two jobs (granted since its script started)
+    (tmp_path / "e042.json").unlink()
+    assert gpuroom.decide("e033", 9.6, 6.0, 5.0, 21.5, tmp_path, ranking, running, 1100.0) == (True, {})
+    ok, ahead = gpuroom.decide("e037", 6.0, 6.0, 5.0, 21.5, tmp_path, ranking, running, 1200.0)
+    assert not ok and ahead == {"e033": 9.6}                       # 6 + 6 + 9.6 > 21.5: e033 would not fit
+    assert gpuroom.decide("e037", 5.0, 6.0, 5.0, 21.5, tmp_path, ranking, running, 1210.0)[0]   # it still fits
+    # a refusal older than ten minutes is no longer a claim; a grant before the script (re)started is none
+    (tmp_path / "e033.json").write_text(json.dumps({"pid": me, "gb": 9.6}))
+    assert gpuroom.decide("e033", 1.0, 15.6, 5.0, 21.5, tmp_path, ranking, running, 1300.0)[0] is True
+    (tmp_path / "e033.json").unlink()
+    assert not gpuroom.decide("e042", 15.0, 6.0, 5.0, 21.5, tmp_path, ranking, running, 1400.0)[0]
+    assert gpuroom.decide("e037", 6.0, 6.0, 5.0, 21.5, tmp_path, ranking, {**running, "e033": 1350.0,
+                                                                            "e042": 1500.0}, 1500.0)[0] is False
+    assert gpuroom.decide("e037", 6.0, 6.0, 5.0, 21.5, tmp_path, ranking, {**running, "e033": 1350.0},
+                          1400.0 + gpuroom.WAITING_S + 1)[0]
+    # names and the order file
+    (tmp_path / "order.txt").write_text("# first served first\nE033\n\ne042  # form 3\n")
+    assert gpuroom.order(tmp_path / "order.txt") == ["e033", "e042"] and gpuroom.order(tmp_path / "none") == []
+    assert gpuroom.caller_queue(1) is None and gpuroom.QUEUE_SCRIPT.search("bash scripts/train/queue_E037.sh")
+
+
 def _orbit_rank_model(n=64, **switches):
     import torch
 
