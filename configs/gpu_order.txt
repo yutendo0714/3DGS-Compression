@@ -7,11 +7,15 @@
 # dictionary's effect; PD's seed 1, E043 part a; O3's seed 1, E039), after E033 which is finishing; then the
 # foundation, form 3 (E042, E038, their seed 1 and O0's in E043 part b, then E044); then the per-scene
 # dictionaries compared against (E037, then E043 part c with E033's and E037's seed 1).
+# 2026-11-23 16:32: E047 (the decoded anchors' neighbourhood as a common-space query, with a dictionary of typical
+# local structures) joins the axis's group after E039: part a (trial, GD) then part b (GM, G).
 e033
 e041
 e045
 e043a
 e039
+e047a
+e047b
 e042
 e038
 e043b

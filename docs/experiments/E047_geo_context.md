@@ -1,0 +1,134 @@
+# E047：外部の辞書を、どのシーンでも意味が同じ量で問い合わせる — 復号済みのanchorの並びと、典型的な局所構造の辞書（G・GM・GD、2 seed）
+
+- 作成：2026-11-23 16:32（E041の共有の部品を学ぶ段の結果を見てから。目的・仮説・判定基準は結果を見る前に固定） / 状態：事前登録
+- 位置付け：
+  - 新テーマの軸（DCAEのように、外部の辞書を符号器と復号器に持たせ、コンテクストモデルを豊かにする）。肝は、辞書の問い合わせとその出力を、シーンをまたいで意味が同じ空間に置くこと（§7の整理、2026-11-22 11:35）。
+  - E033・E041の辞書は、COSAの文脈c（座標のMLPとシーンごとのlatent）で問い合わせる。cの意味はシーンごとに違う。E041は、共有の確率モデルそのものを写す先の空間にした（シーンの属性が、共有の分布に合わせて作られる形）。
+  - [E033](E033_dict_context.md)（シーンごとの辞書を融合した文脈に入れる）は、seed 0でH33成立（PSNRのBD-rate −3.30%）。ただし得はcounterのλ0.008の1点に大きく寄り（O3がE023で公式から外れた点）、点ごとの特徴のstreamの差は、latentのチャネルの潰れ方の差とそろって動いた。辞書の項は文脈cの関数なので、新しい情報は足さない。この実験の問い合わせ（復号済みのanchorの並び）は、cの座標の層が各anchor自身の位置からは作りにくい、まわりの形の情報を持つ（下の下調べのR²）。
+  - [E041](E041_shared_prior.md)の学ぶ段（2026-11-23 16:16に終わった）：DL3DVの6シーンで学んだ共有の辞書（128項目）は潰れなかった（各シーンの実質の項目は14.0〜72.4）。シーンをまたいで一部の項目を共通に使った（6シーンを合わせた実質の項目58.9、6シーンすべてが使う項目11）。この実験の辞書も同じ大きさで、同じ手順で学ぶ。
+  - この実験は、問い合わせの空間そのものを、どのシーンでも意味が同じ量にする：復号済みのanchorの並び。COSAは、属性より先に、anchorの格子の座標を損失なしで符号化する。符号器と復号器は、属性を符号化する前に、同じanchorの集合を持つ。COSAの確率モデルは、各anchor自身の位置（滑らかな座標のMLP）しか見ず、まわりのanchorの形を使っていない。
+  - 記述子（[`gsclab.models.anchor_geometry`](../../src/gsclab/models/anchor_geometry.py)）：シーンのanchorの間隔（最も近いanchorまでの距離の中央値）を単位にし、5つの尺度で、まわりのanchorの数・分布の広がりの3つの固有値・重心までの距離を測る（25個の数）。向きによらず、anchorの順番によらない（整数のモーメントで、復号器も同じ値を作る）。
+  - 文献（[2026-11-23_geometry_context.md](../literature/2026-11-23_geometry_context.md)）：
+    - LG-HCC（3DGS、Scaffold-GSの上）：近傍のanchorの相対位置を確率モデルに入れる部品で、Deep Blendingのサイズが−4.8%（+0.10 dB）。部品はシーンごとに学んで送り、近傍の復号済みの属性も読む。
+    - DALD-PCAC（点群の属性の可逆圧縮）：最近傍の間隔で正規化した局所の記述子を、データセットで1回学び、学習に使っていない点群に使う。G-PCC比で約9〜15%。
+    - この実験は、復号済みの位置だけから作る記述子を、シーンごとに学ぶ（G）か、シーンをまたいで学んで送らない（GM・GD）かを比べる。
+  - E034（学習なしの調査）では、近傍の文脈（V3）と2パス（V4）は、学習済みの属性に後から足すと、どちらもファイルの約0.35%だった。学習の中で属性が作り直される分は、学習のrunでしか測れない。
+  - 下調べ（判定に使わない。学習なしの調べは学習の結果を予測しない、E034・E036・E040）：counter λ0.002のO3の復号済みanchorで、小さなMLPが説明できる分散（R²）は、log位置スケールで位置だけ0.31・記述子0.54、Gaussのスケールで0.48・0.65、offsetの広がりで0.06・0.08（[`geo_information`](../../src/gsclab/probes/geo_information.py)）。記述子は、anchorの大きさの情報を持つ。
+- 開発用のシーン：counter・kitchen・bonsai（§7）。
+
+## 方法
+
+### モデル（[`gsclab.models.cosa_orbit_geo`](../../src/gsclab/models/cosa_orbit_geo.py)、土台はO3＝Orbit-T）
+
+- COSAの座標の文脈を、g = 座標の層(xyz) + P(e′)にする。
+  - e = E(記述子)：幾何の符号器（25 → 32 → 32、GELU）。
+  - 辞書のブロック（GDだけ）：e′ = e + FFN(softmax(e W_Q (D W_K)ᵀ / τ) D)。D は128 × 32、FFNの幅64、FFNの最後の層は0から始める（DCAEと同じ形、E033・E041と同じ大きさ）。
+  - P（32 → 24）：シーンごとの写像。gの空間（シーンごとに学ばれる）に、共通の空間の量を写す。0から始めるので、学習はO3から始まる。
+  - gは、latentの確率モデルと、latentと融合した後のすべての属性の確率モデルに入る。
+- 記述子は、anchorの集合が変わるたび（読み込み、maskの確定、復号）に、格子の座標から作り直す。
+- 系：
+
+  | 系 | 中身 | 送る重み | run |
+  |---|---|---|---|
+  | O3 | Orbit-T | — | E023（seed 0）、[E039](E039_o3_seed_reference.md)（seed 1） |
+  | **G** | O3 ＋ シーンごとに学ぶ幾何の符号器とP（辞書なし） | 2,680個（5,360 B） | 新規 18 run |
+  | **GM** | O3 ＋ DL3DVで学んだ幾何の符号器（固定、送らない）＋ シーンごとのP | 792個（1,584 B） | 新規：学ぶ段1回 ＋ 18 run |
+  | **GD** | O3 ＋ DL3DVで学んだ幾何の符号器と辞書（固定、送らない、12,225個）＋ シーンごとのP | 792個（1,584 B） | 新規：学ぶ段1回 ＋ 18 run |
+
+### 共有の部品を学ぶ（[`gsclab.models.cosa_geo_pretrain`](../../src/gsclab/models/cosa_geo_pretrain.py)）
+
+- E041と同じ手順（[`cosa_prior_pretrain`](../../src/gsclab/models/cosa_prior_pretrain.py)の繰り返しをそのまま使う）。DL3DVの同じ6シーン、E041が学んだ公式のScaffold-GS 15K、同じλの割り当て、30,000回、seed 0。
+- 違い：各シーンはO3（Orbit-T）で、COSAの確率モデルはすべてシーンごと。共有するのは、幾何の符号器（GM）、または幾何の符号器と辞書（GD）だけ。各シーンは自分のPを持つ。
+- 学ぶ段は、GM6・GD6それぞれseed 0の1回（E041・E045と同じ）。開発用のrunのseedは、符号化の段だけを変える。
+
+## 判定基準（事前固定）
+
+- 指標：実bitstreamのサイズと、テスト視点のPSNR・SSIM・LPIPS。3シーンの平均曲線どうしのBD-rate（PCHIP、共通区間）。2 seedの平均曲線で判定する（§6）。
+- **H47**（主）：GD vs O3で、PSNRのBD-rate ≤ −1%、かつSSIM・LPIPSのBD-rate ≤ 0。
+- **H47-D**（辞書の効き目）：GD vs GMで、PSNRのBD-rate ≤ −0.5%、かつSSIM・LPIPSのBD-rate ≤ 0。
+- **H47-G**（復号済みの並びの効き目）：G vs O3で、PSNRのBD-rate ≤ −1%、かつSSIM・LPIPSのBD-rate ≤ 0。
+- 判定は、比べる系の18 runずつが揃った時点で行う。外れ値は除外しない。
+
+記述（判定に使わない）：GM vs G（共有して送らないことと、シーンごとに学ぶこと）、GM vs O3、seedごと・シーンごとのBD-rate、streamごとのバイト、latentのチャネルの使い方、辞書の使われ方（[`dict_usage`](../../src/gsclab/probes/dict_usage.py)、GDの開発用のrunと、GD6の学ぶ段の各シーン）とシーンをまたいだ使われ方（GD6の6シーン、[`dictionary_use`](../../src/gsclab/analysis/dictionary_use.py)）、学ぶ段のDL3DVの各シーンの結果。
+
+## 実行
+
+- 試運転（判定に使わない）：[`scripts/train/trial_E047.sh`](../../scripts/train/trial_E047.sh)。解像度1/4・600回で、counterのG、DL3DVの2シーンでのGDの学ぶ段、counterのGD。台帳（成分の合計が`scene.bin`の実バイトと一致）と`decode_check`を確かめる。
+- キューは2つに分ける（[`scripts/train/run_E047.sh`](../../scripts/train/run_E047.sh)を読み込む）：
+  - tmux `e047a`、[`queue_E047a.sh`](../../scripts/train/queue_E047a.sh)：試運転 → GD6の学ぶ段 → GDの18 run。
+  - tmux `e047b`、[`queue_E047b.sh`](../../scripts/train/queue_E047b.sh)：試運転が通るまでGPUを求めない → GM6の学ぶ段 → GMの18 run → Gの18 run。
+  - runの順：seed 0の9 run（λ0.002・0.008・0.0006 × counter・kitchen・bonsai）→ seed 1の9 run。
+  - GPUの予約：学ぶ段は7.0 GB（落ちたら9.0 GB。E041の学ぶ段の最大は4.9 GiB）。開発用のrunはO3の見込みの値（counter 7.8・kitchen 9.0・bonsai 9.6 GB、落ちたら1.5 GB足す）。`dict_usage`は1.5 GB。
+  - GPUの順番（[`configs/gpu_order.txt`](../../configs/gpu_order.txt)）：軸の組の最後（E039の次）に、e047a・e047bの順で入れる。
+- 集計：[`gsclab.analysis.geo_context`](../../src/gsclab/analysis/geo_context.py)（キューが各runの後に更新する）。G・GM・GDのrunの場所は[`two_seeds`](../../src/gsclab/analysis/two_seeds.py)に登録する。
+
+## 経過（記述。判定は、比べる系の18 runずつが揃ってから）
+
+- 2026-11-23 16:32、事前登録した。
+
+## 結果
+
+<!-- results:start -->
+### 集計（`python -m gsclab.analysis.geo_context` が自動生成。開発用の3シーン × 3レート × 2 seed）
+
+BD-rate（runの数：O3 seed 0：9/9、O3 seed 1：0/9、G seed 0：0/9、G seed 1：0/9、GM seed 0：0/9、GM seed 1：0/9、GD seed 0：0/9、GD seed 1：0/9）：
+
+| 比較 | seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | 判定 |
+|---|---|---|---|---|
+| H47：GD vs O3（PSNR BD ≤ -1%、SSIM・LPIPS ≤ 0） | — | — | — | 揃ってから |
+| H47-D：GD vs GM（PSNR BD ≤ -0.5%、SSIM・LPIPS ≤ 0） | — | — | — | 揃ってから |
+| H47-G：G vs O3（PSNR BD ≤ -1%、SSIM・LPIPS ≤ 0） | — | — | — | 揃ってから |
+| 記述（共有して送らない符号器 vs シーンごとの符号器）：GM vs G | — | — | — |  |
+| 記述（共有の符号器 vs O3）：GM vs O3 | — | — | — |  |
+
+シーンごとのBD-rate（2 seedの平均曲線、記述。PSNR / SSIM / LPIPS）：
+
+| 比較 | counter | kitchen | bonsai |
+|---|---|---|---|
+| GD vs O3 | — | — | — |
+| GD vs GM | — | — | — |
+| G vs O3 | — | — | — |
+| GM vs G | — | — | — |
+| GM vs O3 | — | — | — |
+
+共有の部品を学ぶ段（DL3DVの6シーン。各シーンは、共有の部品を送らずに符号化した。記述）：
+
+| 学習 | シーン | λ | PSNR / SSIM / LPIPS | MB | 辞書：実質の項目 / 最上位の割合 / 項のRMS比 |
+|---|---|---|---|---|---|
+| GM6 | — | — | — | — | — |
+| GD6 | — | — | — | — | — |
+
+同じ点の比べ（seed 0）：
+
+| シーン | λ | O3：PSNR / MB | G | GM | GD | サイズ GD/O3 − 1 | ΔPSNR GD − O3 | streamの差 GD − O3（特徴 / offset / Gaussのスケール / 位置のスケール / latent / 確率モデル、KB） | W&B（O3 · G · GM · GD） |
+|---|---|---|---|---|---|---|---|---|---|
+| counter | 0.0006 | 29.834 / 5.580 | — | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5kk9r8fj) · — · — · — |
+| counter | 0.002 | 29.412 / 3.110 | — | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o57xvr06) · — · — · — |
+| counter | 0.008 | 27.766 / 1.092 | — | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ip1pamse) · — · — · — |
+| kitchen | 0.0006 | 31.788 / 5.985 | — | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ozq9zxgo) · — · — · — |
+| kitchen | 0.002 | 31.180 / 2.955 | — | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fekopod8) · — · — · — |
+| kitchen | 0.008 | 29.370 / 0.978 | — | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/n55rsq8x) · — · — · — |
+| bonsai | 0.0006 | 33.015 / 4.875 | — | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rada4c2u) · — · — · — |
+| bonsai | 0.002 | 32.349 / 2.509 | — | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0b8578uc) · — · — · — |
+| bonsai | 0.008 | 30.413 / 0.950 | — | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/de69qkl4) · — · — · — |
+
+同じ点の比べ（seed 1）：
+
+| シーン | λ | O3：PSNR / MB | G | GM | GD | サイズ GD/O3 − 1 | ΔPSNR GD − O3 | streamの差 GD − O3（特徴 / offset / Gaussのスケール / 位置のスケール / latent / 確率モデル、KB） | W&B（O3 · G · GM · GD） |
+|---|---|---|---|---|---|---|---|---|---|
+| counter | 0.0006 | — | — | — | — | — | — | — | — · — · — · — |
+| counter | 0.002 | — | — | — | — | — | — | — | — · — · — · — |
+| counter | 0.008 | — | — | — | — | — | — | — | — · — · — · — |
+| kitchen | 0.0006 | — | — | — | — | — | — | — | — · — · — · — |
+| kitchen | 0.002 | — | — | — | — | — | — | — | — · — · — · — |
+| kitchen | 0.008 | — | — | — | — | — | — | — | — · — · — · — |
+| bonsai | 0.0006 | — | — | — | — | — | — | — | — · — · — · — |
+| bonsai | 0.002 | — | — | — | — | — | — | — | — · — · — · — |
+| bonsai | 0.008 | — | — | — | — | — | — | — | — · — · — · — |
+
+latentのチャネルと辞書の使われ方（記述。潰れたチャネル：1 KB未満）：
+
+| シーン | λ | seed | 潰れたch O3 / G / GM / GD | GDのlatent（KB、ch 0〜3） | GDの辞書：実質の項目 / 最上位の割合 / 項のRMS比 |
+|---|---|---|---|---|---|
+
+<!-- results:end -->

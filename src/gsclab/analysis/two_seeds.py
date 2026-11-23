@@ -2,7 +2,8 @@
 where each arm's runs are, their two-seed mean curves and the hypotheses re-judged on them
 (rules: docs/experiments/E043_two_seeds.md).
 
-Seed 0 is each experiment's own run; seed 1 is E039 (O3), E044 (SBP, its own two seeds) or E043 (every other arm).
+Seed 0 is each experiment's own run; seed 1 is E039 (O3), the experiment's own (SBP of E044, P of E045, G, GM and
+GD of E047: pre-registered with two seeds) or E043 (every other arm).
 The seed only changes the codec stage; the Scaffold-GS stage and E041's shared parts are seed 0's.
 
     python -m gsclab.analysis.two_seeds                  # update the note
@@ -35,8 +36,12 @@ ARMS = {
     "SBF": ("E042", "shared_film_lmb{lam}_s128f"),
     "SBP": ("E044", "shared_film_lmb{lam}_p128f"),
     "P": ("E045", "shared_prior_lmb{lam}_ol_p6"),
+    "G": ("E047", "orbit_geo_lmb{lam}_rotsteps_g32"),
+    "GM": ("E047", "orbit_geo_lmb{lam}_rotsteps_gm6"),
+    "GD": ("E047", "orbit_geo_lmb{lam}_rotsteps_gd6"),
 }
-SEED1 = {"O3": "E039", "SBP": "E044", "P": "E045"}        # every other arm's seed 1 is in E043
+SEED1 = {"O3": "E039", "SBP": "E044", "P": "E045",       # every other arm's seed 1 is in E043
+         "G": "E047", "GM": "E047", "GD": "E047"}
 QUEUE_LAMBDAS = ("0.002", "0.008", "0.0006")             # the order the queues run the rates in
 # hypothesis -> (test arm, reference arm, PSNR BD threshold in %, also require SSIM and LPIPS BD <= 0)
 HYPOTHESES = {
