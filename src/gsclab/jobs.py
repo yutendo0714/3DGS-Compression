@@ -40,15 +40,20 @@ COSA_MODULES = {
     "orbit_slices": "gsclab.models.cosa_orbit_slices",  # DCAE's entropy model: feature slices decoded in order (+ dictionary) (E037; defaults = Orbit)
     "warm": "gsclab.models.warmstart",                  # procedure W: continue a trained run as any float variant (E040; warm.* overrides)
     "shared_prior": "gsclab.models.cosa_shared_prior",  # the entropy model after the coordinate encoder shared, frozen, not sent (E041)
+    "shared_film": "gsclab.models.cosa_shared_film",    # a shared render MLP set (frozen, not sent) with the scene's FiLM (sent) (E042)
 }
 FLOAT_CONTAINER = {"float", "orbit", "set", "reco", "orbit_reco", "orbit_klt", "orbit_gl", "reco_steps", "prefix", "orbit_rank",
-                   "reco_steps2", "reco_regions", "orbit_dict", "shared", "orbit_slices", "warm", "shared_prior"}
+                   "reco_steps2", "reco_regions", "orbit_dict", "shared", "orbit_slices", "warm", "shared_prior",
+                   "shared_film"}
 # Scaffold-GS 15K stage: variant -> (training module, output folder below outputs/, fixed overrides)
 SCAFFOLD_MODULES = {"official": ("scaffold.train", "scaffold15k", ()),
                     "set": ("gsclab.models.scaffold_set", "scaffold15k_set", ()),                  # E014
                     "set_uniform": ("gsclab.models.scaffold_set", "scaffold15k_set_uniform",      # E015
                                     ("set.offset_init=uniform",)),
-                    "rank": ("gsclab.models.scaffold_rank", "scaffold15k_rank", ())}               # E030
+                    "rank": ("gsclab.models.scaffold_rank", "scaffold15k_rank", ()),               # E030
+                    "s128f": ("gsclab.models.scaffold_film", "E042/scaffold15k_s128f",           # E042
+                              ("data.data_device=cpu", "shared.film=true",
+                               f"shared.mlp={OUTPUTS / 'E035' / 'shared' / 's128' / 'shared_mlp.pt'}"))}
 
 
 def datasets() -> dict:
@@ -93,7 +98,7 @@ def scaffold_job(dataset: str, scene: str, exp: str = "E000", overrides=(), vari
         exp=exp, name=f"{dataset}/{scene}" + ("" if variant == "official" else f"/scaffold_{variant}"), module=module,
         config=spec["scaffold_config"], output=scaffold_dir(dataset, scene, variant),
         overrides=[f"data.root={ROOT / spec['root']}", f"data.scene={scene}", *fixed, *overrides],
-        tags=[folder, dataset, scene], job_type="scaffold", extra=["--no-ledger"])
+        tags=[folder.replace("/", "-"), dataset, scene], job_type="scaffold", extra=["--no-ledger"])
 
 
 def cosa_job(dataset: str, scene: str, lambda_rate: float, variant: str = "int",

@@ -23,3 +23,10 @@
 
 - いま：E033（ODの残り4 run）、E041（DL3DVのScaffold-GS 6本 → 共有の確率モデルの学習 → 開発用の9 run）、E037（試運転 → 18 run）。
 - GPUは計算の量で頭打ちなので、並べても全体は速くならない。E037の本番のrunは、E033かE041の枠が空いたときに入る。
+
+## E042の事前登録（02:53）とE037の試運転（02:58）
+
+- [E042](../experiments/E042_shared_render_film.md)：E035のS128（固定）に、シーンごとのFiLMを足す。段階A（Scaffold-GS 15K、3 run）でG42a（A-S128F ≥ A0 − 0.10 dB）を判定し、成立なら段階B（COSAのfloat、9 run、O0と比べてH42：PSNR BD ≤ +1%）へ自動で進む。
+  - 実装：[`film_render`](../../src/gsclab/models/film_render.py)、[`scaffold_film`](../../src/gsclab/models/scaffold_film.py)、[`cosa_shared_film`](../../src/gsclab/models/cosa_shared_film.py)。E035・E041が使っているモジュールには手を入れていない。
+  - テスト2本を足した（全98本が通る）。
+- E037の試運転は通った（ピーク3.63 GiB）。スライスのheadの再計算で、5 GBを超えていたメモリが収まった。

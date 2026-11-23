@@ -1,0 +1,65 @@
+# E042：形3の次の形 — 共有の描画MLP（E035のS128、固定）に、シーンごとのFiLM（隠れ層のγ・β、送る）を足す
+
+- 作成：2026-11-23 02:53（目的・仮説・判定基準は結果を見る前に固定） / 状態：事前登録
+- 位置付け：
+  - 新テーマ（[RESEARCH_PLAN.md](../RESEARCH_PLAN.md) §7）の形3（共通の特徴空間）の2つ目の形。
+  - [E035](E035_shared_render.md)の関門G35aは、0.009 dB差で不成立だった（S128はA0より−0.109 dB、基準は−0.10 dB）。損はcounterに集まり（−0.29 dB）、bonsaiではA0を上回った（+0.084 dB）。SSIM・LPIPSは、A0と同じか良かった。
+  - E035の事前の規則は、不成立のとき「シーンごとの小さな補正」を次の形とする（例として、共有MLPの最後の層だけをシーンごとに送る形と、FiLM）。最後の層は、S128で約1.4万個（fp16で28 KB）と、公式の描画MLP（14.3 KB）より大きい。そこで、いちばん安いFiLMを試す。
+  - FiLM（Perez et al., 2018）：各MLPの隠れ層の前活性に、シーンごとのγを掛けてβを足す。
+    - h = ReLU(γ ⊙ (W₁x + b₁) + β)。そのあとは、共有の2層目と出力の活性化。
+    - 1層目W₁（特徴を読む層）は共有のままなので、特徴の空間は共通のまま。シーンごとに変わるのは、各隠れユニットの尺度とずれだけ。
+    - 費用：S128で3 × 2 × 128 = 768個、fp16で1,536 B（公式の描画MLPの約1/9）。
+  - 共有の学習はやり直さない。E035のS128をそのまま使い、FiLMは開発用の各シーンでだけ学ぶ。
+  - 関門（段階A）と、そのあとの符号化の段（段階B、成立のときだけ）を、このノートで両方とも事前登録する。
+- 開発用のシーン：counter・kitchen・bonsai（§7）。
+
+## 方法
+
+- FiLM：[`gsclab.models.film_render`](../../src/gsclab/models/film_render.py)。各描画MLP（opacity・共分散・色）を、共有のSequential（固定）とγ（1から）・β（0から）で包む。始めは、共有のMLPと出力が同じ。
+- 段階A（関門）：[`gsclab.models.scaffold_film`](../../src/gsclab/models/scaffold_film.py)。
+  - E035のA-S128と同じ設定に、`shared.film=true`を足す：公式のScaffold-GS 15K、S128を固定、`data.data_device=cpu`、seed 0。
+  - γ・βは、そのMLPの公式の学習率の予定（MLPと同じ群）で学ぶ。共有の重みは勾配を受けない（保存のたびに指紋で確かめる）。
+  - 系：
+
+    | 系 | 描画MLP | run |
+    |---|---|---|
+    | A0 | 公式（シーン自身のMLPを学ぶ） | 既存の`outputs/scaffold15k` |
+    | A-S128 | S128を固定 | E035 |
+    | **A-S128F** | S128を固定＋シーンごとのFiLM | **新規**（3 run） |
+
+- 段階B（G42aが成立したときだけ）：[`gsclab.models.cosa_shared_film`](../../src/gsclab/models/cosa_shared_film.py)。
+  - 公式のfloatのCOSA。描画MLPは、S128（固定、送らない）＋シーンのFiLM（段階Aから引き継ぎ、符号化の段でも学び、fp16で送る）。
+  - 段階AのA-S128Fのcheckpointから始める。台帳の`render_mlp`は1,536 B。
+  - 系：O0（公式のfloat、E023）と**SBF**（新規）。λ = 0.0006、0.002、0.008。seed 0。新規は9 run。設定はO0と同じ（`config/codec30k_mipnerf360.yaml`）。
+- 実装の確認（テスト、[`tests/test_gsclab.py`](../../tests/test_gsclab.py)）：
+  - 段階A：FiLMは始めは共有のMLPと同じ出力。勾配はγ・βにだけ届き、共有の重みには届かない。公式のcheckpoint（traceしたMLP）が、γ・βと共有の重みを符号化の段のモデルへ運び、同じ出力になる。
+  - 段階B：FiLMを切ると、公式のfloatと1バイトも違わない。入れると、送る描画MLPの数はFiLMだけ（台帳の`render_mlp`はFiLMの数の2倍）、確率モデルのバイトはFiLMなしと同じ。復号器はγ・βをfp16の値のまま戻し、特徴は半ステップ以内。
+- 試運転（キューの最初、counter、解像度1/4）：段階Aを600 iter → そこから段階Bを600 iter（λ0.002、maskの確定を400 iterに早める）。学習 → 圧縮 → 復号 → 評価が通り、台帳と`decode_check`が通ることを確かめてから、本番に進む。
+
+## 判定基準（事前固定）
+
+- **G42a（段階A）**：A-S128Fの3シーンの平均PSNR（テスト視点、8 bitに丸めた描画、公式の評価）≥ A0 − 0.10 dB（= 30.446 dB）。3 runが揃った時点で判定する。外れ値は除外しない。
+- **H42（段階B）**：SBF vs O0の3シーンの平均曲線で、PSNRのBD-rate ≤ +1%（E038のH38と同じ非劣性の幅）。9 runが揃った時点で判定する。外れ値は除外しない。
+
+判定：
+
+- G42a成立 → 段階Bの9 runを回す（キューが自動で進む）。
+- G42a不成立 → 「シーンごとのFiLMを足しても、共有の描画MLPは、Scaffold-GSの段で0.1 dBより大きく画質を落とす」と記録する。形3は閉じない。次の形：FiLMを共有の学習の中でも学ぶ（DL3DVの各シーンにFiLMを持たせ、共有の部品を「補正される前提」で学ぶ）、学習に使うシーンを増やす。
+- H42成立 → 「共有の描画MLPとシーンごとのFiLMで、特徴の空間をシーンをまたいで揃えても、レートと画質はほとんど落ちない」と記録する。段階C（共通の特徴空間の上で、共有の確率モデルと特徴の典型構造の辞書を、DL3DVで学んで送らない形）を、別のノートで設計する。
+- H42不成立 → 記述の数字で、損の出どころ（画質か、特徴のビットか）を分けて記録する。形3は閉じない。
+
+記述（判定に使わない）：
+
+- 段階A：シーンごとのPSNR・SSIM・LPIPS、anchorの数、A-S128との差、FiLMが恒等からどれだけ動いたか（MLPごとのγ − 1とβのRMS）。
+- 段階B：SSIM・LPIPSのBD-rate、シーンごとのBD-rate、同じλでのサイズとPSNRの差、streamごとのバイト（描画MLPの1,536 Bを含む）、O3（E023）との比較。
+
+## 実行
+
+- tmux `e042`、[`scripts/train/queue_E042.sh`](../../scripts/train/queue_E042.sh)：試運転 → 段階Aの3 run（各6.0 GB、E035のA runと同じ）→ 集計（[`gsclab.analysis.shared_render_film`](../../src/gsclab/analysis/shared_render_film.py)がG42aを判定）→ 成立なら段階Bの9 run（λ0.002、0.008、0.0006の順、O0の見積もり＋1 GB）。
+- 1本ずつ、ほかのキューの横で回す（`gsclab.gpuroom`で空きを確かめて予約し、`GSCLAB_GPU_FRACTION`で上限をかける）。
+
+## 結果
+
+<!-- results:start -->
+（runがまだない）
+<!-- results:end -->
