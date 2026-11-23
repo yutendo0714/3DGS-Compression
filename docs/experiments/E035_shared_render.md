@@ -1,6 +1,6 @@
 # E035：形3の関門 — シーンをまたいで共有する描画MLP（DL3DVで学び、固定し、送らない）で、Scaffold-GSの段の画質がどれだけ落ちるか
 
-- 作成：2026-11-22 11:26（目的・仮説・判定基準は結果を見る前に固定） / 状態：事前登録
+- 作成：2026-11-22 11:26（目的・仮説・判定基準は結果を見る前に固定） / 状態：完了（2026-11-23 02:34、G35a不成立）
 - 位置付け：
   - 新テーマ（[RESEARCH_PLAN.md](../RESEARCH_PLAN.md) §7）の形3（共通の特徴空間）の最初の関門。
   - COSAでは、特徴を絵に戻す描画MLP（opacity・共分散・色の3つ）をシーンごとに学び、ファイルで送る。MLPの1層目は特徴の任意の可逆な線形変換を吸収するので、特徴の座標はシーンごとに違う。そこから先の確率モデルも、すべてシーンごとである。シーンをまたいで学んだ辞書を特徴に使うには、特徴の意味を全シーンで同じにする必要がある。
@@ -79,7 +79,6 @@
 
 ## 結果
 
-（揃ってから）
 
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.shared_render` が自動生成）
@@ -96,19 +95,38 @@
 | シーン | 系 | PSNR | SSIM | LPIPS | anchor | A0との差（dB） | W&B |
 |---|---|---|---|---|---|---|---|
 | counter | A0 | 29.027 | 0.9104 | 0.1979 | 302688 |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ni6c6mz5) |
-| counter | A-R32 | — | — | — | — | — | |
-| counter | A-S32 | — | — | — | — | — | |
-| counter | A-S128 | — | — | — | — | — | |
+| counter | A-R32 | 25.943 | 0.8704 | 0.2491 | 282702 | -3.084 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/szaqr43j) |
+| counter | A-S32 | 28.711 | 0.9067 | 0.2022 | 286781 | -0.316 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mh0w5qsj) |
+| counter | A-S128 | 28.735 | 0.9083 | 0.1979 | 261771 | -0.292 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/nvfvccgm) |
 | kitchen | A0 | 30.899 | 0.9249 | 0.1296 | 347723 |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/toqvsktl) |
-| kitchen | A-R32 | — | — | — | — | — | |
-| kitchen | A-S32 | — | — | — | — | — | |
-| kitchen | A-S128 | — | — | — | — | — | |
+| kitchen | A-R32 | 28.301 | 0.9025 | 0.1578 | 325949 | -2.598 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wp1oa311) |
+| kitchen | A-S32 | 30.809 | 0.9240 | 0.1309 | 331285 | -0.091 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/k5854fpr) |
+| kitchen | A-S128 | 30.779 | 0.9259 | 0.1275 | 314851 | -0.120 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2juv1t3z) |
 | bonsai | A0 | 31.712 | 0.9410 | 0.1925 | 529534 |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/392es1nf) |
-| bonsai | A-R32 | — | — | — | — | — | |
-| bonsai | A-S32 | — | — | — | — | — | |
-| bonsai | A-S128 | — | — | — | — | — | |
+| bonsai | A-R32 | 28.144 | 0.9106 | 0.2368 | 421340 | -3.569 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/lhje5dkp) |
+| bonsai | A-S32 | 31.679 | 0.9413 | 0.1914 | 462467 | -0.034 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/kpax1aom) |
+| bonsai | A-S128 | 31.796 | 0.9428 | 0.1873 | 409600 | +0.084 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/toozbrm9) |
 
-3シーンの平均PSNR：A0 30.546
+3シーンの平均PSNR：A0 30.546、A-R32 27.463、A-S32 30.399、A-S128 30.437
 
-- G35a：3つの系の3シーンが揃ってから（事前規則）
+- G35a（max(A-S32, A-S128) ≥ A0 − 0.10 dB）：不成立（-0.109 dB）
 <!-- results:end -->
+
+## 結論（2026-11-23 02:50）
+
+- **G35a：不成立**。3シーンの平均PSNRは、A0の30.546 dBに対して、A-S128が30.437 dB（−0.109 dB）、A-S32が30.399 dB（−0.147 dB）。基準の−0.10 dBに、S128は0.009 dB届かなかった。
+- 事前の規則どおり記録する：「8シーンで学んだ共有の描画MLPは、Scaffold-GSの段で0.1 dBより大きく画質を落とす」。
+- 事前の規則どおり、段階B（[E038](E038_shared_render_codec.md)）は回さない。形3は閉じない。
+
+記述（判定に使わない）：
+
+- シーンごとの差：counterが最も悪い（S32 −0.316 dB、S128 −0.292 dB）。kitchenは−0.091・−0.120 dB。bonsaiは−0.034・**+0.084** dBで、S128はA0を上回った。
+- 共有の部品を学ぶことの効果：乱数のまま固定したMLP（A-R32）は、A0より2.6〜3.6 dB低い。学んだS32はA-R32より2.5〜3.5 dB高い。描画の大部分は、DL3DVの8シーンで学んだ共有の部品で賄えている。
+- 幅：S128 − S32は、+0.024・−0.030・+0.117 dB（平均+0.038 dB）。幅を4倍にした得は小さい。
+- SSIM・LPIPS：S128の3シーンの平均は、SSIM 0.9257（A0 0.9254）、LPIPS 0.1709（A0 0.1733）。どちらもA0と同じか良い。落ちたのはPSNRだけである（S32は、SSIM 0.9240、LPIPS 0.1748で、少し悪い）。
+- anchorの数：共有のMLPでは少ない。3シーンの平均で、S32が−8.4%、S128が−16.4%（bonsaiは−22.6%）。ただし、乱数のMLP（A-R32）も−12.7%なので、anchorが少ないこと自体は良さを意味しない。符号化の段のレートにどう効くかは、この実験では測っていない。
+
+次の形（事前の規則の「不成立」の枝）：
+
+- まず、シーンごとの小さな補正を足す：共有のMLP（S128）の隠れ層に、シーンごとのFiLM（γ・β）を足して学び、送る。S128で768個、fp16で1.5 KB（公式の描画MLPの14.3 KBの約1/9）。[E042](E042_shared_render_film.md)で事前登録する。
+- 学習に使うシーンを増やす形と、FiLMを共有学習の中でも学ぶ形は、E042の結果を見てから決める。

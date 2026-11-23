@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 
 import torch
 from torch import nn
+from torch.utils.checkpoint import checkpoint
 
 from scaffold_codec.config import ExperimentConfig as FloatExperimentConfig
 from scaffold_codec.entropy import IndexedGaussianCoder, gaussian_scale_index_for_scale
@@ -107,7 +108,15 @@ class SliceHeads(nn.Module):
             nn.init.zeros_(self.ffn[-1].bias)
 
     def predict(self, j: int, context: torch.Tensor, decoded: list) -> tuple[torch.Tensor, torch.Tensor]:
-        """(mean, scale index) of slice j from the context and the decoded slices before it."""
+        """(mean, scale index) of slice j from the context and the decoded slices before it. With gradients on,
+        the head's inner activations are recomputed in the backward pass instead of kept (the same values and
+        gradients; every anchor goes through every head at each training step, so they are the bulk of the
+        slices' memory)."""
+        if torch.is_grad_enabled():
+            return tuple(checkpoint(self._predict, j, context, *decoded[:j], use_reentrant=False))
+        return self._predict(j, context, *decoded[:j])
+
+    def _predict(self, j: int, context: torch.Tensor, *decoded: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         x = torch.cat([context, *decoded[:j]], 1)
         if self.entries:
             attention = torch.softmax(self.queries[j](x) @ self.key(self.table).T / self.log_tau.exp(), -1)

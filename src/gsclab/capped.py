@@ -7,6 +7,7 @@ an out-of-memory error and slows every job about 20 times, so probes beside trai
 card's total below about 22 GB; a probe that needs more fails here with an out-of-memory error instead.
 """
 import argparse
+import atexit
 import importlib
 import os
 
@@ -15,6 +16,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--gpu-fraction", type=float, default=0.08)
     parser.add_argument("--threads", type=int, default=2)
+    parser.add_argument("--report-peak", action="store_true",
+                        help="print the process's peak GPU memory (allocated and reserved by PyTorch) at exit")
     parser.add_argument("module", help="a module with main(argv)")
     parser.add_argument("args", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
@@ -24,6 +27,10 @@ def main(argv=None):
 
     torch.set_num_threads(args.threads)
     torch.cuda.set_per_process_memory_fraction(args.gpu_fraction)
+    if args.report_peak:
+        atexit.register(lambda: print(f"[capped] peak GPU memory: {torch.cuda.max_memory_allocated() / 2**30:.2f} GiB "
+                                      f"allocated, {torch.cuda.max_memory_reserved() / 2**30:.2f} GiB reserved",
+                                      flush=True))
     importlib.import_module(args.module).main(args.args)
 
 

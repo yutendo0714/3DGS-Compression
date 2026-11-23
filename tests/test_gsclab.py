@@ -2722,6 +2722,28 @@ def test_orbit_slices_training_rate_reaches_the_heads_and_the_features():
     assert model.orbit_generator.grad is not None
 
 
+def test_orbit_slices_recomputed_heads_give_the_same_values_and_gradients():
+    import torch
+
+    heads = _orbit_slices_model(slice_dict_entries=8).feat_slice_entropy
+    with torch.no_grad():
+        for p in heads.parameters():
+            p.add_(0.1 * torch.randn_like(p))                        # past the zero initialisation of last layers
+    context = torch.randn(50, heads.context, device="cuda", requires_grad=True)
+    decoded = [torch.randn(50, heads.width, device="cuda", requires_grad=True) for _ in range(heads.slices - 1)]
+    results = []
+    for recompute in (True, False):
+        for p in (*heads.parameters(), context, *decoded):
+            p.grad = None
+        out = heads.predict(3, context, decoded) if recompute else heads._predict(3, context, *decoded)
+        (out[0].square().sum() + out[1].sin().sum()).backward()
+        results.append(([o.detach().clone() for o in out],
+                        [p.grad.clone() for p in (heads.table, heads.queries[3].weight, context, *decoded)]))
+    (values_r, grads_r), (values_p, grads_p) = results
+    assert all(torch.equal(a, b) for a, b in zip(values_r, values_p))
+    assert all(torch.allclose(a, b, atol=1e-6) for a, b in zip(grads_r, grads_p))
+
+
 def _official_checkpoint(tmp_path, iteration=30000):
     """A random official float model saved as a trained run's final.pt (30K schedule, mask finalised at 25K)."""
     from gsclab.bitstream import ensure_cosa_importable

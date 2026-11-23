@@ -28,10 +28,11 @@ OSD=("${OS[@]}" model.slice_dict_entries=64 model.slice_dict_dim=8 model.slice_d
 
 TRIAL=outputs/E037/_trial/counter_quarter
 if [[ ! -f "${TRIAL}/results.json" ]]; then
-    reserve 5
+    rm -rf "${TRIAL}"                     # a trial that stopped part way (its output is in logs/e037.log)
+    reserve 6.5
     echo "[$(date -u +%FT%T)] E037 trial starts"
     (cd third_party/COSA-GS && PYTHONPATH="$(pwd)/../../src:$(pwd)" WANDB_MODE=disabled ../../.venv/bin/python -m gsclab.capped \
-        --gpu-fraction "$(fraction 5)" --threads 4 gsclab.models.cosa_orbit_slices config/codec30k_mipnerf360.yaml \
+        --gpu-fraction "$(fraction 6.5)" --threads 4 --report-peak gsclab.models.cosa_orbit_slices config/codec30k_mipnerf360.yaml \
         data.source_path="$(pwd)/../../data/mipnerf360/counter" \
         data.scaffold_model="$(pwd)/../../outputs/scaffold15k/mipnerf360/counter/point_cloud/iteration_15000" \
         data.model_path="$(pwd)/../../${TRIAL}" data.resolution=4 train.iterations=1500 "train.offset_mask_prune_iterations=[1000]" \
@@ -51,20 +52,30 @@ PY
     CUDA_VISIBLE_DEVICES= .venv/bin/python -m gsclab.analysis.decode_check "${TRIAL}" || { echo "[$(date -u +%FT%T)] E037 trial: decode_check failed"; exit 1; }
 fi
 
+# First try at O3's estimate plus 1 GB (the slice heads recompute their activations in the backward pass); a run
+# that stops without results (an out-of-memory error) is tried once more with 1.5 GB more.
 declare -A GB=([counter]=7.8 [kitchen]=9.0 [bonsai]=9.6)
+declare -A RETRY_GB=([counter]=9.3 [kitchen]=10.5 [bonsai]=11.1)
 for lam in 0.002 0.008 0.0006; do
     for scene in counter kitchen bonsai; do
         for arm in OS OSD; do
             if [[ ${arm} == OS ]]; then suffix=_rotsteps_s4_seed0; overrides=("${OS[@]}");
             else suffix=_rotsteps_s4_d64_seed0; overrides=("${OSD[@]}"); fi
             out=outputs/E037/mipnerf360/${scene}/orbit_slices_lmb${lam}${suffix}
-            [[ -f "${out}/results.json" ]] && continue
-            reserve "${GB[$scene]}"
-            echo "[$(date -u +%FT%T)] E037 ${arm} ${scene} lambda ${lam} starts (reserved ${GB[$scene]} GB)"
-            GSCLAB_GPU_FRACTION=$(fraction "${GB[$scene]}") .venv/bin/python -m gsclab.jobs cosa --dataset mipnerf360 \
-                --scenes "${scene}" --exp E037 --variant orbit_slices --lambdas "${lam}" --suffix "${suffix}" \
-                --overrides "${overrides[@]}" train.seed=0
-            release
+            for gb in "${GB[$scene]}" "${RETRY_GB[$scene]}"; do
+                [[ -f "${out}/results.json" ]] && break
+                if [[ -d "${out}" ]]; then        # a run that stopped part way: keep its log, start it again
+                    mkdir -p logs/failed_runs/E037
+                    cp "${out}/stdout.log" "logs/failed_runs/E037/${scene}_${arm}_lmb${lam}_$(date -u +%H%M%S).log" 2>/dev/null
+                    rm -rf "${out}"
+                fi
+                reserve "${gb}"
+                echo "[$(date -u +%FT%T)] E037 ${arm} ${scene} lambda ${lam} starts (reserved ${gb} GB)"
+                GSCLAB_GPU_FRACTION=$(fraction "${gb}") .venv/bin/python -m gsclab.jobs cosa --dataset mipnerf360 \
+                    --scenes "${scene}" --exp E037 --variant orbit_slices --lambdas "${lam}" --suffix "${suffix}" \
+                    --overrides "${overrides[@]}" train.seed=0
+                release
+            done
             [[ -f "${out}/results.json" ]] && CUDA_VISIBLE_DEVICES= .venv/bin/python -m gsclab.analysis.decode_check "${out}"
             CUDA_VISIBLE_DEVICES= .venv/bin/python -m gsclab.analysis.feature_slices
         done
