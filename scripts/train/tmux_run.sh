@@ -10,7 +10,7 @@ SESSION="$1"; shift
 LOG="${ROOT_DIR}/logs/${SESSION}.log"
 mkdir -p "${ROOT_DIR}/logs"
 
-if tmux has-session -t "${SESSION}" 2>/dev/null; then
+if tmux has-session -t "=${SESSION}" 2>/dev/null; then          # "=": the exact name, not a prefix
     echo "tmux session '${SESSION}' already exists" >&2
     exit 1
 fi

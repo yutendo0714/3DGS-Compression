@@ -30,8 +30,9 @@ ARMS = {
     "SB": ("E038", "shared_lmb{lam}_s128"),
     "SBF": ("E042", "shared_film_lmb{lam}_s128f"),
     "SBP": ("E044", "shared_film_lmb{lam}_p128f"),
+    "P": ("E045", "shared_prior_lmb{lam}_ol_p6"),
 }
-SEED1 = {"O3": "E039", "SBP": "E044"}            # every other arm's seed 1 is in E043
+SEED1 = {"O3": "E039", "SBP": "E044", "P": "E045"}        # every other arm's seed 1 is in E043
 # hypothesis -> (test arm, reference arm, PSNR BD threshold in %, also require SSIM and LPIPS BD <= 0)
 HYPOTHESES = {
     "H33": ("OD", "O3", -1.0, True),

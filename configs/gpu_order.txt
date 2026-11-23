@@ -1,12 +1,12 @@
 # The GPU queues' priority order (gsclab.gpuroom): first served first. A queue is the lower-case name of its
 # script scripts/train/queue_<NAME>.sh. A queue that asks for room is refused while queues earlier in this list
 # wait for room (or are between two of their jobs) and its start would leave them none.
-# 2026-11-23 04:38 (accuracy over speed, docs/RESEARCH_PLAN.md section 6): finish the experiments already started
-# (E033, E041 = the theme's core: the external dictionary, E042), then E038 (with E042, form 3's codec stage),
-# E037, E044 (form 3: the set learnt with each scene's FiLM), and E039 (the seed reference for E043's
-# two-seed reading).
+# 2026-11-23 05:57 (accuracy over speed, docs/RESEARCH_PLAN.md section 6): the theme's core axis first (the external
+# dictionary: E041, then E045 which separates the dictionary's effect), after E033 which is finishing; then form 3
+# (E042, E038, E044), E037, and E039 (the seed reference for E043's two-seed reading).
 e033
 e041
+e045
 e042
 e038
 e037

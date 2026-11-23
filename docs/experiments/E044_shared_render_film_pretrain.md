@@ -51,6 +51,13 @@
 - tmux `e044`、[`scripts/train/queue_E044.sh`](../../scripts/train/queue_E044.sh)：試運転 → 共有の学習（9.0 GB、落ちたら11.0 GB）→ 段階Aの3 run（各6.0 GB）→ 段階Bのseed 0の9 run → seed 1の9 run（λ0.002、0.008、0.0006の順。各O0の見積もり＋1 GB、落ちたら+1.5 GB）。
 - 順番は[`configs/gpu_order.txt`](../../configs/gpu_order.txt)。
 
+## 経過
+
+- 05:47〜05:55、試運転が通った（GPUの順番を待たずに、短いprobeとして回した。上限2.8 GB）。
+  - FiLMつきの共有の学習（DL3DVの2シーン・解像度1/4・各300回）：ピーク0.45 GiB。各シーンのFiLMは動いた（γ − 1のRMS 0.02〜0.08）。
+  - counterの段階A（解像度1/4、600回）：ピーク1.23 GiB。段階B（600回）：ピーク1.60 GiB、台帳の描画MLPはちょうど1,536 B、`decode_check`は全streamで半ステップ以内・maskは一致。
+- 2026-11-23 05:57、キューを入れた（tmux `e044`）。順番は[`configs/gpu_order.txt`](../../configs/gpu_order.txt)。
+
 ## 結果
 
 <!-- results:start -->
