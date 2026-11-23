@@ -36,7 +36,11 @@ VERSION = 1
 
 
 def module_names(model) -> tuple[str, ...]:
-    """The modules the shared prior draws from: COSA's prior and the dictionary if the model has one."""
+    """The modules the shared prior draws from: COSA's prior and the dictionary if the model has one, or, for a
+    model that names its own shared block (shared_module_names(), e.g. gsclab.models.cosa_orbit_geo), those."""
+    own = getattr(model, "shared_module_names", None)
+    if callable(own):
+        return tuple(own())
     return PRIOR_MODULES + (DICT_MODULES if getattr(model, "dict_active", False) else ())
 
 

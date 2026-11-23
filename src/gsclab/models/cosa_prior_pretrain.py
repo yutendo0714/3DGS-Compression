@@ -76,8 +76,8 @@ def load_config(path, overrides=()):
     return cfg
 
 
-class PretrainModel(cosa_shared_prior.CompressedGaussianModel):
-    """The scene's model; its optimiser leaves out the shared prior (stepped once, by the shared optimiser)."""
+class SceneOptimiserWithoutShared:
+    """Mixed into a scene's model: its optimiser leaves out the shared part (stepped once, by the shared optimiser)."""
 
     shared_ids: frozenset = frozenset()
 
@@ -87,6 +87,10 @@ class PretrainModel(cosa_shared_prior.CompressedGaussianModel):
             for group in self.optimizer.param_groups:
                 group["params"] = [p for p in group["params"] if id(p) not in self.shared_ids]
             self.codec_parameters = [p for p in self.codec_parameters if id(p) not in self.shared_ids]
+
+
+class PretrainModel(SceneOptimiserWithoutShared, cosa_shared_prior.CompressedGaussianModel):
+    """The scene's model; its optimiser leaves out the shared prior (stepped once, by the shared optimiser)."""
 
 
 CompressedGaussianModel, ModelConfig = PretrainModel, cosa_shared_prior.ModelConfig     # the variant protocol
@@ -99,7 +103,7 @@ def scene_name(source: str) -> str:
 class Member:
     """One scene of the pretraining: its config, model, cameras, camera stack and pruning plan."""
 
-    def __init__(self, cfg, k: int, output: Path):
+    def __init__(self, cfg, k: int, output: Path, model_class=None):
         p = cfg.pretrain
         self.cfg = copy.deepcopy(cfg)
         self.cfg.data.source_path, self.cfg.data.scaffold_model = p.sources[k], p.scaffolds[k]
@@ -108,7 +112,7 @@ class Member:
         self.output = output / "scenes" / self.name
         self.output.mkdir(parents=True, exist_ok=True)
         self.cfg.data.model_path = str(self.output)
-        self.model = PretrainModel(self.cfg.model).cuda()
+        self.model = (model_class or PretrainModel)(self.cfg.model).cuda()
         self.scene = Scene(SimpleNamespace(**vars(self.cfg.data)), self.model, shuffle=False, initialize_model=False)
         self.model.distance_scale = self.scene.cameras_extent
         self.model.load_scaffold_model(self.cfg.data.scaffold_model)
@@ -199,7 +203,8 @@ def step(member: Member, local: int, shared, optimiser, pipe, background, log: b
             "anchors": int(model.anchor.shape[0])}
 
 
-def finish(member: Member, digest: str, prior_path: Path, pipe, background, lpips_model, iterations: int) -> dict:
+def finish(member: Member, digest: str, prior_path: Path, pipe, background, lpips_model, iterations: int,
+           experiment_class=None, module: str = MODULE) -> dict:
     """The scene coded with the shared prior (not sent) and evaluated as scaffold_codec.train does."""
     model = member.model
     model.cfg.shared_prior = str(prior_path)       # the decoder (evaluate builds it from the config) loads the prior
@@ -210,9 +215,10 @@ def finish(member: Member, digest: str, prior_path: Path, pipe, background, lpip
     assert decoded.shared_prior_fingerprint == digest
     (member.output / "scene.bin").write_bytes(bitstream)
     decoded.save_ply(member.output / "point_cloud" / "decoded.ply")        # for gsclab.analysis.decode_check
-    scene_cfg = cosa_shared_prior.ExperimentConfig(data=member.cfg.data, model=member.cfg.model, train=member.cfg.train)
+    experiment_class = experiment_class or cosa_shared_prior.ExperimentConfig
+    scene_cfg = experiment_class(data=member.cfg.data, model=member.cfg.model, train=member.cfg.train)
     (member.output / "config.yaml").write_text(scene_cfg.to_yaml(), encoding="utf-8")   # a plain codec run's config
-    (member.output / "launch.json").write_text(json.dumps({"module": MODULE, "pretrain": True}))
+    (member.output / "launch.json").write_text(json.dumps({"module": module, "pretrain": True}))
     key = f"ours_{iterations}"
     results = {"PSNR": metrics["test_psnr"], "SSIM": metrics["test_ssim"], "LPIPS": metrics["test_lpips"],
                "L1": metrics["test_l1"], "actual_total_bytes": metrics["actual_total_bytes"],
@@ -225,17 +231,20 @@ def finish(member: Member, digest: str, prior_path: Path, pipe, background, lpip
     return results
 
 
-def main(argv=None):
+def main(argv=None, config_loader=None, model_class=None, experiment_class=None, module: str = MODULE):
+    """The pretraining of a shared part. The defaults learn E041's shared prior (gsclab.models.cosa_shared_prior);
+    another family of models with the same shared-part protocol (gsclab.models.cosa_geo_pretrain) passes its
+    config loader, its scene model (with SceneOptimiserWithoutShared), its experiment config and its module."""
     argv = list(sys.argv[1:] if argv is None else argv)
     fraction = os.environ.get(FRACTION_ENV)
     if fraction:
         torch.cuda.set_per_process_memory_fraction(float(fraction))
-    cfg = load_config(argv[0], argv[1:])
+    cfg = (config_loader or load_config)(argv[0], argv[1:])
     output = Path(cfg.data.model_path).resolve()
     output.mkdir(parents=True, exist_ok=True)
     (output / "config.yaml").write_text(cfg.to_yaml(), encoding="utf-8")
     set_seed(cfg.train.seed)
-    members = [Member(cfg, k, output) for k in range(len(cfg.pretrain.sources))]
+    members = [Member(cfg, k, output, model_class) for k in range(len(cfg.pretrain.sources))]
     shared = shared_prior.tie([m.model for m in members])
     ids = frozenset(id(p) for p in shared)
     for member in members:
@@ -276,7 +285,8 @@ def main(argv=None):
         "scenes": [m.cfg.data.source_path for m in members], "lambdas": [m.cfg.train.lambda_rate for m in members],
         "iterations": iterations, "model": {k: v for k, v in vars(cfg.model).items() if k != "shared_prior"}})
     lpips_model = lpips.LPIPS(net="vgg").cuda().eval()
-    per_scene = {m.name: finish(m, digest, prior_path, pipe, background, lpips_model, iterations) for m in members}
+    per_scene = {m.name: finish(m, digest, prior_path, pipe, background, lpips_model, iterations, experiment_class, module)
+                 for m in members}
     key = f"ours_{iterations}"
     views = {f"{m.name}/{view}": values for m in members
              for view, values in json.loads((m.output / "per_view.json").read_text())[key].items()}

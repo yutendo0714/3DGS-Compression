@@ -1451,10 +1451,10 @@ def _orbit_gl_model_with_random_state(n=300, seed=0, module="gsclab.models.cosa_
         model.initialize_anchor_buffers()
         model.anchor_coord_bitstream = model.encode_anchor_coord()
         model.hard_offset_mask = torch.rand(n, k, device="cuda") < 0.6
-        if model.cfg.orbit_klt:
+        if getattr(model.cfg, "orbit_klt", False):
             from gsclab.models.cosa_orbit_klt import klt_basis
             model.orbit_klt_basis.copy_(klt_basis(model.anchor_feat))
-        if model.cfg.orbit_linear:
+        if getattr(model.cfg, "orbit_linear", False):
             model.orbit_linear_generator.normal_(0, 0.15)    # a general, non-orthogonal M
         model.log_feat_coding_scale.fill_(2.0)
     return model
@@ -3135,4 +3135,164 @@ def test_prior_pretraining_ties_one_prior_that_every_scene_trains_and_keeps_scen
     assert not torch.allclose(grads[0], grads[1])
     after = shared_prior.shared_state(scenes[1])
     assert not torch.equal(after["feat_context_entropy.0.weight"], before["feat_context_entropy.0.weight"])
+    assert shared_prior.current_fingerprint(scenes[0]) == shared_prior.current_fingerprint(scenes[1])
+
+
+def test_anchor_geometry_describes_the_set_not_its_order_and_sees_planes_and_lines():
+    import numpy as np
+
+    from gsclab.models import anchor_geometry as ag
+
+    xs, ys = np.meshgrid(np.arange(0, 90, 3), np.arange(0, 90, 3))
+    plane = np.column_stack((xs.ravel(), ys.ravel(), np.full(xs.size, 5)))            # z = 5, spacing 3
+    line = np.column_stack((np.arange(0, 90, 3), np.full(30, 60), np.full(30, 40)))    # along x, away from the plane
+    coords = np.concatenate((plane, line))
+    d = ag.describe(coords, scales=3).numpy()
+    assert d.shape == (len(coords), 15) and np.isfinite(d).all()
+    assert ag.typical_spacing(coords) == 3.0 and ag.cell_sizes(3.0, 3) == [3, 6, 12]
+    order = np.random.default_rng(0).permutation(len(coords))
+    assert np.array_equal(ag.describe(coords[order], scales=3).numpy(), d[order])      # the set, not its order
+    floor = np.log(ag.EIGEN_FLOOR)
+    on_plane, on_line = 15 * 30 + 15, len(plane) + 15                                  # (45, 45, 5) and (45, 60, 40)
+    big = d[:, 10:15]                                                                  # cells of 12 around the anchor
+    assert big[on_plane, 0] == np.float32(np.log(144))                                 # 12 x 12 plane anchors
+    assert big[on_plane, 1] > floor + 1 and big[on_plane, 2] > floor + 1 and big[on_plane, 3] == np.float32(floor)
+    assert big[on_line, 0] == np.float32(np.log(12)) and big[on_line, 1] > floor + 1
+    assert big[on_line, 2] == np.float32(floor) and big[on_line, 3] == np.float32(floor)
+    assert ag.signature(__import__("torch").from_numpy(coords)) != ag.signature(__import__("torch").from_numpy(coords[1:]))
+
+
+def _geo_model(seed=0, module="gsclab.models.cosa_orbit_geo", **cfg):
+    """An Orbit-T model (rotation and channel steps) of the geometric-context family with a random scene."""
+    cfg = {"orbit_rotation": True, "orbit_channel_steps": True, **cfg}
+    return _orbit_gl_model_with_random_state(module=module, seed=seed, **cfg)
+
+
+def test_orbit_geo_off_is_orbit_t_and_on_starts_from_it_and_the_decoder_rebuilds_the_description():
+    import torch
+    from gsclab.bitstream import components, ensure_cosa_importable, ledger
+
+    ensure_cosa_importable()
+    from gsclab.models.cosa_orbit_geo import CompressedGaussianModel
+
+    base = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_orbit", orbit_rotation=True,
+                                             orbit_channel_steps=True)
+    off = _geo_model()
+    with torch.no_grad():
+        off.load_state_dict(base.state_dict())
+    base.eval(), off.eval()
+    with torch.no_grad():
+        reference = base.compress()
+        assert off.compress() == reference                                  # geo_width 0: Orbit-T, bit for bit
+    on = _geo_model(geo_width=8, geo_scales=3)
+    with torch.no_grad():
+        on.load_state_dict(base.state_dict(), strict=False)
+    on.eval()
+    with torch.no_grad():
+        start = on.compress()
+    n_geo = sum(p.numel() for n, p in on.named_parameters() if n.startswith("geo_"))
+    assert len(start) - len(reference) == 2 * n_geo                         # the projection starts at zero
+    base_parts, parts = ledger(reference, base), ledger(start, on)
+    for stream in ("feat", "offset", "gaussian_scaling", "position_scaling", "anchor_latent"):
+        assert parts[stream] == base_parts[stream], stream
+    assert parts["entropy_model"] - base_parts["entropy_model"] == 2 * n_geo
+    with torch.no_grad():
+        torch.manual_seed(11)
+        for name, parameter in on.named_parameters():
+            if name.startswith("geo_"):
+                parameter.normal_(0, 0.3)
+        bitstream = on.compress()
+    assert bitstream != start and sum(components(ledger(bitstream, on)).values()) == len(bitstream)
+    decoded = CompressedGaussianModel(on.cfg).cuda()
+    decoded.decompress(bitstream)
+    assert torch.equal(decoded.geo_description.cpu(), on.geo_description.cpu())   # rebuilt from the decoded anchors
+    s_off = on.log_offset_coding_scale.exp() + 1e-8
+    active = on.hard_offset_mask[:, :, None].expand_as(on.offset)
+    assert ((decoded.offset - on.offset).abs()[active] <= 0.5 / s_off + 1e-4).all()
+    s_scale = on.log_gaussian_scaling_coding_scale.exp() + 1e-8
+    assert ((decoded.log_gaussian_scaling - on.log_gaussian_scaling).abs() <= 0.5 / s_scale + 1e-4).all()
+    with torch.no_grad():                                                   # a smaller anchor set: a new description
+        keep = torch.arange(on.anchor.shape[0], device="cuda") % 3 != 0
+        on.anchor_coords = on.anchor_coords[keep].contiguous()
+        on.set_anchor(on.anchor[keep])
+    assert on.geo_refresh().shape == (int(keep.sum()), 15)
+
+
+def test_orbit_geo_shared_block_is_frozen_left_out_of_the_container_and_rebuilt_by_the_decoder(tmp_path):
+    import torch
+    from gsclab.bitstream import components, ensure_cosa_importable, ledger
+
+    ensure_cosa_importable()
+    from gsclab.models import shared_prior
+    from gsclab.models.cosa_orbit_geo import CompressedGaussianModel
+
+    geo = dict(geo_width=8, geo_scales=3, geo_dict_entries=8, geo_dict_dim=4, geo_dict_hidden=8)
+    base = _geo_model(**geo)
+    with torch.no_grad():
+        torch.manual_seed(5)
+        for name, parameter in base.named_parameters():
+            if name.startswith("geo_"):
+                parameter.normal_(0, 0.3)
+    names = shared_prior.shared_names(base)
+    assert names and all(n.startswith(("geo_encoder.", "geo_dict_")) for n in names)
+    assert not any(n.startswith(("geo_project", "anchor_coord_encoder", "feat_context_entropy")) for n in names)
+    digest = shared_prior.save(tmp_path / "geo.pt", base)
+    model = _geo_model(shared_prior=str(tmp_path / "geo.pt"), **geo)
+    assert model.prior_shared and shared_prior.frozen(model) and shared_prior.current_fingerprint(model) == digest
+    with torch.no_grad():                    # the same scene and scene parts as base; the block came from the file
+        model.load_state_dict({k: v for k, v in base.state_dict().items() if k not in names}, strict=False)
+    base.eval(), model.eval()
+    with torch.no_grad():
+        reference, bitstream = base.compress(), model.compress()
+    n_shared = sum(p.numel() for p in shared_prior.shared_parameters(model))
+    assert len(reference) - len(bitstream) == 2 * n_shared                  # exactly the block's fp16 bytes
+    assert sum(components(ledger(bitstream, model)).values()) == len(bitstream)
+    assert model.geo_last_attention.shape == (model.anchor.shape[0], 8)
+    decoded = CompressedGaussianModel(model.cfg).cuda()
+    decoded.decompress(bitstream)
+    assert decoded.shared_prior_fingerprint == digest == shared_prior.current_fingerprint(decoded)
+    s_off = model.log_offset_coding_scale.exp() + 1e-8
+    active = model.hard_offset_mask[:, :, None].expand_as(model.offset)
+    assert ((decoded.offset - model.offset).abs()[active] <= 0.5 / s_off + 1e-4).all()
+
+
+def test_geo_pretraining_ties_the_block_and_keeps_each_scene_s_projection():
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from scaffold_codec.config import TrainConfig
+    from gsclab.models import shared_prior
+    from gsclab.models.cosa_geo_pretrain import PretrainModel
+    from gsclab.models.cosa_prior_pretrain import shared_optimiser
+
+    geo = dict(geo_width=8, geo_scales=3, geo_dict_entries=8, geo_dict_dim=4, geo_dict_hidden=8)
+    scenes = [_geo_model(seed=s, module="gsclab.models.cosa_geo_pretrain", **geo) for s in (0, 1)]
+    assert all(isinstance(m, PretrainModel) for m in scenes)
+    shared = shared_prior.tie(scenes)
+    assert scenes[1].geo_encoder[0].weight is scenes[0].geo_encoder[0].weight
+    assert scenes[1].geo_dict_table is scenes[0].geo_dict_table
+    assert scenes[1].geo_project.weight is not scenes[0].geo_project.weight
+    assert scenes[1].feat_context_entropy[0].weight is not scenes[0].feat_context_entropy[0].weight
+    ids = frozenset(id(p) for p in shared)
+    train_cfg = TrainConfig()
+    for m in scenes:
+        m.shared_ids = ids
+        m.training_setup(train_cfg)
+        m.train()
+        assert not any(id(p) in ids for g in m.optimizer.param_groups for p in g["params"])
+        assert any(p is m.geo_project.weight for g in m.optimizer.param_groups for p in g["params"])
+        with torch.no_grad():
+            m.geo_project.weight.normal_(0, 0.3)                   # off its zero start, so the block gets gradients
+    optimiser = shared_optimiser(type("C", (), {"train": train_cfg})(), shared)
+    for g in optimiser.param_groups:
+        g["lr"] = 1e-3
+    before = scenes[0].geo_encoder[0].weight.detach().clone()
+    for m in scenes:
+        summary, _ = m(100)
+        (summary.feat_bits + summary.offset_bits + summary.anchor_latent_bits).backward()
+        assert scenes[0].geo_encoder[0].weight.grad is not None and m.geo_project.weight.grad is not None
+        m.optimizer.step(), m.optimizer.zero_grad(set_to_none=True)
+        optimiser.step(), optimiser.zero_grad(set_to_none=True)
+    assert not torch.equal(scenes[1].geo_encoder[0].weight, before)
     assert shared_prior.current_fingerprint(scenes[0]) == shared_prior.current_fingerprint(scenes[1])
