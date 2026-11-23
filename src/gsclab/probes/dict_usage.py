@@ -6,7 +6,8 @@ For each run (final.pt in eval mode, the trained state; nothing changes), over a
   and the effective number of entries exp(H(mean attention));
 - peakedness: the mean over anchors of exp(H(attention of the anchor)) (1 = one entry per anchor);
 - contribution: the RMS of the dictionary's term divided by the RMS of the context it is added to.
-E033 (dictionary on the fused context c) and E037 (slice 0's query [c] of the slice heads) are read the same way.
+E033 (dictionary on the fused context c), E037 (slice 0's query [c] of the slice heads) and the decoded-geometry
+block of gsclab.models.cosa_orbit_geo (the dictionary on the geometric embedding e) are read the same way.
 
     python -m gsclab.capped --gpu-fraction 0.06 --threads 4 gsclab.probes.dict_usage <run> ...
 """
@@ -48,6 +49,11 @@ def usage(run: Path) -> dict:
         plain = model.construct_anchor_context()[0]
         attention = torch.softmax(heads.queries[0](plain) @ heads.key(heads.table).T / heads.log_tau.exp(), -1)
         term = heads.ffn(attention @ heads.table)
+    elif getattr(model, "geo_active", False) and model.cfg.geo_dict_entries:               # E047: e' = e + FFN(A D)
+        model.geo_embedding()
+        attention = model.geo_last_attention
+        plain = model.geo_encoder((model.geo_refresh() - model.geo_shift) / model.geo_scale)
+        term = model.geo_dict_ffn(attention @ model.geo_dict_table)
     else:
         raise ValueError(f"{run}: no dictionary")
     mean = attention.mean(0)
