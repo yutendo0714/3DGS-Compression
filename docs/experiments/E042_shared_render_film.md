@@ -58,6 +58,12 @@
 - tmux `e042`、[`scripts/train/queue_E042.sh`](../../scripts/train/queue_E042.sh)：試運転 → 段階Aの3 run（各6.0 GB、E035のA runと同じ）→ 集計（[`gsclab.analysis.shared_render_film`](../../src/gsclab/analysis/shared_render_film.py)がG42aを判定）→ 成立なら段階Bの9 run（λ0.002、0.008、0.0006の順、O0の見積もり＋1 GB）。
 - 1本ずつ、ほかのキューの横で回す（`gsclab.gpuroom`で空きを確かめて予約し、`GSCLAB_GPU_FRACTION`で上限をかける）。
 
+## 経過（記述。判定は3 runが揃ってから）
+
+- 03:11、試運転が通った（counter・解像度1/4。段階A 600 iter → 段階B 600 iter。台帳の描画MLPはちょうど1,536 B、`decode_check`は全streamで半ステップ以内・maskは一致。ピークのGPUメモリは段階A 1.24 GiB、段階B 1.60 GiB）。03:11:42に段階Aの本番を始めた。
+- counter（04:26）：A-S128Fは28.921 dB（A0より−0.106 dB、FiLMなしのA-S128より+0.186 dB）。SSIM 0.9101（A0 0.9104）、LPIPS 0.1949（A0 0.1979）。anchorは262,303（A0より−13.3%、A-S128とほぼ同じ）。
+  - FiLMは恒等から大きく動いた（γ − 1のRMS：opacity 0.55・共分散 0.36・色 0.66、βのRMS：0.24・0.63・0.70）。
+
 ## 結果
 
 <!-- results:start -->

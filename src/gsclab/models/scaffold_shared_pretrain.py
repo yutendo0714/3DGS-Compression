@@ -10,6 +10,10 @@ one Adam optimiser with the official MLP learning-rate schedule. The scenes take
 (scene k at global iteration t: k = (t - 1) mod K, local iteration (t - 1) // K + 1), so each sees 15K iterations
 and the shared set sees 15K x K updates, each from one view of one scene.
 
+With `pretrain.film: true` each scene also learns its own FiLM of the set (gsclab.models.film_render: gamma and
+beta per hidden unit, in the scene's MLP groups and schedules), so the set is learnt as one that scenes correct
+(E042's form); only the set is saved, each scene's FiLM is described in the meta.
+
 Output (data.model_path): shared_mlp.pt (gsclab.models.shared_render), results.json (the mean over the scenes of
 the test PSNR / SSIM / LPIPS of their final state, and each scene's), per_view.json (views as <scene>/<view>),
 metrics.jsonl (training loss every 500 global iterations; every scene's test metrics at the end). Only the MLPs
@@ -37,7 +41,7 @@ from scaffold.train import evaluate
 from utils.loss_utils import l1_loss, ssim
 from utils.simple_config import SimpleConfig
 
-from . import shared_render
+from . import film_render, shared_render
 
 FRACTION_ENV = "GSCLAB_GPU_FRACTION"
 LOG_EVERY = 500
@@ -49,6 +53,7 @@ class PretrainConfig(SimpleConfig):
     scenes: list[str] = field(default_factory=list)     # COLMAP scene folders (images/, sparse/0)
     hidden: int = 32                                    # the shared MLPs' hidden width (official: 32)
     init_seed: int = 0                                  # the shared MLPs' initialisation
+    film: bool = False                                  # each scene also learns its own FiLM of the set (E042's form)
 
 
 @dataclass
@@ -87,10 +92,18 @@ class Member:
         self.model = new_model(cfg)
         self.scene = Scene(data, self.model, save_metadata=False)
         shared_render.install(self.model, mlps, freeze=False)
+        if cfg.pretrain.film:
+            film_render.wrap(self.model)                 # this scene's FiLM around the shared set
         self.model.training_setup(cfg.train)
         groups = self.model.optimizer.param_groups
-        self.model.optimizer.param_groups = [g for g in groups if g["name"] not in MLP_GROUPS]
-        assert len(self.model.optimizer.param_groups) == len(groups) - len(MLP_GROUPS)
+        if cfg.pretrain.film:     # the scene's MLP groups (and schedules) train its FiLM; the shared optimiser the set
+            for group in groups:
+                if group["name"] in MLP_GROUPS:
+                    module = getattr(self.model, group["name"])
+                    group["params"] = [module.gamma, module.beta]
+        else:
+            self.model.optimizer.param_groups = [g for g in groups if g["name"] not in MLP_GROUPS]
+            assert len(self.model.optimizer.param_groups) == len(groups) - len(MLP_GROUPS)
         self.model.train()
         self.cameras, self.stack = self.scene.getTrainCameras(), []
         for camera in self.cameras:            # 8-bit sources: uint8 holds them exactly, in a quarter of the memory
@@ -197,6 +210,8 @@ def main(argv=None):
         torch.cuda.empty_cache()
         values, views = evaluate(member.scene.getTestCameras(), member.model, pipe, background, lpips_model)
         per_scene[member.name] = {**values, "anchors": int(member.model.get_anchor.shape[0])}
+        if cfg.pretrain.film:
+            per_scene[member.name]["film_stats"] = film_render.stats(member.model)
         per_view.update({f"{member.name[:16]}/{view}": v for view, v in views.items()})
         metrics.write(json.dumps({"iteration": total, "scene": member.name, **values}) + "\n")
         metrics.flush()
@@ -204,7 +219,7 @@ def main(argv=None):
     metrics.close()
 
     shared_render.save(output / "shared_mlp.pt", mlps, spec,
-                       meta={"scenes": cfg.pretrain.scenes, "hidden": cfg.pretrain.hidden,
+                       meta={"scenes": cfg.pretrain.scenes, "hidden": cfg.pretrain.hidden, "film": cfg.pretrain.film,
                              "iterations_per_scene": cfg.train.iterations, "train_seconds": train_seconds,
                              "per_scene": per_scene})
     mean = {key: float(np.mean([s[name] for s in per_scene.values()]))
