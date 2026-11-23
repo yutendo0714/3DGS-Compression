@@ -6,14 +6,17 @@
 #       gsclab.models.cosa_geo_pretrain), then counter with it frozen and unsent;
 # then the ledger and decode checks of every coded scene. Writes outputs/E047/_trial/checked when it passes.
 # Run by the queue, or by hand as a short probe (gsclab.gpuroom then checks only the budget):
-#   TRIAL_GB=4 scripts/train/trial_E047.sh
+#   TRIAL_GB=6 scripts/train/trial_E047.sh
+# 6 GB: at 4 GB, G and GD on counter (302,688 anchors: the anchors, not the resolution, set the memory) ran out of
+# memory at 3.9 GiB allocated in the first rate pass (2026-11-23 21:22); O3 peaks at 4.44 GiB on counter at full
+# resolution, and the geometric encoder and the dictionary's attention add tensors of every anchor.
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 JOBS=scripts/train/E032.jobs.jsonl
 RESERVATION=logs/gpu_reservations/e047_trial.json
 CARD_GB=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits -i 0 | awk '{print $1 / 1024}')
 trap 'rm -f "${RESERVATION}"' EXIT
-TRIAL_GB=${TRIAL_GB:-4}
+TRIAL_GB=${TRIAL_GB:-6}
 room() { .venv/bin/python -m gsclab.gpuroom --jobs "${JOBS}" --need "$1" > /dev/null; }
 reserve() {
     until room "$1" && sleep 30 && room "$1"; do sleep 120; done
