@@ -13,12 +13,15 @@ both
 stay within `budget`. With --wait the check repeats every --poll seconds until it fits or the wait runs out.
 
 Queues take turns by a priority order (configs/gpu_order.txt: one queue name per line, first = first served; a
-queue is the lower-case name of its script scripts/train/queue_<NAME>.sh, which is also its reservation file's
-name). A queue that asks is refused, even where its need fits, while queues ahead of it hold a claim that its
-start would leave no room for. A queue holds a claim while its script runs without a reservation and
+queue is the lower-case name of its script scripts/train/queue_<NAME>.sh, NAME = E<digits> with at most one
+letter after them for a part of an experiment, e.g. E043a; it is also its reservation file's name). A queue that
+asks is refused, even where its need fits, while queues ahead of it hold a claim that its start would leave no
+room for. A queue holds a claim while its script runs without a reservation and
 
 - it was refused within the last ten minutes (it is waiting: the claim is what it asked for), or
-- it was granted room since its script started (it is between two of its jobs: the claim is its last grant).
+- it was granted room since its script started (it is between two of its jobs: the claim is its last grant),
+
+until it declares itself idle (--idle: it waits for something other than the GPU, such as another queue's runs).
 
 The caller is found in the process tree (the queue script above this process). Anything else is a probe started
 by hand: short, so no queue's claim refuses it (only the budget does), and it claims nothing. Grants and refusals
@@ -41,7 +44,7 @@ RESERVATIONS = LOGS / "gpu_reservations"
 ORDER = CONFIGS / "gpu_order.txt"
 STATE_NAME = "_queue_state.json"
 WAITING_S = 600.0
-QUEUE_SCRIPT = re.compile(r"scripts/train/queue_(E\d+)\.sh")
+QUEUE_SCRIPT = re.compile(r"scripts/train/queue_(E\d+[a-z]?)\.sh")
 
 
 def fits(reserved_gb: float, used_gb: float, need_gb: float, budget_gb: float) -> bool:
@@ -204,10 +207,20 @@ def decide(caller, need, held, used, budget, directory, ranking, running, now) -
     return decision["ok"], decision["ahead"]
 
 
+def idle(caller: str, directory: Path = RESERVATIONS) -> None:
+    """Drop `caller`'s grant and refusal: it now waits for something other than the GPU and claims nothing until
+    it asks again."""
+    def update(state):
+        for key in ("waiting", "granted"):
+            state.get(key, {}).pop(caller, None)
+
+    _with_state(directory, update)
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--jobs", type=Path, required=True, help="the running pool's job file")
-    parser.add_argument("--need", type=float, required=True, help="GB the probe may use (its memory cap)")
+    parser.add_argument("--need", type=float, help="GB the probe may use (its memory cap); required unless --idle")
     parser.add_argument("--budget", type=float, default=21.5, help="GB of the card that may be in use (the pool's)")
     parser.add_argument("--wait", type=float, default=0.0, help="seconds to keep trying (0: check once)")
     parser.add_argument("--poll", type=float, default=60.0)
@@ -215,8 +228,18 @@ def main(argv=None) -> int:
                         help="directory of {pid, gb} files of other long jobs beside the pool")
     parser.add_argument("--order", type=Path, default=ORDER, help="the queues' priority order")
     parser.add_argument("--queue", help="the asking queue's name (default: found in the process tree)")
+    parser.add_argument("--idle", action="store_true",
+                        help="the asking queue waits for something other than the GPU: drop its claim and exit")
     args = parser.parse_args(argv)
     caller = args.queue.lower() if args.queue else caller_queue()
+    if args.idle:
+        if caller is None:
+            parser.error("--idle needs a queue (run it from a queue script, or give --queue)")
+        idle(caller, args.reservations)
+        print(f"gpuroom: {caller} is idle (no claim until it asks again)")
+        return 0
+    if args.need is None:
+        parser.error("--need is required")
     deadline = time.time() + args.wait
     while True:
         held = reserved(args.jobs) + external(args.reservations)

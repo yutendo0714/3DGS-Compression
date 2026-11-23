@@ -5,8 +5,12 @@ where each arm's runs are, their two-seed mean curves and the hypotheses re-judg
 Seed 0 is each experiment's own run; seed 1 is E039 (O3), E044 (SBP, its own two seeds) or E043 (every other arm).
 The seed only changes the codec stage; the Scaffold-GS stage and E041's shared parts are seed 0's.
 
-    python -m gsclab.analysis.two_seeds
+    python -m gsclab.analysis.two_seeds                  # update the note
+    python -m gsclab.analysis.two_seeds --runs PD 1      # the arm's nine run folders of a seed, in the queues' order
+    python -m gsclab.analysis.two_seeds --count PD 0     # how many of them are finished
 """
+import argparse
+
 import numpy as np
 
 from ..paths import OUTPUTS, ROOT
@@ -33,6 +37,7 @@ ARMS = {
     "P": ("E045", "shared_prior_lmb{lam}_ol_p6"),
 }
 SEED1 = {"O3": "E039", "SBP": "E044", "P": "E045"}        # every other arm's seed 1 is in E043
+QUEUE_LAMBDAS = ("0.002", "0.008", "0.0006")             # the order the queues run the rates in
 # hypothesis -> (test arm, reference arm, PSNR BD threshold in %, also require SSIM and LPIPS BD <= 0)
 HYPOTHESES = {
     "H33": ("OD", "O3", -1.0, True),
@@ -49,6 +54,11 @@ def run_dir(arm: str, scene: str, lam: str, seed: int):
     if seed != 0:
         exp = SEED1.get(arm, "E043")
     return OUTPUTS / exp / DATASET / scene / f"{name.format(lam=lam)}_seed{seed}"
+
+
+def runs(arm: str, seed: int) -> list:
+    """The arm's nine run folders of `seed`, in the queues' order (rate, then scene)."""
+    return [run_dir(arm, scene, lam, seed) for lam in QUEUE_LAMBDAS for scene in SCENES]
 
 
 def points(arm: str, scene: str, seed: int) -> list:
@@ -110,9 +120,18 @@ def table() -> str:
     return "\n".join(lines + [""]) + "\n"
 
 
-def main():
-    replace_block(NOTE, table())
-    print(f"updated {NOTE.relative_to(ROOT)}")
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--runs", nargs=2, metavar=("ARM", "SEED"), help="print the arm's run folders of a seed")
+    parser.add_argument("--count", nargs=2, metavar=("ARM", "SEED"), help="print how many of them are finished")
+    args = parser.parse_args(argv)
+    if args.runs:
+        print("\n".join(str(path.relative_to(ROOT)) for path in runs(args.runs[0], int(args.runs[1]))))
+    elif args.count:
+        print(count(args.count[0], int(args.count[1])))
+    else:
+        replace_block(NOTE, table())
+        print(f"updated {NOTE.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

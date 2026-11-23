@@ -1,14 +1,20 @@
 # The GPU queues' priority order (gsclab.gpuroom): first served first. A queue is the lower-case name of its
-# script scripts/train/queue_<NAME>.sh. A queue that asks for room is refused while queues earlier in this list
-# wait for room (or are between two of their jobs) and its start would leave them none.
-# 2026-11-23 05:57 (accuracy over speed, docs/RESEARCH_PLAN.md section 6): the theme's core axis first (the external
-# dictionary: E041, then E045 which separates the dictionary's effect), after E033 which is finishing; then form 3
-# (E042, E038, E044), E037, and E039 (the seed reference for E043's two-seed reading).
+# script scripts/train/queue_<NAME>.sh (NAME = E<digits>, or with one letter after them for a part of an
+# experiment). A queue that asks for room is refused while queues earlier in this list wait for room (or are
+# between two of their jobs) and its start would leave them none.
+# 2026-11-23 08:37 (accuracy over speed, docs/RESEARCH_PLAN.md section 6; each group with its seed 1, since the
+# two-seed verdicts govern): the theme's axis first (the external dictionary: E041; E045, which separates the
+# dictionary's effect; PD's seed 1, E043 part a; O3's seed 1, E039), after E033 which is finishing; then the
+# foundation, form 3 (E042, E038, their seed 1 and O0's in E043 part b, then E044); then the per-scene
+# dictionaries compared against (E037, then E043 part c with E033's and E037's seed 1).
 e033
 e041
 e045
+e043a
+e039
 e042
 e038
-e037
+e043b
 e044
-e039
+e037
+e043c

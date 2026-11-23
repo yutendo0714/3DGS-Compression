@@ -52,6 +52,15 @@
 
 - 各系のseed 0の9 runが揃ってから回す。順番は[`configs/gpu_order.txt`](../../configs/gpu_order.txt)。
 - 限界（この実験では測らない）：Scaffold-GSの段のseedと、PDの共有の部品を学ぶ段のseedによるばらつき。2 seedでは、seedの差は各点で1組しか見えない。
+- キュー（2026-11-23 08:38、runはまだない）：系を3つの部分に分け、それぞれにGPUの順番を持たせる。各部分のseed 1が、同じ組のseed 0の実験のすぐ後に回るようにするため。
+  - a（軸、外部の辞書）：PD。tmux `e043a`、[`queue_E043a.sh`](../../scripts/train/queue_E043a.sh)。
+  - b（土台、形3）：O0・SB・SBF。tmux `e043b`、[`queue_E043b.sh`](../../scripts/train/queue_E043b.sh)。
+  - c（シーンごとの辞書）：OD・OS・OSD。tmux `e043c`、[`queue_E043c.sh`](../../scripts/train/queue_E043c.sh)。
+  - 手順は共通（[`seed1_E043.sh`](../../scripts/train/seed1_E043.sh)）。部分の中の系の順に、seed 0の9 runが揃った系から、seed 1の9 runを回す（λ0.002、0.008、0.0006の順、各3シーン）。
+  - seed 1のrunは、seed 0のrunの`launch.json`から同じjobを作り直し、`train.seed`だけを1にする（[`gsclab.reseed`](../../src/gsclab/reseed.py)）。設定がseed以外で変わらないことを、仕組みで保証する。
+  - メモリは各系のseed 0と同じ（O3の見積もり＋1 GB、落ちたら+1.5 GB）。
+  - 次の系のseed 0を待つ間は、GPUの順番を取らない（`gsclab.gpuroom --idle`）。
+  - GPUの順番：軸（E041、E045、E043のa、E039）→ 土台（E042、E038、E043のb、E044）→ シーンごとの辞書（E037、E043のc）。
 
 ## 結果
 
@@ -62,13 +71,14 @@
 |---|---|---|
 | O0 | 9/9 | 0/9 |
 | O3 | 9/9 | 0/9 |
-| OD | 6/9 | 0/9 |
+| OD | 7/9 | 0/9 |
 | OS | 0/9 | 0/9 |
 | OSD | 0/9 | 0/9 |
 | PD | 0/9 | 0/9 |
 | SB | 0/9 | 0/9 |
 | SBF | 0/9 | 0/9 |
 | SBP | 0/9 | 0/9 |
+| P | 0/9 | 0/9 |
 
 | 仮説 | 比較 | 基準（PSNR BD） | seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | 2 seedの判定 |
 |---|---|---|---|---|---|---|

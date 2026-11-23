@@ -2216,6 +2216,42 @@ def test_gpuroom_serves_queues_in_their_order_while_others_wait_or_are_between_j
     (tmp_path / "order.txt").write_text("# first served first\nE033\n\ne042  # form 3\n")
     assert gpuroom.order(tmp_path / "order.txt") == ["e033", "e042"] and gpuroom.order(tmp_path / "none") == []
     assert gpuroom.caller_queue(1) is None and gpuroom.QUEUE_SCRIPT.search("bash scripts/train/queue_E037.sh")
+    # a part of an experiment is a queue of its own (one letter after the number); helpers are not queues
+    assert gpuroom.QUEUE_SCRIPT.search("bash scripts/train/queue_E043a.sh").group(1) == "E043a"
+    assert not gpuroom.QUEUE_SCRIPT.search("bash scripts/train/queue_E013_helper.sh")
+    # a queue that waits for something other than the GPU (another queue's runs) drops its claim
+    assert gpuroom.decide("e033", 9.6, 6.0, 5.0, 21.5, tmp_path, ranking, running, 2100.0)[0]   # between two jobs
+    assert not gpuroom.decide("e037", 6.0, 6.0, 5.0, 21.5, tmp_path, ranking, running, 2110.0)[0]
+    gpuroom.idle("e033", tmp_path)
+    assert gpuroom.decide("e037", 6.0, 6.0, 5.0, 21.5, tmp_path, ranking, running, 2120.0) == (True, {})
+
+
+def test_reseed_repeats_a_finished_run_with_only_its_seed_changed(tmp_path):
+    from gsclab import reseed
+
+    source = tmp_path / "E041" / "shared_prior_lmb0.002_ol_d128_pd6_seed0"
+    source.mkdir(parents=True)
+    overrides = ["data.source_path=/d/counter", "data.scaffold_model=/s/iteration_15000", "train.lambda_rate=0.002",
+                 "model.orbit_linear=true", "model.shared_prior=/p/shared_prior.pt", "train.seed=0",
+                 f"data.model_path={source}"]
+    (source / "launch.json").write_text(json.dumps({
+        "exp": "E041", "name": "mipnerf360/counter/shared_prior_lmb0.002_ol_d128_pd6_seed0",
+        "module": "gsclab.models.cosa_shared_prior", "config": "config/codec30k_mipnerf360.yaml",
+        "overrides": overrides, "tags": ["cosa-shared_prior", "mipnerf360", "counter", "lmb0.002"],
+        "job_type": "codec", "float_codec": True, "no_ledger": False}))
+    output = tmp_path / "E043" / "shared_prior_lmb0.002_ol_d128_pd6_seed1"
+    with pytest.raises(ValueError, match="not finished"):
+        reseed.command(source, 1, "E043", output)
+    (source / "results.json").write_text("{}")
+    cmd = reseed.command(source, 1, "E043", output)
+    split = cmd.index("--")
+    head, tail = cmd[:split], cmd[split + 1:]
+    assert tail == [o.replace("train.seed=0", "train.seed=1") for o in overrides[:-1]]     # nothing else changes
+    option = lambda name: head[head.index(name) + 1]
+    assert option("--exp") == "E043" and option("--output") == str(output)
+    assert option("--name") == "mipnerf360/counter/shared_prior_lmb0.002_ol_d128_pd6_seed1"
+    assert option("--module") == "gsclab.models.cosa_shared_prior" and option("--job-type") == "codec"
+    assert option("--tags").endswith(",seed1") and "--float-codec" in head and "--no-ledger" not in head
 
 
 def _orbit_rank_model(n=64, **switches):
