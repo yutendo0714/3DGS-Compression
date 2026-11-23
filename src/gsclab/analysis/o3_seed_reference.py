@@ -1,9 +1,12 @@
 """E039 tables: O3 (Orbit-T) with seed 1 against seed 0 (E023) on the theme's development scenes, the null difference
 the pilots' BD-rates and E043's two-seed reading are read against (descriptive; docs/experiments/E039_o3_seed_reference.md).
+Also descriptive: per point, the latent channels' bytes of the two seeds and the feature stream's difference
+(gsclab.analysis.latent_use).
 
     python -m gsclab.analysis.o3_seed_reference
 """
 from ..paths import OUTPUTS, ROOT
+from . import latent_use
 from .baselines import NOTES, replace_block
 from .feature_slices import average_curve
 from .heldout import LAMBDAS, fmt, run_dir as e023_dir
@@ -58,6 +61,19 @@ def table() -> str:
         lines += ["| 比較（O3、seedだけが違う） | PSNR | SSIM | LPIPS |", "|---|---|---|---|", *rows]
     else:
         lines.append("- BD-rate：seed 1の9 runが揃ってから")
+    latent = []
+    for s in SCENES:
+        for j, lam in enumerate(LAMBDAS[DATASET]):
+            a, b = data[(0, s)][j], data[(1, s)][j]
+            if not (a and b):
+                continue
+            c0, c1 = (latent_use.channels(run_dir(s, seed, lam)) for seed in (0, 1))
+            latent.append(f"| {s} | {lam} | {latent_use.kb(c0)} | {latent_use.kb(c1)} | "
+                          f"{latent_use.collapsed(c0)} → {latent_use.collapsed(c1)} | {(b['feat'] - a['feat']) / 1000:+.1f} |")
+    if latent:
+        lines += ["", "latentのチャネル（記述。潰れたチャネル：1 KB未満）：", "",
+                  "| シーン | λ | seed 0のlatent（KB、ch 0〜3） | seed 1 | 潰れたch s0 → s1 | 特徴の差 s1 − s0（KB） |",
+                  "|---|---|---|---|---|---|", *latent]
     return "\n".join(lines + [""]) + "\n"
 
 

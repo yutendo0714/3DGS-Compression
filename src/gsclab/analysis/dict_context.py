@@ -12,6 +12,7 @@ import json
 import numpy as np
 
 from ..paths import OUTPUTS, ROOT
+from . import latent_use
 from .baselines import NOTES, replace_block
 from .heldout import LAMBDAS, fmt, run_dir as e023_dir
 from .orbit_training import METRICS, metric_bd, point
@@ -44,15 +45,6 @@ def bd(data, scenes) -> dict:
     return {m: metric_bd(average_curve(data, "O3", scenes), average_curve(data, "OD", scenes), m) for m in METRICS}
 
 
-COLLAPSED_B = 1000          # a latent channel coded in under 1 KB carries (almost) nothing
-
-
-def latent_channels(run) -> list[int]:
-    """Bytes of the anchor latent's channels (ledger streams anchor_latent_0, _1, ...)."""
-    ledger = json.loads((run / "ledger.json").read_text())
-    return [ledger[k] for k in sorted((k for k in ledger if k.startswith("anchor_latent_")), key=lambda k: int(k.rsplit("_", 1)[1]))]
-
-
 def latent_table(data) -> list[str]:
     """Descriptive: per point, the latent channels' KB of O3 and OD, how many are collapsed, the feature stream's
     difference and the dictionary's use."""
@@ -63,9 +55,7 @@ def latent_table(data) -> list[str]:
         for j, lam in enumerate(LAMBDAS[DATASET]):
             if not (data[("O3", s)][j] and data[("OD", s)][j]):
                 continue
-            c3, cd = (latent_channels(run_dir(s, arm, lam)) for arm in ARMS)
-            kb = lambda c: " · ".join(f"{b / 1000:.1f}" if b >= COLLAPSED_B else f"{b / 1000:.2f}" for b in c)
-            collapsed = lambda c: sum(b < COLLAPSED_B for b in c)
+            c3, cd = (latent_use.channels(run_dir(s, arm, lam)) for arm in ARMS)
             usage = run_dir(s, "OD", lam) / "dict_usage.json"
             if usage.exists():
                 u = json.loads(usage.read_text())
@@ -73,7 +63,8 @@ def latent_table(data) -> list[str]:
             else:
                 use = "—"
             feat = (data[("OD", s)][j]["feat"] - data[("O3", s)][j]["feat"]) / 1000
-            lines.append(f"| {s} | {lam} | {kb(c3)} | {kb(cd)} | {collapsed(c3)} → {collapsed(cd)} | {feat:+.1f} | {use} |")
+            lines.append(f"| {s} | {lam} | {latent_use.kb(c3)} | {latent_use.kb(cd)} | "
+                         f"{latent_use.collapsed(c3)} → {latent_use.collapsed(cd)} | {feat:+.1f} | {use} |")
     return lines + [""]
 
 
