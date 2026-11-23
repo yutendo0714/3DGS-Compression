@@ -2806,3 +2806,144 @@ def test_warm_runs_resolve_the_variant_they_trained(tmp_path):
     launch["overrides"][0] = "warm.module=scaffold_codec.train"
     (run / "launch.json").write_text(json.dumps(launch))
     assert model_and_config_loader(run, int_codec=False)[0] is Official
+
+
+def _shared_prior_model(module="gsclab.models.cosa_shared_prior", seed=0, **cfg):
+    """An Orbit-L model with the dictionary and a random scene, its gauge and dictionary moved off their start."""
+    import torch
+
+    cfg = {"orbit_linear": True, "dict_entries": 16, "dict_dim": 8, "dict_hidden": 16, **cfg}
+    model = _orbit_gl_model_with_random_state(module=module, seed=seed, **cfg)
+    with torch.no_grad():
+        torch.manual_seed(seed + 7)
+        ffn = [p.normal_(0, 0.3) for p in model.dict_ffn.parameters()]     # (a shared prior from a file keeps its own)
+        if getattr(model, "prior_shared", False):
+            shared_prior_module = __import__("gsclab.models.shared_prior", fromlist=["install"])
+            shared_prior_module.install(model, model._shared_payload)
+        model.orbit_linear_generator.normal_(0, 0.1)
+    return model
+
+
+def test_shared_prior_off_is_orbit_dict_and_on_sends_only_the_scene_parts(tmp_path):
+    import torch
+    from gsclab.bitstream import components, ensure_cosa_importable, ledger
+
+    ensure_cosa_importable()
+    from gsclab.models import shared_prior
+    from gsclab.models.cosa_shared_prior import CompressedGaussianModel
+
+    base = _shared_prior_model(module="gsclab.models.cosa_orbit_dict")
+    off = _shared_prior_model()
+    with torch.no_grad():
+        off.load_state_dict(base.state_dict())
+    base.eval(), off.eval()
+    with torch.no_grad():
+        reference = base.compress()
+        assert off.compress() == reference                                  # no prior file: E033's model, bit for bit
+    names = shared_prior.shared_names(base)
+    assert any(n.startswith("dict_") for n in names) and "feat_context_entropy.0.weight" in names
+    assert not any(n.startswith(("anchor_coord_encoder", "position_scaling_encoder", "position_scaling_entropy.2",
+                                 "gaussian_scaling_entropy.2", "orbit_", "mlp_")) for n in names)
+    digest = shared_prior.save(tmp_path / "prior.pt", base, meta={"test": True})
+    model = _shared_prior_model(shared_prior=str(tmp_path / "prior.pt"))
+    assert model.prior_shared and shared_prior.frozen(model) and shared_prior.current_fingerprint(model) == digest
+    with torch.no_grad():                    # the same scene and scene parts as base; the prior came from the file
+        model.load_state_dict({k: v for k, v in base.state_dict().items() if k not in names}, strict=False)
+    model.eval()
+    with torch.no_grad():
+        bitstream = model.compress()
+    base_parts, parts = ledger(reference, base), ledger(bitstream, model)
+    assert sum(components(parts).values()) == len(bitstream)
+    n_shared = sum(p.numel() for p in shared_prior.shared_parameters(model))
+    assert len(reference) - len(bitstream) == 2 * n_shared                  # exactly the prior's fp16 bytes
+    scene_parts = ("anchor_coord_encoder.", "position_scaling_encoder.", "position_scaling_entropy.2.",
+                   "gaussian_scaling_entropy.2.")
+    n_scene = sum(p.numel() for n, p in model.named_parameters() if n.startswith(scene_parts))
+    assert parts["entropy_model"] == 2 * n_scene and base_parts["entropy_model"] - parts["entropy_model"] == 2 * n_shared
+    assert parts["render_mlp"] == base_parts["render_mlp"]
+    decoded = CompressedGaussianModel(model.cfg).cuda()
+    decoded.decompress(bitstream)
+    assert decoded.shared_prior_fingerprint == digest == shared_prior.current_fingerprint(decoded)
+    s_feat = model.log_feat_coding_scale.exp() + 1e-8
+    z = model.anchor_feat @ model.orbit_m().T                               # Orbit-L codes z = M f; the head is shared
+    assert ((decoded.anchor_feat - z).abs() <= 0.5 / s_feat + 1e-4).all()
+    s_off = model.log_offset_coding_scale.exp() + 1e-8
+    active = model.hard_offset_mask[:, :, None].expand_as(model.offset)
+    assert ((decoded.offset - model.offset).abs()[active] <= 0.5 / s_off + 1e-4).all()
+    for name, value in shared_prior.shared_state(model).items():           # the fold left the shared head alone
+        assert torch.equal(value, shared_prior.shared_state(decoded)[name]), name
+
+
+def test_shared_prior_is_put_back_after_the_scaffold_load_and_refuses_orbit_t(tmp_path, monkeypatch):
+    import pytest
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from gsclab.models import cosa_orbit_klt, shared_prior
+    from gsclab.models.cosa_shared_prior import ExperimentConfig, check
+
+    base = _shared_prior_model(seed=3)
+    with torch.no_grad():
+        for p in shared_prior.shared_parameters(base):
+            p.add_(torch.randn_like(p) * 0.1)
+    digest = shared_prior.save(tmp_path / "prior.pt", base)
+    model = _shared_prior_model(shared_prior=str(tmp_path / "prior.pt"))
+    # COSA's Scaffold load re-initialises every entropy head (here: only that part of it)
+    monkeypatch.setattr(cosa_orbit_klt.CompressedGaussianModel, "load_scaffold_model",
+                        lambda self, path: self.initialize_entropy_heads())
+    with torch.no_grad():
+        model.position_scaling_entropy[-1].bias.fill_(123.0)
+    model.load_scaffold_model("unused")
+    assert shared_prior.current_fingerprint(model) == digest and shared_prior.frozen(model)
+    assert (model.position_scaling_entropy[-1].bias != 123.0).all()           # the scene's own head: COSA's start
+    cfg = ExperimentConfig()
+    cfg.model.shared_prior, cfg.model.orbit_rotation = str(tmp_path / "prior.pt"), True
+    with pytest.raises(AssertionError):
+        check(cfg)
+    with pytest.raises(AssertionError):                                      # another dictionary: other parameters
+        _shared_prior_model(dict_entries=8, shared_prior=str(tmp_path / "prior.pt"))
+
+
+def test_prior_pretraining_ties_one_prior_that_every_scene_trains_and_keeps_scene_parts_apart():
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from scaffold_codec.config import TrainConfig
+    from gsclab.models import shared_prior
+    from gsclab.models.cosa_prior_pretrain import PretrainModel, shared_optimiser
+
+    scenes = [_shared_prior_model(module="gsclab.models.cosa_prior_pretrain", seed=s) for s in (0, 1)]
+    assert all(isinstance(m, PretrainModel) for m in scenes)
+    before = {n: p.detach().clone() for n, p in shared_prior.shared_state(scenes[0]).items()}
+    shared = shared_prior.tie(scenes)
+    for name, parameter in shared_prior.shared_state(scenes[1]).items():
+        assert parameter is shared_prior.shared_state(scenes[0])[name]
+    assert scenes[0].anchor_coord_encoder[0].weight is not scenes[1].anchor_coord_encoder[0].weight
+    assert scenes[0].position_scaling_entropy[-1].weight is not scenes[1].position_scaling_entropy[-1].weight
+    ids = frozenset(id(p) for p in shared)
+    train_cfg = TrainConfig()
+    for m in scenes:
+        m.shared_ids = ids
+        m.training_setup(train_cfg)
+        m.train()
+        assert not any(id(p) in ids for g in m.optimizer.param_groups for p in g["params"])
+        assert any(p is m.anchor_coord_encoder[0].weight for g in m.optimizer.param_groups for p in g["params"])
+    optimiser = shared_optimiser(type("C", (), {"train": train_cfg})(), shared)
+    for g in optimiser.param_groups:
+        g["lr"] = 1e-3
+    grads = []
+    for m in scenes:                         # each scene's rate reaches the shared prior and only its own scene parts
+        summary, _ = m(100)
+        (summary.feat_bits + summary.offset_bits + summary.anchor_latent_bits).backward()
+        grads.append(scenes[0].feat_context_entropy[0].weight.grad.clone())
+        assert m.anchor_coord_encoder[0].weight.grad is not None
+        other = scenes[1 - scenes.index(m)]
+        assert other.anchor_coord_encoder[0].weight.grad is None
+        m.optimizer.step(), m.optimizer.zero_grad(set_to_none=True)
+        optimiser.step(), optimiser.zero_grad(set_to_none=True)
+    assert not torch.allclose(grads[0], grads[1])
+    after = shared_prior.shared_state(scenes[1])
+    assert not torch.equal(after["feat_context_entropy.0.weight"], before["feat_context_entropy.0.weight"])
+    assert shared_prior.current_fingerprint(scenes[0]) == shared_prior.current_fingerprint(scenes[1])

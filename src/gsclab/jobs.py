@@ -39,9 +39,10 @@ COSA_MODULES = {
     "shared": "gsclab.models.cosa_shared",              # render MLPs shared across scenes, frozen, not sent (E035; defaults = official)
     "orbit_slices": "gsclab.models.cosa_orbit_slices",  # DCAE's entropy model: feature slices decoded in order (+ dictionary) (E037; defaults = Orbit)
     "warm": "gsclab.models.warmstart",                  # procedure W: continue a trained run as any float variant (E040; warm.* overrides)
+    "shared_prior": "gsclab.models.cosa_shared_prior",  # the entropy model after the coordinate encoder shared, frozen, not sent (E041)
 }
 FLOAT_CONTAINER = {"float", "orbit", "set", "reco", "orbit_reco", "orbit_klt", "orbit_gl", "reco_steps", "prefix", "orbit_rank",
-                   "reco_steps2", "reco_regions", "orbit_dict", "shared", "orbit_slices", "warm"}
+                   "reco_steps2", "reco_regions", "orbit_dict", "shared", "orbit_slices", "warm", "shared_prior"}
 # Scaffold-GS 15K stage: variant -> (training module, output folder below outputs/, fixed overrides)
 SCAFFOLD_MODULES = {"official": ("scaffold.train", "scaffold15k", ()),
                     "set": ("gsclab.models.scaffold_set", "scaffold15k_set", ()),                  # E014
