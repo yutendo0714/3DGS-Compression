@@ -3296,3 +3296,30 @@ def test_geo_pretraining_ties_the_block_and_keeps_each_scene_s_projection():
         optimiser.step(), optimiser.zero_grad(set_to_none=True)
     assert not torch.equal(scenes[1].geo_encoder[0].weight, before)
     assert shared_prior.current_fingerprint(scenes[0]) == shared_prior.current_fingerprint(scenes[1])
+
+
+def test_dictionary_use_compares_runs_and_a_run_against_a_pool(tmp_path):
+    from gsclab.analysis import dictionary_use
+
+    def run(name, weights):
+        path = tmp_path / name
+        path.mkdir()
+        (path / "dict_usage.json").write_text(json.dumps({"mean_weight": weights}))
+        return path
+
+    a = run("a", [0.5, 0.5, 0.0, 0.0])
+    b = run("b", [0.5, 0.0, 0.5, 0.0])
+    c = run("c", [0.0, 0.0, 0.0, 1.0])
+    o = dictionary_use.overlap([a, b, c])
+    assert o["entries"] == 4 and o["runs"] == 3
+    assert o["pairs_max"] == pytest.approx(0.5) and o["pairs_min"] == pytest.approx(0.0)
+    assert o["used_by"] == {0: 0, 1: 3, 2: 1, 3: 0}          # entry 0 by a and b; 1, 2 and 3 by one run each
+    assert o["pooled_effective"] == pytest.approx(math.exp(-sum(p * math.log(p) for p in (1 / 3, 1 / 6, 1 / 6, 1 / 3))))
+    # a against the pool (b, c): pooled attention (0.25, 0, 0.25, 0.5); entries used by at least one of the two runs
+    x = dictionary_use.against(a, [b, c])
+    assert x["pooled"] == pytest.approx(math.sqrt(0.5 * 0.25))
+    assert x["common_entries"] == 3 and x["common"] == pytest.approx(0.5)
+    assert dictionary_use.against(a, [a])["pooled"] == pytest.approx(1.0)
+    (tmp_path / "d").mkdir()
+    assert dictionary_use.against(tmp_path / "d", [b, c]) is None and dictionary_use.overlap([a]) is None
+    assert "残りの2シーン" in dictionary_use.overlap_line([a, b, c])

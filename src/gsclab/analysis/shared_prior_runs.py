@@ -5,7 +5,8 @@ encoder and a 128-entry dictionary, learnt on six DL3DV scenes by gsclab.models.
 the scene's 944 parameters of the entropy model sent. H41 on the three-scene average curve: PD vs O3, PSNR BD <= -1%,
 SSIM and LPIPS BD <= 0, once all nine PD runs exist. Descriptive: per-scene BD, per-point size and PSNR, the streams'
 bytes, the learnt Orbit-L maps, the latent's channels and the dictionary's use (dict_usage.json of
-gsclab.probes.dict_usage), the pretraining's own scenes, time and peak memory. Rules: docs/experiments/E041_shared_prior.md.
+gsclab.probes.dict_usage; for the development runs also their overlap with the pretraining scenes' use), the
+pretraining's own scenes, time and peak memory. Rules: docs/experiments/E041_shared_prior.md.
 
     python -m gsclab.analysis.shared_prior_runs
 """
@@ -69,6 +70,15 @@ def peak_memory(run) -> str:
     return f"{max(peaks):.2f} GiB" if peaks else "—"
 
 
+def pretrain_scenes() -> list:
+    """The folders of the pretraining's own scenes (empty until it has finished)."""
+    results = PRETRAIN / "results.json"
+    if not results.exists():
+        return []
+    (_, summary), = json.loads(results.read_text()).items()
+    return [PRETRAIN / "scenes" / name for name in summary["per_scene"]]
+
+
 def pretraining() -> list[str]:
     results = PRETRAIN / "results.json"
     if not results.exists():
@@ -89,16 +99,19 @@ def pretraining() -> list[str]:
         latent = latent_use.kb(latent_use.channels(scene)) if ledger.exists() else "—"
         lines.append(f"| {name[:8]} | {r['lambda_rate']:g} | {r['anchors']} | {r['PSNR']:.3f} / {r['SSIM']:.4f} / "
                      f"{r['LPIPS']:.4f} | {r['actual_total_MB']:.3f} | {entropy} | {latent} | {dictionary_use.cell(scene)} |")
-    shared = dictionary_use.overlap_line([PRETRAIN / "scenes" / name for name in summary["per_scene"]])
+    shared = dictionary_use.overlap_line(pretrain_scenes())
     return lines + (["", shared] if shared else []) + [""]
 
 
 def latent_table(data) -> list[str]:
     """Descriptive: per point, the latent channels' KB of O3 and PD, how many are collapsed, the feature stream's
-    difference and the dictionary's use."""
-    lines = ["latentのチャネルと辞書の使われ方（記述。潰れたチャネル：1 KB未満）：", "",
-             "| シーン | λ | O3のlatent（KB、ch 0〜3） | PDのlatent | 潰れたch O3 → PD | 特徴の差（KB） | 辞書：実質の項目 / 最上位の割合 / 文脈のRMS比 |",
-             "|---|---|---|---|---|---|---|"]
+    difference, the dictionary's use and its overlap with the pretraining scenes' use."""
+    pool = pretrain_scenes()
+    lines = ["latentのチャネルと辞書の使われ方（記述。潰れたチャネル：1 KB未満。学ぶ段の6シーンとの重なり：その平均の注意との"
+             "Bhattacharyya係数。共通の項目：6シーンのうち3シーン以上が使う項目）：", "",
+             "| シーン | λ | O3のlatent（KB、ch 0〜3） | PDのlatent | 潰れたch O3 → PD | 特徴の差（KB） | "
+             "辞書：実質の項目 / 最上位の割合 / 文脈のRMS比 | 学ぶ段の6シーンとの重なり / 共通の項目への重み |",
+             "|---|---|---|---|---|---|---|---|"]
     for s in SCENES:
         for j, lam in enumerate(LAMBDAS[DATASET]):
             if not (data[("O3", s)][j] and data[("PD", s)][j]):
@@ -106,7 +119,8 @@ def latent_table(data) -> list[str]:
             c3, cp = (latent_use.channels(run_dir(s, arm, lam)) for arm in ARMS)
             feat = (data[("PD", s)][j]["feat"] - data[("O3", s)][j]["feat"]) / 1000
             lines.append(f"| {s} | {lam} | {latent_use.kb(c3)} | {latent_use.kb(cp)} | "
-                         f"{latent_use.collapsed(c3)} → {latent_use.collapsed(cp)} | {feat:+.1f} | {dictionary_use.cell(run_dir(s, 'PD', lam))} |")
+                         f"{latent_use.collapsed(c3)} → {latent_use.collapsed(cp)} | {feat:+.1f} | {dictionary_use.cell(run_dir(s, 'PD', lam))} "
+                         f"| {dictionary_use.against_cell(run_dir(s, 'PD', lam), pool)} |")
     return lines + [""] if len(lines) > 4 else []
 
 

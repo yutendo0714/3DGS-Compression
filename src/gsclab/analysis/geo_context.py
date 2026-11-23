@@ -10,7 +10,8 @@ Hypotheses on the two-seed mean curves, once both arms of a comparison have thei
 - H47-D: GD vs GM, PSNR BD <= -0.5 % with SSIM and LPIPS BD <= 0;
 - H47-G: G vs O3, PSNR BD <= -1 % with SSIM and LPIPS BD <= 0.
 Descriptive: GM vs G, GM vs O3, per-seed and per-scene BD-rates, the pretraining's own scenes, the streams' bytes,
-the latent channels and the dictionary's use (dict_usage.json of gsclab.probes.dict_usage).
+the latent channels and the dictionary's use (dict_usage.json of gsclab.probes.dict_usage; for GD's runs also their
+overlap with the GD6 pretraining scenes' use).
 
     python -m gsclab.analysis.geo_context
 """
@@ -37,6 +38,15 @@ STREAMS = ("feat", "offset", "gaussian_scaling", "position_scaling", "anchor_lat
 PRETRAIN = {"GM6": OUTPUTS / "E047" / "pretrain" / "gm6", "GD6": OUTPUTS / "E047" / "pretrain" / "gd6"}
 
 
+def pool(name: str) -> list:
+    """The folders of a pretraining's own scenes (empty until it has finished)."""
+    results = PRETRAIN[name] / "results.json"
+    if not results.exists():
+        return []
+    (summary,) = json.loads(results.read_text()).values()
+    return [PRETRAIN[name] / "scenes" / scene[:16] for scene in summary["per_scene"]]
+
+
 def pretraining() -> list[str]:
     lines = ["共有の部品を学ぶ段（DL3DVの6シーン。各シーンは、共有の部品を送らずに符号化した。記述）：", "",
              "| 学習 | シーン | λ | PSNR / SSIM / LPIPS | MB | 辞書：実質の項目 / 最上位の割合 / 項のRMS比 |",
@@ -51,7 +61,7 @@ def pretraining() -> list[str]:
         for scene, r in summary["per_scene"].items():
             lines.append(f"| {name} | {scene[:8]} | {r['lambda_rate']:g} | {r['PSNR']:.3f} / {r['SSIM']:.4f} / "
                          f"{r['LPIPS']:.4f} | {r['actual_total_MB']:.3f} | {dictionary_use.cell(path / 'scenes' / scene[:16])} |")
-        shared = dictionary_use.overlap_line([path / "scenes" / scene[:16] for scene in summary["per_scene"]])
+        shared = dictionary_use.overlap_line(pool(name))
         if shared:
             overlaps.append(f"{shared}（{name}）")
     return lines + [""] + (overlaps + [""] if overlaps else [])
@@ -81,10 +91,14 @@ def per_point(seed: int) -> list[str]:
 
 
 def latent_table() -> list[str]:
-    """Descriptive: per point and seed, every arm's collapsed latent channels and GD's dictionary use."""
-    lines = ["latentのチャネルと辞書の使われ方（記述。潰れたチャネル：1 KB未満）：", "",
-             "| シーン | λ | seed | 潰れたch O3 / G / GM / GD | GDのlatent（KB、ch 0〜3） | GDの辞書：実質の項目 / 最上位の割合 / 項のRMS比 |",
-             "|---|---|---|---|---|---|"]
+    """Descriptive: per point and seed, every arm's collapsed latent channels, GD's dictionary use and its overlap with
+    the GD6 pretraining scenes' use."""
+    scenes = pool("GD6")
+    lines = ["latentのチャネルと辞書の使われ方（記述。潰れたチャネル：1 KB未満。学ぶ段の6シーンとの重なり：その平均の注意との"
+             "Bhattacharyya係数。共通の項目：6シーンのうち3シーン以上が使う項目）：", "",
+             "| シーン | λ | seed | 潰れたch O3 / G / GM / GD | GDのlatent（KB、ch 0〜3） | GDの辞書：実質の項目 / 最上位の割合 / 項のRMS比 | "
+             "GD6の6シーンとの重なり / 共通の項目への重み |",
+             "|---|---|---|---|---|---|---|"]
     for s in SCENES:
         for lam in LAMBDAS[two_seeds.DATASET]:
             for seed in two_seeds.SEEDS:
@@ -94,7 +108,7 @@ def latent_table() -> list[str]:
                 counts = " / ".join(str(latent_use.collapsed(latent_use.channels(d))) if (d / "ledger.json").exists()
                                     else "—" for d in dirs.values())
                 lines.append(f"| {s} | {lam} | {seed} | {counts} | {latent_use.kb(latent_use.channels(dirs['GD']))} | "
-                             f"{dictionary_use.cell(dirs['GD'])} |")
+                             f"{dictionary_use.cell(dirs['GD'])} | {dictionary_use.against_cell(dirs['GD'], scenes)} |")
     return lines + [""]
 
 

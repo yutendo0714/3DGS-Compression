@@ -155,18 +155,28 @@
   - latentは、6シーンとも、ch 0・1だけを使い、ch 2・3は潰れた（0.04 KB）。O3のrunでは、潰れるチャネルの数はrunごとに0〜3だった（[E033](E033_dict_context.md)の表）。
     - latentの確率モデルは、共有の部品の一部（固定、送らない）。開発用のrunでも同じ潰れ方になるかを、9 runで見る（記述）。
 - 16:21、開発用の1本目（counter λ0.002）を始めた（7.8 GB）。
+- 18:34、1本目が終わった（学習2.15時間、最大のGPUメモリ4.73 GiB）。台帳と`decode_check`が通った。同じ点のO3（seed 0）との比べは、下の表のとおり（記述。判定は9 runが揃ってから）。
+  - PSNRは+0.053 dB、サイズは+1.14%（3.146 MB vs 3.110 MB）。
+  - streamの差：確率モデルは−37.1 KB（送るのは1,888 B）、特徴は+75.7 KB、latentは−3.7 KB。
+  - latentは、学ぶ段の6シーンと同じく、ch 0・1だけを使い、ch 2・3は潰れた。O3のこの点も2チャネルが潰れている（使うのはch 0・3）。
+  - 辞書は、128項目のうち実質8.9項目を使う（最上位の1項目の割合0.36）。学ぶ段の6シーン（14.0〜72.4）より狭い。
+  - 学ぶ段の6シーンの半分以上が使う64項目に、重みの0.98が載る。6シーンの平均の注意との重なり（Bhattacharyya係数）は0.55。
+    - 比べるための参照として、学ぶ段の各シーンを残りの5シーンと比べた。重なりは0.64〜0.85、共通の項目への重みは0.47〜1.00。
+    - 学ぶ段にないシーンも、シーンをまたいで使われる項目を読んでいる。ただし、その一部に集まっている。
+  - この重なりの列（記述）は、1本目の辞書の使われ方を見てから足した（[`dictionary_use.against`](../../src/gsclab/analysis/dictionary_use.py)）。判定の規則は変えていない。同じ列を、E047のGDの表にも、結果が出る前に足した。
+- 18:34、2本目（kitchen λ0.002）を始めた（9.0 GB）。
 
 ## 結果
 
 （揃ってから）
 
 <!-- results:start -->
-### 集計（`python -m gsclab.analysis.shared_prior_runs` が自動生成。開発用の3シーン、seed 0。PD 0/9 run）
+### 集計（`python -m gsclab.analysis.shared_prior_runs` が自動生成。開発用の3シーン、seed 0。PD 1/9 run）
 
 | シーン | λ | O3：PSNR / SSIM / LPIPS / MB | PD：PSNR / SSIM / LPIPS / MB | サイズ PD/O3 − 1 | ΔPSNR dB | streamの差（特徴 / offset / Gaussのスケール / 位置のスケール / latent / 確率モデル、KB） | PDのM（‖G‖ / 条件数） | W&B（O3 · PD） |
 |---|---|---|---|---|---|---|---|---|
 | counter | 0.0006 | 29.834 / 0.9154 / 0.1921 / 5.580 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5kk9r8fj) · — |
-| counter | 0.002 | 29.412 / 0.9020 / 0.2186 / 3.110 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o57xvr06) · — |
+| counter | 0.002 | 29.412 / 0.9020 / 0.2186 / 3.110 | 29.465 / 0.9022 / 0.2180 / 3.146 | +1.14% | +0.053 | +75.7 / +4.1 / +1.7 / +0.7 / -3.7 / -37.1 | 7.37 / 3.38 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o57xvr06) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/jim7olct) |
 | counter | 0.008 | 27.766 / 0.8505 / 0.2946 / 1.092 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ip1pamse) · — |
 | kitchen | 0.0006 | 31.788 / 0.9283 / 0.1275 / 5.985 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ozq9zxgo) · — |
 | kitchen | 0.002 | 31.180 / 0.9178 / 0.1483 / 2.955 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fekopod8) · — |
@@ -174,6 +184,12 @@
 | bonsai | 0.0006 | 33.015 / 0.9468 / 0.1870 / 4.875 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rada4c2u) · — |
 | bonsai | 0.002 | 32.349 / 0.9369 / 0.2059 / 2.509 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0b8578uc) · — |
 | bonsai | 0.008 | 30.413 / 0.9014 / 0.2634 / 0.950 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/de69qkl4) · — |
+
+latentのチャネルと辞書の使われ方（記述。潰れたチャネル：1 KB未満。学ぶ段の6シーンとの重なり：その平均の注意とのBhattacharyya係数。共通の項目：6シーンのうち3シーン以上が使う項目）：
+
+| シーン | λ | O3のlatent（KB、ch 0〜3） | PDのlatent | 潰れたch O3 → PD | 特徴の差（KB） | 辞書：実質の項目 / 最上位の割合 / 文脈のRMS比 | 学ぶ段の6シーンとの重なり / 共通の項目への重み |
+|---|---|---|---|---|---|---|---|
+| counter | 0.002 | 46.7 · 0.04 · 0.04 · 44.3 | 43.3 · 43.9 · 0.10 · 0.04 | 2 → 2 | +75.7 | 8.9 / 0.36 / 0.50 | 0.55 / 0.98 |
 
 共有の部品を学んだDL3DVの6シーン（記述。共有の部品を送らずに符号化。学ぶ段 10.6 時間、最大のGPUメモリ 4.91 GiB、W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/q2rjvl1m)）：
 
@@ -186,7 +202,7 @@
 | a9b62a77 | 0.002 | 137520 | 30.632 / 0.9385 / 0.1124 | 3.043 | 1888 | 52.5 · 52.2 · 0.04 · 0.04 | 40.7 / 0.07 / 0.52 |
 | bc292846 | 0.008 | 49542 | 31.478 / 0.9298 / 0.1867 | 0.727 | 1888 | 21.5 · 19.3 · 0.04 · 0.04 | 72.4 / 0.13 / 0.66 |
 
-- シーンをまたいだ辞書の使われ方（記述）：6シーンを合わせた実質の項目は58.9（各シーンの平均36.7、128項目のうち）。シーンの組ごとの注意の重なり（Bhattacharyya係数、1で同じ使い方）は平均0.62（0.38〜0.81）。項目を使うシーンの数ごとの項目数（一様の重みの1/4を超える項目）：6シーン 11・5シーン 14・4シーン 13・3シーン 26・2シーン 27・1シーン 33・0シーン 4。
+- シーンをまたいだ辞書の使われ方（記述）：6シーンを合わせた実質の項目は58.9（各シーンの平均36.7、128項目のうち）。シーンの組ごとの注意の重なり（Bhattacharyya係数、1で同じ使い方）は平均0.62（0.38〜0.81）。項目を使うシーンの数ごとの項目数（一様の重みの1/4を超える項目）：6シーン 11・5シーン 14・4シーン 13・3シーン 26・2シーン 27・1シーン 33・0シーン 4。各シーンを残りの5シーンと比べると（開発用のrunの列と同じ量）、重なり0.64〜0.85、共通の項目（残りの半分以上が使う項目）への重み0.47〜1.00。
 
 - H41：PDの9 runが揃ってから（事前規則）
 
