@@ -66,36 +66,7 @@ launch() {  # gb name module output [launch options and -- overrides...]
 }
 
 # ---------------------------------------------------------------- trial (not used for the verdict)
-TRIAL=outputs/E044/_trial
-if [[ ! -f "${TRIAL}/checked" ]]; then
-    reserve 4
-    echo "[$(date -u +%FT%T)] E044 trial starts"
-    [[ -f "${TRIAL}/shared/shared_mlp.pt" ]] || { rm -rf "${TRIAL}/shared"; cosa 4 gsclab.models.scaffold_shared_pretrain \
-        config/scaffold15k_mipnerf360.yaml model.physical_voxel_size=0.0 data.resolution=4 train.iterations=300 \
-        "pretrain.scenes=$(list "${SOURCES[@]:0:2}")" pretrain.hidden=128 pretrain.film=true \
-        "data.model_path=${ROOT}/${TRIAL}/shared"; }
-    [[ -f "${TRIAL}/shared/shared_mlp.pt" ]] || { echo "[$(date -u +%FT%T)] E044 trial: pretraining failed: stopping"; release; exit 1; }
-    scaffold="${ROOT}/${TRIAL}/scaffold"
-    [[ -f "${scaffold}/point_cloud/iteration_600/shared_mlp.json" ]] || { rm -rf "${scaffold}"; cosa 4 gsclab.models.scaffold_film \
-        config/scaffold15k_mipnerf360.yaml "data.root=${ROOT}/data/mipnerf360" data.scene=counter "data.model_path=${scaffold}" \
-        data.resolution=4 data.data_device=cpu train.iterations=600 "shared.mlp=${ROOT}/${TRIAL}/shared/shared_mlp.pt" \
-        shared.film=true; }
-    [[ -f "${scaffold}/point_cloud/iteration_600/shared_mlp.json" ]] || { echo "[$(date -u +%FT%T)] E044 trial: stage A failed: stopping"; release; exit 1; }
-    dev="${ROOT}/${TRIAL}/codec"
-    [[ -f "${dev}/results.json" ]] || { rm -rf "${dev}"; cosa 4 gsclab.models.cosa_shared_film config/codec30k_mipnerf360.yaml \
-        "model.shared_mlp=${ROOT}/${TRIAL}/shared/shared_mlp.pt" model.shared_film=true \
-        "data.source_path=${ROOT}/data/mipnerf360/counter" "data.scaffold_model=${scaffold}/point_cloud/iteration_600" \
-        "data.model_path=${dev}" data.resolution=4 train.iterations=600 "train.offset_mask_prune_iterations=[400]" \
-        train.lambda_rate=0.002 train.eval_interval=0; }
-    release
-    [[ -f "${dev}/results.json" ]] || { echo "[$(date -u +%FT%T)] E044 trial: stage B failed: stopping"; exit 1; }
-    echo '{"module": "gsclab.models.cosa_shared_film"}' > "${dev}/launch.json"
-    ledger_check "${dev}" || { echo "[$(date -u +%FT%T)] E044 trial: ledger check failed"; exit 1; }
-    CUDA_VISIBLE_DEVICES= .venv/bin/python -m gsclab.analysis.decode_check "${dev}" \
-        || { echo "[$(date -u +%FT%T)] E044 trial: decode_check failed"; exit 1; }
-    date -u +%FT%T > "${TRIAL}/checked"
-    echo "[$(date -u +%FT%T)] E044 trial passed (pretraining with FiLM, stage A, stage B, ledger and decode checks)"
-fi
+[[ -f outputs/E044/_trial/checked ]] || bash scripts/train/trial_E044.sh || { echo "[$(date -u +%FT%T)] E044 trial failed: stopping"; exit 1; }
 
 # ---------------------------------------------------------------- the shared set, learnt with each scene's FiLM
 for gb in 9.0 11.0; do

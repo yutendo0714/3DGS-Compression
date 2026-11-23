@@ -141,6 +141,12 @@
   - 2シーンとも、共有の部品を送らずに符号化・復号・評価できた。確率モデルのバイトは1,888 B。台帳は全体を覆い、`decode_check`も通った（全streamで半ステップ以内、maskは一致）。
   - その共有の部品で、counterのPD（解像度1/4、600回）も、同じく通った。
   - 共有の部品の数は28,121個（設計どおり）。
+- 01:23〜05:34、DL3DVの6シーンの公式のScaffold-GS 15K（各約25分、画像はCPU）。anchorは105,028〜274,952。
+- 05:38、共有の部品を学ぶ段を始めた（W&B [q2rjvl1m](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/q2rjvl1m)）。GPUの順番（[`configs/gpu_order.txt`](../../configs/gpu_order.txt)）でE042の段階Aより先にした。
+  - 500 iter（各シーン500回、合わせて3,000回）で737秒。このままなら約12時間。ピークのGPUメモリは4.91 GiB（予約は9.0 GB）。
+- 2026-11-23 04:38の実験の方針（[RESEARCH_PLAN.md](../RESEARCH_PLAN.md) §6）による追記：
+  - この実験のH41（seed 0）は事前登録どおりに判定する。2 seedの読み直しは[E043](E043_two_seeds.md)（PDのseed 1）。
+  - 6シーンの学習の結果だけで、外部の辞書の仮説を判断しない。学ぶシーンの数を増やした実験（各シーンを全λで学ぶ形も）を、別に事前登録する。
 
 ## 結果
 
