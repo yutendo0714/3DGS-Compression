@@ -63,6 +63,9 @@
 - 03:11、試運転が通った（counter・解像度1/4。段階A 600 iter → 段階B 600 iter。台帳の描画MLPはちょうど1,536 B、`decode_check`は全streamで半ステップ以内・maskは一致。ピークのGPUメモリは段階A 1.24 GiB、段階B 1.60 GiB）。03:11:42に段階Aの本番を始めた。
 - counter（04:26）：A-S128Fは28.921 dB（A0より−0.106 dB、FiLMなしのA-S128より+0.186 dB）。SSIM 0.9101（A0 0.9104）、LPIPS 0.1949（A0 0.1979）。anchorは262,303（A0より−13.3%、A-S128とほぼ同じ）。
   - FiLMは恒等から大きく動いた（γ − 1のRMS：opacity 0.55・共分散 0.36・色 0.66、βのRMS：0.24・0.63・0.70）。
+- kitchen（05:38）：A-S128Fは30.800 dB（A0より−0.100 dB、A-S128より+0.021 dB）。SSIM 0.9264（A0 0.9249）、LPIPS 0.1260（A0 0.1296）。anchorは316,768（A0より−8.9%）。
+  - FiLMは同じくらい動いた（γ − 1のRMS：0.45・0.45・0.58、βのRMS：0.23・0.57・0.63）が、PSNRの戻りは小さかった（counterでは+0.186 dB）。
+- bonsaiは、GPUの順番（E033 → E041 → E042）で、E033のrunが終わってから回る。
 
 - 2026-11-23 04:38（G42aの判定の前）、実験の方針を変えた（ユーザーの指示、[RESEARCH_PLAN.md](../RESEARCH_PLAN.md) §6）：段階Bは、G42aの結果に関係なく回す。G42aは記録として判定する。H42と判定の手順は変えない。
   - キューは、G42aが不成立なら段階Aの後で止まる台本のまま走っている（走っている台本は書き換えない）。止まったときは、段階Bだけを同じ設定で始める。
@@ -71,5 +74,26 @@
 ## 結果
 
 <!-- results:start -->
-（runがまだない）
+### 集計（`python -m gsclab.analysis.shared_render_film` が自動生成）
+
+段階A：開発用のシーンでのScaffold-GS 15K（テスト視点、8 bitに丸めた描画）：
+
+| シーン | 系 | PSNR | SSIM | LPIPS | anchor | A0との差（dB） | FiLMのRMS（γ − 1, β：opacity / 共分散 / 色） | W&B |
+|---|---|---|---|---|---|---|---|---|
+| counter | A0 | 29.027 | 0.9104 | 0.1979 | 302688 |  |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ni6c6mz5) |
+| counter | A-S128 | 28.735 | 0.9083 | 0.1979 | 261771 | -0.292 |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/nvfvccgm) |
+| counter | A-S128F | 28.921 | 0.9101 | 0.1949 | 262303 | -0.106 | 0.55, 0.24 / 0.36, 0.63 / 0.66, 0.70 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/lh11jyq7) |
+| kitchen | A0 | 30.899 | 0.9249 | 0.1296 | 347723 |  |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/toqvsktl) |
+| kitchen | A-S128 | 30.779 | 0.9259 | 0.1275 | 314851 | -0.120 |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2juv1t3z) |
+| kitchen | A-S128F | 30.800 | 0.9264 | 0.1260 | 316768 | -0.100 | 0.45, 0.23 / 0.45, 0.57 / 0.58, 0.63 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/vz2y2vh8) |
+| bonsai | A0 | 31.712 | 0.9410 | 0.1925 | 529534 |  |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/392es1nf) |
+| bonsai | A-S128 | 31.796 | 0.9428 | 0.1873 | 409600 | +0.084 |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/toozbrm9) |
+| bonsai | A-S128F | — | — | — | — | — | | |
+
+3シーンの平均（PSNR / SSIM / LPIPS / anchor）：A0 30.546 / 0.9254 / 0.1733 / 393315、A-S128 30.437 / 0.9257 / 0.1709 / 328741
+
+- G42a：A-S128Fの3シーンが揃ってから（事前規則）
+
+段階B：runがまだない（G42aが成立したときだけ回す）
+
 <!-- results:end -->
