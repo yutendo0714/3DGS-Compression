@@ -84,23 +84,30 @@
   - 1つ増えた1点（counter λ0.002）：特徴−39.0 KB。
   - 同じ数の3点：特徴−13.6〜+1.7 KB。
   - 辞書の効きは、latentのチャネルの潰れ方の違い（runごとに変わりうる）と重なって見えている（解釈の候補、確かめていない）。同じ形の差が、seedだけを変えたO3（[E039](E039_o3_seed_reference.md)）にも出るかを、E039のrunで見る。
+- bonsai λ0.008（11:42）：O3比でサイズ+0.90%（+8.6 KB）、PSNR +0.077 dB。
+  - streamは、特徴−3.7 KB・offset −0.7 KB・Gaussのスケール+2.0 KB・latent +2.5 KB・位置スケール+1.2 KB・anchorの位置+1.1 KB・確率モデル+6.0 KB（辞書の重み）。anchorはODが640個多い（74,541個と73,901個、+0.9%）。
+  - latentは、O3もODも4チャネルとも使う（O3：29.4・22.9・12.3・16.5 KB、OD：31.9・26.8・13.4・11.4 KB）。潰れ方が同じで、特徴の差は小さい。
+  - 辞書は実質14.9項目（最上位の1項目が重みの44%、上位16項目で78%）。ここまでの8点で最も多くの項目を使う。項の大きさは文脈のRMSの56%。
+  - `decode_check`は通った。
+  - 8点のうち、潰れるチャネルの数がO3とODで同じ4点（counter λ0.0006、kitchen λ0.002・λ0.008、この点）では、特徴の差は−13.6〜+1.7 KB、サイズの差は−0.62〜+0.90%（平均+0.16%）、PSNRの差は−0.013〜+0.088 dB（平均+0.046 dB）。辞書の重みの6 KBは、λ0.008の点では全体の0.6%にあたる（記述、判定に使わない）。
+- 11:45、結果の表にW&Bのリンクの列（O3 · OD）を足した（[`dict_context`](../../src/gsclab/analysis/dict_context.py)が自動で作る）。
 
 ## 結果
 
 <!-- results:start -->
-### 集計（`python -m gsclab.analysis.dict_context` が自動生成。開発用の3シーン、seed 0。OD 7/9 run）
+### 集計（`python -m gsclab.analysis.dict_context` が自動生成。開発用の3シーン、seed 0。OD 8/9 run）
 
-| シーン | λ | O3：PSNR / SSIM / LPIPS / MB | OD：PSNR / SSIM / LPIPS / MB | サイズ OD/O3 − 1 | ΔPSNR dB | streamの差（特徴 / offset / Gaussのスケール / latent / 確率モデル、KB） |
-|---|---|---|---|---|---|---|
-| counter | 0.0006 | 29.834 / 0.9154 / 0.1921 / 5.580 | 29.864 / 0.9159 / 0.1916 / 5.586 | +0.11% | +0.031 | -6.5 / -0.1 / -5.4 / +9.5 / +6.0 |
-| counter | 0.002 | 29.412 / 0.9020 / 0.2186 / 3.110 | 29.468 / 0.9030 / 0.2168 / 3.089 | -0.70% | +0.055 | -39.0 / -0.7 / -11.8 / +23.4 / +6.0 |
-| counter | 0.008 | 27.766 / 0.8505 / 0.2946 / 1.092 | 28.304 / 0.8622 / 0.2828 / 1.094 | +0.22% | +0.537 | +35.7 / +3.0 / +1.2 / -41.2 / +6.0 |
-| kitchen | 0.0006 | 31.788 / 0.9283 / 0.1275 / 5.985 | 31.678 / 0.9268 / 0.1293 / 6.025 | +0.67% | -0.110 | +48.5 / +6.8 / +0.2 / -24.9 / +6.0 |
-| kitchen | 0.002 | 31.180 / 0.9178 / 0.1483 / 2.955 | 31.167 / 0.9179 / 0.1483 / 2.962 | +0.25% | -0.013 | +1.7 / +2.0 / +0.0 / -3.3 / +6.0 |
-| kitchen | 0.008 | 29.370 / 0.8797 / 0.2207 / 0.978 | 29.458 / 0.8811 / 0.2189 / 0.972 | -0.62% | +0.088 | -13.6 / -2.1 / +2.2 / +0.8 / +6.0 |
-| bonsai | 0.0006 | 33.015 / 0.9468 / 0.1870 / 4.875 | — | — | — | — |
-| bonsai | 0.002 | 32.349 / 0.9369 / 0.2059 / 2.509 | 32.326 / 0.9366 / 0.2061 / 2.526 | +0.69% | -0.023 | +47.4 / -2.5 / +3.3 / -36.1 / +6.0 |
-| bonsai | 0.008 | 30.413 / 0.9014 / 0.2634 / 0.950 | — | — | — | — |
+| シーン | λ | O3：PSNR / SSIM / LPIPS / MB | OD：PSNR / SSIM / LPIPS / MB | サイズ OD/O3 − 1 | ΔPSNR dB | streamの差（特徴 / offset / Gaussのスケール / latent / 確率モデル、KB） | W&B（O3 · OD） |
+|---|---|---|---|---|---|---|---|
+| counter | 0.0006 | 29.834 / 0.9154 / 0.1921 / 5.580 | 29.864 / 0.9159 / 0.1916 / 5.586 | +0.11% | +0.031 | -6.5 / -0.1 / -5.4 / +9.5 / +6.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5kk9r8fj) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6n2uj5it) |
+| counter | 0.002 | 29.412 / 0.9020 / 0.2186 / 3.110 | 29.468 / 0.9030 / 0.2168 / 3.089 | -0.70% | +0.055 | -39.0 / -0.7 / -11.8 / +23.4 / +6.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o57xvr06) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/54pffm4y) |
+| counter | 0.008 | 27.766 / 0.8505 / 0.2946 / 1.092 | 28.304 / 0.8622 / 0.2828 / 1.094 | +0.22% | +0.537 | +35.7 / +3.0 / +1.2 / -41.2 / +6.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ip1pamse) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ldzpha8m) |
+| kitchen | 0.0006 | 31.788 / 0.9283 / 0.1275 / 5.985 | 31.678 / 0.9268 / 0.1293 / 6.025 | +0.67% | -0.110 | +48.5 / +6.8 / +0.2 / -24.9 / +6.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ozq9zxgo) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/z596opve) |
+| kitchen | 0.002 | 31.180 / 0.9178 / 0.1483 / 2.955 | 31.167 / 0.9179 / 0.1483 / 2.962 | +0.25% | -0.013 | +1.7 / +2.0 / +0.0 / -3.3 / +6.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fekopod8) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6f3i5rti) |
+| kitchen | 0.008 | 29.370 / 0.8797 / 0.2207 / 0.978 | 29.458 / 0.8811 / 0.2189 / 0.972 | -0.62% | +0.088 | -13.6 / -2.1 / +2.2 / +0.8 / +6.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/n55rsq8x) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7l1cc61y) |
+| bonsai | 0.0006 | 33.015 / 0.9468 / 0.1870 / 4.875 | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rada4c2u) · — |
+| bonsai | 0.002 | 32.349 / 0.9369 / 0.2059 / 2.509 | 32.326 / 0.9366 / 0.2061 / 2.526 | +0.69% | -0.023 | +47.4 / -2.5 / +3.3 / -36.1 / +6.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0b8578uc) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/vwd526um) |
+| bonsai | 0.008 | 30.413 / 0.9014 / 0.2634 / 0.950 | 30.490 / 0.9018 / 0.2625 / 0.959 | +0.90% | +0.077 | -3.7 / -0.7 / +2.0 / +2.5 / +6.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/de69qkl4) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/k11rp0rx) |
 
 latentのチャネルと辞書の使われ方（記述。潰れたチャネル：1 KB未満）：
 
@@ -113,6 +120,7 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 | kitchen | 0.002 | 73.6 · 0.04 · 0.04 · 54.5 | 72.6 · 0.04 · 0.04 · 52.2 | 2 → 2 | +1.7 | 6.2 / 0.41 / 0.32 |
 | kitchen | 0.008 | 35.9 · 0.04 · 0.04 · 0.04 | 36.5 · 0.30 · 0.04 · 0.04 | 3 → 3 | -13.6 | 7.3 / 0.65 / 0.38 |
 | bonsai | 0.002 | 60.0 · 0.04 · 0.04 · 43.7 | 67.5 · 0.05 · 0.05 · 0.05 | 2 → 3 | +47.4 | 2.1 / 0.74 / 0.43 |
+| bonsai | 0.008 | 29.4 · 22.9 · 12.3 · 16.5 | 31.9 · 26.8 · 13.4 · 11.4 | 0 → 0 | -3.7 | 14.9 / 0.44 / 0.56 |
 
 - H33：ODの9 runが揃ってから（事前規則）
 

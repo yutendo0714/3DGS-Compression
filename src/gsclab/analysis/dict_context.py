@@ -13,7 +13,7 @@ import numpy as np
 
 from ..paths import OUTPUTS, ROOT
 from . import latent_use
-from .baselines import NOTES, replace_block
+from .baselines import NOTES, link, replace_block, wandb_links
 from .heldout import LAMBDAS, fmt, run_dir as e023_dir
 from .orbit_training import METRICS, metric_bd, point
 
@@ -69,23 +69,24 @@ def latent_table(data) -> list[str]:
 
 
 def table() -> str:
-    data = curves()
+    data, links = curves(), wandb_links()
     done = sum(p is not None for s in SCENES for p in data[("OD", s)])
     lines = [f"### 集計（`python -m gsclab.analysis.dict_context` が自動生成。開発用の3シーン、seed 0。OD {done}/9 run）", "",
-             "| シーン | λ | O3：PSNR / SSIM / LPIPS / MB | OD：PSNR / SSIM / LPIPS / MB | サイズ OD/O3 − 1 | ΔPSNR dB | streamの差（特徴 / offset / Gaussのスケール / latent / 確率モデル、KB） |",
-             "|---|---|---|---|---|---|---|"]
+             "| シーン | λ | O3：PSNR / SSIM / LPIPS / MB | OD：PSNR / SSIM / LPIPS / MB | サイズ OD/O3 − 1 | ΔPSNR dB | streamの差（特徴 / offset / Gaussのスケール / latent / 確率モデル、KB） | W&B（O3 · OD） |",
+             "|---|---|---|---|---|---|---|---|"]
     cell = lambda p: f"{p['PSNR']:.3f} / {p['SSIM']:.4f} / {p['LPIPS']:.4f} / {p['bytes'] / 1e6:.3f}" if p else "—"
     for s in SCENES:
         for j, lam in enumerate(LAMBDAS[DATASET]):
             o3, od = data[("O3", s)][j], data[("OD", s)][j]
+            runs = " · ".join(link(links.get(str(run_dir(s, arm, lam).relative_to(ROOT)), "")) or "—" for arm in ARMS)
             if o3 and od:
                 l3 = json.loads((run_dir(s, "O3", lam) / "ledger.json").read_text())
                 ld = json.loads((run_dir(s, "OD", lam) / "ledger.json").read_text())
                 diff = " / ".join(f"{(ld[k] - l3[k]) / 1000:+.1f}" for k in STREAMS)
                 lines.append(f"| {s} | {lam} | {cell(o3)} | {cell(od)} | {100 * (od['bytes'] / o3['bytes'] - 1):+.2f}% "
-                             f"| {od['PSNR'] - o3['PSNR']:+.3f} | {diff} |")
+                             f"| {od['PSNR'] - o3['PSNR']:+.3f} | {diff} | {runs} |")
             else:
-                lines.append(f"| {s} | {lam} | {cell(o3)} | {cell(od)} | — | — | — |")
+                lines.append(f"| {s} | {lam} | {cell(o3)} | {cell(od)} | — | — | — | {runs} |")
     lines += ["", *latent_table(data)]
     if done < 9:
         return "\n".join(lines + ["- H33：ODの9 runが揃ってから（事前規則）", ""]) + "\n"
