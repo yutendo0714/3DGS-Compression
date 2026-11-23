@@ -48,6 +48,14 @@
 - tmux `e045`、[`scripts/train/queue_E045.sh`](../../scripts/train/queue_E045.sh)：試運転（[`trial_E045.sh`](../../scripts/train/trial_E045.sh)）→ 共有の部品を学ぶ段（7.0 GB、落ちたら9.0 GB。E041のピークは4.9 GiB）→ DL3DVの各シーンの台帳と`decode_check` → 開発用のseed 0の9 run → seed 1の9 run（λ0.002、0.008、0.0006の順。各O3の見積もり＋1 GB、落ちたら+1.5 GB）。
 - 順番は[`configs/gpu_order.txt`](../../configs/gpu_order.txt)。
 
+## 経過
+
+- 05:57〜06:03、試運転を短いprobeとして先に回した（上限2.8 GB）。
+  - 辞書なしの共有の部品を学ぶ部分（DL3DVの2シーン・解像度1/4・600回）は通った（ピーク0.64 GiB）。
+  - counterのP（解像度1/4）は、上限2.8 GBでメモリが足りずに止まった（2.73 GiBを確保したところ）。E041の試運転は、同じ形を4 GBで通している。
+  - 残り（counterのPと、台帳・`decode_check`）は、キューが自分の順番で4 GBでやり直す（共有の部品の学習の結果はそのまま使う）。
+- 06:03、キューを入れた（tmux `e045`）。
+
 ## 結果
 
 <!-- results:start -->
