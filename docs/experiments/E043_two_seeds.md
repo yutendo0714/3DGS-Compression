@@ -58,6 +58,7 @@
   - c（シーンごとの辞書）：OD・OS・OSD。tmux `e043c`、[`queue_E043c.sh`](../../scripts/train/queue_E043c.sh)。
   - 手順は共通（[`seed1_E043.sh`](../../scripts/train/seed1_E043.sh)）。部分の中の系の順に、seed 0の9 runが揃った系から、seed 1の9 runを回す（λ0.002、0.008、0.0006の順、各3シーン）。
   - seed 1のrunは、seed 0のrunの`launch.json`から同じjobを作り直し、`train.seed`だけを1にする（[`gsclab.reseed`](../../src/gsclab/reseed.py)）。設定がseed以外で変わらないことを、仕組みで保証する。
+    - seed 1は、その時点のコードで回る。各系のモジュール（とその親のモジュール）の挙動は、その系のseed 1が終わるまで変えない（数値が同じになる変更だけにする）。新しい形は、新しいモジュールか、既定で切れているフラグで足す。
   - メモリは各系のseed 0と同じ（O3の見積もり＋1 GB、落ちたら+1.5 GB）。
   - 次の系のseed 0を待つ間は、GPUの順番を取らない（`gsclab.gpuroom --idle`）。
   - GPUの順番：軸（E041、E045、E043のa、E039）→ 土台（E042、E038、E043のb、E044）→ シーンごとの辞書（E037、E043のc）。
