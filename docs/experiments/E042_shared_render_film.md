@@ -1,6 +1,6 @@
 # E042：形3の次の形 — 共有の描画MLP（E035のS128、固定）に、シーンごとのFiLM（隠れ層のγ・β、送る）を足す
 
-- 作成：2026-11-23 02:53（目的・仮説・判定基準は結果を見る前に固定） / 状態：事前登録
+- 作成：2026-11-23 02:53（目的・仮説・判定基準は結果を見る前に固定） / 状態：段階A完了（2026-11-23 15:59、**G42a成立**）、段階Bの9 runを回す
 - 位置付け：
   - 新テーマ（[RESEARCH_PLAN.md](../RESEARCH_PLAN.md) §7）の形3（共通の特徴空間）の2つ目の形。
   - [E035](E035_shared_render.md)の関門G35aは、0.009 dB差で不成立だった（S128はA0より−0.109 dB、基準は−0.10 dB）。損はcounterに集まり（−0.29 dB）、bonsaiではA0を上回った（+0.084 dB）。SSIM・LPIPSは、A0と同じか良かった。
@@ -66,6 +66,12 @@
 - kitchen（05:38）：A-S128Fは30.800 dB（A0より−0.100 dB、A-S128より+0.021 dB）。SSIM 0.9264（A0 0.9249）、LPIPS 0.1260（A0 0.1296）。anchorは316,768（A0より−8.9%）。
   - FiLMは同じくらい動いた（γ − 1のRMS：0.45・0.45・0.58、βのRMS：0.23・0.57・0.63）が、PSNRの戻りは小さかった（counterでは+0.186 dB）。
 - bonsaiは、GPUの順番（E033 → E041 → E042）で、E033のrunが終わってから回る。
+- bonsai（15:06〜15:59）：A-S128Fは32.044 dB（A0より+0.332 dB、A-S128より+0.248 dB）。SSIM 0.9446（A0 0.9410）、LPIPS 0.1842（A0 0.1925）。anchorは409,173（A0より−22.7%、A-S128とほぼ同じ）。
+  - FiLMの動きは、ほかの2シーンと同じくらい（γ − 1のRMS：opacity 0.53・共分散 0.34・色 0.62、βのRMS：0.23・0.59・0.65）。
+- 15:59、3 runが揃い、集計がG42aを判定した：**成立**。A-S128Fの3シーンの平均PSNRは30.588 dB（A0 30.546 dB、基準 ≥ 30.446 dB、A0との差+0.042 dB）。
+  - 3シーンの平均では、SSIM（0.9270、A0 0.9254）・LPIPS（0.1684、A0 0.1733）もA0より良い。anchorは平均で16.2%少ない（329,415個と393,315個）。
+  - シーンごとのA0との差は、counter −0.106 dB、kitchen −0.100 dB、bonsai +0.332 dB。平均を基準より上にしたのはbonsaiで、ほかの2シーンは、それぞれ基準の境目（−0.10 dB）にある（記述）。
+  - キューは、事前の分岐（04:38の方針の変更でも同じ）のとおり、段階Bの9 runに進んだ（GPUの順番待ち）。
 
 - 2026-11-23 04:38（G42aの判定の前）、実験の方針を変えた（ユーザーの指示、[RESEARCH_PLAN.md](../RESEARCH_PLAN.md) §6）：段階Bは、G42aの結果に関係なく回す。G42aは記録として判定する。H42と判定の手順は変えない。
   - キューは、G42aが不成立なら段階Aの後で止まる台本のまま走っている（走っている台本は書き換えない）。止まったときは、段階Bだけを同じ設定で始める。
@@ -88,11 +94,11 @@
 | kitchen | A-S128F | 30.800 | 0.9264 | 0.1260 | 316768 | -0.100 | 0.45, 0.23 / 0.45, 0.57 / 0.58, 0.63 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/vz2y2vh8) |
 | bonsai | A0 | 31.712 | 0.9410 | 0.1925 | 529534 |  |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/392es1nf) |
 | bonsai | A-S128 | 31.796 | 0.9428 | 0.1873 | 409600 | +0.084 |  | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/toozbrm9) |
-| bonsai | A-S128F | — | — | — | — | — | | |
+| bonsai | A-S128F | 32.044 | 0.9446 | 0.1842 | 409173 | +0.332 | 0.53, 0.23 / 0.34, 0.59 / 0.62, 0.65 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mqcr3pjg) |
 
-3シーンの平均（PSNR / SSIM / LPIPS / anchor）：A0 30.546 / 0.9254 / 0.1733 / 393315、A-S128 30.437 / 0.9257 / 0.1709 / 328741
+3シーンの平均（PSNR / SSIM / LPIPS / anchor）：A0 30.546 / 0.9254 / 0.1733 / 393315、A-S128 30.437 / 0.9257 / 0.1709 / 328741、A-S128F 30.588 / 0.9270 / 0.1684 / 329415
 
-- G42a：A-S128Fの3シーンが揃ってから（事前規則）
+- G42a（A-S128F ≥ A0 − 0.10 dB）：**成立**（+0.042 dB）
 
 段階B：runがまだない（G42aが成立したときだけ回す）
 
