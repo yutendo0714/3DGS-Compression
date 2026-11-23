@@ -1,6 +1,6 @@
 # E033：辞書の文脈（1）— DCAEの辞書とcross-attentionを、COSAの融合した文脈にそのまま入れる（新テーマの形1、開発用の3シーンでの予備実験）
 
-- 作成：2026-11-22 08:00（目的・仮説・判定基準は結果を見る前に固定） / 状態：事前登録
+- 作成：2026-11-22 08:00（目的・仮説・判定基準は結果を見る前に固定） / 状態：完了（9 runは2026-11-23 15:05に揃った。結論は下。2 seedの判定は[E043](E043_two_seeds.md)）
 - 位置付け：
   - 新テーマ（[RESEARCH_PLAN.md](../RESEARCH_PLAN.md) §7）の最初の形。DCAE（Lu et al., CVPR 2025）の辞書のブロックを、できるだけそのまま3DGSのコーデックに入れる。
   - DCAEでは、辞書は全画像で共有され、送らない。COSAはシーンごとに学習するので、この形では辞書もシーンごとに学習して、確率モデルと一緒に送る。辞書の大きさがそのままファイルの費用になる。DCAEと同じ128項目 × 64次元なら約39 KBで、COSAの確率モデル全体と同じ大きさになる。そこで小さくする（下）。
@@ -91,11 +91,16 @@
   - `decode_check`は通った。
   - 8点のうち、潰れるチャネルの数がO3とODで同じ4点（counter λ0.0006、kitchen λ0.002・λ0.008、この点）では、特徴の差は−13.6〜+1.7 KB、サイズの差は−0.62〜+0.90%（平均+0.16%）、PSNRの差は−0.013〜+0.088 dB（平均+0.046 dB）。辞書の重みの6 KBは、λ0.008の点では全体の0.6%にあたる（記述、判定に使わない）。
 - 11:45、結果の表にW&Bのリンクの列（O3 · OD）を足した（[`dict_context`](../../src/gsclab/analysis/dict_context.py)が自動で作る）。
+- bonsai λ0.0006（15:05、9本目）：O3比でサイズ+0.07%（+3.5 KB）、PSNR −0.050 dB。
+  - streamは、特徴−48.4 KB・latent +50.0 KB・offset −3.6 KB・位置スケール−2.7 KB・Gaussのスケール+2.5 KB・anchorの位置−0.4 KB・確率モデル+6.0 KB（辞書の重み）。anchorはODが248個少ない（234,707個と234,955個、−0.1%）。
+  - latentの潰れ方が変わった：O3は2チャネルを使い（92.6・0.04・0.04・71.5 KB）、ODは3チャネル（87.2・65.6・0.04・61.2 KB）。counter λ0.002と同じ形で、使うチャネルが1つ増えた分（latent +50.0 KB）、特徴のビットが減った（−48.4 KB）。
+  - 辞書は実質2.8項目（最上位の1項目が重みの64%、上位4項目で100%）。項の大きさは文脈のRMSの46%。
+  - `decode_check`は通った。
 
 ## 結果
 
 <!-- results:start -->
-### 集計（`python -m gsclab.analysis.dict_context` が自動生成。開発用の3シーン、seed 0。OD 8/9 run）
+### 集計（`python -m gsclab.analysis.dict_context` が自動生成。開発用の3シーン、seed 0。OD 9/9 run）
 
 | シーン | λ | O3：PSNR / SSIM / LPIPS / MB | OD：PSNR / SSIM / LPIPS / MB | サイズ OD/O3 − 1 | ΔPSNR dB | streamの差（特徴 / offset / Gaussのスケール / latent / 確率モデル、KB） | W&B（O3 · OD） |
 |---|---|---|---|---|---|---|---|
@@ -105,7 +110,7 @@
 | kitchen | 0.0006 | 31.788 / 0.9283 / 0.1275 / 5.985 | 31.678 / 0.9268 / 0.1293 / 6.025 | +0.67% | -0.110 | +48.5 / +6.8 / +0.2 / -24.9 / +6.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ozq9zxgo) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/z596opve) |
 | kitchen | 0.002 | 31.180 / 0.9178 / 0.1483 / 2.955 | 31.167 / 0.9179 / 0.1483 / 2.962 | +0.25% | -0.013 | +1.7 / +2.0 / +0.0 / -3.3 / +6.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fekopod8) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6f3i5rti) |
 | kitchen | 0.008 | 29.370 / 0.8797 / 0.2207 / 0.978 | 29.458 / 0.8811 / 0.2189 / 0.972 | -0.62% | +0.088 | -13.6 / -2.1 / +2.2 / +0.8 / +6.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/n55rsq8x) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7l1cc61y) |
-| bonsai | 0.0006 | 33.015 / 0.9468 / 0.1870 / 4.875 | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rada4c2u) · — |
+| bonsai | 0.0006 | 33.015 / 0.9468 / 0.1870 / 4.875 | 32.966 / 0.9468 / 0.1867 / 4.878 | +0.07% | -0.050 | -48.4 / -3.6 / +2.5 / +50.0 / +6.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rada4c2u) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qou6chav) |
 | bonsai | 0.002 | 32.349 / 0.9369 / 0.2059 / 2.509 | 32.326 / 0.9366 / 0.2061 / 2.526 | +0.69% | -0.023 | +47.4 / -2.5 / +3.3 / -36.1 / +6.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0b8578uc) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/vwd526um) |
 | bonsai | 0.008 | 30.413 / 0.9014 / 0.2634 / 0.950 | 30.490 / 0.9018 / 0.2625 / 0.959 | +0.90% | +0.077 | -3.7 / -0.7 / +2.0 / +2.5 / +6.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/de69qkl4) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/k11rp0rx) |
 
@@ -119,9 +124,49 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 | kitchen | 0.0006 | 74.7 · 0.04 · 50.0 · 49.5 | 85.3 · 0.04 · 0.04 · 64.0 | 1 → 2 | +48.5 | 6.3 / 0.55 / 0.52 |
 | kitchen | 0.002 | 73.6 · 0.04 · 0.04 · 54.5 | 72.6 · 0.04 · 0.04 · 52.2 | 2 → 2 | +1.7 | 6.2 / 0.41 / 0.32 |
 | kitchen | 0.008 | 35.9 · 0.04 · 0.04 · 0.04 | 36.5 · 0.30 · 0.04 · 0.04 | 3 → 3 | -13.6 | 7.3 / 0.65 / 0.38 |
+| bonsai | 0.0006 | 92.6 · 0.04 · 0.04 · 71.5 | 87.2 · 65.6 · 0.04 · 61.2 | 2 → 1 | -48.4 | 2.8 / 0.64 / 0.46 |
 | bonsai | 0.002 | 60.0 · 0.04 · 0.04 · 43.7 | 67.5 · 0.05 · 0.05 · 0.05 | 2 → 3 | +47.4 | 2.1 / 0.74 / 0.43 |
 | bonsai | 0.008 | 29.4 · 22.9 · 12.3 · 16.5 | 31.9 · 26.8 · 13.4 · 11.4 | 0 → 0 | -3.7 | 14.9 / 0.44 / 0.56 |
 
-- H33：ODの9 runが揃ってから（事前規則）
+| 比較（3シーンの平均曲線） | PSNR | SSIM | LPIPS |
+|---|---|---|---|
+| OD vs O3 | -3.30% | -3.11% | -2.35% |
+
+- H33（OD vs O3：PSNR BD ≤ -1%、SSIM・LPIPS ≤ 0）：**成立**
+
+シーンごとのBD-rate（記述）：
+
+| シーン | PSNR | SSIM | LPIPS |
+|---|---|---|---|
+| counter | -11.24% | -7.45% | -6.39% |
+| kitchen | -1.75% | -1.09% | -1.10% |
+| bonsai | +1.26% | +1.25% | +1.21% |
 
 <!-- results:end -->
+
+## 結論（2026-11-23 15:11）
+
+**判定：H33成立（seed 0、事前の規則どおり）。** OD vs O3の3シーンの平均曲線で、PSNRのBD-rateは−3.30%（基準 ≤ −1%）、SSIMは−3.11%、LPIPSは−2.35%（基準 ≤ 0）。
+
+- 事前の分岐のとおり、「辞書のcross-attentionは、シーンごとの学習でも文脈を豊かにする」と記録する。
+- 分岐の「次」（辞書の送る費用との釣り合い、送らない辞書＝形2）は、すでに別のノートで設計して回している：[E037](E037_feature_slices.md)（DCAEの確率モデルの形、辞書あり・なし）、[E041](E041_shared_prior.md)（シーンをまたいで学ぶ確率モデルと辞書、送らない）、[E045](E045_shared_prior_no_dict.md)（E041の辞書なし）。
+- 最終の評価に進めるかは、[E043](E043_two_seeds.md)の2 seedの判定で決める。E043の規則では、seed 0と2 seedの判定が食い違ったら、両方を記録して2 seedに従う。ODのseed 1の9 runは、15:09にE043のpart Cで始まった（GPUの順番待ち）。O3のseed 1は[E039](E039_o3_seed_reference.md)。
+
+**分かったこと（記述、判定に使わない）**
+
+1. 得は、counterの1点に大きく寄っている。
+   - シーンごとのBD-rateは、counter −11.24%、kitchen −1.75%、bonsai +1.26%。
+   - counterの差の大部分は、λ0.008の1点から来る。ODはサイズ+0.22%で、PSNRが+0.537 dB。ほかの2点は、+0.11%・+0.031 dBと、−0.70%・+0.055 dB。
+   - この点は、[E023](E023_orbit_heldout.md)でO3が公式から外れた唯一の点だった。公式は28.254 dB・1.149 MB、O3は27.766 dB・1.092 MB（−0.487 dB）。ODは28.304 dB・1.094 MBで、O3と同じサイズのまま、公式のPSNRに戻った。
+   - O3がこの点で低いのは、O3の形のせいか、seedのせいか。E039（O3のseed 1）で分かる。ODの得が、O3の低さを取り戻しただけなのか。E043の2 seedで読む。
+2. 特徴のstreamの差は、latentのチャネルの潰れ方の差とそろって動く（9点）。
+   - ODで潰れるチャネルが増えた3点（counter λ0.008、kitchen λ0.0006、bonsai λ0.002）：特徴+35.7〜+48.5 KB。
+   - 減った2点（counter λ0.002、bonsai λ0.0006）：特徴−39.0・−48.4 KB。
+   - 同じ4点（counter λ0.0006、kitchen λ0.002・λ0.008、bonsai λ0.008）：特徴−13.6〜+1.7 KB。サイズの差は−0.62〜+0.90%（平均+0.16%）、PSNRの差は−0.013〜+0.088 dB（平均+0.046 dB）。
+   - 辞書の項は文脈cの関数なので、新しい情報は足さない。点ごとのサイズの差の大部分は、潰れ方の違い（runごとに変わりうる）から来る、と読める（解釈の候補、確かめていない）。
+   - 何も変えないO3でも同じ大きさの潰れ方の違いが出るかは、E039のseed 1で見る。
+   - counter λ0.008のPSNRの得（+0.537 dB）は、この形では説明できない。この点では、ODのほうが潰れるチャネルが多く（O3 0 → OD 2）、それでもサイズはほぼ同じだった。
+3. 辞書の使われ方は偏る。
+   - 実質の項目数は64項目のうち2.1〜14.9（中央値6.2）。最上位の1項目が重みの41〜74%を持つ。
+   - 項の大きさは、文脈のRMSの26〜56%で、小さくはない。
+4. 辞書の重みの費用は、確率モデルの+6.0 KB（全点で同じ）。λ0.008の点では全体の約0.6%、λ0.0006の点では約0.1%にあたる。
