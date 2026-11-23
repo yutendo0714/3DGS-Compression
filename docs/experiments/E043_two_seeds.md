@@ -56,5 +56,27 @@
 ## 結果
 
 <!-- results:start -->
-（runがまだない）
+### 集計（`python -m gsclab.analysis.two_seeds` が自動生成。開発用の3シーン × 3レート）
+
+| 系 | seed 0 | seed 1 |
+|---|---|---|
+| O0 | 9/9 | 0/9 |
+| O3 | 9/9 | 0/9 |
+| OD | 6/9 | 0/9 |
+| OS | 0/9 | 0/9 |
+| OSD | 0/9 | 0/9 |
+| PD | 0/9 | 0/9 |
+| SB | 0/9 | 0/9 |
+| SBF | 0/9 | 0/9 |
+| SBP | 0/9 | 0/9 |
+
+| 仮説 | 比較 | 基準（PSNR BD） | seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | 2 seedの判定 |
+|---|---|---|---|---|---|---|
+| H33 | OD vs O3 | ≤ -1%、SSIM・LPIPS ≤ 0 | — | — | — | 揃ってから |
+| H37-S | OS vs O3 | ≤ -1%、SSIM・LPIPS ≤ 0 | — | — | — | 揃ってから |
+| H37-D | OSD vs OS | ≤ -0.5%、SSIM・LPIPS ≤ 0 | — | — | — | 揃ってから |
+| H41 | PD vs O3 | ≤ -1%、SSIM・LPIPS ≤ 0 | — | — | — | 揃ってから |
+| H38 | SB vs O0 | ≤ +1% | — | — | — | 揃ってから |
+| H42 | SBF vs O0 | ≤ +1% | — | — | — | 揃ってから |
+
 <!-- results:end -->

@@ -53,7 +53,10 @@ SCAFFOLD_MODULES = {"official": ("scaffold.train", "scaffold15k", ()),
                     "rank": ("gsclab.models.scaffold_rank", "scaffold15k_rank", ()),               # E030
                     "s128f": ("gsclab.models.scaffold_film", "E042/scaffold15k_s128f",           # E042
                               ("data.data_device=cpu", "shared.film=true",
-                               f"shared.mlp={OUTPUTS / 'E035' / 'shared' / 's128' / 'shared_mlp.pt'}"))}
+                               f"shared.mlp={OUTPUTS / 'E035' / 'shared' / 's128' / 'shared_mlp.pt'}")),
+                    "p128f": ("gsclab.models.scaffold_film", "E044/scaffold15k_p128f",           # E044
+                              ("data.data_device=cpu", "shared.film=true",
+                               f"shared.mlp={OUTPUTS / 'E044' / 'shared' / 'p128f' / 'shared_mlp.pt'}"))}
 
 
 def datasets() -> dict:
