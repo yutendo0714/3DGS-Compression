@@ -22,10 +22,18 @@ Output (data.model_path):
   results.json, per_view.json, config.yaml (with model.shared_prior set, so gsclab's ledger and decode checks
   rebuild the scene's decoder), launch.json (the module);
 - results.json (the mean test metrics and each scene's metrics and bytes), per_view.json (views as
-  <scene>/<view>), metrics.jsonl (every scene's losses and predicted rates every log_interval, in one line).
-Training views are kept on the CPU as uint8 (8-bit sources, exact); test views as COSA keeps them.
+  <scene>/<view>), metrics.jsonl (every scene's losses and predicted rates every log_interval, in one line, with the
+  peak GPU memory and the peak resident memory so far).
+Views are kept on the CPU as uint8 (8-bit sources: uint8 holds COSA's float32 k / 255 exactly, in a quarter of the
+memory). A scene's test views are turned back into COSA's float32 on the CPU, bit for bit, only while it is evaluated.
+A training view is turned into float32 on the GPU at its step, where PyTorch divides by a scalar as a product with its
+reciprocal: for 126 of the 256 values the target is one ulp off COSA's (as in E041's and E045's pretrainings; kept, so
+that every pretraining learns alike). Once a scene is loaded, the C heap's freed pages (its views' float32 copies) go
+back to the system.
 """
 import copy
+import ctypes
+import gc
 import json
 import os
 import random
@@ -100,6 +108,44 @@ def scene_name(source: str) -> str:
     return Path(source).name[:16]
 
 
+def to_uint8(cameras):
+    """8-bit sources: COSA's views are float32 k / 255, which uint8 holds exactly in a quarter of the memory (a view
+    that is not, e.g. one masked by an alpha channel, raises instead of being rounded)."""
+    for camera in cameras:
+        image = camera.original_image
+        values = (image * 255).round().to(torch.uint8)
+        if not torch.equal(values.float() / 255, image):
+            raise ValueError(f"{getattr(camera, 'image_name', '?')}: not an 8-bit view (k / 255)")
+        camera.original_image = values
+
+
+def to_float(cameras):
+    """The views back as COSA's loader makes them (float32 k / 255.0), bit for bit on the CPU (the codec configs'
+    data.data_device; on the GPU a scalar divisor would be applied as its reciprocal)."""
+    for camera in cameras:
+        camera.original_image = camera.original_image.float() / 255
+
+
+def peak_rss_gib() -> float | None:
+    """The process's peak resident memory so far (VmHWM), in GiB; None where /proc has no such line."""
+    try:
+        for line in Path("/proc/self/status").read_text().splitlines():
+            if line.startswith("VmHWM:"):
+                return int(line.split()[1]) / 1024 ** 2
+    except OSError:
+        pass
+    return None
+
+
+def release_heap():
+    """Give the C heap's freed pages back to the system (glibc keeps the freed float32 views otherwise)."""
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
+
+
 class Member:
     """One scene of the pretraining: its config, model, cameras, camera stack and pruning plan."""
 
@@ -118,8 +164,9 @@ class Member:
         self.model.load_scaffold_model(self.cfg.data.scaffold_model)
         self.cameras, self.stack = self.scene.getTrainCameras(), []
         self.test_cameras = self.scene.getTestCameras()
-        for camera in self.cameras:            # 8-bit sources: uint8 holds them exactly, in a quarter of the memory
-            camera.original_image = (camera.original_image * 255).round().to(torch.uint8)
+        to_uint8(self.cameras)
+        to_uint8(self.test_cameras)            # back to float32 while the scene is evaluated (finish)
+        release_heap()
         t = self.cfg.train
         modes = t.preserve_optimizer_after_mask_pruning
         modes = modes * len(t.offset_mask_prune_iterations) if len(modes) == 1 else modes
@@ -174,7 +221,7 @@ def step(member: Member, local: int, shared, optimiser, pipe, background, log: b
     visible = prefilter_voxel(camera, model, pipe, background, attrs)
     result = render(camera, model, pipe, background, attrs=attrs, visible_mask=visible)
     prediction = result["render"]
-    target = camera.original_image.to(prediction.device).float() / 255
+    target = camera.original_image.to(prediction.device).float() / 255    # on the GPU: within one ulp of k / 255.0
     l1 = l1_loss(prediction, target)
     dssim = 1.0 - ssim(prediction, target)
     scaling = result["scaling"]
@@ -211,7 +258,9 @@ def finish(member: Member, digest: str, prior_path: Path, pipe, background, lpip
     member.cfg.model.shared_prior = str(prior_path)
     model.mark_shared(digest)
     model.save_checkpoint(member.output / "checkpoints" / "final.pt", iterations)
+    to_float(member.test_cameras)
     metrics, per_view, decoded, bitstream = evaluate(model, member.test_cameras, pipe, background, lpips_model)
+    to_uint8(member.test_cameras)
     assert decoded.shared_prior_fingerprint == digest
     (member.output / "scene.bin").write_bytes(bitstream)
     decoded.save_ply(member.output / "point_cloud" / "decoded.ply")        # for gsclab.analysis.decode_check
@@ -275,7 +324,7 @@ def main(argv=None, config_loader=None, model_class=None, experiment_class=None,
             with metrics_path.open("a") as f:
                 f.write(json.dumps({"iteration": local, "seconds": time.perf_counter() - start,
                                     "peak_memory_gib": torch.cuda.max_memory_allocated() / 1024 ** 3,
-                                    "scenes": records}) + "\n")
+                                    "peak_rss_gib": peak_rss_gib(), "scenes": records}) + "\n")
             print(f"[pretrain] iteration {local}/{iterations}: "
                   + ", ".join(f"{m.name[:6]} {float(m.ema):.4f}" for m in members)
                   + f" ({time.perf_counter() - start:.0f} s)", flush=True)

@@ -9,6 +9,8 @@
 # dictionaries compared against (E037, then E043 part c with E033's and E037's seed 1).
 # 2026-11-23 16:32: E047 (the decoded anchors' neighbourhood as a common-space query, with a dictionary of typical
 # local structures) joins the axis's group after E039: part a (trial, GD) then part b (GM, G).
+# 2026-11-23 19:06: E046 (E041's shared prior and E045's learnt on 24 DL3DV scenes) joins the axis's group after
+# E047: part a (trial, the new scenes' Scaffold-GS, PD24) then part b (P24).
 e033
 e041
 e045
@@ -16,6 +18,8 @@ e043a
 e039
 e047a
 e047b
+e046a
+e046b
 e042
 e038
 e043b

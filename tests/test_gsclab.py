@@ -3323,3 +3323,65 @@ def test_dictionary_use_compares_runs_and_a_run_against_a_pool(tmp_path):
     (tmp_path / "d").mkdir()
     assert dictionary_use.against(tmp_path / "d", [b, c]) is None and dictionary_use.overlap([a]) is None
     assert "残りの2シーン" in dictionary_use.overlap_line([a, b, c])
+
+
+def test_pretraining_views_are_kept_as_uint8_and_come_back_as_cosa_s_floats_bit_for_bit():
+    import numpy as np
+    import torch
+    from types import SimpleNamespace
+
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from gsclab.models import cosa_prior_pretrain
+
+    k = np.random.default_rng(0).integers(0, 256, size=(24, 256, 3), dtype=np.uint8)
+    k[0, :, 0] = np.arange(256)                                              # every 8-bit value
+    cosa = (torch.from_numpy(k) / 255.0).permute(2, 0, 1).clamp(0.0, 1.0)     # COSA's PILtoTorch and Camera
+    cosa *= torch.ones((1, 24, 256))
+    cameras = [SimpleNamespace(original_image=cosa.clone()) for _ in range(2)]
+    cosa_prior_pretrain.to_uint8(cameras)
+    assert all(c.original_image.dtype == torch.uint8 for c in cameras)
+    assert torch.equal(cameras[0].original_image, torch.from_numpy(k).permute(2, 0, 1))
+    cosa_prior_pretrain.to_float(cameras)
+    assert all(torch.equal(c.original_image.view(torch.int32), cosa.view(torch.int32)) for c in cameras)
+    with pytest.raises(ValueError):                      # not k / 255 (e.g. masked by alpha): refused, not rounded
+        cosa_prior_pretrain.to_uint8([SimpleNamespace(original_image=cosa * 0.5, image_name="masked")])
+    cosa_prior_pretrain.release_heap()
+
+
+def test_dl3dv_candidates_skip_e035_and_the_selection_takes_stages_in_order(tmp_path):
+    from gsclab import dl3dv
+
+    root = tmp_path / "DL3DV"
+    names = [f"{i:02d}" + "0" * 62 for i in range(12)] + list(dl3dv.E035_SCENES)
+    for n in names:
+        (root / n).mkdir(parents=True)
+    order = dl3dv.candidates(root)
+    assert sorted(order) == sorted(names[:12]) and order == dl3dv.candidates(root)   # E035's eight left out, fixed
+    stages = tmp_path / "stages"
+
+    def stage(name, anchors=None):
+        path = dl3dv.stage(stages, name)
+        path.mkdir(parents=True)
+        if anchors is None:
+            (path.parent.parent / "failed").write_text("x")
+        else:
+            (path / "extra_params.pt").write_text("x")
+            (path / "point_cloud.ply").write_bytes(b"ply\nformat binary_little_endian 1.0\nelement vertex %d\n"
+                                                   b"property float x\nend_header\n" % anchors)
+
+    assert dl3dv.select(stages, 3, root)[0] == order[0]
+    stage(order[0], 1000)
+    stage(order[1])                                    # its Scaffold-GS stage failed
+    stage(order[2], dl3dv.MAX_ANCHORS + 1)             # too many anchors
+    assert dl3dv.select(stages, 3, root)[0] == order[3]
+    stage(order[3], 2000)
+    stage(order[4], 3000)
+    name, record = dl3dv.select(stages, 3, root)
+    assert name is None and [a["scene"] for a in record["accepted"]] == [order[0], order[3], order[4]]
+    assert [s["scene"] for s in record["skipped"]] == [order[1], order[2]]
+    plan = dl3dv.pretraining_scenes(record, stages, tmp_path / "e041", root)
+    assert len(plan["sources"]) == 9 and plan["sources"][:6] == [str(root / n) for n in dl3dv.E041_SCENES]
+    assert plan["lambdas"] == ["0.0006", "0.002", "0.008"] * 3
+    assert plan["scaffolds"][6] == str(dl3dv.stage(stages, order[0]))
