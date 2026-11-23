@@ -1,5 +1,5 @@
-"""E039 tables: O3 (Orbit-T) with seeds 1 and 2 against seed 0 (E023) on the theme's development scenes, the null
-differences the pilots' BD-rates are read against (descriptive; docs/experiments/E039_o3_seed_reference.md).
+"""E039 tables: O3 (Orbit-T) with seed 1 against seed 0 (E023) on the theme's development scenes, the null difference
+the pilots' BD-rates and E043's two-seed reading are read against (descriptive; docs/experiments/E039_o3_seed_reference.md).
 
     python -m gsclab.analysis.o3_seed_reference
 """
@@ -12,8 +12,8 @@ from .orbit_training import METRICS, metric_bd, point
 NOTE = NOTES / "E039_o3_seed_reference.md"
 DATASET = "mipnerf360"
 SCENES = ("counter", "kitchen", "bonsai")
-SEEDS = (0, 1, 2)
-PAIRS = ((1, 0), (2, 0), (2, 1))
+SEEDS = (0, 1)
+PAIRS = ((1, 0),)
 
 
 def run_dir(scene: str, seed: int, lam: str):
@@ -30,16 +30,19 @@ def table() -> str:
     data = curves()
     done = {seed: sum(p is not None for s in SCENES for p in data[(seed, s)]) for seed in SEEDS[1:]}
     cell = lambda p: f"{p['PSNR']:.3f} / {p['bytes'] / 1e6:.3f}" if p else "—"  # noqa: E731
-    lines = [f"### 集計（`python -m gsclab.analysis.o3_seed_reference` が自動生成。O3 seed 1：{done[1]}/9 run、"
-             f"seed 2：{done[2]}/9 run）", "",
-             "| シーン | λ | seed 0：PSNR / MB | seed 1：PSNR / MB | seed 2：PSNR / MB | サイズ s1/s0 − 1 | ΔPSNR s1 − s0 dB "
-             "| サイズ s2/s0 − 1 | ΔPSNR s2 − s0 dB |", "|---|---|---|---|---|---|---|---|---|"]
+    head = "、".join(f"seed {seed}：{n}/9 run" for seed, n in done.items())
+    lines = [f"### 集計（`python -m gsclab.analysis.o3_seed_reference` が自動生成。O3 {head}）", "",
+             "| シーン | λ | " + " | ".join(f"seed {seed}：PSNR / MB" for seed in SEEDS) + " | "
+             + " | ".join(f"サイズ s{seed}/s0 − 1 | ΔPSNR s{seed} − s0 dB" for seed in SEEDS[1:]) + " |",
+             "|---|---|" + "---|" * (len(SEEDS) + 2 * len(SEEDS[1:]))]
     for s in SCENES:
         for j, lam in enumerate(LAMBDAS[DATASET]):
-            a, b, c = (data[(seed, s)][j] for seed in SEEDS)
+            points = [data[(seed, s)][j] for seed in SEEDS]
+            a = points[0]
             diff = lambda x: (f"{100 * (x['bytes'] / a['bytes'] - 1):+.2f}% | {x['PSNR'] - a['PSNR']:+.3f}"  # noqa: E731
                               if a and x else "— | —")
-            lines.append(f"| {s} | {lam} | {cell(a)} | {cell(b)} | {cell(c)} | {diff(b)} | {diff(c)} |")
+            lines.append(f"| {s} | {lam} | " + " | ".join(cell(p) for p in points) + " | "
+                         + " | ".join(diff(p) for p in points[1:]) + " |")
     lines.append("")
     rows = []
     for test, ref in PAIRS:
@@ -54,7 +57,7 @@ def table() -> str:
     if rows:
         lines += ["| 比較（O3、seedだけが違う） | PSNR | SSIM | LPIPS |", "|---|---|---|---|", *rows]
     else:
-        lines.append("- BD-rate：そのseedの9 runが揃ってから")
+        lines.append("- BD-rate：seed 1の9 runが揃ってから")
     return "\n".join(lines + [""]) + "\n"
 
 
