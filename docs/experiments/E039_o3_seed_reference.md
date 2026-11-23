@@ -31,7 +31,7 @@
 - 2026-11-23 08:50（E039のrunはまだない）、記述の見込みを、runを見る前に書いておく（判定ではない）。
   - E013の既存の27組（drjohnson・garden・room × 3レート × O0・O1・O3、seed 0と1。[`latent_seeds`](../../src/gsclab/analysis/latent_seeds.py)）では、seed 1が使うlatentのチャネルの数は、27組すべてでseed 0以上だった（同じ12組、1つ多い10組、2つ多い5組）。
   - 1つ多いとき、平均で特徴−52.7 KB・latent +66.8 KB・サイズ−0.37%・PSNR −0.013 dB。2つ多いとき、特徴−79.8 KB・latent +93.4 KB・サイズ−0.18%・PSNR −0.027 dB。streamの間でバイトが移り、合計はほぼ相殺する。
-  - latentは0で初期化される（COSAの`scaffold_codec/model.py`）。どのチャネルが潰れるかは、latentを読むネットワークの初期値（seedと、部品を作る順番で決まる）によると考えられる（確かめていない）。
+  - latentは0で初期化される（COSAの`scaffold_codec/model.py`）。どのチャネルが潰れるかには、latentを読むネットワークのseedごとの初期値と、学習の軌道の小さな違いが効いていると考えられる（確かめていない）。
   - 見込み：counter・kitchen・bonsaiのO3でも、seed 1はseed 0以上のチャネルを使う点が多い。外れても判定はない（記述のみ）。
 
 ## 結果
