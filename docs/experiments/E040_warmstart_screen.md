@@ -1,6 +1,6 @@
 # E040：学習で安く選別する方法の検証 — 学習済みのcheckpointから5,000回だけ学習し直して、Orbit-Tの学習の得（E012）を再現できるか
 
-- 作成：2026-11-22 18:28（目的・仮説・判定基準は結果を見る前に固定） / 状態：事前登録
+- 作成：2026-11-22 18:28（目的・仮説・判定基準は結果を見る前に固定） / 状態：完了（2026-11-23 00:35、H40-T・H40-Nとも不成立）
 - 位置付け：
   - [E034](E034_context_headroom.md)と[E036](E036_shape_tables.md)の結論：学習済みの属性に後から足す調査では、学習の中で効く変更を測れない。COSAは、属性を自分の確率モデルに合わせて作るからである。新テーマの形（辞書）が効くかは、学習でしか確かめられない。
   - 学習は1本2.5時間前後かかる（mipnerf360の開発用シーン、GPUを2本で分けたとき）。形1つを3シーン × 3レートで確かめると、GPUの枠で約22時間になる。広く試すには、安い選別が要る。
@@ -81,5 +81,95 @@
 （揃ってから）
 
 <!-- results:start -->
-（runがまだない）
+### 集計（`python -m gsclab.analysis.warmstart_screen` が自動生成。15/15 run）
+
+| 出発点のseed | λ | O0（出発点、30K）：PSNR / MB | C（K = 5,000） | T | C′ | サイズ T/C − 1 | ΔPSNR T − C dB | 特徴 C / T KB | Tの回転・ステップ（‖A − Aᵀ‖ / log s） |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 0.001 | 31.172 / 2.965 | 31.233 / 2.949 | 31.172 / 2.920 | 31.099 / 2.957 | -0.98% | -0.061 | 1290.2 / 1269.8 | 2.676 / -0.28〜+0.46 |
+| 1 | 0.004 | 30.973 / 1.356 | 31.000 / 1.341 | 31.075 / 1.336 | 30.958 / 1.348 | -0.35% | +0.075 | 373.6 / 372.6 | 2.242 / -0.19〜+0.37 |
+| 1 | 0.016 | 30.092 / 0.547 | 30.246 / 0.547 | 30.255 / 0.546 | 30.213 / 0.545 | -0.19% | +0.009 | 65.0 / 65.1 | 2.114 / -0.17〜+0.27 |
+| 2 | 0.001 | 31.226 / 2.977 | 31.084 / 2.959 | 31.102 / 2.929 | （なし） | -1.02% | +0.018 | 1295.1 / 1267.2 | 2.687 / -0.26〜+0.48 |
+| 2 | 0.004 | 30.830 / 1.354 | 31.005 / 1.338 | 31.011 / 1.336 | （なし） | -0.17% | +0.006 | 372.1 / 374.1 | 2.276 / -0.20〜+0.34 |
+| 2 | 0.016 | 30.207 / 0.561 | 30.168 / 0.557 | 30.168 / 0.557 | （なし） | +0.12% | +0.000 | 72.2 / 76.7 | 1.892 / -0.19〜+0.22 |
+
+| 比較（playroomの3点の曲線） | PSNR | SSIM | LPIPS |
+|---|---|---|---|
+| 選別：T vs C（出発点seed 1） | -9.64% | -4.18% | -1.61% |
+| 参考：学習の全体のO3 vs O0（seed 1、E011・E012） | +0.29% | +1.17% | -4.13% |
+| 参考：C vs 出発点（seed 1、続けた分の動き） | -8.64% | -0.92% | -2.64% |
+| 選別：T vs C（出発点seed 2） | -0.81% | -3.02% | -0.35% |
+| 参考：学習の全体のO3 vs O0（seed 2、E011・E012） | -22.73% | -22.05% | -12.81% |
+| 参考：C vs 出発点（seed 2、続けた分の動き） | -22.54% | -20.29% | -14.88% |
+| 雑音：C′ vs C（出発点seed 1） | +6.64% | -3.05% | -0.69% |
+
+- H40-T（T vs CのPSNR BD、2つの出発点の平均 ≤ -7%）：-5.23% → **不成立**
+- H40-N（|C′ vs CのPSNR BD| ≤ 2%）：+6.64% → **不成立**
+
 <!-- results:end -->
+
+W&B（15 run）：
+
+| 出発点のseed | λ | C | T | C′ |
+|---|---|---|---|---|
+| 1 | 0.001 | [3gjrj7km](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3gjrj7km) | [vtx6qi0f](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/vtx6qi0f) | [1rx9udea](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1rx9udea) |
+| 1 | 0.004 | [o5f07dx9](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o5f07dx9) | [7nzdf9i4](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7nzdf9i4) | [k55tg94f](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/k55tg94f) |
+| 1 | 0.016 | [8a9wqkmo](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8a9wqkmo) | [eprv4yb5](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/eprv4yb5) | [v0kmh6yf](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/v0kmh6yf) |
+| 2 | 0.001 | [v20hm9op](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/v20hm9op) | [15ie4g64](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/15ie4g64) | （なし） |
+| 2 | 0.004 | [voqmxbmk](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/voqmxbmk) | [hickc1yf](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hickc1yf) | （なし） |
+| 2 | 0.016 | [a18rwkik](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/a18rwkik) | [tnc7v8tu](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/tnc7v8tu) | （なし） |
+
+### streamごとのバイトの差（記述）
+
+単位はKB（1e3 B）。「全体」は学習の全体のO3 vs O0（E011・E012）、「W」は手順WのT vs C。
+
+| 出発点のseed | λ | latent：全体 / W | 特徴：全体 / W | ファイル全体：全体 / W |
+|---|---|---|---|---|
+| 1 | 0.001 | −53.9 / −7.4 | −25.1 / −20.3 | −78.1（−2.63%） / −28.9（−0.98%） |
+| 1 | 0.004 | −17.6 / −3.9 | −26.1 / −1.0 | −36.4（−2.68%） / −4.7（−0.35%） |
+| 1 | 0.016 | −15.7 / −2.0 | +11.8 / +0.1 | −3.6（−0.65%） / −1.1（−0.19%） |
+| 2 | 0.001 | −67.5 / −6.5 | −16.1 / −27.9 | −73.4（−2.46%） / −30.3（−1.02%） |
+| 2 | 0.004 | −52.9 / −4.5 | +29.5 / +2.0 | −22.4（−1.65%） / −2.3（−0.17%） |
+| 2 | 0.016 | −6.4 / −1.8 | +2.3 / +4.4 | −11.7（−2.08%） / +0.7（+0.12%） |
+
+学んだ回転とステップ：手順WのT（表の右端）は‖A − Aᵀ‖ = 1.9〜2.7・log s = −0.28〜+0.48。学習の全体のO3（seed 1・2）は‖A − Aᵀ‖ = 6.3〜7.0・log s = −1.17〜+0.89。
+
+## 結論（2026-11-23 00:35）
+
+**判定：H40-T不成立、H40-N不成立。** 事前の分岐のとおり、手順Wは選別に使わない。新テーマの形は、学習の全体で確かめる。
+
+- H40-T：T vs CのPSNRのBD-rateは、出発点seed 1で−9.64%、seed 2で−0.81%、平均−5.23%（基準 ≤ −7.0%）。
+- H40-N：C′ vs C（視点の順のseedだけが違う）は+6.64%（基準：絶対値 ≤ 2.0%）。
+
+**分かったこと（記述）**
+
+1. 雑音が、測りたい差と同じくらい大きい。
+   - 視点の順のseedを変えただけで、λ0.001・0.004・0.016の順に、PSNRが−0.133・−0.042・−0.033 dB、サイズが+0.26・+0.54・−0.43%動いた。
+   - T − Cの差（PSNR −0.061〜+0.075 dB、サイズ −1.02〜+0.12%）は、ほとんどがこの幅に入る。
+   - 例外はλ0.001のサイズ。Tは、2つの出発点の両方で約−1.0%（特徴のstreamで−20 KB・−28 KB）だった。C′ vs Cの動き（+0.26%）より大きい。
+   - playroomの曲線は平らで、0.1 dBがBDの約20%にあたる。そのため、3点のBDは、点ごとの0.1 dBほどの揺れで大きく動く。
+2. 手順Wは、Orbit-Tの得の主な経路（latent）を再現しない。
+   - 学習の全体（O3 vs O0）で減ったバイトの大半は、anchorのlatentのstreamだった（上の表：−6〜−67 KB）。
+   - 手順Wでは、latentは−2〜−7 KBしか減らなかった。
+   - 特徴のstreamは、λ0.001では、手順Wも学習の全体と同じくらい減った（−20・−28 KB vs −25・−16 KB）。
+   - 事前に書いた懸念のとおりである。latentの潰れ方は学習の初めの段で決まり、後から始める手順Wでは変えられない。
+   - E033の辞書もlatentの潰れ方を変える（E033の記述）。手順Wでは、この経路の効果を拾えない。
+3. 新しい部品は、最後の学習率では少ししか育たない。
+   - 5,000回で学んだ回転の大きさは、学習の全体の約1/3だった（‖A − Aᵀ‖ 1.9〜2.7 vs 6.3〜7.0）。
+   - 手順Wでは、新しい部品にも、出発点の学習の最後の（小さい）学習率を使った。
+4. 同じrunを続けただけでも、曲線は大きく動く。
+   - C vs 出発点のBDは、seed 1で−8.64%、seed 2で−22.54%だった。seed 2の値は、学習の全体のO3 vs O0（−22.73%）とほぼ同じである。
+   - サイズは、6点中5点で0.5〜1.2%減った（主に特徴のstream）。PSNRは−0.142〜+0.175 dB動いた。
+   - E012のO3 vs O0は、3 seedの平均で−14.1%だが、seedごとには−19.27%・+0.29%・−22.73%と揺れている。この揺れは、ここで測った雑音と同じ大きさである。
+5. 1本の費用は、学習の全体の約1/6〜1/4だった。
+   - 1本は、読み込みから評価まで18〜27分（ほかに2本の学習と同時。15 runで5.8時間）。
+   - COSAの`train_seconds`は、出発点の時間を引き継いで足す。そこで、表の値から出発点の値を引き、学習の部分を15〜24分と求めた。
+   - E012の出発点の学習（これもほかの学習と同時）は93〜98分だった。
+
+**新テーマへの帰結**
+
+- 形の選別は、学習の全体で行う（開発用の3シーン × 3レートの9 run）。読むときは、[E039](E039_o3_seed_reference.md)（O3をseed 1で学習し直したときの差）と並べる。
+- 安い選別の別の案は、必要になったときに、別のノートで事前登録する。案は次のとおり。
+  - 雑音を減らす（seedを複数にする、雑音の小さいシーンや物差しを使う）。
+  - 新しい部品だけ、学習率の予定を最初から使う。
+  - 学習の初めの段を含める（短い予定で学習の全体を回す）。
+- Orbit-Tの得の大半は、latentのstreamに出た。新テーマの形も、latentの作られ方を通して効く可能性がある。予備実験では、streamごとのバイトを必ず記述する。
