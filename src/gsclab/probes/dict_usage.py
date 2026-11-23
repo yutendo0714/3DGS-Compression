@@ -2,8 +2,8 @@
 is, and how large the dictionary's contribution to the context is (the descriptive part of those notes).
 
 For each run (final.pt in eval mode, the trained state; nothing changes), over all anchors:
-- usage: the mean attention weight of every entry (sorted), the share of the mass in the top 1 / 4 / 16 entries,
-  and the effective number of entries exp(H(mean attention));
+- usage: the mean attention weight of every entry (sorted, and by entry for runs that share one dictionary), the
+  share of the mass in the top 1 / 4 / 16 entries, and the effective number of entries exp(H(mean attention));
 - peakedness: the mean over anchors of exp(H(attention of the anchor)) (1 = one entry per anchor);
 - contribution: the RMS of the dictionary's term divided by the RMS of the context it is added to.
 E033 (dictionary on the fused context c), E037 (slice 0's query [c] of the slice heads) and the decoded-geometry
@@ -61,6 +61,7 @@ def usage(run: Path) -> dict:
     rms = lambda t: float(t.square().mean().sqrt())  # noqa: E731
     return {"run": str(run), "entries": int(mean.numel()), "anchors": int(attention.shape[0]),
             "mean_weight_sorted": [round(float(v), 5) for v in order],
+            "mean_weight": [round(float(v), 6) for v in mean],          # by entry, to compare runs sharing a dictionary
             "top_share": {k: float(order[:k].sum()) for k in (1, 4, 16)},
             "effective_entries": float(entropy(mean).exp()),
             "per_anchor_effective_entries": float(entropy(attention).exp().mean()),

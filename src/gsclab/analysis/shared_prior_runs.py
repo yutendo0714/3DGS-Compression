@@ -15,7 +15,7 @@ import numpy as np
 import torch
 
 from ..paths import OUTPUTS, ROOT
-from . import latent_use
+from . import dictionary_use, latent_use
 from .baselines import NOTES, link, replace_block, wandb_links
 from .heldout import LAMBDAS, fmt, run_dir as e023_dir
 from .orbit_training import METRICS, metric_bd, point
@@ -59,15 +59,6 @@ def gauge(run) -> str:
     return f"{float(g.norm()):.2f} / {float(s[0] / s[-1]):.2f}"
 
 
-def usage_cell(run) -> str:
-    """The dictionary's use in a run: effective entries / the top entry's share / its term's RMS over the context's."""
-    usage = run / "dict_usage.json"
-    if not usage.exists():
-        return "—"
-    u = json.loads(usage.read_text())
-    return f"{u['effective_entries']:.1f} / {u['top_share']['1']:.2f} / {u['contribution_rms_ratio']:.2f}"
-
-
 def peak_memory(run) -> str:
     """The largest peak_memory_gib a training loop logged in its metrics.jsonl."""
     path = run / "metrics.jsonl"
@@ -97,8 +88,9 @@ def pretraining() -> list[str]:
         entropy = json.loads(ledger.read_text())["entropy_model"] if ledger.exists() else "—"
         latent = latent_use.kb(latent_use.channels(scene)) if ledger.exists() else "—"
         lines.append(f"| {name[:8]} | {r['lambda_rate']:g} | {r['anchors']} | {r['PSNR']:.3f} / {r['SSIM']:.4f} / "
-                     f"{r['LPIPS']:.4f} | {r['actual_total_MB']:.3f} | {entropy} | {latent} | {usage_cell(scene)} |")
-    return lines + [""]
+                     f"{r['LPIPS']:.4f} | {r['actual_total_MB']:.3f} | {entropy} | {latent} | {dictionary_use.cell(scene)} |")
+    shared = dictionary_use.overlap_line([PRETRAIN / "scenes" / name for name in summary["per_scene"]])
+    return lines + (["", shared] if shared else []) + [""]
 
 
 def latent_table(data) -> list[str]:
@@ -114,7 +106,7 @@ def latent_table(data) -> list[str]:
             c3, cp = (latent_use.channels(run_dir(s, arm, lam)) for arm in ARMS)
             feat = (data[("PD", s)][j]["feat"] - data[("O3", s)][j]["feat"]) / 1000
             lines.append(f"| {s} | {lam} | {latent_use.kb(c3)} | {latent_use.kb(cp)} | "
-                         f"{latent_use.collapsed(c3)} → {latent_use.collapsed(cp)} | {feat:+.1f} | {usage_cell(run_dir(s, 'PD', lam))} |")
+                         f"{latent_use.collapsed(c3)} → {latent_use.collapsed(cp)} | {feat:+.1f} | {dictionary_use.cell(run_dir(s, 'PD', lam))} |")
     return lines + [""] if len(lines) > 4 else []
 
 
