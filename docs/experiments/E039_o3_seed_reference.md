@@ -21,25 +21,30 @@
 
 - E033のキューが終わった後に、同じGPUの枠で1本ずつ回す（`scripts/train/queue_E039.sh`。`gsclab.gpuroom`で空きを確かめて予約し、`GSCLAB_GPU_FRACTION`で上限をかける）。
 
+## 経過
+
+- 2026-11-23 04:38（E039のrunはまだない）、seed 2を足した（ユーザーの指示による実験の方針、[RESEARCH_PLAN.md](../RESEARCH_PLAN.md) §6）。O3のseedを3つ（0・1・2）にして、seedだけの差を、3つの組（1 vs 0、2 vs 0、2 vs 1）で測る。[E043](E043_three_seeds.md)の3 seedの読み直しの参照にもなる。
+  - 系・シーン・λ・測るものは同じ。新規はseed 1の9 runとseed 2の9 run。seed 1をすべて回してからseed 2。
+
 ## 結果
 
 （揃ってから）
 
 <!-- results:start -->
-### 集計（`python -m gsclab.analysis.o3_seed_reference` が自動生成。O3 seed 1：0/9 run）
+### 集計（`python -m gsclab.analysis.o3_seed_reference` が自動生成。O3 seed 1：0/9 run、seed 2：0/9 run）
 
-| シーン | λ | seed 0：PSNR / MB | seed 1：PSNR / MB | サイズ s1/s0 − 1 | ΔPSNR dB |
-|---|---|---|---|---|---|
-| counter | 0.0006 | 29.834 / 5.580 | — | — | — |
-| counter | 0.002 | 29.412 / 3.110 | — | — | — |
-| counter | 0.008 | 27.766 / 1.092 | — | — | — |
-| kitchen | 0.0006 | 31.788 / 5.985 | — | — | — |
-| kitchen | 0.002 | 31.180 / 2.955 | — | — | — |
-| kitchen | 0.008 | 29.370 / 0.978 | — | — | — |
-| bonsai | 0.0006 | 33.015 / 4.875 | — | — | — |
-| bonsai | 0.002 | 32.349 / 2.509 | — | — | — |
-| bonsai | 0.008 | 30.413 / 0.950 | — | — | — |
+| シーン | λ | seed 0：PSNR / MB | seed 1：PSNR / MB | seed 2：PSNR / MB | サイズ s1/s0 − 1 | ΔPSNR s1 − s0 dB | サイズ s2/s0 − 1 | ΔPSNR s2 − s0 dB |
+|---|---|---|---|---|---|---|---|---|
+| counter | 0.0006 | 29.834 / 5.580 | — | — | — | — | — | — |
+| counter | 0.002 | 29.412 / 3.110 | — | — | — | — | — | — |
+| counter | 0.008 | 27.766 / 1.092 | — | — | — | — | — | — |
+| kitchen | 0.0006 | 31.788 / 5.985 | — | — | — | — | — | — |
+| kitchen | 0.002 | 31.180 / 2.955 | — | — | — | — | — | — |
+| kitchen | 0.008 | 29.370 / 0.978 | — | — | — | — | — | — |
+| bonsai | 0.0006 | 33.015 / 4.875 | — | — | — | — | — | — |
+| bonsai | 0.002 | 32.349 / 2.509 | — | — | — | — | — | — |
+| bonsai | 0.008 | 30.413 / 0.950 | — | — | — | — | — | — |
 
-- BD-rate：9 runが揃ってから
+- BD-rate：そのseedの9 runが揃ってから
 
 <!-- results:end -->

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# E039 (docs/experiments/E039_o3_seed_reference.md): O3 (Orbit-T) with seed 1 on the theme's development scenes, the
-# noise reference for the pilots' BD-rates. Starts after the E033 queue (its GPU slot). One job at a time: each
+# E039 (docs/experiments/E039_o3_seed_reference.md): O3 (Orbit-T) with seeds 1 and 2 (all of seed 1 first) on the
+# theme's development scenes, the noise reference for the pilots' BD-rates and E043's three-seed reading.
+# Starts after the E033 queue, then in its turn of configs/gpu_order.txt. One job at a time: each
 # starts when its need fits next to the reservations and the GPU's reported use (gsclab.gpuroom, checked twice
 # 30 s apart), reserves it in logs/gpu_reservations/e039.json while it runs, and is capped with GSCLAB_GPU_FRACTION.
 # Resumable: gsclab.jobs skips finished runs.
@@ -20,17 +21,19 @@ reserve() {
 }
 fraction() { awk -v n="$1" -v c="${CARD_GB}" 'BEGIN { printf "%.3f", n / c }'; }
 declare -A GB=([counter]=7.8 [kitchen]=9.0 [bonsai]=9.6)
-for lam in 0.002 0.008 0.0006; do
-    for scene in counter kitchen bonsai; do
-        out=outputs/E039/mipnerf360/${scene}/orbit_lmb${lam}_rotsteps_seed1
-        [[ -f "${out}/results.json" ]] && continue
-        reserve "${GB[$scene]}"
-        echo "[$(date -u +%FT%T)] E039 O3 seed 1 ${scene} lambda ${lam} starts (reserved ${GB[$scene]} GB)"
-        GSCLAB_GPU_FRACTION=$(fraction "${GB[$scene]}") .venv/bin/python -m gsclab.jobs cosa --dataset mipnerf360 \
-            --scenes "${scene}" --exp E039 --variant orbit --lambdas "${lam}" --suffix _rotsteps_seed1 \
-            --overrides model.orbit_rotation=true model.orbit_channel_steps=true train.seed=1
-        rm -f "${RESERVATION}"
-        CUDA_VISIBLE_DEVICES= .venv/bin/python -m gsclab.analysis.o3_seed_reference
+for seed in 1 2; do
+    for lam in 0.002 0.008 0.0006; do
+        for scene in counter kitchen bonsai; do
+            out=outputs/E039/mipnerf360/${scene}/orbit_lmb${lam}_rotsteps_seed${seed}
+            [[ -f "${out}/results.json" ]] && continue
+            reserve "${GB[$scene]}"
+            echo "[$(date -u +%FT%T)] E039 O3 seed ${seed} ${scene} lambda ${lam} starts (reserved ${GB[$scene]} GB)"
+            GSCLAB_GPU_FRACTION=$(fraction "${GB[$scene]}") .venv/bin/python -m gsclab.jobs cosa --dataset mipnerf360 \
+                --scenes "${scene}" --exp E039 --variant orbit --lambdas "${lam}" --suffix "_rotsteps_seed${seed}" \
+                --overrides model.orbit_rotation=true model.orbit_channel_steps=true "train.seed=${seed}"
+            rm -f "${RESERVATION}"
+            CUDA_VISIBLE_DEVICES= .venv/bin/python -m gsclab.analysis.o3_seed_reference
+        done
     done
 done
 echo "[$(date -u +%FT%T)] E039 queue done"
