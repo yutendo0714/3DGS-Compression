@@ -155,17 +155,17 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.shared_prior_runs` が自動生成。開発用の3シーン、seed 0。PD 0/9 run）
 
-| シーン | λ | O3：PSNR / SSIM / LPIPS / MB | PD：PSNR / SSIM / LPIPS / MB | サイズ PD/O3 − 1 | ΔPSNR dB | streamの差（特徴 / offset / Gaussのスケール / 位置のスケール / latent / 確率モデル、KB） | PDのM（‖G‖ / 条件数） |
-|---|---|---|---|---|---|---|---|
-| counter | 0.0006 | 29.834 / 0.9154 / 0.1921 / 5.580 | — | — | — | — | — |
-| counter | 0.002 | 29.412 / 0.9020 / 0.2186 / 3.110 | — | — | — | — | — |
-| counter | 0.008 | 27.766 / 0.8505 / 0.2946 / 1.092 | — | — | — | — | — |
-| kitchen | 0.0006 | 31.788 / 0.9283 / 0.1275 / 5.985 | — | — | — | — | — |
-| kitchen | 0.002 | 31.180 / 0.9178 / 0.1483 / 2.955 | — | — | — | — | — |
-| kitchen | 0.008 | 29.370 / 0.8797 / 0.2207 / 0.978 | — | — | — | — | — |
-| bonsai | 0.0006 | 33.015 / 0.9468 / 0.1870 / 4.875 | — | — | — | — | — |
-| bonsai | 0.002 | 32.349 / 0.9369 / 0.2059 / 2.509 | — | — | — | — | — |
-| bonsai | 0.008 | 30.413 / 0.9014 / 0.2634 / 0.950 | — | — | — | — | — |
+| シーン | λ | O3：PSNR / SSIM / LPIPS / MB | PD：PSNR / SSIM / LPIPS / MB | サイズ PD/O3 − 1 | ΔPSNR dB | streamの差（特徴 / offset / Gaussのスケール / 位置のスケール / latent / 確率モデル、KB） | PDのM（‖G‖ / 条件数） | W&B（O3 · PD） |
+|---|---|---|---|---|---|---|---|---|
+| counter | 0.0006 | 29.834 / 0.9154 / 0.1921 / 5.580 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5kk9r8fj) · — |
+| counter | 0.002 | 29.412 / 0.9020 / 0.2186 / 3.110 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o57xvr06) · — |
+| counter | 0.008 | 27.766 / 0.8505 / 0.2946 / 1.092 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ip1pamse) · — |
+| kitchen | 0.0006 | 31.788 / 0.9283 / 0.1275 / 5.985 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ozq9zxgo) · — |
+| kitchen | 0.002 | 31.180 / 0.9178 / 0.1483 / 2.955 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fekopod8) · — |
+| kitchen | 0.008 | 29.370 / 0.8797 / 0.2207 / 0.978 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/n55rsq8x) · — |
+| bonsai | 0.0006 | 33.015 / 0.9468 / 0.1870 / 4.875 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rada4c2u) · — |
+| bonsai | 0.002 | 32.349 / 0.9369 / 0.2059 / 2.509 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0b8578uc) · — |
+| bonsai | 0.008 | 30.413 / 0.9014 / 0.2634 / 0.950 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/de69qkl4) · — |
 
 - 共有の部品を学ぶ段：まだ終わっていない
 
