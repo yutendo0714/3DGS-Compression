@@ -223,20 +223,31 @@
   - 辞書は実質21.8項目を使う（最上位の1項目の割合0.14）。文脈のRMS比は0.41で、ここまでの7点で最も小さい。学ぶ段の6シーンとの重なりは0.79、共通の項目への重みは0.98。
   - PDのM：‖G‖ 6.43、条件数2.54。
 - 10:37、8本目（kitchen λ0.0006）を始めた（9.0 GB）。
+- 13:31、8本目が終わった（学習2.84時間、最大のGPUメモリ4.85 GiB）。台帳と`decode_check`が通った。同じ点のO3との比べ（記述）：
+  - PSNRは−0.001 dB、サイズは+2.75%（6.149 MB vs 5.985 MB）。SSIM・LPIPSは、ほぼ同じ。
+  - streamの差：特徴は+196.9 KB、offsetは+34.1 KB、Gaussのスケールは+22.6 KB、位置のスケールは+6.1 KB、latentは−54.8 KB、確率モデルは−37.1 KB。
+  - anchorは、O3より0.7%少ない。λ0.0006では、counterと同じく、ほとんど余計に刈られない。
+  - latent：O3のこの点はch 0・2・3を使う（1チャネルが潰れる）。PDはch 0・1だけ（1 → 2）。
+  - E033のODは、この点で−0.110 dB、+0.67%。
+  - 辞書は、実質3.8項目しか使わない（最上位の1項目の割合0.61、上位4項目で0.94）。ここまでの8点で最も少ない。
+    - 学ぶ段の6シーンとの重なりは0.36で、学ぶ段の各シーンを残りの5シーンと比べた範囲（0.64〜0.85）より低い。共通の項目への重みは0.99。
+    - 読む項目が、学ぶ段のシーンが共通に使う、ごく少数の項目に集まっている。
+  - PDのM：‖G‖ 7.82、条件数2.78。
+- 13:31、9本目（bonsai λ0.0006、最後）を始めた（9.6 GB）。
 
 ## 結果
 
 （揃ってから）
 
 <!-- results:start -->
-### 集計（`python -m gsclab.analysis.shared_prior_runs` が自動生成。開発用の3シーン、seed 0。PD 7/9 run）
+### 集計（`python -m gsclab.analysis.shared_prior_runs` が自動生成。開発用の3シーン、seed 0。PD 8/9 run）
 
 | シーン | λ | O3：PSNR / SSIM / LPIPS / MB | PD：PSNR / SSIM / LPIPS / MB | サイズ PD/O3 − 1 | ΔPSNR dB | streamの差（特徴 / offset / Gaussのスケール / 位置のスケール / latent / 確率モデル、KB） | PDのM（‖G‖ / 条件数） | W&B（O3 · PD） |
 |---|---|---|---|---|---|---|---|---|
 | counter | 0.0006 | 29.834 / 0.9154 / 0.1921 / 5.580 | 29.847 / 0.9158 / 0.1916 / 5.671 | +1.64% | +0.013 | +127.6 / +24.9 / +14.5 / +10.2 / -48.4 / -37.1 | 6.43 / 2.54 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5kk9r8fj) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9t9rpjg1) |
 | counter | 0.002 | 29.412 / 0.9020 / 0.2186 / 3.110 | 29.465 / 0.9022 / 0.2180 / 3.146 | +1.14% | +0.053 | +75.7 / +4.1 / +1.7 / +0.7 / -3.7 / -37.1 | 7.37 / 3.38 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o57xvr06) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/jim7olct) |
 | counter | 0.008 | 27.766 / 0.8505 / 0.2946 / 1.092 | 28.268 / 0.8602 / 0.2859 / 1.071 | -1.87% | +0.501 | +51.9 / +7.1 / +2.1 / +3.1 / -41.5 / -37.1 | 10.22 / 16.21 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ip1pamse) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/xw630p83) |
-| kitchen | 0.0006 | 31.788 / 0.9283 / 0.1275 / 5.985 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ozq9zxgo) · — |
+| kitchen | 0.0006 | 31.788 / 0.9283 / 0.1275 / 5.985 | 31.787 / 0.9282 / 0.1276 / 6.149 | +2.75% | -0.001 | +196.9 / +34.1 / +22.6 / +6.1 / -54.8 / -37.1 | 7.82 / 2.78 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ozq9zxgo) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/j0jf3a2s) |
 | kitchen | 0.002 | 31.180 / 0.9178 / 0.1483 / 2.955 | 31.130 / 0.9170 / 0.1504 / 3.058 | +3.50% | -0.049 | +146.3 / +3.8 / +10.2 / +3.7 / -14.3 / -37.1 | 7.08 / 3.54 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fekopod8) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9zdyj8kx) |
 | kitchen | 0.008 | 29.370 / 0.8797 / 0.2207 / 0.978 | 29.217 / 0.8767 / 0.2277 / 0.954 | -2.46% | -0.153 | +12.2 / -6.5 / +6.3 / +0.1 / +11.7 / -37.1 | 7.10 / 4.42 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/n55rsq8x) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/w9it2v6e) |
 | bonsai | 0.0006 | 33.015 / 0.9468 / 0.1870 / 4.875 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rada4c2u) · — |
@@ -250,6 +261,7 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 | counter | 0.0006 | 61.5 · 39.5 · 0.04 · 50.7 | 46.5 · 56.7 · 0.04 · 0.04 | 1 → 2 | +127.6 | 21.8 / 0.14 / 0.41 | 0.79 / 0.98 |
 | counter | 0.002 | 46.7 · 0.04 · 0.04 · 44.3 | 43.3 · 43.9 · 0.10 · 0.04 | 2 → 2 | +75.7 | 8.9 / 0.36 / 0.50 | 0.55 / 0.98 |
 | counter | 0.008 | 24.8 · 27.6 · 17.7 · 10.4 | 18.4 · 20.6 · 0.04 · 0.04 | 0 → 2 | +51.9 | 37.3 / 0.10 / 0.67 | 0.84 / 0.94 |
+| kitchen | 0.0006 | 74.7 · 0.04 · 50.0 · 49.5 | 49.5 · 69.9 · 0.04 · 0.04 | 1 → 2 | +196.9 | 3.8 / 0.61 / 0.59 | 0.36 / 0.99 |
 | kitchen | 0.002 | 73.6 · 0.04 · 0.04 · 54.5 | 58.5 · 54.9 · 0.47 · 0.04 | 2 → 2 | +146.3 | 30.6 / 0.14 / 0.63 | 0.78 / 0.95 |
 | kitchen | 0.008 | 35.9 · 0.04 · 0.04 · 0.04 | 20.2 · 27.4 · 0.04 · 0.04 | 3 → 2 | +12.2 | 68.9 / 0.07 / 1.10 | 0.79 / 0.77 |
 | bonsai | 0.002 | 60.0 · 0.04 · 0.04 · 43.7 | 56.6 · 60.4 · 0.11 · 0.04 | 2 → 2 | +88.9 | 63.6 / 0.07 / 0.65 | 0.90 / 0.87 |

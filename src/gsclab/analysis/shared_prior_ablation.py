@@ -22,9 +22,14 @@ PRETRAIN = {"PD6（E041）": OUTPUTS / "E041" / "pretrain" / "pd6", "P6": OUTPUT
 
 
 def ledger(run) -> dict:
-    """The run's ledger: ledger.json when the launcher wrote one, else read from scene.bin (the pretraining's scenes)."""
+    """The run's ledger.json: the launcher's, or (the pretraining's scenes) read once from scene.bin and kept, as
+    shared_prior_runs does for E041's (about 30 s a scene beside training)."""
     path = run / "ledger.json"
-    return json.loads(path.read_text()) if path.exists() else ledger_for_run(run, int_codec=False)
+    if not path.exists():
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(ledger_for_run(run, int_codec=False), indent=2))
+        tmp.replace(path)
+    return json.loads(path.read_text())
 
 
 def channels(parts: dict) -> str:
