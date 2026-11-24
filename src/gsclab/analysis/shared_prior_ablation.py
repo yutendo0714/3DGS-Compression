@@ -7,6 +7,7 @@ the pretraining's own scenes, per-seed and per-scene BD-rates and the streams' b
 """
 import json
 
+from ..bitstream import ledger_for_run
 from ..paths import OUTPUTS, ROOT
 from . import two_seeds
 from .baselines import NOTES, replace_block
@@ -20,37 +21,51 @@ STREAMS = ("feat", "offset", "gaussian_scaling", "position_scaling", "anchor_lat
 PRETRAIN = {"PD6（E041）": OUTPUTS / "E041" / "pretrain" / "pd6", "P6": OUTPUTS / "E045" / "pretrain" / "p6"}
 
 
+def ledger(run) -> dict:
+    """The run's ledger: ledger.json when the launcher wrote one, else read from scene.bin (the pretraining's scenes)."""
+    path = run / "ledger.json"
+    return json.loads(path.read_text()) if path.exists() else ledger_for_run(run, int_codec=False)
+
+
+def channels(parts: dict) -> str:
+    """The latent channels a run codes, e.g. "0,1" (a channel under 1 KB is collapsed, as in E041's tables)."""
+    n = sum(k.startswith("anchor_latent_") for k in parts)
+    return ",".join(str(c) for c in range(n) if parts[f"anchor_latent_{c}"] >= 1000) or "なし"
+
+
 def pretraining() -> list[str]:
     lines = ["共有の部品を学ぶ段（DL3DVの6シーン、各シーンを共有の部品を送らずに符号化。記述）：", "",
-             "| 学習 | シーン | λ | PSNR / SSIM / LPIPS | MB |", "|---|---|---|---|---|"]
+             "| 学習 | シーン | λ | PSNR / SSIM / LPIPS | MB | latentの使うch |", "|---|---|---|---|---|---|"]
     for name, path in PRETRAIN.items():
         results = path / "results.json"
         if not results.exists():
-            lines.append(f"| {name} | — | — | — | — |")
+            lines.append(f"| {name} | — | — | — | — | — |")
             continue
         (summary,) = json.loads(results.read_text()).values()
         for scene, r in summary["per_scene"].items():
             lines.append(f"| {name} | {scene[:8]} | {r['lambda_rate']:g} | {r['PSNR']:.3f} / {r['SSIM']:.4f} / "
-                         f"{r['LPIPS']:.4f} | {r['actual_total_MB']:.3f} |")
+                         f"{r['LPIPS']:.4f} | {r['actual_total_MB']:.3f} | {channels(ledger(path / 'scenes' / scene))} |")
     return lines + [""]
 
 
 def per_point() -> list[str]:
     cell = lambda p: f"{p['PSNR']:.3f} / {p['bytes'] / 1e6:.3f}" if p else "—"  # noqa: E731
     lines = ["同じ点の比べ（seed 0。PDはE041、PはこのE045）：", "",
-             "| シーン | λ | O3：PSNR / MB | PD | P | サイズ PD/P − 1 | ΔPSNR PD − P | streamの差 PD − P（特徴 / offset / Gaussのスケール / 位置のスケール / latent / 確率モデル、KB） |",
-             "|---|---|---|---|---|---|---|---|"]
+             "| シーン | λ | O3：PSNR / MB | PD | P | サイズ PD/P − 1 | ΔPSNR PD − P | streamの差 PD − P（特徴 / offset / Gaussのスケール / 位置のスケール / latent / 確率モデル、KB） | latentの使うch（O3 / PD / P） |",
+             "|---|---|---|---|---|---|---|---|---|"]
     for s in SCENES:
-        o3, pd, p = (two_seeds.points(arm, s, 0) for arm in ("O3", "PD", "P"))
+        arms = ("O3", "PD", "P")
+        o3, pd, p = (two_seeds.points(arm, s, 0) for arm in arms)
         for j, lam in enumerate(LAMBDAS[two_seeds.DATASET]):
+            parts = {arm: ledger(two_seeds.run_dir(arm, s, lam, 0)) if pts[j] else None
+                     for arm, pts in zip(arms, (o3, pd, p))}
+            used = " / ".join(channels(parts[arm]) if parts[arm] else "—" for arm in arms)
             if pd[j] and p[j]:
-                lp = json.loads((two_seeds.run_dir("PD", s, lam, 0) / "ledger.json").read_text())
-                lq = json.loads((two_seeds.run_dir("P", s, lam, 0) / "ledger.json").read_text())
-                diff = " / ".join(f"{(lp[k] - lq[k]) / 1000:+.1f}" for k in STREAMS)
+                diff = " / ".join(f"{(parts['PD'][k] - parts['P'][k]) / 1000:+.1f}" for k in STREAMS)
                 lines.append(f"| {s} | {lam} | {cell(o3[j])} | {cell(pd[j])} | {cell(p[j])} | "
-                             f"{100 * (pd[j]['bytes'] / p[j]['bytes'] - 1):+.2f}% | {pd[j]['PSNR'] - p[j]['PSNR']:+.3f} | {diff} |")
+                             f"{100 * (pd[j]['bytes'] / p[j]['bytes'] - 1):+.2f}% | {pd[j]['PSNR'] - p[j]['PSNR']:+.3f} | {diff} | {used} |")
             else:
-                lines.append(f"| {s} | {lam} | {cell(o3[j])} | {cell(pd[j])} | {cell(p[j])} | — | — | — |")
+                lines.append(f"| {s} | {lam} | {cell(o3[j])} | {cell(pd[j])} | {cell(p[j])} | — | — | — | {used} |")
     return lines + [""]
 
 
