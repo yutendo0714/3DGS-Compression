@@ -204,13 +204,23 @@
   - 辞書は実質68.9項目を使う（最上位の1項目の割合0.07）。文脈のRMS比は1.10で、ほかの4点（0.50〜0.67）より大きい。学ぶ段の6シーンとの重なりは0.79、共通の項目への重みは0.77。
   - PDのM：‖G‖ 7.10、条件数4.42。
 - 04:39、6本目（bonsai λ0.008）を始めた（9.6 GB）。
+- 08:01、6本目が終わった（学習3.28時間、最大のGPUメモリ5.75 GiB）。台帳と`decode_check`が通った。同じ点のO3との比べ（記述）：
+  - PSNRは−0.248 dB、サイズは−0.95%（0.941 MB vs 0.950 MB）。SSIM・LPIPSも、PDが悪い。
+  - streamの差：特徴は+75.4 KB、latentは−38.6 KB、確率モデルは−37.1 KB、anchorの座標は−10.7 KB。
+  - anchorは、O3より7.9%少ない。6点すべてで、O3より少ない（−2.1〜−8.3%）。
+  - latent：O3のこの点は、counter λ0.008と同じく、4チャネルすべてを使う。PDはch 2・3が潰れた（0 → 2）。
+    - counter λ0.008では、PDとODがどちらも0 → 2になり、どちらも+0.5 dBほど得た。この点では、PDは0 → 2になったが、PSNRは下がった。ODは潰れず（4チャネル）、O3に近い（+0.077 dB、+0.90%）。
+    - latentの潰れ方だけでは、counter λ0.008のPDの得は説明できない。
+  - 辞書は実質49.7項目を使う（最上位の1項目の割合0.11）。文脈のRMS比は0.85。学ぶ段の6シーンとの重なりは0.74、共通の項目への重みは0.80。
+  - PDのM：‖G‖ 6.62、条件数4.67。
+- 08:01、7本目（counter λ0.0006）を始めた（7.8 GB）。
 
 ## 結果
 
 （揃ってから）
 
 <!-- results:start -->
-### 集計（`python -m gsclab.analysis.shared_prior_runs` が自動生成。開発用の3シーン、seed 0。PD 5/9 run）
+### 集計（`python -m gsclab.analysis.shared_prior_runs` が自動生成。開発用の3シーン、seed 0。PD 6/9 run）
 
 | シーン | λ | O3：PSNR / SSIM / LPIPS / MB | PD：PSNR / SSIM / LPIPS / MB | サイズ PD/O3 − 1 | ΔPSNR dB | streamの差（特徴 / offset / Gaussのスケール / 位置のスケール / latent / 確率モデル、KB） | PDのM（‖G‖ / 条件数） | W&B（O3 · PD） |
 |---|---|---|---|---|---|---|---|---|
@@ -222,7 +232,7 @@
 | kitchen | 0.008 | 29.370 / 0.8797 / 0.2207 / 0.978 | 29.217 / 0.8767 / 0.2277 / 0.954 | -2.46% | -0.153 | +12.2 / -6.5 / +6.3 / +0.1 / +11.7 / -37.1 | 7.10 / 4.42 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/n55rsq8x) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/w9it2v6e) |
 | bonsai | 0.0006 | 33.015 / 0.9468 / 0.1870 / 4.875 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rada4c2u) · — |
 | bonsai | 0.002 | 32.349 / 0.9369 / 0.2059 / 2.509 | 32.255 / 0.9356 / 0.2083 / 2.572 | +2.51% | -0.094 | +88.9 / +5.9 / +0.0 / +2.2 / +13.4 / -37.1 | 6.70 / 2.80 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0b8578uc) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7oyhoyzj) |
-| bonsai | 0.008 | 30.413 / 0.9014 / 0.2634 / 0.950 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/de69qkl4) · — |
+| bonsai | 0.008 | 30.413 / 0.9014 / 0.2634 / 0.950 | 30.165 / 0.8956 / 0.2717 / 0.941 | -0.95% | -0.248 | +75.4 / +3.4 / -1.8 / +2.1 / -38.6 / -37.1 | 6.62 / 4.67 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/de69qkl4) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7my3esyb) |
 
 latentのチャネルと辞書の使われ方（記述。潰れたチャネル：1 KB未満。学ぶ段の6シーンとの重なり：その平均の注意とのBhattacharyya係数。共通の項目：6シーンのうち3シーン以上が使う項目）：
 
@@ -233,6 +243,7 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 | kitchen | 0.002 | 73.6 · 0.04 · 0.04 · 54.5 | 58.5 · 54.9 · 0.47 · 0.04 | 2 → 2 | +146.3 | 30.6 / 0.14 / 0.63 | 0.78 / 0.95 |
 | kitchen | 0.008 | 35.9 · 0.04 · 0.04 · 0.04 | 20.2 · 27.4 · 0.04 · 0.04 | 3 → 2 | +12.2 | 68.9 / 0.07 / 1.10 | 0.79 / 0.77 |
 | bonsai | 0.002 | 60.0 · 0.04 · 0.04 · 43.7 | 56.6 · 60.4 · 0.11 · 0.04 | 2 → 2 | +88.9 | 63.6 / 0.07 / 0.65 | 0.90 / 0.87 |
+| bonsai | 0.008 | 29.4 · 22.9 · 12.3 · 16.5 | 18.4 · 24.0 · 0.04 · 0.04 | 0 → 2 | +75.4 | 49.7 / 0.11 / 0.85 | 0.74 / 0.80 |
 
 共有の部品を学んだDL3DVの6シーン（記述。共有の部品を送らずに符号化。学ぶ段 10.6 時間、最大のGPUメモリ 4.91 GiB、W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/q2rjvl1m)）：
 
