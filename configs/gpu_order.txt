@@ -13,13 +13,14 @@
 # E047: part a (trial, the new scenes' Scaffold-GS, PD24) then part b (P24).
 # 2026-11-23 21:13-21:25: the trials of E047 and E046 went before E039 until each had started (E039 waited for room that
 # E041 and E045 held); then the order below came back.
-# 2026-11-23 21:25 (until it has started): E047's trial, run again at 6 GB, goes before E039.
+# 2026-11-23 21:25-23:58: E047's trial, run again at 6 GB (4 GB ran out of memory), went before E039 until it
+# had started; then the order below came back.
 e033
 e041
 e045
 e043a
-e047a
 e039
+e047a
 e047b
 e046a
 e046b
