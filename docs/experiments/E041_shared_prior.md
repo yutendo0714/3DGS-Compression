@@ -184,19 +184,27 @@
   - 辞書の使われ方は、シーンでかなり違う（実質8.9、30.6、63.6項目）。開発用のシーンも、学ぶ段の6シーンが共通に使う項目を読む。
   - どれもseed 0の1点ずつの差である。点ごとのPSNRは、視点の順を変えただけでも0.13 dBまで動いた（E040）。
 - 23:57、4本目（counter λ0.008）を始めた（7.8 GB）。
+- 11-24 01:57、4本目が終わった（学習1.94時間、最大のGPUメモリ4.73 GiB）。台帳と`decode_check`が通った。同じ点のO3との比べ（記述）：
+  - PSNRは+0.501 dB、サイズは−1.87%（1.071 MB vs 1.092 MB）。
+  - streamの差：latentは−41.5 KB、確率モデルは−37.1 KB、特徴は+51.9 KB、offsetは+7.1 KB。
+  - latent：O3のこの点は、4チャネルすべてを使っている（潰れたチャネルなし。O3のほかの点は2チャネルが潰れる）。PDは、ch 2・3が潰れた（0 → 2）。
+  - E033のOD（シーンごとの辞書）も、この点で+0.537 dBで、latentが同じく0 → 2になった（−41.2 KB）。O3のseed 0のこの点が、ほかの系と違う潰れ方をした点である。O3のseed 1（E039）で、この点の揺れが分かる。
+  - 辞書は、実質37.3項目を使う（最上位の1項目の割合0.10）。学ぶ段の6シーンの平均の注意との重なりは0.84、共通の項目への重みは0.94。
+  - PDのM（Orbit-Lの線形の変換）は、‖G‖ 10.22、条件数16.21（λ0.002の3点は条件数2.80〜3.54）。
+- 01:57、5本目（kitchen λ0.008）を始めた（9.0 GB）。
 
 ## 結果
 
 （揃ってから）
 
 <!-- results:start -->
-### 集計（`python -m gsclab.analysis.shared_prior_runs` が自動生成。開発用の3シーン、seed 0。PD 3/9 run）
+### 集計（`python -m gsclab.analysis.shared_prior_runs` が自動生成。開発用の3シーン、seed 0。PD 4/9 run）
 
 | シーン | λ | O3：PSNR / SSIM / LPIPS / MB | PD：PSNR / SSIM / LPIPS / MB | サイズ PD/O3 − 1 | ΔPSNR dB | streamの差（特徴 / offset / Gaussのスケール / 位置のスケール / latent / 確率モデル、KB） | PDのM（‖G‖ / 条件数） | W&B（O3 · PD） |
 |---|---|---|---|---|---|---|---|---|
 | counter | 0.0006 | 29.834 / 0.9154 / 0.1921 / 5.580 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5kk9r8fj) · — |
 | counter | 0.002 | 29.412 / 0.9020 / 0.2186 / 3.110 | 29.465 / 0.9022 / 0.2180 / 3.146 | +1.14% | +0.053 | +75.7 / +4.1 / +1.7 / +0.7 / -3.7 / -37.1 | 7.37 / 3.38 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o57xvr06) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/jim7olct) |
-| counter | 0.008 | 27.766 / 0.8505 / 0.2946 / 1.092 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ip1pamse) · — |
+| counter | 0.008 | 27.766 / 0.8505 / 0.2946 / 1.092 | 28.268 / 0.8602 / 0.2859 / 1.071 | -1.87% | +0.501 | +51.9 / +7.1 / +2.1 / +3.1 / -41.5 / -37.1 | 10.22 / 16.21 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ip1pamse) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/xw630p83) |
 | kitchen | 0.0006 | 31.788 / 0.9283 / 0.1275 / 5.985 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ozq9zxgo) · — |
 | kitchen | 0.002 | 31.180 / 0.9178 / 0.1483 / 2.955 | 31.130 / 0.9170 / 0.1504 / 3.058 | +3.50% | -0.049 | +146.3 / +3.8 / +10.2 / +3.7 / -14.3 / -37.1 | 7.08 / 3.54 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fekopod8) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9zdyj8kx) |
 | kitchen | 0.008 | 29.370 / 0.8797 / 0.2207 / 0.978 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/n55rsq8x) · — |
@@ -209,6 +217,7 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 | シーン | λ | O3のlatent（KB、ch 0〜3） | PDのlatent | 潰れたch O3 → PD | 特徴の差（KB） | 辞書：実質の項目 / 最上位の割合 / 文脈のRMS比 | 学ぶ段の6シーンとの重なり / 共通の項目への重み |
 |---|---|---|---|---|---|---|---|
 | counter | 0.002 | 46.7 · 0.04 · 0.04 · 44.3 | 43.3 · 43.9 · 0.10 · 0.04 | 2 → 2 | +75.7 | 8.9 / 0.36 / 0.50 | 0.55 / 0.98 |
+| counter | 0.008 | 24.8 · 27.6 · 17.7 · 10.4 | 18.4 · 20.6 · 0.04 · 0.04 | 0 → 2 | +51.9 | 37.3 / 0.10 / 0.67 | 0.84 / 0.94 |
 | kitchen | 0.002 | 73.6 · 0.04 · 0.04 · 54.5 | 58.5 · 54.9 · 0.47 · 0.04 | 2 → 2 | +146.3 | 30.6 / 0.14 / 0.63 | 0.78 / 0.95 |
 | bonsai | 0.002 | 60.0 · 0.04 · 0.04 · 43.7 | 56.6 · 60.4 · 0.11 · 0.04 | 2 → 2 | +88.9 | 63.6 / 0.07 / 0.65 | 0.90 / 0.87 |
 
