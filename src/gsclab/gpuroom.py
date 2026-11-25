@@ -213,9 +213,27 @@ def decide(caller, need, held, used, budget, directory, ranking, running, now, p
                 state.setdefault("granted", {})[caller] = [now, need]
             else:
                 state["waiting"][caller] = [now, need]
+        _log_decision(directory, now, caller, need, held, used, live, claimed, ok)
 
     _with_state(directory, update)
     return decision["ok"], decision["ahead"]
+
+
+DECISIONS_NAME = "_decisions.log"
+
+
+def _log_decision(directory, now, caller, need, held, used, live, claimed, ok) -> None:
+    """One line per decision, written under the state's lock (the queues send gpuroom's output to /dev/null, so
+    without it a grant out of turn can only be inferred afterwards). A failure to write never changes a decision."""
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now))
+    line = (f"{stamp} {caller or 'probe'} need {need:g} held {held:.1f} used {used:.1f} "
+            f"live {json.dumps(live, sort_keys=True)} claims {json.dumps(claimed, sort_keys=True)} "
+            f"-> {'grant' if ok else 'wait'}\n")
+    try:
+        with open(directory / DECISIONS_NAME, "a") as log:
+            log.write(line)
+    except OSError:
+        pass
 
 
 def idle(caller: str, directory: Path = RESERVATIONS) -> None:
