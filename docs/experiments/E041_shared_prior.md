@@ -1,6 +1,6 @@
 # E041：シーンをまたいで学んだ確率モデルと辞書（送らない）— 各シーンは線形の変換（Orbit-L）で、その空間に特徴を写す（段階Cの第1版、開発用の3シーンでの予備実験）
 
-- 作成：2026-11-23 01:00（目的・仮説・判定基準は結果を見る前に固定） / 状態：事前登録
+- 作成：2026-11-23 01:00（目的・仮説・判定基準は結果を見る前に固定） / 状態：完了（2026-11-25 03:46、H41は不成立）
 - 位置付け：
   - 新テーマ（[RESEARCH_PLAN.md](../RESEARCH_PLAN.md) §7）の形2。DCAEの辞書は、全画像で共有して送らない。この実験は、3DGSでそれにあたる形を確かめる。
     - COSAの確率モデル（座標の文脈より後ろ）と辞書を、ほかのシーン（DL3DV）で一緒に学ぶ。
@@ -234,13 +234,46 @@
     - 読む項目が、学ぶ段のシーンが共通に使う、ごく少数の項目に集まっている。
   - PDのM：‖G‖ 7.82、条件数2.78。
 - 13:31、9本目（bonsai λ0.0006、最後）を始めた（9.6 GB）。
+- 16:50、9本目が終わった（学習3.23時間、最大のGPUメモリ5.74 GiB）。台帳と`decode_check`が通った。キューが終わった。同じ点のO3との比べ（記述）：
+  - PSNRは−0.076 dB、サイズは+4.02%（5.071 MB vs 4.875 MB）。SSIM・LPIPSは、ほぼ同じ。
+  - streamの差：特徴は+219.3 KB、offsetは+9.3 KB、latentは+7.7 KB、確率モデルは−37.1 KB。
+  - anchorは、O3より1.5%少ない。
+  - latent：O3のこの点はch 0・3を使う。PDはch 0・1（2 → 2）。
+  - E033のODは、この点で−0.050 dB、+0.07%。
+  - 辞書は実質21.5項目を使う（最上位の1項目の割合0.16）。文脈のRMS比は0.47。学ぶ段の6シーンとの重なりは0.68、共通の項目への重みは0.95。
+  - PDのM：‖G‖ 6.59、条件数2.30。
+- 11-25 03:46、9 runが揃ったので、事前の規則どおりにH41を判定した（下の「結果」）。
+  - 11-24 18:05ごろにマシンが止まり、11-25 03:30に立ち上がった（[研究ログ](../research_log/2026-11-25_outage_and_shared_prior_verdict.md)）。この実験のrunは、止まる前にすべて終わっていた。
 
 ## 結果
 
-（揃ってから）
+- **H41：不成立**。3シーンの平均曲線で、PD vs O3のBD-rateは、PSNR +2.76%、SSIM +3.14%、LPIPS +4.22%（表は下）。
+  - シーンごと（記述、PSNR）：counter −10.28%、kitchen +7.32%、bonsai +8.96%。
+  - counterの得は、λ0.008の1点（+0.501 dB）に大きく寄る。この点はO3のseed 0が低い点で、辞書なしのP（[E045](E045_shared_prior_no_dict.md)）も+0.377 dB、E033のODも+0.537 dB、O3より高い。
+- 事前の規則（不成立のとき）にしたがって、得と損を分ける（記述。3シーンの平均、seed 0）：
+
+  | λ | サイズ PD/O3 − 1 | ΔPSNR dB | 確率モデル（送らない） | 特徴 | latent | そのほかのstream | anchor | anchorあたりの特徴のビット |
+  |---|---|---|---|---|---|---|---|---|
+  | 0.0006 | +2.80% | −0.021 | −37.1 KB | +181.3 KB | −31.8 KB | +38.3 KB | −0.7% | +7.0% |
+  | 0.002 | +2.38% | −0.030 | −37.1 KB | +103.7 KB | −1.6 KB | +2.3 KB | −3.1% | +11.1% |
+  | 0.008 | −1.76% | +0.033 | −37.1 KB | +46.5 KB | −22.8 KB | −4.5 KB | −6.8% | +22.6% |
+
+  （そのほかのstream：offset、Gaussのスケール、位置のスケール、anchorの座標、offsetのmask。）
+
+  - 損の出どころは、特徴のstreamである。送らずに済む37.1 KBより、特徴の増えが大きい（λ0.0006で+181 KB、λ0.002で+104 KB）。固定した共有の確率モデルは、シーンごとに学ぶ確率モデルほど、そのシーンの特徴の分布を当てられない。
+  - λで偏る。λ0.008だけ、サイズが小さい（−1.76%）。送らない37.1 KBがファイルの約4%にあたり、特徴の増え（+47 KB）が小さいため。ただし、λ0.008のPSNRの平均（+0.033 dB）は、counterの1点で持ち上がっている。kitchenとbonsaiは−0.15〜−0.25 dBである。
+  - anchor：λ0.002・0.008の6点では、PDはO3より2.1〜8.3%少ない。λ0.0006の3点では、0.0〜1.5%少ないだけ。
+  - latentは、9点ともch 0・1だけを使う（学ぶ段の6シーンと同じ）。O3のlatentが使うチャネルは、点ごとに1〜4。
+  - 辞書の使われ方は、点でかなり違う（実質3.8〜68.9項目、文脈のRMS比0.41〜1.10）。どの点も、学ぶ段の6シーンが共通に使う項目を読む（共通の項目への重み0.77〜0.99）。
+- 次の形（事前の規則：損の出どころで選ぶ）：
+  - 属性のビットの損が大きいので、「シーンごとの小さな補正（送る）」と「DL3DVのシーンを増やす」の2つ。
+    - シーンを増やす形は、[E046](E046_more_scenes.md)（24シーン）として事前登録してあり、キューにある。
+    - シーンごとの補正は、[RESEARCH_PLAN.md](../RESEARCH_PLAN.md) §7の候補6にあたる。辞書は共有して送らない。COSAの確率モデルは、学ぶ段の結果から始めてシーンごとに学んで送る（軽い版は、低ランクの補正だけを送る）。§7の予定どおり、E045のH45の判定の後に事前登録する。
+  - λで偏るので、λを入力に持つ共有の部品も候補に残す。
+  - 辞書そのものの効き目は、E045（PD vs P、2 seed）で分ける。2 seedの読み直しは、[E043](E043_two_seeds.md)のpart a（PDのseed 1）で行う。
 
 <!-- results:start -->
-### 集計（`python -m gsclab.analysis.shared_prior_runs` が自動生成。開発用の3シーン、seed 0。PD 8/9 run）
+### 集計（`python -m gsclab.analysis.shared_prior_runs` が自動生成。開発用の3シーン、seed 0。PD 9/9 run）
 
 | シーン | λ | O3：PSNR / SSIM / LPIPS / MB | PD：PSNR / SSIM / LPIPS / MB | サイズ PD/O3 − 1 | ΔPSNR dB | streamの差（特徴 / offset / Gaussのスケール / 位置のスケール / latent / 確率モデル、KB） | PDのM（‖G‖ / 条件数） | W&B（O3 · PD） |
 |---|---|---|---|---|---|---|---|---|
@@ -250,7 +283,7 @@
 | kitchen | 0.0006 | 31.788 / 0.9283 / 0.1275 / 5.985 | 31.787 / 0.9282 / 0.1276 / 6.149 | +2.75% | -0.001 | +196.9 / +34.1 / +22.6 / +6.1 / -54.8 / -37.1 | 7.82 / 2.78 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ozq9zxgo) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/j0jf3a2s) |
 | kitchen | 0.002 | 31.180 / 0.9178 / 0.1483 / 2.955 | 31.130 / 0.9170 / 0.1504 / 3.058 | +3.50% | -0.049 | +146.3 / +3.8 / +10.2 / +3.7 / -14.3 / -37.1 | 7.08 / 3.54 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fekopod8) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9zdyj8kx) |
 | kitchen | 0.008 | 29.370 / 0.8797 / 0.2207 / 0.978 | 29.217 / 0.8767 / 0.2277 / 0.954 | -2.46% | -0.153 | +12.2 / -6.5 / +6.3 / +0.1 / +11.7 / -37.1 | 7.10 / 4.42 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/n55rsq8x) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/w9it2v6e) |
-| bonsai | 0.0006 | 33.015 / 0.9468 / 0.1870 / 4.875 | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rada4c2u) · — |
+| bonsai | 0.0006 | 33.015 / 0.9468 / 0.1870 / 4.875 | 32.940 / 0.9466 / 0.1872 / 5.071 | +4.02% | -0.076 | +219.3 / +9.3 / +2.0 / +1.6 / +7.7 / -37.1 | 6.59 / 2.30 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rada4c2u) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/v8hog7xi) |
 | bonsai | 0.002 | 32.349 / 0.9369 / 0.2059 / 2.509 | 32.255 / 0.9356 / 0.2083 / 2.572 | +2.51% | -0.094 | +88.9 / +5.9 / +0.0 / +2.2 / +13.4 / -37.1 | 6.70 / 2.80 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0b8578uc) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7oyhoyzj) |
 | bonsai | 0.008 | 30.413 / 0.9014 / 0.2634 / 0.950 | 30.165 / 0.8956 / 0.2717 / 0.941 | -0.95% | -0.248 | +75.4 / +3.4 / -1.8 / +2.1 / -38.6 / -37.1 | 6.62 / 4.67 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/de69qkl4) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7my3esyb) |
 
@@ -264,6 +297,7 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 | kitchen | 0.0006 | 74.7 · 0.04 · 50.0 · 49.5 | 49.5 · 69.9 · 0.04 · 0.04 | 1 → 2 | +196.9 | 3.8 / 0.61 / 0.59 | 0.36 / 0.99 |
 | kitchen | 0.002 | 73.6 · 0.04 · 0.04 · 54.5 | 58.5 · 54.9 · 0.47 · 0.04 | 2 → 2 | +146.3 | 30.6 / 0.14 / 0.63 | 0.78 / 0.95 |
 | kitchen | 0.008 | 35.9 · 0.04 · 0.04 · 0.04 | 20.2 · 27.4 · 0.04 · 0.04 | 3 → 2 | +12.2 | 68.9 / 0.07 / 1.10 | 0.79 / 0.77 |
+| bonsai | 0.0006 | 92.6 · 0.04 · 0.04 · 71.5 | 79.7 · 91.8 · 0.25 · 0.04 | 2 → 2 | +219.3 | 21.5 / 0.16 / 0.47 | 0.68 / 0.95 |
 | bonsai | 0.002 | 60.0 · 0.04 · 0.04 · 43.7 | 56.6 · 60.4 · 0.11 · 0.04 | 2 → 2 | +88.9 | 63.6 / 0.07 / 0.65 | 0.90 / 0.87 |
 | bonsai | 0.008 | 29.4 · 22.9 · 12.3 · 16.5 | 18.4 · 24.0 · 0.04 · 0.04 | 0 → 2 | +75.4 | 49.7 / 0.11 / 0.85 | 0.74 / 0.80 |
 
@@ -280,6 +314,18 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 
 - シーンをまたいだ辞書の使われ方（記述）：6シーンを合わせた実質の項目は58.9（各シーンの平均36.7、128項目のうち）。シーンの組ごとの注意の重なり（Bhattacharyya係数、1で同じ使い方）は平均0.62（0.38〜0.81）。項目を使うシーンの数ごとの項目数（一様の重みの1/4を超える項目）：6シーン 11・5シーン 14・4シーン 13・3シーン 26・2シーン 27・1シーン 33・0シーン 4。各シーンを残りの5シーンと比べると（開発用のrunの列と同じ量）、重なり0.64〜0.85、共通の項目（残りの半分以上が使う項目）への重み0.47〜1.00。
 
-- H41：PDの9 runが揃ってから（事前規則）
+| 比較（3シーンの平均曲線） | PSNR | SSIM | LPIPS |
+|---|---|---|---|
+| PD vs O3 | +2.76% | +3.14% | +4.22% |
+
+- H41（PD vs O3：PSNR BD ≤ -1%、SSIM・LPIPS ≤ 0）：**不成立**
+
+シーンごとのBD-rate（記述）：
+
+| シーン | PSNR | SSIM | LPIPS |
+|---|---|---|---|
+| counter | -10.28% | -3.62% | -3.01% |
+| kitchen | +7.32% | +6.24% | +8.05% |
+| bonsai | +8.96% | +8.91% | +9.04% |
 
 <!-- results:end -->

@@ -2226,6 +2226,27 @@ def test_gpuroom_serves_queues_in_their_order_while_others_wait_or_are_between_j
     assert gpuroom.decide("e037", 6.0, 6.0, 5.0, 21.5, tmp_path, ranking, running, 2120.0) == (True, {})
 
 
+def test_gpuroom_counts_a_reservation_written_after_the_first_count_once(tmp_path):
+    import os
+
+    from gsclab import gpuroom
+
+    me = os.getpid()
+    ranking = ["e045", "e043a", "e039", "e047a"]
+    running = {"e043a": 10.0, "e039": 10.0, "e047a": 10.0}
+    # e043a and e039 are granted room (their claims); then e039 writes its reservation
+    assert gpuroom.decide("e043a", 7.8, 0.0, 0.0, 21.5, tmp_path, ranking, running, 20.0)[0]
+    assert gpuroom.decide("e039", 7.8, 0.0, 0.0, 21.5, tmp_path, ranking, running, 21.0)[0]
+    (tmp_path / "e039.json").write_text(json.dumps({"pid": me, "gb": 7.8}))
+    # e047a counted the files before e039's existed (held 0); recounted under the lock, e039 is held once
+    ok, ahead = gpuroom.decide("e047a", 7.0, 0.0, 0.0, 21.5, tmp_path, ranking, running, 22.0, pool=0.0)
+    assert not ok and ahead == {"e043a": 7.8}                     # 7.8 + 7.0 + 7.8 > 21.5
+    # a caller that passes no pool keeps its own count (before 2026-11-25 main did, and e039 was counted nowhere)
+    assert gpuroom.decide("e047a", 7.0, 0.0, 0.0, 21.5, tmp_path, ranking, running, 23.0)[0]
+    # the pool's own jobs are added to the files
+    assert not gpuroom.decide("e043a", 7.8, 0.0, 0.0, 21.5, tmp_path, ranking, running, 24.0, pool=7.0)[0]
+
+
 def test_reseed_repeats_a_finished_run_with_only_its_seed_changed(tmp_path):
     from gsclab import reseed
 

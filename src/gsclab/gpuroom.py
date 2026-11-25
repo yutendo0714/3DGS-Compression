@@ -187,12 +187,23 @@ def _with_state(directory: Path, update) -> dict:
     return before
 
 
-def decide(caller, need, held, used, budget, directory, ranking, running, now) -> tuple[bool, dict]:
-    """(granted, the claims ahead that refused it), recording the grant or the refusal for `caller`."""
+def decide(caller, need, held, used, budget, directory, ranking, running, now, pool=None) -> tuple[bool, dict]:
+    """(granted, the claims ahead that refused it), recording the grant or the refusal for `caller`.
+
+    With `pool` (the GB of the pool's own running jobs), `held` is counted again under the state's lock: `pool` plus
+    the live reservation files, the same files the claims are read against. A queue that writes its reservation
+    after the caller first counted them is then counted once, as held; read outside the lock it was counted
+    nowhere (neither held nor a claim: 2026-11-25, two queues reserved in the same second and the second, e047a,
+    went past e043a, which was ranked before it).
+    """
     decision = {}
 
     def update(state):
-        claimed = claims(state, live_reservations(directory), running, now)
+        nonlocal held
+        live = live_reservations(directory)
+        if pool is not None:
+            held = pool + sum(live.values())
+        claimed = claims(state, live, running, now)
         ahead = ahead_of(caller, ranking, claimed)
         ok = fits(held, used, need, budget) and held + need + sum(ahead.values()) <= budget
         decision.update(ok=ok, ahead=ahead if fits(held, used, need, budget) else {})
@@ -242,10 +253,11 @@ def main(argv=None) -> int:
         parser.error("--need is required")
     deadline = time.time() + args.wait
     while True:
-        held = reserved(args.jobs) + external(args.reservations)
+        pool = reserved(args.jobs)
+        held = pool + external(args.reservations)
         used, _ = gpu_state()
         ok, ahead = decide(caller, args.need, held, used, args.budget, args.reservations, order(args.order),
-                           running_queues(), time.time())
+                           running_queues(), time.time(), pool=pool)
         state = f"pool and long jobs reserve {held:.1f} GB, GPU {used:.1f} GB in use, need {args.need:.1f} GB"
         if ok:
             print(f"gpuroom: fits ({state}; asked by {caller or 'a probe'})")
