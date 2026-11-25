@@ -37,18 +37,23 @@
 - 18:08ごろ、マシンが止まり、1本目は58%（17,461回）で切れた（[研究ログ](../research_log/2026-11-25_outage_and_shared_prior_verdict.md)）。
   - 11-25 03:30に立ち上がった。切れたrunのlogを`logs/failed_runs/E039/`（gitの外）に残し、出力のフォルダを消した（このキューは、途中で止まったrunを自分では片付けない）。
 - 11-25 03:37、キューを入れ直し、1本目を初めからやり直し始めた（7.8 GB）。
+- 05:54、1本目が終わった（学習2.20時間、最大のGPUメモリ4.45 GiB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9p2cpjbf)）。seed 0（E023）との比べ（記述）：
+  - PSNRは+0.071 dB、サイズは−0.93%（3.081 MB vs 3.110 MB）。
+  - latent：seed 1は4チャネルすべてを使い、seed 0は2チャネルが潰れていた（2 → 0）。特徴は−116.5 KB、latentは+74.4 KB。上の見込み（seed 1はseed 0以上のチャネルを使う）と合う。
+  - O3のこの点は、seedだけで、PSNRが0.07 dB、サイズが0.9%動く。E041のPD（seed 0）は、O3のseed 0に対して+0.053 dB・+1.14%、seed 1に対して−0.018 dB・+2.09%。
+- 05:56、空いた分は、順番が上のE043のpart a（PDのseed 1）に渡った。E039の2本目（kitchen λ0.002）は、順番を待つ。
 
 ## 結果
 
 （揃ってから）
 
 <!-- results:start -->
-### 集計（`python -m gsclab.analysis.o3_seed_reference` が自動生成。O3 seed 1：0/9 run）
+### 集計（`python -m gsclab.analysis.o3_seed_reference` が自動生成。O3 seed 1：1/9 run）
 
 | シーン | λ | seed 0：PSNR / MB | seed 1：PSNR / MB | サイズ s1/s0 − 1 | ΔPSNR s1 − s0 dB |
 |---|---|---|---|---|---|
 | counter | 0.0006 | 29.834 / 5.580 | — | — | — |
-| counter | 0.002 | 29.412 / 3.110 | — | — | — |
+| counter | 0.002 | 29.412 / 3.110 | 29.484 / 3.081 | -0.93% | +0.071 |
 | counter | 0.008 | 27.766 / 1.092 | — | — | — |
 | kitchen | 0.0006 | 31.788 / 5.985 | — | — | — |
 | kitchen | 0.002 | 31.180 / 2.955 | — | — | — |
@@ -58,5 +63,11 @@
 | bonsai | 0.008 | 30.413 / 0.950 | — | — | — |
 
 - BD-rate：seed 1の9 runが揃ってから
+
+latentのチャネル（記述。潰れたチャネル：1 KB未満）：
+
+| シーン | λ | seed 0のlatent（KB、ch 0〜3） | seed 1 | 潰れたch s0 → s1 | 特徴の差 s1 − s0（KB） |
+|---|---|---|---|---|---|
+| counter | 0.002 | 46.7 · 0.04 · 0.04 · 44.3 | 53.8 · 40.9 · 42.2 · 28.7 | 2 → 0 | -116.5 |
 
 <!-- results:end -->
