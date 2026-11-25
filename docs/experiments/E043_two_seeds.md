@@ -64,7 +64,7 @@
   - GPUの順番：軸（E041、E045、E043のa、E039）→ 土台（E042、E038、E043のb、E044）→ シーンごとの辞書（E037、E043のc）。
 - 経過：
   - 2026-11-24 16:53、part aで、PDのseed 0の9 run（E041）が揃い、PDのseed 1のrunがGPUの空きを待ち始めた。
-  - 18:05ごろ、マシンが止まった（どのseed 1のrunも、まだ始まっていなかった。[研究ログ](../research_log/2026-11-25_outage_and_shared_prior_verdict.md)）。11-25 03:36に、3つの部分のキューを入れ直した。
+  - 18:08ごろ、マシンが止まった（どのseed 1のrunも、まだ始まっていなかった。[研究ログ](../research_log/2026-11-25_outage_and_shared_prior_verdict.md)）。11-25 03:36に、3つの部分のキューを入れ直した。
   - 11-25 03:37、`gsclab.gpuroom`の競り合いの不具合で、part aより後ろのE047のpart aが、part aより先にGPUの空きを取った。03:44に止めて直した（研究ログ）。part aは、E045の次に空きを取る。
 
 ## 結果
