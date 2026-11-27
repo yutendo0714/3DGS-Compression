@@ -122,7 +122,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.geo_context` が自動生成。開発用の3シーン × 3レート × 2 seed）
 
-BD-rate（runの数：O3 seed 0：9/9、O3 seed 1：9/9、G seed 0：0/9、G seed 1：0/9、GM seed 0：2/9、GM seed 1：0/9、GD seed 0：3/9、GD seed 1：0/9）：
+BD-rate（runの数：O3 seed 0：9/9、O3 seed 1：9/9、G seed 0：0/9、G seed 1：0/9、GM seed 0：2/9、GM seed 1：0/9、GD seed 0：4/9、GD seed 1：0/9）：
 
 | 比較 | seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | 判定 |
 |---|---|---|---|---|
@@ -167,7 +167,7 @@ BD-rate（runの数：O3 seed 0：9/9、O3 seed 1：9/9、G seed 0：0/9、G see
 |---|---|---|---|---|---|---|---|---|---|
 | counter | 0.0006 | 29.834 / 5.580 | — | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5kk9r8fj) · — · — · — |
 | counter | 0.002 | 29.412 / 3.110 | — | 29.463 / 3.089 | 29.471 / 3.086 | -0.77% | +0.059 | -76.0 / +3.0 / +2.5 / -2.3 / +44.8 / +1.6 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o57xvr06) · — · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hr566zoz) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/d0xjtbws) |
-| counter | 0.008 | 27.766 / 1.092 | — | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ip1pamse) · — · — · — |
+| counter | 0.008 | 27.766 / 1.092 | — | — | 28.319 / 1.090 | -0.16% | +0.553 | +5.4 / +4.9 / +6.8 / +0.6 / -22.4 / +1.6 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ip1pamse) · — · — · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/53fqd2cl) |
 | kitchen | 0.0006 | 31.788 / 5.985 | — | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ozq9zxgo) · — · — · — |
 | kitchen | 0.002 | 31.180 / 2.955 | — | 31.151 / 2.967 | 31.159 / 2.952 | -0.09% | -0.021 | -56.1 / +12.5 / +1.7 / -3.8 / +37.7 / +1.6 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fekopod8) · — · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/nmt7dw55) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/e9wyju7x) |
 | kitchen | 0.008 | 29.370 / 0.978 | — | — | — | — | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/n55rsq8x) · — · — · — |
@@ -194,6 +194,7 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 | シーン | λ | seed | 潰れたch O3 / G / GM / GD | GDのlatent（KB、ch 0〜3） | GDの辞書：実質の項目 / 最上位の割合 / 項のRMS比 | GD6の6シーンとの重なり / 共通の項目への重み |
 |---|---|---|---|---|---|---|
 | counter | 0.002 | 0 | 2 / — / 2 / 1 | 52.0 · 60.1 · 23.7 · 0.04 | 1.0 / 1.00 / 0.94 | 1.00 / 1.00 |
+| counter | 0.008 | 0 | 0 / — / — / 2 | 27.4 · 30.7 · 0.04 · 0.04 | 1.0 / 1.00 / 0.99 | 1.00 / 1.00 |
 | kitchen | 0.002 | 0 | 2 / — / 2 / 1 | 65.7 · 62.8 · 37.4 · 0.04 | 1.0 / 1.00 / 0.87 | 1.00 / 1.00 |
 | bonsai | 0.002 | 0 | 2 / — / — / 2 | 67.0 · 72.8 · 0.39 · 0.04 | 1.0 / 1.00 / 0.94 | 1.00 / 1.00 |
 
