@@ -15,6 +15,9 @@
 # E041 and E045 held); then the order below came back.
 # 2026-11-23 21:25-23:58: E047's trial, run again at 6 GB (4 GB ran out of memory), went before E039 until it
 # had started; then the order below came back.
+# 2026-11-27 14:52: E048 (E041's dictionary shared and unsent beside COSA's entropy model trained and sent per scene
+# from the pretraining: candidate 6) joins the axis's group after E046: part a (AD) then part b (A). Its trial runs
+# by hand as a short probe before the queues start.
 e033
 e041
 e045
@@ -24,6 +27,8 @@ e047a
 e047b
 e046a
 e046b
+e048a
+e048b
 e042
 e038
 e043b

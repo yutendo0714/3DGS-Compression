@@ -42,10 +42,11 @@ COSA_MODULES = {
     "shared_prior": "gsclab.models.cosa_shared_prior",  # the entropy model after the coordinate encoder shared, frozen, not sent (E041)
     "orbit_geo": "gsclab.models.cosa_orbit_geo",        # Orbit-T + the decoded anchors' neighbourhood in the context (+ a dictionary)
     "shared_film": "gsclab.models.cosa_shared_film",    # a shared render MLP set (frozen, not sent) with the scene's FiLM (sent) (E042)
+    "dict_prior": "gsclab.models.cosa_dict_prior",      # a pretrained dictionary shared, frozen, not sent; COSA's model trained and sent from a pretraining (E048)
 }
 FLOAT_CONTAINER = {"float", "orbit", "set", "reco", "orbit_reco", "orbit_klt", "orbit_gl", "reco_steps", "prefix", "orbit_rank",
                    "reco_steps2", "reco_regions", "orbit_dict", "shared", "orbit_slices", "warm", "shared_prior",
-                   "shared_film", "orbit_geo"}
+                   "shared_film", "orbit_geo", "dict_prior"}
 # Scaffold-GS 15K stage: variant -> (training module, output folder below outputs/, fixed overrides)
 SCAFFOLD_MODULES = {"official": ("scaffold.train", "scaffold15k", ()),
                     "set": ("gsclab.models.scaffold_set", "scaffold15k_set", ()),                  # E014

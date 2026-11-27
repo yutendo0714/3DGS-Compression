@@ -3027,7 +3027,9 @@ def _shared_prior_model(module="gsclab.models.cosa_shared_prior", seed=0, **cfg)
     with torch.no_grad():
         torch.manual_seed(seed + 7)
         ffn = [p.normal_(0, 0.3) for p in model.dict_ffn.parameters()]     # (a shared prior from a file keeps its own)
-        if getattr(model, "prior_shared", False):
+        if getattr(model, "_start_payload", None) is not None:              # gsclab.models.cosa_dict_prior (E048)
+            model.install_start()
+        elif getattr(model, "prior_shared", False):
             shared_prior_module = __import__("gsclab.models.shared_prior", fromlist=["install"])
             shared_prior_module.install(model, model._shared_payload)
         model.orbit_linear_generator.normal_(0, 0.1)
@@ -3113,6 +3115,74 @@ def test_shared_prior_is_put_back_after_the_scaffold_load_and_refuses_orbit_t(tm
         check(cfg)
     with pytest.raises(AssertionError):                                      # another dictionary: other parameters
         _shared_prior_model(dict_entries=8, shared_prior=str(tmp_path / "prior.pt"))
+
+
+def test_dict_prior_shares_only_the_dictionary_and_sends_the_prior_it_starts_from(tmp_path, monkeypatch):
+    import pytest
+    import torch
+    from gsclab.bitstream import components, ensure_cosa_importable, ledger
+
+    ensure_cosa_importable()
+    from gsclab.models import cosa_orbit_klt, shared_prior
+    from gsclab.models.cosa_dict_prior import CompressedGaussianModel
+
+    base = _shared_prior_model(module="gsclab.models.cosa_orbit_dict", seed=5)
+    with torch.no_grad():
+        for p in shared_prior.shared_parameters(base):                         # a pretraining's prior and dictionary
+            p.add_(torch.randn_like(p) * 0.1)
+    shared_prior.save(tmp_path / "pd.pt", base)
+    start = shared_prior.load(tmp_path / "pd.pt")["state"]
+    model = _shared_prior_model(module="gsclab.models.cosa_dict_prior", seed=5, shared_prior=str(tmp_path / "pd.pt"))
+    frozen = shared_prior.shared_names(model)
+    assert frozen and all(n.startswith("dict_") for n in frozen) and model.prior_shared
+    params = dict(model.named_parameters())
+    for name, value in start.items():                         # every part of the file is the start; only the dictionary is frozen
+        assert torch.equal(params[name].detach().cpu(), value), name
+        assert params[name].requires_grad == (name not in frozen), name
+    # COSA's Scaffold load re-initialises the entropy heads: the start comes back, the scene's own heads keep COSA's
+    monkeypatch.setattr(cosa_orbit_klt.CompressedGaussianModel, "load_scaffold_model",
+                        lambda self, path: self.initialize_entropy_heads())
+    with torch.no_grad():
+        model.position_scaling_entropy[-1].bias.fill_(123.0)
+    model.load_scaffold_model("unused")
+    for name, value in start.items():
+        assert torch.equal(params[name].detach().cpu(), value), name
+    assert (model.position_scaling_entropy[-1].bias != 123.0).all()
+    with torch.no_grad():                                     # the scene's training moves the prior, not the dictionary
+        for name in start:
+            if name not in frozen:
+                params[name].add_(torch.randn_like(params[name]) * 0.05)
+    model.eval(), base.eval()
+    with torch.no_grad():
+        bitstream, reference = model.compress(), base.compress()
+    parts, base_parts = ledger(bitstream, model), ledger(reference, base)
+    assert sum(components(parts).values()) == len(bitstream)
+    n_dict = sum(params[n].numel() for n in frozen)
+    assert parts["entropy_model"] == base_parts["entropy_model"] - 2 * n_dict   # all of COSA's model is sent, not the dictionary
+    decoded = CompressedGaussianModel(model.cfg).cuda()
+    decoded.decompress(bitstream)
+    sent = dict(decoded.named_parameters())
+    for name in start:
+        if name in frozen:
+            assert torch.equal(sent[name], params[name]), name                   # from the file, bit for bit
+        else:
+            assert torch.equal(sent[name], params[name].half().float()), name    # from the bitstream (fp16)
+    assert decoded.shared_prior_fingerprint == model.shared_prior_fingerprint == shared_prior.current_fingerprint(decoded)
+    with torch.no_grad():
+        model.dict_table.add_(1.0)
+    with pytest.raises(AssertionError):                                          # a moved dictionary is refused
+        model.compress()
+    # without a dictionary (E048's A): nothing is shared, the file is the start only, everything is sent
+    plain = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_orbit_dict", seed=6, orbit_linear=True)
+    shared_prior.save(tmp_path / "p.pt", plain)
+    alone = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_dict_prior", seed=6, orbit_linear=True,
+                                              shared_prior=str(tmp_path / "p.pt"))
+    alone_params = dict(alone.named_parameters())
+    assert shared_prior.shared_names(alone) == []
+    assert all(alone_params[n].requires_grad for n in shared_prior.load(tmp_path / "p.pt")["names"])
+    alone.eval(), plain.eval()
+    with torch.no_grad():
+        assert ledger(alone.compress(), alone)["entropy_model"] == ledger(plain.compress(), plain)["entropy_model"]
 
 
 def test_prior_pretraining_ties_one_prior_that_every_scene_trains_and_keeps_scene_parts_apart():
