@@ -1,6 +1,6 @@
 # E039：新テーマの予備実験の物差しの誤差 — 開発用の3シーンで、O3（Orbit-T）をseedだけ変えて学習し直す（記述のみ、判定なし）
 
-- 作成：2026-11-22 13:39（目的と測り方は結果を見る前に固定） / 状態：事前登録
+- 作成：2026-11-22 13:39（目的と測り方は結果を見る前に固定） / 状態：完了（2026-11-27、記述のみ）
 - 位置付け：
   - 新テーマの予備実験（[E033](E033_dict_context.md)・[E037](E037_feature_slices.md)・[E038](E038_shared_render_codec.md)）は、どれも開発用の3シーン（counter・kitchen・bonsai）× 3レート × seed 0で、E023のO3（seed 0）と比べ、3シーンの平均曲線のBD-rateで−1%などの基準で判定する。
   - seedだけを変えた差は小さくない。[E013](E013_orbit_g3.md)の2 seed（garden・room・drjohnson）では、同じ系・同じλのseed 0とseed 1の差は、PSNRで±0.03〜0.08 dB（最大0.22 dB）、サイズで±0.2〜3%だった。0.05 dBは、この範囲の傾きで約3%のレートにあたる。
@@ -42,32 +42,62 @@
   - latent：seed 1は4チャネルすべてを使い、seed 0は2チャネルが潰れていた（2 → 0）。特徴は−116.5 KB、latentは+74.4 KB。上の見込み（seed 1はseed 0以上のチャネルを使う）と合う。
   - O3のこの点は、seedだけで、PSNRが0.07 dB、サイズが0.9%動く。E041のPD（seed 0）は、O3のseed 0に対して+0.053 dB・+1.14%、seed 1に対して−0.018 dB・+2.09%。
 - 05:56、空いた分は、順番が上のE043のpart a（PDのseed 1）に渡った。E039の2本目（kitchen λ0.002）は、順番を待つ。
+- 11-26 05:42〜11-27 02:50、残りの8本を回し、キューが終わった（記録は11-27 14:2xにまとめて書いた）。
+
+  | シーン | λ | 学習・最大のGPUメモリ | 終わった時刻 | W&B |
+  |---|---|---|---|---|
+  | kitchen | 0.002 | 2.72時間・4.52 GiB | 11-26 08:29 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/d5owbqwk) |
+  | bonsai | 0.002 | 3.24時間・6.34 GiB | 11-26 11:47 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7d88zof5) |
+  | counter | 0.008 | 2.25時間・4.45 GiB | 11-26 14:05 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/k3ood818) |
+  | kitchen | 0.008 | 2.50時間・4.52 GiB | 11-26 16:39 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wtrsg57g) |
+  | bonsai | 0.008 | 2.76時間・6.35 GiB | 11-26 19:31 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/uyi66bx5) |
+  | counter | 0.0006 | 2.07時間・4.45 GiB | 11-26 21:43 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zmhc8ibr) |
+  | kitchen | 0.0006 | 2.05時間・4.51 GiB | 11-26 23:49 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/xh4ciwr2) |
+  | bonsai | 0.0006 | 2.96時間・6.34 GiB | 11-27 02:49 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1fq1enoc) |
 
 ## 結果
 
-（揃ってから）
+- 何も変えないとき（O3、seedだけが違う）の差（記述。判定はしない）：3シーンの平均曲線で、seed 1 vs seed 0のBD-rateは、PSNR −0.24%、SSIM −2.17%、LPIPS −1.35%（表は下）。
+  - シーンごとには大きく動く：counter −14.17%、kitchen +9.13%、bonsai +2.18%（PSNR）。1シーンのBD-rateは、seedだけで±10%を超えうる。
+  - 同じ点の差：PSNRは−0.150〜+0.596 dB、サイズは−2.06〜+0.77%。いちばん大きいのはcounter λ0.008（+0.596 dB）で、E041のPD・E033のOD・E045のPが、O3より0.38〜0.54 dB高く見えた点である。この点はO3のseed 0が低かった。
+- latent：seed 1は、9点すべてで4チャネルを使った（潰れたチャネルなし）。seed 0は、9点のうち7点で1〜3チャネルが潰れていた。事前の見込み（seed 1はseed 0以上のチャネルを使う点が多い）は、9点すべてで合った。
+  - チャネルが増えた7点では、特徴のstreamが減り（−46.0〜−214.7 KB）、latentが増えた。チャネルの数が同じ2点（λ0.008のcounterとbonsai）では、特徴の差は−19.4 KBと+14.9 KB。E033で見た「特徴の差がlatentの潰れ方とそろって動く」ことが、seedだけを変えても起きた。
+- 予備実験を読むときの物差し：3シーンの平均曲線のPSNRのBD-rateは、seedだけで0.24%動いた（1組の見本）。SSIM・LPIPSは2%ほど動いた。シーンごとのBD-rateや1点の差は、seedだけで大きく動くので、それだけでは読まない。
 
 <!-- results:start -->
-### 集計（`python -m gsclab.analysis.o3_seed_reference` が自動生成。O3 seed 1：1/9 run）
+### 集計（`python -m gsclab.analysis.o3_seed_reference` が自動生成。O3 seed 1：9/9 run）
 
 | シーン | λ | seed 0：PSNR / MB | seed 1：PSNR / MB | サイズ s1/s0 − 1 | ΔPSNR s1 − s0 dB |
 |---|---|---|---|---|---|
-| counter | 0.0006 | 29.834 / 5.580 | — | — | — |
+| counter | 0.0006 | 29.834 / 5.580 | 29.859 / 5.577 | -0.05% | +0.025 |
 | counter | 0.002 | 29.412 / 3.110 | 29.484 / 3.081 | -0.93% | +0.071 |
-| counter | 0.008 | 27.766 / 1.092 | — | — | — |
-| kitchen | 0.0006 | 31.788 / 5.985 | — | — | — |
-| kitchen | 0.002 | 31.180 / 2.955 | — | — | — |
-| kitchen | 0.008 | 29.370 / 0.978 | — | — | — |
-| bonsai | 0.0006 | 33.015 / 4.875 | — | — | — |
-| bonsai | 0.002 | 32.349 / 2.509 | — | — | — |
-| bonsai | 0.008 | 30.413 / 0.950 | — | — | — |
+| counter | 0.008 | 27.766 / 1.092 | 28.362 / 1.076 | -1.41% | +0.596 |
+| kitchen | 0.0006 | 31.788 / 5.985 | 31.647 / 5.993 | +0.13% | -0.142 |
+| kitchen | 0.002 | 31.180 / 2.955 | 31.029 / 2.955 | +0.00% | -0.150 |
+| kitchen | 0.008 | 29.370 / 0.978 | 29.420 / 0.958 | -2.06% | +0.050 |
+| bonsai | 0.0006 | 33.015 / 4.875 | 33.034 / 4.873 | -0.04% | +0.019 |
+| bonsai | 0.002 | 32.349 / 2.509 | 32.303 / 2.512 | +0.13% | -0.046 |
+| bonsai | 0.008 | 30.413 / 0.950 | 30.539 / 0.958 | +0.77% | +0.126 |
 
-- BD-rate：seed 1の9 runが揃ってから
+| 比較（O3、seedだけが違う） | PSNR | SSIM | LPIPS |
+|---|---|---|---|
+| seed 1 vs seed 0（3シーンの平均曲線） | -0.24% | -2.17% | -1.35% |
+| 　counter | -14.17% | -8.19% | -5.48% |
+| 　kitchen | +9.13% | +0.84% | +2.57% |
+| 　bonsai | +2.18% | +1.91% | -0.49% |
 
 latentのチャネル（記述。潰れたチャネル：1 KB未満）：
 
 | シーン | λ | seed 0のlatent（KB、ch 0〜3） | seed 1 | 潰れたch s0 → s1 | 特徴の差 s1 − s0（KB） |
 |---|---|---|---|---|---|
+| counter | 0.0006 | 61.5 · 39.5 · 0.04 · 50.7 | 70.4 · 53.5 · 53.1 · 41.8 | 1 → 0 | -78.0 |
 | counter | 0.002 | 46.7 · 0.04 · 0.04 · 44.3 | 53.8 · 40.9 · 42.2 · 28.7 | 2 → 0 | -116.5 |
+| counter | 0.008 | 24.8 · 27.6 · 17.7 · 10.4 | 30.1 · 20.4 · 22.3 · 18.9 | 0 → 0 | -19.4 |
+| kitchen | 0.0006 | 74.7 · 0.04 · 50.0 · 49.5 | 78.0 · 56.9 · 51.0 · 44.5 | 1 → 0 | -46.0 |
+| kitchen | 0.002 | 73.6 · 0.04 · 0.04 · 54.5 | 65.8 · 52.9 · 58.1 · 38.0 | 2 → 0 | -81.7 |
+| kitchen | 0.008 | 35.9 · 0.04 · 0.04 · 0.04 | 25.1 · 16.9 · 23.4 · 22.4 | 3 → 0 | -65.8 |
+| bonsai | 0.0006 | 92.6 · 0.04 · 0.04 · 71.5 | 109.2 · 93.1 · 91.2 · 66.0 | 2 → 0 | -214.7 |
+| bonsai | 0.002 | 60.0 · 0.04 · 0.04 · 43.7 | 65.0 · 63.0 · 45.7 · 40.3 | 2 → 0 | -106.9 |
+| bonsai | 0.008 | 29.4 · 22.9 · 12.3 · 16.5 | 28.2 · 12.4 · 21.2 · 13.6 | 0 → 0 | +14.9 |
 
 <!-- results:end -->
