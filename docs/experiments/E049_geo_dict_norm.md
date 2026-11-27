@@ -66,6 +66,10 @@
 - 16:17、モデルのフラグ（`model.geo_dict_norm`、[`cosa_orbit_geo`](../../src/gsclab/models/cosa_orbit_geo.py)の`geo_dict_logits`）、表（[`gsclab.analysis.geo_dict_norm`](../../src/gsclab/analysis/geo_dict_norm.py)）、試運転（[`trial_E049.sh`](../../scripts/train/trial_E049.sh)）、キュー（[`queue_E049.sh`](../../scripts/train/queue_E049.sh)）を用意した。
   - テスト（`test_orbit_geo_norm_query_ignores_a_shared_component_and_the_decoder_follows`）：フラグが切れていれば、logitはE047の式と演算ごとに同じであること（E047のrunは、このモジュールで回っている）。フラグを入れると、anchorに共通の成分と次元ごとの大きさを変えてもlogitが変わらないこと、大きさが√dから始まり32を超えないこと、復号器が同じ平均と広がりで復号できること、を確かめる。geo系のテストは5つとも通った。
   - GPUの順番は、E048のpart bの後、E042の前（[`configs/gpu_order.txt`](../../configs/gpu_order.txt)）。試運転は、キューを入れる前に、短いprobeとして手で回す（6 GB）。
+- 16:31〜16:41、試運転を手で回し、通った（判定に使わない。tmux `e049t`、logは`logs/e049t.log`）。
+  - 最大のGPUメモリ：学ぶ段（2シーン、1/4解像度、600回）は0.81 GiB確保、counterのGDNは3.88 GiB確保（4.57 GiB予約）。上限は6 GB。
+  - 学ぶ段の2シーンとcounterのGDNで、台帳と`decode_check`が通った。送る確率モデルは40,592 B（GDと同じ）。`decode_check`はCPUで復号するので、GPUで符号化したときと同じ平均と広がりを、復号器も作れていることになる。
+- 16:41、キューを入れた（tmux `e049`）。GPUの順番（E048のpart bの後）を待つ。
 
 ## 結果
 
