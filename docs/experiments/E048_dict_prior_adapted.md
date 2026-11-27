@@ -76,6 +76,10 @@
   - テスト（`tests/test_gsclab.py`の`test_dict_prior_shares_only_the_dictionary_and_sends_the_prior_it_starts_from`）：辞書のブロックだけが固定され、ファイルの値から始まること、Scaffold-GSを読み込んだ後にも値が戻ること、確率モデルはすべて送られ、辞書は送られないこと（容器の差が辞書のfp16のバイトと一致）、復号器が送られた確率モデルとファイルの辞書を持つこと、動いた辞書での圧縮を断ること、辞書なしでは何も固定されず、すべて送られること、を確かめる。
   - GPUの順番は、E046のpart bの後、E042の前（[`configs/gpu_order.txt`](../../configs/gpu_order.txt)）。
   - 試運転は、キューを入れる前に、短いprobeとして手で回す（4.5 GB）。
+- 15:03〜15:15、試運転を手で回し、通った（判定に使わない。tmux `e048t`、log は`logs/e048t.log`）。
+  - 最大のGPUメモリ：ADは3.89 GiB確保（4.45 GiB予約）、Aは3.67 GiB確保（4.43 GiB予約）。上限は4.5 GB。開発用のrunの予約（7.8 GB以上）には余裕がある。
+  - 台帳（成分の合計が`scene.bin`の実バイトと一致）と`decode_check`が、2本とも通った。送る確率モデルは、2本とも39,008 B（COSAの確率モデルのすべて。辞書は送らない）。
+- 15:15、キューを入れた（tmux `e048a`・`e048b`）。GPUの順番（E046のpart bの後）を待つ。
 
 ## 結果
 
