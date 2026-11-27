@@ -27,7 +27,7 @@ def spread(run: Path) -> dict:
            "descriptor_mean_abs": float(normed.abs().mean()), "descriptor_std": float(normed.std(0).mean()),
            "e_mean_norm": float(plain.mean(0).norm()), "e_std_norm": float(plain.std(0).norm())}
     if getattr(model.cfg, "geo_dict_entries", 0):
-        logits = model.geo_dict_query(plain) @ model.geo_dict_key(model.geo_dict_table).T / model.geo_dict_log_tau.exp()
+        logits = model.geo_dict_logits(plain)                                 # the model's own (E047's or E049's form)
         top2 = logits.topk(2, dim=1).values
         winner = logits.argmax(1)
         common = winner.mode().values

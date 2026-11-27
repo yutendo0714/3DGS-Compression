@@ -18,6 +18,8 @@
 # 2026-11-27 14:52: E048 (E041's dictionary shared and unsent beside COSA's entropy model trained and sent per scene
 # from the pretraining: candidate 6) joins the axis's group after E046: part a (AD) then part b (A). Its trial runs
 # by hand as a short probe before the queues start.
+# 2026-11-27 16:12: E049 (E047's geometric dictionary with the query centred, scaled and matched by cosine:
+# candidate 7) joins after E048. Its trial runs by hand as a short probe before the queue starts.
 e033
 e041
 e045
@@ -29,6 +31,7 @@ e046a
 e046b
 e048a
 e048b
+e049
 e042
 e038
 e043b

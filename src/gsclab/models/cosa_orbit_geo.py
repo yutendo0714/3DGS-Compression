@@ -11,6 +11,11 @@ Extra `model.*` fields (`geo_width: 0` = gsclab.models.cosa_orbit unchanged, bit
   the scene's anchor spacing, independent of the scene's orientation).
 - `geo_dict_entries` (int, 0 = none), `geo_dict_dim`, `geo_dict_hidden`: DCAE's dictionary block on the geometric
   embedding, e' = e + FFN(softmax(e W_Q (D W_K)^T / tau) D), the FFN's last layer starting at zero.
+- `geo_dict_norm` (bool, off = the above, bit for bit; E049): the query is the embedding centred and scaled over the
+  scene's current anchors, e^ = (e - mean) / (std + 1e-6) per dimension, and the logits are a scale times the cosine,
+  s cos(e^ W_Q, D W_K), with s = exp(geo_dict_log_tau) (here the log of a scale: it starts at sqrt(d)) kept below 32.
+  A component every anchor shares (E047's GD: E ends in a GELU) then makes no entry win everywhere. The value path is
+  unchanged; the decoder has the same anchors, so the same mean and spread.
 - `shared_prior` (path): a shared geometric block (E and the dictionary; gsclab.models.shared_prior's format, learnt
   by gsclab.models.cosa_geo_pretrain on other scenes), installed at construction, frozen, and left out of the
   container: the decoder builds it from its config (checked by fingerprint).
@@ -48,6 +53,7 @@ class ModelConfig(cosa_orbit.ModelConfig):
     geo_dict_entries: int = 0
     geo_dict_dim: int = 32
     geo_dict_hidden: int = 64
+    geo_dict_norm: bool = False
     shared_prior: str = ""
 
 
@@ -152,11 +158,20 @@ class CompressedGaussianModel(cosa_orbit.CompressedGaussianModel):
             self._geo_key = key
         return self.geo_description
 
+    def geo_dict_logits(self, e: torch.Tensor) -> torch.Tensor:
+        """The dictionary's attention logits for the embeddings e (anchors, w) of the scene's whole anchor set."""
+        if self.cfg.geo_dict_norm:
+            centred = (e - e.mean(0, keepdim=True)) / (e.std(0, correction=0, keepdim=True) + 1e-6)
+            query = nn.functional.normalize(self.geo_dict_query(centred), dim=-1)
+            key = nn.functional.normalize(self.geo_dict_key(self.geo_dict_table), dim=-1)
+            return (query @ key.T) * self.geo_dict_log_tau.clamp(max=math.log(32.0)).exp()
+        scores = self.geo_dict_query(e) @ self.geo_dict_key(self.geo_dict_table).T
+        return scores / self.geo_dict_log_tau.exp()
+
     def geo_embedding(self) -> torch.Tensor:
         e = self.geo_encoder((self.geo_refresh() - self.geo_shift) / self.geo_scale)
         if self.cfg.geo_dict_entries:
-            scores = self.geo_dict_query(e) @ self.geo_dict_key(self.geo_dict_table).T
-            attention = torch.softmax(scores / self.geo_dict_log_tau.exp(), -1)
+            attention = torch.softmax(self.geo_dict_logits(e), -1)
             self.geo_last_attention = attention.detach()
             e = e + self.geo_dict_ffn(attention @ self.geo_dict_table)
         return e

@@ -3347,6 +3347,50 @@ def test_orbit_geo_shared_block_is_frozen_left_out_of_the_container_and_rebuilt_
     assert ((decoded.offset - model.offset).abs()[active] <= 0.5 / s_off + 1e-4).all()
 
 
+def test_orbit_geo_norm_query_ignores_a_shared_component_and_the_decoder_follows():
+    import math
+    import torch
+    from gsclab.bitstream import components, ensure_cosa_importable, ledger
+
+    ensure_cosa_importable()
+    from gsclab.models.cosa_orbit_geo import CompressedGaussianModel
+
+    geo = dict(geo_width=8, geo_scales=3, geo_dict_entries=8, geo_dict_dim=4, geo_dict_hidden=8)
+    off = _geo_model(**geo)
+    on = _geo_model(geo_dict_norm=True, **geo)
+    with torch.no_grad():
+        torch.manual_seed(5)
+        for name, parameter in off.named_parameters():
+            if name.startswith("geo_"):
+                parameter.normal_(0, 0.3)
+        on.load_state_dict(off.state_dict())
+        e = off.geo_encoder((off.geo_refresh() - off.geo_shift) / off.geo_scale)
+        # off: E047's logits, op for op
+        old = off.geo_dict_query(e) @ off.geo_dict_key(off.geo_dict_table).T / off.geo_dict_log_tau.exp()
+        assert torch.equal(off.geo_dict_logits(e), old)
+        shift = torch.randn(1, e.shape[1], device=e.device) * 10              # a component every anchor shares
+        scale = torch.rand(1, e.shape[1], device=e.device) + 0.5               # and a scale per dimension
+        assert not torch.allclose(off.geo_dict_logits(e), off.geo_dict_logits(e + shift), atol=1e-3)
+        assert torch.allclose(on.geo_dict_logits(e), on.geo_dict_logits(e * scale + shift), atol=1e-4)
+        on.geo_dict_log_tau.fill_(0.5 * math.log(4))                           # the start: sqrt(d) times a cosine
+        assert on.geo_dict_logits(e).abs().max() <= 2.0 + 1e-5
+        on.geo_dict_log_tau.fill_(10.0)
+        assert on.geo_dict_logits(e).abs().max() <= 32.0 + 1e-4                 # the scale stays below 32
+        on.geo_dict_log_tau.fill_(0.3)
+    on.eval()
+    with torch.no_grad():
+        bitstream = on.compress()
+    assert sum(components(ledger(bitstream, on)).values()) == len(bitstream)
+    assert on.geo_last_attention.shape == (on.anchor.shape[0], 8)
+    decoded = CompressedGaussianModel(on.cfg).cuda()
+    decoded.decompress(bitstream)                                              # the decoder's mean and spread are the same
+    s_off = on.log_offset_coding_scale.exp() + 1e-8
+    active = on.hard_offset_mask[:, :, None].expand_as(on.offset)
+    assert ((decoded.offset - on.offset).abs()[active] <= 0.5 / s_off + 1e-4).all()
+    s_scale = on.log_gaussian_scaling_coding_scale.exp() + 1e-8
+    assert ((decoded.log_gaussian_scaling - on.log_gaussian_scaling).abs() <= 0.5 / s_scale + 1e-4).all()
+
+
 def test_geo_pretraining_ties_the_block_and_keeps_each_scene_s_projection():
     import torch
     from gsclab.bitstream import ensure_cosa_importable
