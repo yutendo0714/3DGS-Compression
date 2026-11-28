@@ -20,10 +20,10 @@
 # by hand as a short probe before the queues start.
 # 2026-11-27 16:12: E049 (E047's geometric dictionary with the query centred, scaled and matched by cosine:
 # candidate 7) joins after E048. Its trial runs by hand as a short probe before the queue starts.
-# 2026-11-27 22:10: E050 (a training-free diagnosis of E041's loss: probes of 1.5 GB, one at a time) ranks first.
-# It fits beside E047's two jobs (9.0-9.6 GB each); ranked last it would wait behind E046 part a's claim
-# (6.0 GB, waiting for room) and never start. A queue's retry that would pass 20 GB waits for one probe (<= 30 min).
-e050
+# 2026-11-27 22:10: E050 (a training-free diagnosis of E041's loss: probes of 1.5 GB, one at a time) was put first.
+# 2026-11-28 11:22: gsclab.gpuroom read only scripts/train/queue_*.sh as queues, so E050's queue (scripts/analysis)
+# ran as a probe (served whenever the budget fits, claiming nothing). It now reads scripts/analysis too, and E050
+# goes after E047: E047's runs and retries first; E046 part a's claim (6.0 GB, waiting for room) does not stop it.
 e033
 e041
 e045
@@ -31,6 +31,7 @@ e043a
 e039
 e047a
 e047b
+e050
 e046a
 e046b
 e048a

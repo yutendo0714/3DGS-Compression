@@ -13,8 +13,9 @@ both
 stay within `budget`. With --wait the check repeats every --poll seconds until it fits or the wait runs out.
 
 Queues take turns by a priority order (configs/gpu_order.txt: one queue name per line, first = first served; a
-queue is the lower-case name of its script scripts/train/queue_<NAME>.sh, NAME = E<digits> with at most one
-letter after them for a part of an experiment, e.g. E043a; it is also its reservation file's name). A queue that
+queue is the lower-case name of its script scripts/train/queue_<NAME>.sh or scripts/analysis/queue_<NAME>.sh,
+NAME = E<digits> with at most one letter after them for a part of an experiment, e.g. E043a; it is also its
+reservation file's name). A queue that
 asks is refused, even where its need fits, while queues ahead of it hold a claim that its start would leave no
 room for. A queue holds a claim while its script runs without a reservation and
 
@@ -44,7 +45,7 @@ RESERVATIONS = LOGS / "gpu_reservations"
 ORDER = CONFIGS / "gpu_order.txt"
 STATE_NAME = "_queue_state.json"
 WAITING_S = 600.0
-QUEUE_SCRIPT = re.compile(r"scripts/train/queue_(E\d+[a-z]?)\.sh")
+QUEUE_SCRIPT = re.compile(r"scripts/(?:train|analysis)/queue_(E\d+[a-z]?)\.sh")
 
 
 def fits(reserved_gb: float, used_gb: float, need_gb: float, budget_gb: float) -> bool:

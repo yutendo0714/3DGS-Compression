@@ -2219,6 +2219,9 @@ def test_gpuroom_serves_queues_in_their_order_while_others_wait_or_are_between_j
     # a part of an experiment is a queue of its own (one letter after the number); helpers are not queues
     assert gpuroom.QUEUE_SCRIPT.search("bash scripts/train/queue_E043a.sh").group(1) == "E043a"
     assert not gpuroom.QUEUE_SCRIPT.search("bash scripts/train/queue_E013_helper.sh")
+    # an analysis queue (probes one after another, scripts/analysis) takes its turn like the training queues
+    assert gpuroom.QUEUE_SCRIPT.search("bash scripts/analysis/queue_E050.sh").group(1) == "E050"
+    assert not gpuroom.QUEUE_SCRIPT.search("bash scripts/other/queue_E050.sh")
     # a queue that waits for something other than the GPU (another queue's runs) drops its claim
     assert gpuroom.decide("e033", 9.6, 6.0, 5.0, 21.5, tmp_path, ranking, running, 2100.0)[0]   # between two jobs
     assert not gpuroom.decide("e037", 6.0, 6.0, 5.0, 21.5, tmp_path, ranking, running, 2110.0)[0]
