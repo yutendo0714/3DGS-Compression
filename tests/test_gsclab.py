@@ -3520,3 +3520,42 @@ def test_dl3dv_candidates_skip_e035_and_the_selection_takes_stages_in_order(tmp_
     assert len(plan["sources"]) == 9 and plan["sources"][:6] == [str(root / n) for n in dl3dv.E041_SCENES]
     assert plan["lambdas"] == ["0.0006", "0.002", "0.008"] * 3
     assert plan["scaffolds"][6] == str(dl3dv.stage(stages, order[0]))
+
+
+def test_prior_calibration_starts_at_b0_and_finds_the_scale_and_centre_the_prior_gets_wrong():
+    import torch
+
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from gsclab.probes import prior_calibration as pc
+
+    d_mean, d_index = pc.Calibration(3, "K3")(torch.randn(5, 6))
+    assert not d_mean.any() and not d_index.any()                         # every form starts at B0
+    assert not pc.Calibration(3, "K1").mean_shift.requires_grad
+
+    step = math.log(256.0 / 0.1) / 127                                     # ln(scale) per scale-index step
+    wrong = math.log(1.5) / step                                           # B0's scale 1.5 times too narrow
+    g = torch.Generator().manual_seed(0)
+    n, sigma = 40_000, torch.tensor([2.0, 4.0, 8.0])
+    folds, everyone = torch.arange(n) % 2, torch.ones(n, dtype=torch.bool)
+
+    def stream(target):
+        return {"target": target, "coded": torch.ones_like(target, dtype=torch.bool), "scale": 1.0,
+                "mean0": torch.zeros_like(target), "index0": (torch.log(sigma / 1.5 / 0.1) / step).expand(n, -1).clone()}
+
+    def saving(s, bits):                                                   # % of B0's bits
+        return 100 * (1 - bits / pc.ch.element_bits(s["target"], s["mean0"], s["index0"]).sum().item())
+
+    def oracle(s, centre):                                                 # the true centre and scale
+        return saving(s, pc.ch.element_bits(s["target"], s["mean0"] + centre, s["index0"] + wrong).sum().item())
+
+    narrow = stream(torch.randn(n, 3, generator=g) * sigma)
+    bits, values = pc.calibrated(narrow, n, folds, everyone, "K1", pc.ch.STEPS)
+    assert saving(narrow, bits) > oracle(narrow, 0.0) - 0.1 > 6.0          # about 7 % of the bits come back
+    assert all(abs(v - wrong) < 1.0 for v in values["index_shift"]) and values["mean_shift"] == [0.0] * 3
+
+    shifted = stream(torch.randn(n, 3, generator=g) * sigma + 3.0)          # and its centre 3 symbols off
+    bits, values = pc.calibrated(shifted, n, folds, everyone, "K2", pc.ch.STEPS)
+    assert saving(shifted, bits) > oracle(shifted, 3.0) - 0.5               # the bits near flat: not every
+    assert all(abs(v - 3.0) < 0.3 for v in values["mean_shift"])           # scale shift comes all the way back

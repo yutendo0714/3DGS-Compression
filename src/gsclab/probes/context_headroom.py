@@ -311,19 +311,23 @@ def relaxed_bits(target, mean, index, coded, noise):
 
 
 def fit_and_code(x: torch.Tensor, stream: dict, fit: torch.Tensor, code: torch.Tensor, columns=None, *,
-                 hidden=HIDDEN, layers=2, block=None, steps=STEPS, seed=0) -> float:
+                 hidden=HIDDEN, layers=2, block=None, steps=STEPS, seed=0, make_head=None) -> float:
     """Fit a head on the anchors `fit` and return the coder's bits of the anchors `code` (columns: the stream's
     elements this head predicts). The head corrects COSA's prior: mean = B0's mean + its first output, scale index
     = B0's index + its second, both 0 at the start, so every head starts from B0 and learns what its inputs add.
     A tenth of `fit` is held out for early stopping: the head kept is the one with the fewest coder bits there
-    (checked every CHECK steps, the start included)."""
+    (checked every CHECK steps, the start included). `make_head(inputs, outputs)` builds another correction module
+    (E050's calibrations) in place of Head; it ends holding the kept state."""
     target, coded, mean0, index0 = stream["target"], stream["coded"], stream["mean0"], stream["index0"]
     if columns is not None:
         target, coded, mean0, index0 = (t[:, columns] for t in (target, coded, mean0, index0))
     torch.manual_seed(seed)
     mu, sd = x[fit].mean(0), x[fit].std(0).clamp_min(1e-6)
     x = (x - mu) / sd
-    head = Head(x.shape[1], target.shape[1], hidden, layers, block).to(x.device)
+    if make_head is None:
+        head = Head(x.shape[1], target.shape[1], hidden, layers, block).to(x.device)
+    else:
+        head = make_head(x.shape[1], target.shape[1]).to(x.device)
     optimiser = torch.optim.Adam(head.parameters(), lr=LR)
     schedule = torch.optim.lr_scheduler.OneCycleLR(optimiser, max_lr=LR, total_steps=steps)
     generator = torch.Generator(device=x.device).manual_seed(seed)

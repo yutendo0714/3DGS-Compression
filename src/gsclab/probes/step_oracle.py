@@ -40,7 +40,8 @@ from ..paths import OUTPUTS, ROOT, ensure_cosa_importable
 
 EXP = "E024"
 STREAMS = ("offset", "gaussian_scaling", "feat")
-MODULES = ("scaffold_codec.train", "gsclab.models.cosa_orbit")    # official float, Orbit-T
+MODULES = ("scaffold_codec.train", "gsclab.models.cosa_orbit",    # official float, Orbit-T
+           "gsclab.models.cosa_shared_prior")                     # E041's PD and E045's P (Orbit-L; E050)
 ORACLES = ((0.5, 2.0), (1.0, 2.0), (1.0, 4.0))                  # (alpha, R); R = 2 is ReCo-S's range
 SLOPE_BETA = 0.1
 TRAIN_EVERY = 4
@@ -66,7 +67,7 @@ def load_model(run: Path):
     """The trained model as its compress() codes it: Orbit's gauge folded, networks rounded to fp16, eval mode."""
     ensure_cosa_importable()
     module = json.loads((run / "launch.json").read_text()).get("module", "")
-    assert module in MODULES, f"{run}: {module!r} (official float or Orbit-T runs only)"
+    assert module in MODULES, f"{run}: {module!r} (official float, Orbit-T or shared-prior runs only)"
     model_class, load_config = model_and_config_loader(run, int_codec=False)
     cfg = load_config(str(run / "config.yaml"))
     model = model_class(cfg.model).cuda()
