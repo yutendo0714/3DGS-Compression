@@ -114,6 +114,9 @@
   - part aは、新しい18シーンのScaffold-GS 15K（6.0 GB）で、GPUの順番（E047の後）を待つ。
 - 11-24 18:08ごろ〜11-25 03:30、マシンが止まった。03:36にキューを入れ直した（[研究ログ](../research_log/2026-11-25_outage_and_shared_prior_verdict.md)）。この実験は、まだGPUの順番を待っていた。
 - 11-27 02:52、part aが、新しいシーンのScaffold-GS 15Kを始めた（6.0 GB。E039のキューが終わって空いた分）。14:20までに9シーンが終わった（1シーン20〜60分。最後は10:15）。残りの9シーンは、E047の開発用のrun（2本）の横で、6.0 GBの空きを待つ（記録は11-27 14:2xにまとめて書いた）。
+- 11-28 10:44、10シーン目と11シーン目が終わっていた（11-27 16:12〜16:29の9c3d26601abb53e0、W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rn24m8q8)。11-28 01:21〜01:44の91cbb9034c5e98c1、W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/afsgpmp1)）。
+  - どちらも、E047のキューがrunの間に回す1.5 GBのprobeの間に入った（gpuroomの順番の小さな穴。[研究ログ](../research_log/2026-11-27_shared_prior_ablation_verdict.md)の11-27の項）。E047のpart aの次のrunは、そのScaffold-GSが終わるまで待った（16:40と01:45に始まった）。GPUは使われ続けた。
+  - 残りは7シーン。
 
 ## 結果
 
