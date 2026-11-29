@@ -36,6 +36,10 @@
 # the size of the difference between two pretrainings) goes after E043 part c and before E046: part a (trial, GDb)
 # then part b (GMb). E046's comparisons (PD24 vs PD6, PD24 vs P24) are between single pretrainings, so the size of
 # that difference is wanted before its two 24-scene pretrainings.
+# 2026-11-29 21:33: E052 (O3's 18 runs continued 2,500 iterations at the final learning rates and with them annealed
+# to 1/100, each twice with two view orders: how much of a point's noise the end of training makes, and whether a
+# final anneal cuts it) goes after E049 and before E037. Its jobs are short (about 15-25 min), and if the anneal cuts
+# the noise, E037's, E043 part c's and E051's comparisons can be read again with it (outside their verdicts).
 e033
 e041
 e045
@@ -45,6 +49,7 @@ e047a
 e047b
 e050
 e049
+e052
 e037
 e043c
 e051a
