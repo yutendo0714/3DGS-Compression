@@ -148,6 +148,10 @@
   - 16:41にキューを入れ直した。part bは、GM6の学ぶ段の6シーン（16:46まで）、GMの18本（16:53まで）、Gの1本目の台帳と`decode_check`を、CPUで確かめ直した。すべて通った。その間に、順番が後ろのE048のADの1本目が、先に空きを取った。
   - 18:50、ADの1本目が終わった空きで、Gのkitchen λ0.002 seed 0を、初めからやり直した（9.0 GB）。Gのrunの間には、GPUのprobeを回さない（probeはGDのrunの後だけ）。runの間の確かめ（CPU）のあいだも、part bは最後に取った空き（9.0 GB）をgpuroomの上で取っておく（claim）。順番が後ろのキューは、その分を残せないかぎり、その間に入れない。
 - 19:1x、H47の再現（別のseedで学んだGD6b・GM6b）を、[E051](E051_pretrain_seed.md)として事前登録した。H47・H47-Dの判定は変えない。
+- 21:12、Gのkitchen λ0.002 seed 0が終わった（学習2.29時間。E049の学ぶ段とGPUを分けたため。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ye2dg3dg)。台帳と`decode_check`が通った。記述）。
+  - 31.179 dB / 2.945 MB。同じseed 0どうしの、同じサイズでの差（参照の曲線の傾きで、サイズの差をPSNRに直したもの）：O3より+0.004 dB（PSNR −0.000 dB、サイズ −0.32%）、GMより+0.037 dB、GDより+0.023 dB。
+  - latentの潰れたチャネルは2つ（O3のseed 0と同じ）。
+  - 21:12に、bonsai λ0.002 seed 0を始めた（9.6 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/sxexwls0)）。
 
 ## 結論（H47とH47-D、2026-11-29 16:2x。H47-Gは、Gの18 runが揃ってから）
 
@@ -191,7 +195,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.geo_context` が自動生成。開発用の3シーン × 3レート × 2 seed）
 
-BD-rate（runの数：O3 seed 0：9/9、O3 seed 1：9/9、G seed 0：1/9、G seed 1：0/9、GM seed 0：9/9、GM seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9）：
+BD-rate（runの数：O3 seed 0：9/9、O3 seed 1：9/9、G seed 0：2/9、G seed 1：0/9、GM seed 0：9/9、GM seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9）：
 
 | 比較 | seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | 判定 |
 |---|---|---|---|---|
@@ -238,7 +242,7 @@ BD-rate（runの数：O3 seed 0：9/9、O3 seed 1：9/9、G seed 0：1/9、G see
 | counter | 0.002 | 29.412 / 3.110 | 27.732 / 3.070 | 29.463 / 3.089 | 29.471 / 3.086 | -0.77% | +0.059 | -76.0 / +3.0 / +2.5 / -2.3 / +44.8 / +1.6 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o57xvr06) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/728rcezo) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hr566zoz) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/d0xjtbws) |
 | counter | 0.008 | 27.766 / 1.092 | — | 28.344 / 1.085 | 28.319 / 1.090 | -0.16% | +0.553 | +5.4 / +4.9 / +6.8 / +0.6 / -22.4 / +1.6 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ip1pamse) · — · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qxbyig9q) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/53fqd2cl) |
 | kitchen | 0.0006 | 31.788 / 5.985 | — | 31.765 / 5.963 | 31.761 / 5.974 | -0.18% | -0.027 | -28.6 / +17.7 / +2.9 / -6.7 / +0.6 / +1.6 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ozq9zxgo) · — · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/gchs5scv) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4aler09h) |
-| kitchen | 0.002 | 31.180 / 2.955 | — | 31.151 / 2.967 | 31.159 / 2.952 | -0.09% | -0.021 | -56.1 / +12.5 / +1.7 / -3.8 / +37.7 / +1.6 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fekopod8) · — · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/nmt7dw55) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/e9wyju7x) |
+| kitchen | 0.002 | 31.180 / 2.955 | 31.179 / 2.945 | 31.151 / 2.967 | 31.159 / 2.952 | -0.09% | -0.021 | -56.1 / +12.5 / +1.7 / -3.8 / +37.7 / +1.6 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fekopod8) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ye2dg3dg) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/nmt7dw55) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/e9wyju7x) |
 | kitchen | 0.008 | 29.370 / 0.978 | — | 29.497 / 0.964 | 29.455 / 0.963 | -1.60% | +0.085 | -48.7 / +1.6 / +0.3 / -3.8 / +28.2 / +1.6 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/n55rsq8x) · — · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8g91gl1j) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wh7rgu8a) |
 | bonsai | 0.0006 | 33.015 / 4.875 | — | 32.941 / 4.852 | 32.994 / 4.864 | -0.22% | -0.021 | -86.6 / +15.5 / +8.2 / -0.4 / +45.5 / +1.6 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rada4c2u) · — · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ddv8frs1) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/lw9hzp86) |
 | bonsai | 0.002 | 32.349 / 2.509 | — | 32.240 / 2.515 | 32.373 / 2.510 | +0.04% | +0.024 | -51.7 / +11.7 / +0.5 / -1.6 / +36.5 / +1.6 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0b8578uc) · — · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/gpbjzol8) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4n7o0hmi) |
@@ -270,7 +274,7 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 | counter | 0.008 | 1 | 0 / — / 2 / 2 | 30.0 · 0.04 · 0.04 · 25.7 | 1.0 / 1.00 / 0.99 | 1.00 / 1.00 |
 | kitchen | 0.0006 | 0 | 1 / — / 2 / 1 | 72.4 · 64.8 · 37.6 · 0.04 | 1.0 / 1.00 / 0.89 | 1.00 / 1.00 |
 | kitchen | 0.0006 | 1 | 0 / — / 1 / 1 | 76.8 · 0.04 · 48.9 · 48.4 | 1.0 / 1.00 / 0.89 | 1.00 / 1.00 |
-| kitchen | 0.002 | 0 | 2 / — / 2 / 1 | 65.7 · 62.8 · 37.4 · 0.04 | 1.0 / 1.00 / 0.87 | 1.00 / 1.00 |
+| kitchen | 0.002 | 0 | 2 / 2 / 2 / 1 | 65.7 · 62.8 · 37.4 · 0.04 | 1.0 / 1.00 / 0.87 | 1.00 / 1.00 |
 | kitchen | 0.002 | 1 | 0 / — / 1 / 1 | 68.2 · 0.04 · 45.7 · 47.8 | 1.0 / 1.00 / 0.87 | 1.00 / 1.00 |
 | kitchen | 0.008 | 0 | 3 / — / 1 / 2 | 36.1 · 28.1 · 0.04 · 0.04 | 1.0 / 1.00 / 0.82 | 1.00 / 1.00 |
 | kitchen | 0.008 | 1 | 0 / — / 2 / 2 | 38.5 · 0.04 · 0.04 · 27.1 | 1.0 / 1.00 / 0.82 | 1.00 / 1.00 |
