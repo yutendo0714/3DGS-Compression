@@ -85,6 +85,16 @@
 ## 経過
 
 - 2026-11-29 19:06、事前登録した。
+- 19:1x、モデルの外の部品を用意した（コミット52c59a8）。
+  - 対応のある比べとBD-PSNRの関数（[`two_seeds`](../../src/gsclab/analysis/two_seeds.py)の`paired`・`bd_psnr`・`noise_aware`）。E047の強さの記述の数字（GD vs O3 +0.052 ± 0.032 dB、GM vs O3 +0.042 ± 0.036 dB、GD vs GM +0.010 ± 0.011 dB、BD-PSNR +0.050・+0.024・+0.026 dB、O3のseed 1 vs seed 0 +0.032 dB）を、そのまま再現した。
+  - 表（[`gsclab.analysis.pretrain_seed`](../../src/gsclab/analysis/pretrain_seed.py)）、試運転（[`trial_E051.sh`](../../scripts/train/trial_E051.sh)）、キュー（[`run_E051.sh`](../../scripts/train/run_E051.sh)、`queue_E051a.sh`・`queue_E051b.sh`）。
+  - キューは、`dict_usage`のprobe（1.5 GB）を、すべてのrunの後にまとめて回す。runの間に回すと、probeの空きがキューのclaimになり、順番が後ろのキューが入る（E047のpart aで7回起きた穴）。
+  - テスト（`test_paired_comparison_counts_no_gain_along_the_reference_curve_and_needs_every_point_for_the_noise_rule`）：参照の曲線の上を動くだけなら差は0、上に0.1 dBずらせば0.1 dB、局所の傾きの取り方、drop-one、seedの揺れを踏まえた規則。全112件が通った。
+- 19:20〜19:31、試運転を手で回し、通った（判定に使わない。tmux `e051t`、logは`logs/e051t.log`。予約は5.5 GB：その時の空きにちょうど収まる大きさ）。
+  - 最大のGPUメモリ：学ぶ段（2シーン、1/4解像度、600回）は0.79 GiB確保、counterのGDbは3.88 GiB確保（4.56 GiB予約）。
+  - 学ぶ段のconfigはseed 1。共有のブロックは、E047の試運転のブロック（seed 0、同じ2シーン）から、相対L2で0.897離れた（基準は0.01以上）。
+  - 学ぶ段の2シーンとcounterのGDbで、台帳と`decode_check`が通った。送る確率モデルは40,592 B（GDと同じ）。
+- 19:32、キューを入れた（tmux `e051a`・`e051b`）。どちらも学ぶ段（7.0 GB）で、GPUの順番（E043のpart cの後）を待つ。
 
 ## 結果
 
