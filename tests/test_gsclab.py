@@ -3026,6 +3026,46 @@ def test_warmstart_keeps_the_initial_values_of_parameters_the_source_lacks(tmp_p
     assert torch.equal(head.weight, source_head.weight)
 
 
+def test_warmstart_can_keep_the_source_s_adam_and_anneal_every_rate_by_its_factor(tmp_path, monkeypatch):
+    import torch
+    import gsclab.models.warmstart as warmstart
+
+    source, train_cfg, _ = _official_checkpoint(tmp_path)
+    generator = torch.Generator().manual_seed(0)
+    for group in source.optimizer.param_groups:
+        for p in group["params"]:
+            if p.requires_grad:
+                p.grad = torch.randn(p.shape, generator=generator).to(p)
+    source.update_learning_rate(30000, 30000)
+    source.optimizer.step()                                                 # Adam's moments are no longer zero
+    path = tmp_path / "stepped.pt"
+    source.save_checkpoint(path, 30000)
+    for key, value in (("optimizer", "keep"), ("anneal", 0.01), ("iterations", 2500)):
+        monkeypatch.setitem(warmstart.OPTIONS, key, value)
+    model = _float_model_with_random_state("official", n=120, seed=5)
+    assert warmstart.load_warm(model, path, train_cfg) == 30000
+    kept, saved = model.optimizer.state_dict()["state"], source.optimizer.state_dict()["state"]
+    assert saved and kept.keys() == saved.keys()
+    for k in saved:
+        for moment in ("exp_avg", "exp_avg_sq"):
+            assert torch.equal(kept[k][moment], saved[k][moment]), (k, moment)
+    rates = {}
+    for iteration in (30000, 31250, 32500, 33000):
+        model.update_learning_rate(iteration, iteration)
+        rates[iteration] = {g["name"]: g["lr"] for g in model.optimizer.param_groups}
+    assert any(final > 0 for final in rates[30000].values())
+    for name, final in rates[30000].items():                               # every group, K/2 and K on
+        assert math.isclose(rates[31250][name], final * 0.1, rel_tol=1e-9, abs_tol=1e-18), name
+        assert math.isclose(rates[32500][name], final * 0.01, rel_tol=1e-9, abs_tol=1e-18), name
+        assert rates[33000][name] == rates[32500][name], name              # held after K
+    assert warmstart.anneal_factor(31250, 30000, 2500, 1.0) == 1.0           # E040's default: the final rates
+    assert warmstart.anneal_factor(30000, 30000, 0, 0.01) == 1.0             # K = 0
+    orbit = _float_model_with_random_state("gsclab.models.cosa_orbit", n=120, seed=7,
+                                           orbit_rotation=True, orbit_channel_steps=True)
+    with pytest.raises(ValueError):                                         # a variant's new parameters: no Adam
+        warmstart.load_warm(orbit, path, train_cfg)
+
+
 def test_warm_runs_resolve_the_variant_they_trained(tmp_path):
     import json
     from gsclab.bitstream import ensure_cosa_importable, model_and_config_loader
