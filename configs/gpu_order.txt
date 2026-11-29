@@ -32,6 +32,10 @@
 # OD, OS, OSD) go after E049 and before E046 and E048. A shared prior gains only the entropy model it does not send
 # (39 KB, 0.7-4 % of the file: at most about -2 % BD-rate, +0.02 dB, with a perfect fit; E050 found the fit worse),
 # while E037 and E049 add context information, the largest headroom E034 found. Nothing is dropped.
+# 2026-11-29 19:12: E051 (E047's shared geometric block learnt again with pretraining seed 1: H47's replication and
+# the size of the difference between two pretrainings) goes after E043 part c and before E046: part a (trial, GDb)
+# then part b (GMb). E046's comparisons (PD24 vs PD6, PD24 vs P24) are between single pretrainings, so the size of
+# that difference is wanted before its two 24-scene pretrainings.
 e033
 e041
 e045
@@ -43,6 +47,8 @@ e050
 e049
 e037
 e043c
+e051a
+e051b
 e046a
 e046b
 e048a

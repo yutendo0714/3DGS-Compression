@@ -130,6 +130,33 @@ def test_float_slope_is_positive_on_the_paper_curve():
     assert 1.0 < float_slope("deep_blending", "playroom", 30.9) < 3.0
 
 
+def test_paired_comparison_counts_no_gain_along_the_reference_curve_and_needs_every_point_for_the_noise_rule():
+    from gsclab.analysis import two_seeds
+
+    def curve(sizes, offset=0.0, k=0.8):  # PSNR = 30 + k ln(bytes / 1e6) + offset, in rate order (largest first)
+        return [{"bytes": b, "PSNR": 30.0 + k * math.log(b / 1e6) + offset} for b in sizes]
+
+    reference = curve((5e6, 2.5e6, 1e6))
+    assert two_seeds.slopes(reference) == pytest.approx([0.8, 0.8, 0.8])
+    # a test curve further along the same line (other sizes) gains nothing; one 0.1 dB above it gains 0.1 dB
+    assert two_seeds.matched_differences(curve((4e6, 2.8e6, 0.9e6)), reference) == pytest.approx([0.0] * 3, abs=1e-12)
+    assert two_seeds.matched_differences(curve((4e6, 2.8e6, 0.9e6), 0.1), reference) == pytest.approx([0.1] * 3)
+    # a bent curve: the ends take the adjacent segment's slope, the middle the mean of both sides
+    bent = [{"bytes": 4e6, "PSNR": 31.0}, {"bytes": 2e6, "PSNR": 30.0}, {"bytes": 1e6, "PSNR": 29.5}]
+    s01, s12 = 1.0 / math.log(2.0), 0.5 / math.log(2.0)
+    assert two_seeds.slopes(bent) == pytest.approx([s01, 0.5 * (s01 + s12), s12])
+
+    s = two_seeds.summarise([1.0, 1.0, 1.0, -10.0])
+    assert s["n"] == 4 and s["mean"] == pytest.approx(-1.75) and s["positive"] == 3
+    assert s["drop_one_min"] == pytest.approx(-8.0 / 3.0)             # dropping a 1 leaves (1 + 1 - 10) / 3
+    assert not two_seeds.noise_aware(s)
+    steady = two_seeds.summarise([0.05, 0.06, 0.04, 0.05, 0.055, 0.045])
+    assert two_seeds.noise_aware(steady) and steady["t"] > 2
+    # one large point carries the mean: mean > 2 SE can hold while the rule still needs the mean without it > 0
+    carried = {"mean": 0.1, "se": 0.04, "drop_one_min": -0.01}
+    assert not two_seeds.noise_aware(carried) and not two_seeds.noise_aware(None)
+
+
 def test_latent_context_rounding_feeds_the_decoder_value_and_keeps_the_noisy_rate(monkeypatch, tmp_path):
     import math
 
