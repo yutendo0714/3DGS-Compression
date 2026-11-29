@@ -144,6 +144,9 @@
   - 11-29 15:05、part bがGの18本を始めた。1本目のcounter λ0.002 seed 0は、16:06に終わった（27.732 dB / 3.070 MB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/728rcezo)）。学習の最後の500回で崩れた（下の結論の「学習の最後の崩れ」）。GPUを1本で使ったので、学習は1.00時間だった。16:08に、kitchen λ0.002 seed 0を始めた。
   - GDの辞書は、開発用の18本のすべてで、実質の項目1.0000、最上位の項目の重み1.00（seedによらない。GD6を固定して使う）。
   - 11-29 16:09ごろから、WSL2のGPUの仮想化の層（dxgkrnl）が、Windows側の応答を待って止まり、新しくGPUを開くプロセス（E046の18シーン目のScaffold-GSの開始、`nvidia-smi`）が進まない。走っているGの学習は進んでいる。[研究ログ](../research_log/2026-11-29_geo_context_verdict.md)に書く。
+- 11-29 16:36ごろのWSLの立ち上げ直しで、Gのkitchen λ0.002 seed 0が止まった（30,000回のうち10,243回）。logを`logs/failed_runs/E047/`に残して、フォルダを消した（[研究ログ](../research_log/2026-11-29_geo_context_verdict.md)）。
+  - 16:41にキューを入れ直した。part bは、GM6の学ぶ段の6シーン（16:46まで）、GMの18本（16:53まで）、Gの1本目の台帳と`decode_check`を、CPUで確かめ直した。すべて通った。その間に、順番が後ろのE048のADの1本目が、先に空きを取った。
+  - 18:50、ADの1本目が終わった空きで、Gのkitchen λ0.002 seed 0を、初めからやり直した（9.0 GB）。Gのrunの間には、GPUのprobeを回さない（probeはGDのrunの後だけ）。runの間の確かめ（CPU）のあいだも、part bは最後に取った空き（9.0 GB）をgpuroomの上で取っておく（claim）。順番が後ろのキューは、その分を残せないかぎり、その間に入れない。
 
 ## 結論（H47とH47-D、2026-11-29 16:2x。H47-Gは、Gの18 runが揃ってから）
 

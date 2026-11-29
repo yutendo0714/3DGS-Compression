@@ -120,6 +120,12 @@
 - 11-29 16:2x、12〜17シーン目を記録した（11-28 11:30〜11-29 16:10は、この作業のセッションが切れていて、記録していなかった）：97ebd5b6（11-28 10:59〜11:29、W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/x2osb8cy)）、6afe586b（15:01〜15:20、W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3imwlal9)）、8ba59827（19:06〜19:21、W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/la506vzy)）、a607ec45（11-29 07:57〜08:33、W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ddf39hwx)）、04cfe5a3（11:26〜12:03、W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/scu75hjz)）、4ab759fd（15:04〜16:08、W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1ykbpq6a)）。12〜16シーン目は、E047のpart aがGDのrunの後に回すprobeの間に入った（同じ穴）。17シーン目は、E047のpart aが終わった後（11-29 15:04）の空きに入った。
   - 18シーン目（03a68164dbf4bd43）は、11-29 16:09に始めたが、GPUを開くところで止まった（WSL2のGPUの仮想化の層が、Windows側の応答を待った。16:2xに学習が進み始めた。[研究ログ](../research_log/2026-11-29_geo_context_verdict.md)）。
 - 11-29 16:27、GPUの順番で、[E049](E049_geo_dict_norm.md)を、この実験の前に移した（理由はE049の経過と[研究ログ](../research_log/2026-11-29_geo_context_verdict.md)）。part aのPD24の学ぶ段は、E049が始まった後の空きを待つ。判定基準は変えていない。
+- 16:36ごろのWSLの立ち上げ直しで、18シーン目のScaffold-GSが止まった（15,000回のうち2,598回）。logを`logs/failed_runs/E046/`に残してフォルダを消し、16:42に初めからやり直した。17:03に終わった（W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/kcgfsrfq)）。
+- 16:48、GPUの順番で、[E037](E037_feature_slices.md)と[E043](E043_two_seeds.md)のpart cを、この実験の前に移した（理由は[E048](E048_dict_prior_adapted.md)の16:48の項）。判定基準は変えていない。
+- 18:5x、候補の先頭の18シーンのScaffold-GS 15Kが揃ったが、そのうち4シーンはanchorが40万個を超えた：1fef1907（420,574）、a693bcc2（492,528）、ee181980（403,278）、91cbb903（476,763）。事前に決めた規則（方法の「学ぶシーン」）で、この4シーンは飛ばす。選んだのは14シーン（anchorは55,580〜386,087）。
+  - 規則どおり、候補の19番目（16882ecb）から、選んだシーンが18になるまで続ける（少なくともあと4シーン）。キューは、19番目のScaffold-GS（6.0 GB）で、GPUの順番（E049・E037・E043のpart cの後）を待っている。
+  - 気づいたのが遅れた：これまでの経過で「18シーン目」と書いたのは、Scaffold-GSを回した順の数で、選んだシーンの数ではない。飛ばすかどうかは、キューが次のシーンを選ぶとき（[`gsclab.dl3dv`](../../src/gsclab/dl3dv.py)の`select`）に決まる。キューは規則どおりに動いていた。
+  - 飛ばした4シーンのScaffold-GSは消さずに残す（`outputs/E046/scaffold15k/dl3dv/`）。`outputs/E046/scenes.json`に、飛ばしたシーンとして書かれる。
 
 ## 結果
 

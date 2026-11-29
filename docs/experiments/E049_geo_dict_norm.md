@@ -73,6 +73,7 @@
 - 11-29 16:27、GPUの順番を、E047のpart b（Gのrun）の後、E046・E048の前に移した（[`configs/gpu_order.txt`](../../configs/gpu_order.txt)）。判定基準は変えていない。
   - 理由：[E047](E047_geo_context.md)のH47が2 seedで成立し、得は共有の幾何の符号器から来た（GDの辞書は1項目に潰れていた）。潰れない辞書が、その符号器にさらに足すかを確かめるこの実験が、テーマの軸で最も直接の問いになった。
   - 学ぶ段（7.0 GB）は、E046の18シーン目のScaffold-GSが終わった後の空きで始まる見込み。
+- 11-29 16:42、WSLを立ち上げ直した後の入れ直しで、GDN6の学ぶ段を始めた（7.0 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1eseszid)）。18:51に30,000回のうち6,500回（7,206秒。4,000回から後は約0.93回/秒）。このままなら、11-30 02:00ごろに終わる見込み。
 
 ## 結果
 
