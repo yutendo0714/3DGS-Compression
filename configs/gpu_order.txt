@@ -28,6 +28,10 @@
 # before E046 and E048. E047's H47 held on two seeds (the shared geometric encoder; its dictionary had collapsed to
 # one entry), so whether a working dictionary adds to that encoder is now the theme's most direct test. E046's
 # 24-scene pretraining follows (E050: the shared prior's mismatch is a generalisation gap, which more scenes target).
+# 2026-11-29 16:48: E037 (DCAE's own form: feature slices with and without the dictionary) and E043 part c (seed 1 of
+# OD, OS, OSD) go after E049 and before E046 and E048. A shared prior gains only the entropy model it does not send
+# (39 KB, 0.7-4 % of the file: at most about -2 % BD-rate, +0.02 dB, with a perfect fit; E050 found the fit worse),
+# while E037 and E049 add context information, the largest headroom E034 found. Nothing is dropped.
 e033
 e041
 e045
@@ -37,6 +41,8 @@ e047a
 e047b
 e050
 e049
+e037
+e043c
 e046a
 e046b
 e048a
@@ -45,5 +51,3 @@ e042
 e038
 e043b
 e044
-e037
-e043c
