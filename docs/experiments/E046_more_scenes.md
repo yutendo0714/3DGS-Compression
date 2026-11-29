@@ -117,6 +117,8 @@
 - 11-28 10:44、10シーン目と11シーン目が終わっていた（11-27 16:12〜16:29の9c3d26601abb53e0、W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rn24m8q8)。11-28 01:21〜01:44の91cbb9034c5e98c1、W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/afsgpmp1)）。
   - どちらも、E047のキューがrunの間に回す1.5 GBのprobeの間に入った（gpuroomの順番の小さな穴。[研究ログ](../research_log/2026-11-27_shared_prior_ablation_verdict.md)の11-27の項）。E047のpart aの次のrunは、そのScaffold-GSが終わるまで待った（16:40と01:45に始まった）。GPUは使われ続けた。
   - 残りは7シーン。
+- 11-29 16:2x、12〜17シーン目を記録した（11-28 11:30〜11-29 16:10は、この作業のセッションが切れていて、記録していなかった）：97ebd5b6（11-28 10:59〜11:29、W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/x2osb8cy)）、6afe586b（15:01〜15:20、W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3imwlal9)）、8ba59827（19:06〜19:21、W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/la506vzy)）、a607ec45（11-29 07:57〜08:33、W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ddf39hwx)）、04cfe5a3（11:26〜12:03、W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/scu75hjz)）、4ab759fd（15:04〜16:08、W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1ykbpq6a)）。12〜16シーン目は、E047のpart aがGDのrunの後に回すprobeの間に入った（同じ穴）。17シーン目は、E047のpart aが終わった後（11-29 15:04）の空きに入った。
+  - 18シーン目（03a68164dbf4bd43）は、11-29 16:09に始めたが、GPUを開くところで止まっている（WSL2のGPUの仮想化の層が、Windows側の応答を待っている。[研究ログ](../research_log/2026-11-29_geo_context_verdict.md)）。
 
 ## 結果
 
