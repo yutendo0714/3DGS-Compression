@@ -24,6 +24,10 @@
 # 2026-11-28 11:22: gsclab.gpuroom read only scripts/train/queue_*.sh as queues, so E050's queue (scripts/analysis)
 # ran as a probe (served whenever the budget fits, claiming nothing). It now reads scripts/analysis too, and E050
 # goes after E047: E047's runs and retries first; E046 part a's claim (6.0 GB, waiting for room) does not stop it.
+# 2026-11-29 16:27: E049 (E047's geometric dictionary with a normalised query, so that it does not collapse) goes
+# before E046 and E048. E047's H47 held on two seeds (the shared geometric encoder; its dictionary had collapsed to
+# one entry), so whether a working dictionary adds to that encoder is now the theme's most direct test. E046's
+# 24-scene pretraining follows (E050: the shared prior's mismatch is a generalisation gap, which more scenes target).
 e033
 e041
 e045
@@ -32,11 +36,11 @@ e039
 e047a
 e047b
 e050
+e049
 e046a
 e046b
 e048a
 e048b
-e049
 e042
 e038
 e043b
