@@ -2277,6 +2277,48 @@ def test_gpuroom_counts_a_reservation_written_after_the_first_count_once(tmp_pat
     assert not gpuroom.decide("e043a", 7.8, 0.0, 0.0, 21.5, tmp_path, ranking, running, 24.0, pool=7.0)[0]
 
 
+def test_gpuroom_keeps_a_queue_s_job_claim_while_it_runs_a_probe_between_two_jobs(tmp_path):
+    import os
+
+    from gsclab import gpuroom
+
+    me = os.getpid()
+    ranking = ["e047b", "e049", "e052", "e037"]
+    running = {"e047b": 10.0, "e049": 10.0, "e052": 10.0, "e037": 10.0}
+    (tmp_path / "e047b.json").write_text(json.dumps({"pid": me, "gb": 9.6}))           # a job ranked first
+    # e049 is granted 9.0 GB for a run, then (the run over) 1.5 GB for a probe, and holds the probe's reservation
+    assert gpuroom.decide("e049", 9.0, 0.0, 5.0, 21.5, tmp_path, ranking, running, 100.0, pool=0.0)[0]
+    assert gpuroom.decide("e049", 1.5, 0.0, 5.0, 21.5, tmp_path, ranking, running, 200.0, pool=0.0)[0]
+    (tmp_path / "e049.json").write_text(json.dumps({"pid": me, "gb": 1.5}))
+    # e052 (after e049) fits beside the probe (9.6 + 1.5 + 7.8 = 18.9) but would leave e049's next run no room
+    ok, ahead = gpuroom.decide("e052", 7.8, 0.0, 5.0, 21.5, tmp_path, ranking, running, 210.0, pool=0.0)
+    assert not ok and ahead == {"e049": 7.5}
+    # after the probe, e049 claims its run's room, not the probe's (its last grant)
+    (tmp_path / "e049.json").unlink()
+    ok, ahead = gpuroom.decide("e052", 7.8, 0.0, 5.0, 21.5, tmp_path, ranking, running, 220.0, pool=0.0)
+    assert not ok and ahead == {"e049": 9.0}
+    # a queue ranked before e049 is not held back by it; a smaller job of e049 keeps the largest room as its claim
+    assert gpuroom.decide("e047b", 1.5, 0.0, 5.0, 21.5, tmp_path, ranking, running, 230.0, pool=0.0)[0]
+    assert gpuroom.decide("e049", 7.8, 0.0, 5.0, 21.5, tmp_path, ranking, running, 240.0, pool=0.0)[0]
+    assert json.loads((tmp_path / gpuroom.STATE_NAME).read_text())["largest"]["e049"] == [100.0, 9.0]
+    # a reservation as large as the largest grant claims nothing more (e052, refused at 220, still waits)
+    (tmp_path / "e049.json").write_text(json.dumps({"pid": me, "gb": 9.0}))
+    assert gpuroom.claims(json.loads((tmp_path / gpuroom.STATE_NAME).read_text()),
+                          gpuroom.live_reservations(tmp_path), running, 250.0) == {"e052": 7.8}
+    (tmp_path / "e049.json").unlink()
+    # grants before the queue's script (re)started claim nothing; neither does a queue that declared itself idle
+    assert gpuroom.decide("e052", 7.8, 0.0, 5.0, 21.5, tmp_path, ranking, {**running, "e049": 300.0}, 300.0,
+                          pool=0.0) == (True, {})
+    assert not gpuroom.decide("e037", 4.0, 0.0, 5.0, 21.5, tmp_path, ranking, running, 310.0, pool=0.0)[0]
+    gpuroom.idle("e049", tmp_path)
+    gpuroom.idle("e052", tmp_path)
+    assert gpuroom.decide("e037", 4.0, 0.0, 5.0, 21.5, tmp_path, ranking, running, 320.0, pool=0.0) == (True, {})
+    # a state written before the largest grant was recorded falls back on the last grant
+    state = {"granted": {"e049": [400.0, 9.6]}}
+    assert gpuroom.claims(state, {"e049": 1.5}, running, 410.0) == {"e049": 8.1}
+    assert gpuroom.claims(state, {}, running, 410.0) == {"e049": 9.6}
+
+
 def test_reseed_repeats_a_finished_run_with_only_its_seed_changed(tmp_path):
     from gsclab import reseed
 

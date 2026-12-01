@@ -17,12 +17,18 @@ queue is the lower-case name of its script scripts/train/queue_<NAME>.sh or scri
 NAME = E<digits> with at most one letter after them for a part of an experiment, e.g. E043a; it is also its
 reservation file's name). A queue that
 asks is refused, even where its need fits, while queues ahead of it hold a claim that its start would leave no
-room for. A queue holds a claim while its script runs without a reservation and
+room for. A queue holds a claim while its script runs and
 
-- it was refused within the last ten minutes (it is waiting: the claim is what it asked for), or
-- it was granted room since its script started (it is between two of its jobs: the claim is its last grant),
+- it holds no reservation and was refused within the last ten minutes (it is waiting: the claim is what it asked
+  for), or
+- it holds no reservation and was granted room since its script started (it is between two of its jobs: the
+  claim is the largest room it was granted since then, not only its last grant, which may be a short probe's), or
+- it holds a reservation smaller than that largest room (it runs a short probe between two of its jobs: the claim
+  is the difference),
 
 until it declares itself idle (--idle: it waits for something other than the GPU, such as another queue's runs).
+Before 2026-12-01 a queue between two jobs claimed only its last grant and a queue with a reservation claimed
+nothing: while e049 ran its 1.5 GB probes between runs, e052, ranked after it, took four turns (11-30).
 
 The caller is found in the process tree (the queue script above this process). Anything else is a probe started
 by hand: short, so no queue's claim refuses it (only the budget does), and it claims nothing. Grants and refusals
@@ -149,14 +155,18 @@ def claims(state: dict, live: dict, running: dict, now: float) -> dict[str, floa
     """{queue: GB} the queues without a reservation are about to ask for (see the module's docstring)."""
     out = {}
     for name, started in running.items():
-        if name in live:
-            continue
         waiting = state.get("waiting", {}).get(name)
         granted = state.get("granted", {}).get(name)
+        largest = state.get("largest", {}).get(name) or granted       # no record yet: the last grant
+        job = float(largest[1]) if largest and largest[0] >= started else 0.0
+        if name in live:
+            if job > live[name]:
+                out[name] = job - live[name]
+            continue
         if waiting and now - waiting[0] <= WAITING_S:
             out[name] = float(waiting[1])
         elif granted and granted[0] >= started:
-            out[name] = float(granted[1])
+            out[name] = max(float(granted[1]), job)
     return out
 
 
@@ -211,7 +221,12 @@ def decide(caller, need, held, used, budget, directory, ranking, running, now, p
         if caller is not None:
             state.setdefault("waiting", {}).pop(caller, None)
             if ok:
-                state.setdefault("granted", {})[caller] = [now, need]
+                granted, largest = state.setdefault("granted", {}), state.setdefault("largest", {})
+                prior = largest.get(caller) or granted.get(caller)
+                started = running.get(caller)
+                keep = prior and (started is None or prior[0] >= started) and float(prior[1]) >= need
+                largest[caller] = prior if keep else [now, need]
+                granted[caller] = [now, need]
             else:
                 state["waiting"][caller] = [now, need]
         _log_decision(directory, now, caller, need, held, used, live, claimed, ok)
@@ -241,7 +256,7 @@ def idle(caller: str, directory: Path = RESERVATIONS) -> None:
     """Drop `caller`'s grant and refusal: it now waits for something other than the GPU and claims nothing until
     it asks again."""
     def update(state):
-        for key in ("waiting", "granted"):
+        for key in ("waiting", "granted", "largest"):
             state.get(key, {}).pop(caller, None)
 
     _with_state(directory, update)
