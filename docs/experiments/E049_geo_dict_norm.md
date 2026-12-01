@@ -110,6 +110,11 @@
   - 同じseed 1どうしの、同じサイズでの差：O3より+0.029 dB、GMより+0.031 dB、GDより+0.003 dB。Gとは、PSNR +0.012 dB、サイズ +0.06%（Gのseed 1のcounterの曲線が揃っていないので、サイズは換算していない）。
   - 最後の剪定の後の量子化のスケールの落ちは−0.06（25,000→30,000回でPSNR +0.11 dB）。seed 0のこの点で起きた落ち（−0.37、−0.18 dB）は、seed 1では起きなかった。Gも同じで、seed 0は−0.42（−1.66 dB）、seed 1は−0.04（+0.08 dB）。
   - 06:11に、kitchen λ0.002 seed 1を始めた（W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2dr15vri)）。seed 1は、走っている1本を含めて残り8本。run間のprobeの間、E052は待った。
+- 12-01 09:27、kitchen λ0.002 seed 1が終わった（学習3.24時間。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2dr15vri)。台帳と`decode_check`が通った。記述）。
+  - 31.054 dB / 2.958 MB。辞書：実質の項目34.4、最上位の割合0.13、項のRMS比1.42。
+  - 同じseed 1どうしの、同じサイズでの差：O3より+0.024 dB、GMより−0.015 dB、GDより−0.001 dB。Gとは、PSNR −0.048 dB、サイズ +0.86%。量子化のスケールの落ちは−0.08（+0.07 dB）。
+  - seed 1の2点の平均：GMより+0.008 dB、O3より+0.026 dB。
+  - 09:29に、bonsai λ0.002 seed 1を始めた（W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mqjqjo8r)）。seed 1は、走っている1本を含めて残り7本。入れ替わりの間、E052は待った。
 
 ## 結果
 
@@ -118,7 +123,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.geo_dict_norm` が自動生成。開発用の3シーン × 3レート × 2 seed）
 
-BD-rate（runの数：GDN seed 0：9/9、GDN seed 1：1/9、GM seed 0：9/9、GM seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、O3 seed 0：9/9、O3 seed 1：9/9）：
+BD-rate（runの数：GDN seed 0：9/9、GDN seed 1：2/9、GM seed 0：9/9、GM seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、O3 seed 0：9/9、O3 seed 1：9/9）：
 
 | 比較 | seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | 判定 |
 |---|---|---|---|---|
@@ -166,7 +171,7 @@ BD-rate（runの数：GDN seed 0：9/9、GDN seed 1：1/9、GM seed 0：9/9、GM
 | counter | 0.002 | 29.484 / 3.081 | 29.483 / 3.086 | 29.508 / 3.075 | 29.512 / 3.077 | -0.29% | +0.028 | 72.3 / 0.07 / 1.46 |
 | counter | 0.008 | 28.362 / 1.076 | 28.377 / 1.086 | 28.354 / 1.086 | — | — | — | — |
 | kitchen | 0.0006 | 31.647 / 5.993 | 31.643 / 5.987 | 31.624 / 5.997 | — | — | — | — |
-| kitchen | 0.002 | 31.029 / 2.955 | 31.065 / 2.947 | 31.049 / 2.942 | — | — | — | — |
+| kitchen | 0.002 | 31.029 / 2.955 | 31.065 / 2.947 | 31.049 / 2.942 | 31.054 / 2.958 | +0.37% | -0.010 | 34.4 / 0.13 / 1.42 |
 | kitchen | 0.008 | 29.420 / 0.958 | 29.437 / 0.963 | 29.462 / 0.965 | — | — | — | — |
 | bonsai | 0.0006 | 33.034 / 4.873 | 33.002 / 4.909 | 33.030 / 4.896 | — | — | — | — |
 | bonsai | 0.002 | 32.303 / 2.512 | 32.288 / 2.508 | 32.349 / 2.511 | — | — | — | — |
