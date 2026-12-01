@@ -175,6 +175,11 @@
   - 30.540 dB / 0.960 MB。同じseed 1どうしの、同じサイズでの差：O3より−0.003 dB（PSNR +0.002 dB、サイズ +0.26%）、GMより+0.038 dB、GDより+0.010 dB。latentの潰れたチャネルは1つ。
   - Gのseed 1の6点（λ0.002とλ0.008の各3シーン）の、同じサイズでの差の平均：O3より+0.024 dB、GMより+0.025 dB、GDより+0.008 dB。
   - 08:15に、counter λ0.0006 seed 1を始めた（7.8 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7vqdvdu5)）。Gの残りは、走っている1本を含めて3本（λ0.0006の3シーン）。入れ替わりの間、E052は待った。
+- 12-01 11:01、Gのcounter λ0.0006 seed 1が終わった（学習2.72時間。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7vqdvdu5)。台帳と`decode_check`が通った。記述）。
+  - 29.810 dB / 5.535 MB。同じseed 1どうしの、同じサイズでの差：O3より−0.044 dB（PSNR −0.049 dB、サイズ −0.76%）、GMより−0.117 dB、GDより−0.043 dB。latentの潰れたチャネルはない。量子化のスケールの落ちは−0.12（25,000→30,000回でPSNR +0.04 dB）。
+  - Gのseed 1の7点の、同じサイズでの差の平均：O3より+0.015 dB、GMより+0.004 dB、GDより+0.000 dB。
+  - 11:03に、kitchen λ0.0006 seed 1を始めた（9.0 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/iz12lmss)）。Gの残りは、走っている1本を含めて2本。入れ替わりの間、E052は待った。
+  - 09:33〜11:01の間に、この作業のセッションが一度切れた（見張りが止まった。切れた時刻は分からない）。その間に終わったrunはなく、キューは止まらずに動いた。
 
 ## 結論（H47とH47-D、2026-11-29 16:2x。H47-Gは、Gの18 runが揃ってから）
 
@@ -219,7 +224,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.geo_context` が自動生成。開発用の3シーン × 3レート × 2 seed）
 
-BD-rate（runの数：O3 seed 0：9/9、O3 seed 1：9/9、G seed 0：9/9、G seed 1：6/9、GM seed 0：9/9、GM seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9）：
+BD-rate（runの数：O3 seed 0：9/9、O3 seed 1：9/9、G seed 0：9/9、G seed 1：7/9、GM seed 0：9/9、GM seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9）：
 
 | 比較 | seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | 判定 |
 |---|---|---|---|---|
@@ -235,8 +240,8 @@ BD-rate（runの数：O3 seed 0：9/9、O3 seed 1：9/9、G seed 0：9/9、G see
 |---|---|---|---|
 | GD vs O3 | -7.95% / -5.60% / -5.80% | -1.27% / -2.60% / -2.32% | -2.71% / -1.45% / -0.49% |
 | GD vs GM | -1.93% / +0.00% / +0.23% | +0.03% / -0.61% / -0.95% | -5.82% / -1.27% / -0.70% |
-| G vs O3 | — | — | — |
-| GM vs G | — | — | — |
+| G vs O3 | +75.58% / +35.83% / +21.86% | — | — |
+| GM vs G | -46.95% / -30.60% / -22.93% | — | — |
 | GM vs O3 | -6.07% / -5.59% / -6.01% | -1.28% / -2.01% / -1.40% | +3.19% / -0.18% / +0.21% |
 
 共有の部品を学ぶ段（DL3DVの6シーン。各シーンは、共有の部品を送らずに符号化した。記述）：
@@ -276,7 +281,7 @@ BD-rate（runの数：O3 seed 0：9/9、O3 seed 1：9/9、G seed 0：9/9、G see
 
 | シーン | λ | O3：PSNR / MB | G | GM | GD | サイズ GD/O3 − 1 | ΔPSNR GD − O3 | streamの差 GD − O3（特徴 / offset / Gaussのスケール / 位置のスケール / latent / 確率モデル、KB） | W&B（O3 · G · GM · GD） |
 |---|---|---|---|---|---|---|---|---|---|
-| counter | 0.0006 | 29.859 / 5.577 | — | 29.930 / 5.558 | 29.856 / 5.559 | -0.33% | -0.003 | +17.8 / -0.0 / +0.5 / -8.0 / -30.6 / +1.6 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zmhc8ibr) · — · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8kojygm1) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pa5i6puj) |
+| counter | 0.0006 | 29.859 / 5.577 | 29.810 / 5.535 | 29.930 / 5.558 | 29.856 / 5.559 | -0.33% | -0.003 | +17.8 / -0.0 / +0.5 / -8.0 / -30.6 / +1.6 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zmhc8ibr) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7vqdvdu5) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8kojygm1) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pa5i6puj) |
 | counter | 0.002 | 29.484 / 3.081 | 29.500 / 3.075 | 29.483 / 3.086 | 29.508 / 3.075 | -0.21% | +0.024 | +20.8 / +3.5 / -5.5 / -4.8 / -22.9 / +1.6 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9p2cpjbf) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/e5m42bws) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/t57e7uz9) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/nv79mjh1) |
 | counter | 0.008 | 28.362 / 1.076 | 28.344 / 1.087 | 28.377 / 1.086 | 28.354 / 1.086 | +0.89% | -0.008 | +23.3 / +2.2 / +12.2 / +4.8 / -35.9 / +1.6 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/k3ood818) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/e46odctf) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1ma5kecq) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6g8de8ww) |
 | kitchen | 0.0006 | 31.647 / 5.993 | — | 31.643 / 5.987 | 31.624 / 5.997 | +0.07% | -0.023 | +40.5 / +12.7 / +9.6 / -5.5 / -56.3 / +1.6 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/xh4ciwr2) · — · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/u3tfxdqe) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8ti774co) |
@@ -291,7 +296,7 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 | シーン | λ | seed | 潰れたch O3 / G / GM / GD | GDのlatent（KB、ch 0〜3） | GDの辞書：実質の項目 / 最上位の割合 / 項のRMS比 | GD6の6シーンとの重なり / 共通の項目への重み |
 |---|---|---|---|---|---|---|
 | counter | 0.0006 | 0 | 1 / 0 / 2 / 2 | 56.8 · 60.8 · 0.04 · 0.04 | 1.0 / 1.00 / 0.94 | 1.00 / 1.00 |
-| counter | 0.0006 | 1 | 0 / — / 1 / 0 | 62.4 · 43.9 · 37.1 · 44.8 | 1.0 / 1.00 / 0.94 | 1.00 / 1.00 |
+| counter | 0.0006 | 1 | 0 / 0 / 1 / 0 | 62.4 · 43.9 · 37.1 · 44.8 | 1.0 / 1.00 / 0.94 | 1.00 / 1.00 |
 | counter | 0.002 | 0 | 2 / 0 / 2 / 1 | 52.0 · 60.1 · 23.7 · 0.04 | 1.0 / 1.00 / 0.94 | 1.00 / 1.00 |
 | counter | 0.002 | 1 | 0 / 0 / 1 / 1 | 57.1 · 0.04 · 42.2 · 43.2 | 1.0 / 1.00 / 0.94 | 1.00 / 1.00 |
 | counter | 0.008 | 0 | 0 / 2 / 2 / 2 | 27.4 · 30.7 · 0.04 · 0.04 | 1.0 / 1.00 / 0.99 | 1.00 / 1.00 |
