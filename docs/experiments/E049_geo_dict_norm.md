@@ -120,6 +120,18 @@
   - 同じseed 1どうしの、同じサイズでの差：O3より−0.058 dB、GMより−0.046 dB、GDより−0.105 dB。Gとは、PSNR −0.088 dB、サイズ +0.44%。量子化のスケールの落ちは−0.06（+0.29 dB）。
   - seed 1の3点（λ0.002の3シーン）の平均：GMより−0.010 dB、O3より−0.002 dB、GDより−0.034 dB。
   - 13:05に、counter λ0.008 seed 1を始めた（W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/e44op1oq)）。seed 1は、走っている1本を含めて残り6本。入れ替わりの間、E052は待った。
+- 12-01 23:58、14:11〜23:55を記録した（この間、この作業のセッションが切れていて、記録していなかった。キューは止まらずに動いた。記述。判定は18本が揃ってから）。
+  - seed 1の5本（終わった時刻、W&B）。どれも、台帳と`decode_check`が通った。同じseed 1どうしの、同じサイズでの差は、O3・GM・GDの順。
+    - counter λ0.008（15:39、[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/e44op1oq)）：28.336 dB / 1.089 MB。−0.039・−0.044・−0.022 dB。辞書：実質の項目74.2、最上位の割合0.07。
+    - kitchen λ0.008（18:12、[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/yxo3aqec)）：29.454 dB / 0.966 MB。+0.023・+0.012・−0.010 dB。辞書：32.6・0.19。
+    - bonsai λ0.008（20:22、[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/r42crpqj)）：30.501 dB / 0.962 MB。−0.045・−0.004・−0.032 dB。辞書：49.3・0.11。
+    - counter λ0.0006（21:54、[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/dwrpg2g8)）：29.885 dB / 5.564 MB。+0.028・−0.046・+0.028 dB。辞書：66.5・0.07。
+    - kitchen λ0.0006（23:50、[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7cobcts0)）：31.621 dB / 5.977 MB。−0.023・−0.021・+0.000 dB。辞書：36.4・0.10。
+  - どの点の辞書の使われ方も、seed 0の同じ点とほぼ同じ（実質の項目の差は2以内）。量子化のスケールの落ちは−0.03〜−0.15で、崩れた点はない。
+  - 17:28にE047のGのキューが終わってから、学習が速くなった（counter λ0.0006 seed 1は1.45時間。seed 0は2.4〜3.5時間）。
+  - seed 1の8点の、同じサイズでの差の平均：GMより−0.016 dB、O3より−0.008 dB、GDより−0.017 dB、Gより−0.008 dB。
+  - 2 seedの17点で、GDN vs GMは−0.018 ± 0.017 dB（17点のうち7点が正）。辞書が使われても、辞書なしのGMとの差はゼロに近い。
+  - 23:53に、最後の1本、bonsai λ0.0006 seed 1を始めた（W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8br70n3x)）。
 
 ## 結果
 
@@ -128,7 +140,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.geo_dict_norm` が自動生成。開発用の3シーン × 3レート × 2 seed）
 
-BD-rate（runの数：GDN seed 0：9/9、GDN seed 1：3/9、GM seed 0：9/9、GM seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、O3 seed 0：9/9、O3 seed 1：9/9）：
+BD-rate（runの数：GDN seed 0：9/9、GDN seed 1：8/9、GM seed 0：9/9、GM seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、O3 seed 0：9/9、O3 seed 1：9/9）：
 
 | 比較 | seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | 判定 |
 |---|---|---|---|---|
@@ -172,14 +184,14 @@ BD-rate（runの数：GDN seed 0：9/9、GDN seed 1：3/9、GM seed 0：9/9、GM
 
 | シーン | λ | O3：PSNR / MB | GM | GD | GDN | サイズ GDN/GM − 1 | ΔPSNR GDN − GM | GDNの辞書：実質の項目 / 最上位の割合 / 項のRMS比 |
 |---|---|---|---|---|---|---|---|---|
-| counter | 0.0006 | 29.859 / 5.577 | 29.930 / 5.558 | 29.856 / 5.559 | — | — | — | — |
+| counter | 0.0006 | 29.859 / 5.577 | 29.930 / 5.558 | 29.856 / 5.559 | 29.885 / 5.564 | +0.11% | -0.045 | 66.5 / 0.07 / 1.48 |
 | counter | 0.002 | 29.484 / 3.081 | 29.483 / 3.086 | 29.508 / 3.075 | 29.512 / 3.077 | -0.29% | +0.028 | 72.3 / 0.07 / 1.46 |
-| counter | 0.008 | 28.362 / 1.076 | 28.377 / 1.086 | 28.354 / 1.086 | — | — | — | — |
-| kitchen | 0.0006 | 31.647 / 5.993 | 31.643 / 5.987 | 31.624 / 5.997 | — | — | — | — |
+| counter | 0.008 | 28.362 / 1.076 | 28.377 / 1.086 | 28.354 / 1.086 | 28.336 / 1.089 | +0.27% | -0.041 | 74.2 / 0.07 / 1.48 |
+| kitchen | 0.0006 | 31.647 / 5.993 | 31.643 / 5.987 | 31.624 / 5.997 | 31.621 / 5.977 | -0.17% | -0.022 | 36.4 / 0.10 / 1.41 |
 | kitchen | 0.002 | 31.029 / 2.955 | 31.065 / 2.947 | 31.049 / 2.942 | 31.054 / 2.958 | +0.37% | -0.010 | 34.4 / 0.13 / 1.42 |
-| kitchen | 0.008 | 29.420 / 0.958 | 29.437 / 0.963 | 29.462 / 0.965 | — | — | — | — |
+| kitchen | 0.008 | 29.420 / 0.958 | 29.437 / 0.963 | 29.462 / 0.965 | 29.454 / 0.966 | +0.30% | +0.017 | 32.6 / 0.19 / 1.45 |
 | bonsai | 0.0006 | 33.034 / 4.873 | 33.002 / 4.909 | 33.030 / 4.896 | — | — | — | — |
 | bonsai | 0.002 | 32.303 / 2.512 | 32.288 / 2.508 | 32.349 / 2.511 | 32.249 / 2.520 | +0.49% | -0.039 | 57.3 / 0.09 / 1.50 |
-| bonsai | 0.008 | 30.539 / 0.958 | 30.507 / 0.962 | 30.538 / 0.964 | — | — | — | — |
+| bonsai | 0.008 | 30.539 / 0.958 | 30.507 / 0.962 | 30.538 / 0.964 | 30.501 / 0.962 | -0.08% | -0.005 | 49.3 / 0.11 / 1.37 |
 
 <!-- results:end -->
