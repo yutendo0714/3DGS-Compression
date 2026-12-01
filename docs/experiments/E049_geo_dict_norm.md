@@ -105,6 +105,11 @@
     - GDN vs GD：−0.034（SE 0.030）。BD-rate +7.04%、BD-PSNR −0.067 dB。
   - 03:15:56に、seed 1の1本目（counter λ0.002）を始めた（W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/udtyxu1n)）。seed 1は残り9本。
   - 03:14:41〜03:15:55、run間のprobe（1.5 GB）の間、e049の予約の残り（9.6 − 1.5 = 8.1 GB）が数えられ、E052は待った。12-01に直したgpuroom（[E052](E052_end_of_training.md)の経過）の通り。11-30には、ここでE052が入っていた。
+- 12-01 06:08、seed 1の1本目、counter λ0.002 seed 1が終わった（学習2.85時間。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/udtyxu1n)。台帳と`decode_check`が通った。記述）。
+  - 29.512 dB / 3.077 MB。辞書：実質の項目72.3、最上位の割合0.07、項のRMS比1.46（同じ点のseed 0は72.2・0.07・1.46）。
+  - 同じseed 1どうしの、同じサイズでの差：O3より+0.029 dB、GMより+0.031 dB、GDより+0.003 dB。Gとは、PSNR +0.012 dB、サイズ +0.06%（Gのseed 1のcounterの曲線が揃っていないので、サイズは換算していない）。
+  - 最後の剪定の後の量子化のスケールの落ちは−0.06（25,000→30,000回でPSNR +0.11 dB）。seed 0のこの点で起きた落ち（−0.37、−0.18 dB）は、seed 1では起きなかった。Gも同じで、seed 0は−0.42（−1.66 dB）、seed 1は−0.04（+0.08 dB）。
+  - 06:11に、kitchen λ0.002 seed 1を始めた（W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2dr15vri)）。seed 1は、走っている1本を含めて残り8本。run間のprobeの間、E052は待った。
 
 ## 結果
 
@@ -113,7 +118,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.geo_dict_norm` が自動生成。開発用の3シーン × 3レート × 2 seed）
 
-BD-rate（runの数：GDN seed 0：9/9、GDN seed 1：0/9、GM seed 0：9/9、GM seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、O3 seed 0：9/9、O3 seed 1：9/9）：
+BD-rate（runの数：GDN seed 0：9/9、GDN seed 1：1/9、GM seed 0：9/9、GM seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、O3 seed 0：9/9、O3 seed 1：9/9）：
 
 | 比較 | seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | 判定 |
 |---|---|---|---|---|
@@ -158,7 +163,7 @@ BD-rate（runの数：GDN seed 0：9/9、GDN seed 1：0/9、GM seed 0：9/9、GM
 | シーン | λ | O3：PSNR / MB | GM | GD | GDN | サイズ GDN/GM − 1 | ΔPSNR GDN − GM | GDNの辞書：実質の項目 / 最上位の割合 / 項のRMS比 |
 |---|---|---|---|---|---|---|---|---|
 | counter | 0.0006 | 29.859 / 5.577 | 29.930 / 5.558 | 29.856 / 5.559 | — | — | — | — |
-| counter | 0.002 | 29.484 / 3.081 | 29.483 / 3.086 | 29.508 / 3.075 | — | — | — | — |
+| counter | 0.002 | 29.484 / 3.081 | 29.483 / 3.086 | 29.508 / 3.075 | 29.512 / 3.077 | -0.29% | +0.028 | 72.3 / 0.07 / 1.46 |
 | counter | 0.008 | 28.362 / 1.076 | 28.377 / 1.086 | 28.354 / 1.086 | — | — | — | — |
 | kitchen | 0.0006 | 31.647 / 5.993 | 31.643 / 5.987 | 31.624 / 5.997 | — | — | — | — |
 | kitchen | 0.002 | 31.029 / 2.955 | 31.065 / 2.947 | 31.049 / 2.942 | — | — | — | — |
