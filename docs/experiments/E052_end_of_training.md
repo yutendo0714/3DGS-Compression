@@ -121,6 +121,18 @@
 - 22:00、キューを始めた（tmux `e052`）。
   - 21:59の1回目は、スクリプトに実行の権限がなく、すぐに止まった。権限を付けて（コミット a232096）、入れ直した。
   - e052は、最初のrun（C、counter λ0.002、出発点のseed 0）のために7.8 GBを求めて待っている。GとE049が16.6 GBを持っていて、予算は21.5 GB。どちらかのキューが終わってから入る。
+- 12-01 00:46、最初の出発点（counter λ0.002 seed 0）の4本を記録した（この間、この作業のセッションが切れていて、記録していなかった。記述。判定は72本が揃ってから）。
+  - 4本は、11-30 01:27、12:46、18:34、21:04に、E049のキューがrunの間に回すprobe（1.5 GB）のあいだの空きに入った。1本は約11分。
+    - gpuroomの規則では、probeのあいだのE049の取り分はprobeの1.5 GBになる。なので、順番が後ろのE052が入れる（E047の経過に書いた「同じ穴」）。
+    - E049の次のrunは、そのたびに8〜13分待った（計約33分）。GPUの上限（21.5 GB）は超えていない。
+  - 結果（PSNR / MB。W&B：C [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rl8ki6ec)、A [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2v9e0dn8)、C′ [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/quqhq1lw)、A′ [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/a6ueide7)）：
+    - 出発点（O3）29.412 / 3.110、C 29.396 / 3.125、A 29.806 / 3.161、C′ 29.352 / 3.116、A′ 29.796 / 3.159。どれも台帳と`decode_check`が通った。
+    - 同じサイズでの差：A − C +0.397 dB、C′ − C −0.041 dB、A′ − A −0.009 dB。
+  - 評価の推移（250回ごと）：
+    - Cは、29.29〜29.47 dBのあいだを上下し、向きはない（直線を引いた残りのSD 0.058 dB）。
+    - Aは、30,250回の29.57から31,750回の29.81まで単調に上がり、その後は29.80〜29.81にとどまる。
+    - SSIM（0.9015 → 0.9062）とLPIPS（0.2189 → 0.2142）も、Aでだけ良くなった。
+  - 読むときの注意：1つの出発点だけである。H52-NとH52-Gは、事前登録のとおり、72本が揃ってから判定する。
 
 ## 結論
 
@@ -129,7 +141,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.end_of_training` が自動生成。O3の18本から2,500回続けた72 run）
 
-判定（runの数：C 0/18、A 0/18、C′ 0/18、A′ 0/18）：
+判定（runの数：C 1/18、A 1/18、C′ 1/18、A′ 1/18）：
 
 - 判定は、72 runが揃ってから。
 
@@ -158,7 +170,7 @@
 | シーン | λ | seed | O3（出発点） | C | A | C′ | A′ | A − C | C′ − C | A′ − A | W&B（C · A · C′ · A′） |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | counter | 0.0006 | 0 | 29.834 / 5.580 | — | — | — | — | — | — | — | — · — · — · — |
-| counter | 0.002 | 0 | 29.412 / 3.110 | — | — | — | — | — | — | — | — · — · — · — |
+| counter | 0.002 | 0 | 29.412 / 3.110 | 29.396 / 3.125 | 29.806 / 3.161 | 29.352 / 3.116 | 29.796 / 3.159 | +0.397 | -0.041 | -0.009 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rl8ki6ec) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2v9e0dn8) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/quqhq1lw) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/a6ueide7) |
 | counter | 0.008 | 0 | 27.766 / 1.092 | — | — | — | — | — | — | — | — · — · — · — |
 | kitchen | 0.0006 | 0 | 31.788 / 5.985 | — | — | — | — | — | — | — | — · — · — · — |
 | kitchen | 0.002 | 0 | 31.180 / 2.955 | — | — | — | — | — | — | — | — · — · — · — |
@@ -181,7 +193,7 @@
 | シーン | λ | seed | C：評価の数 / 残りのSD | C：最初 → 最後 dB | A：評価の数 / 残りのSD | A：最初 → 最後 dB |
 |---|---|---|---|---|---|---|
 | counter | 0.0006 | 0 | 0 / — | — | 0 / — | — |
-| counter | 0.002 | 0 | 0 / — | — | 0 / — | — |
+| counter | 0.002 | 0 | 10 / 0.058 | 29.274 → 29.396 | 10 / 0.046 | 29.589 → 29.806 |
 | counter | 0.008 | 0 | 0 / — | — | 0 / — | — |
 | kitchen | 0.0006 | 0 | 0 / — | — | 0 / — | — |
 | kitchen | 0.002 | 0 | 0 / — | — | 0 / — | — |
@@ -199,8 +211,8 @@
 | bonsai | 0.002 | 1 | 0 / — | — | 0 / — | — |
 | bonsai | 0.008 | 1 | 0 / — | — | 0 / — | — |
 
-- C：—
-- A：—
+- Cの残りのSDの中央値：0.058 dB（1本）
+- Aの残りのSDの中央値：0.046 dB（1本）
 
 streamごとのバイトの差（18の出発点の平均、KB）：
 
