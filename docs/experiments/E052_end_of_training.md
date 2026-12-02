@@ -157,6 +157,9 @@
 - 12-02 01:22、seed 1の最初の出発点（counter λ0.002）の4本が揃った（01:19。C [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/j42vv0ip)・A [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/85yhp2n5)・C′ [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/n2tqvxmh)・A′ [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/v8a7jdc6)。どれも台帳と`decode_check`が通った。記述）。
   - A − C +0.257 dB、C′ − C −0.170 dB、A′ − A +0.007 dB。seed 0と同じ向きである。
   - 40本が終わり、残りは32本。
+- 12-02 02:21、seed 1のkitchen λ0.002の4本が揃った（02:18。C [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2h5ofj1p)・A [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/srk8ud3b)・C′ [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/q0n8kdpj)・A′ [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zut8z2oa)。どれも台帳と`decode_check`が通った。記述）。
+  - A − C +0.401 dB、C′ − C −0.005 dB、A′ − A −0.027 dB。
+  - 44本が終わり、残りは28本。02:18から、E037のrunが横で回る。
 
 ## 結論
 

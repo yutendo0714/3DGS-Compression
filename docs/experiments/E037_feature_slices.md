@@ -68,6 +68,7 @@
 - 03:11、GPUの順番を決めた（[`configs/gpu_order.txt`](../../configs/gpu_order.txt)、`gsclab.gpuroom`が守る）：E033 → E042 → E041 → E037 → E039。E037の本番のrunは、先のキューが空きを待っていないときに始まる。
 
 - 2026-11-29 16:48、GPUの順番を、E049の後、E046・E048の前に移した（[`configs/gpu_order.txt`](../../configs/gpu_order.txt)。共有の確率モデルの得は、送らずに済む確率モデル（39 KB、ファイルの0.7〜4%）の分だけで、合い方が完全でもBD-rateで約−2%（約+0.02 dB）が上限。E050では合い方はシーンごとのものより悪かった。E037・E049は文脈の情報を足す形で、E034が見た余地の一番大きい側にある。[研究ログ](../research_log/2026-11-29_geo_context_verdict.md)）。試運転は11-23に通っているので、キューはOS・OSDのrunから始める。判定基準は変えていない。
+- 2026-12-02 02:21、本番の最初のrun（OS counter λ0.002 seed 0）を、02:18:53に始めた（7.8 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rgowqxt7)）。E049のキューが02:16に終わって空いた枠に、GPUの順番どおり入った。学習の手順（codec30k）は、比べる系と同じで、事前登録のままである。
 
 ## 結果
 
