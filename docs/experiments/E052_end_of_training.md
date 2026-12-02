@@ -149,6 +149,11 @@
     - C′ − C：8点で−0.317〜+0.068 dB。
     - 学習率を下げた2本はほぼ同じ所に着き、下げなかった2本は大きく離れることがある。
   - 残りは38本（seed 1の出発点の36本と、bonsai λ0.0006 seed 0のC′・A′）。この速さなら、12-02の08:00〜10:00ごろに揃う。
+- 12-02 00:25、seed 0の出発点9点の36本が揃った（最後のbonsai λ0.0006は00:22。C [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0f1qvvso)・A [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3benhu10)・C′ [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o39i1g19)・A′ [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/729y4kul)。どれも台帳と`decode_check`が通った。記述）。
+  - bonsai λ0.0006 seed 0：A − C +0.775 dB、C′ − C −0.170 dB、A′ − A −0.019 dB。
+  - seed 0の9点で、視点の順だけが違う2本の差のRMS：Aどうし0.019 dB、Cどうし0.142 dB。
+  - A − Cは、9点すべてで正（+0.118〜+0.775 dB、平均+0.412 dB）。
+  - 続けて、seed 1の出発点の36本に入った。
 
 ## 結論
 
@@ -157,7 +162,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.end_of_training` が自動生成。O3の18本から2,500回続けた72 run）
 
-判定（runの数：C 9/18、A 9/18、C′ 8/18、A′ 8/18）：
+判定（runの数：C 9/18、A 9/18、C′ 9/18、A′ 9/18）：
 
 - 判定は、72 runが揃ってから。
 
@@ -191,7 +196,7 @@
 | kitchen | 0.0006 | 0 | 31.788 / 5.985 | 31.699 / 5.999 | 32.202 / 6.121 | 31.718 / 6.039 | 32.196 / 6.123 | +0.485 | +0.014 | -0.006 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mu8i5stj) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/p5i3te2i) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/q2so8ezk) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wzqt1iyb) |
 | kitchen | 0.002 | 0 | 31.180 / 2.955 | 31.156 / 2.956 | 31.550 / 3.011 | 31.219 / 2.967 | 31.532 / 3.009 | +0.370 | +0.059 | -0.017 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/629p14ky) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wz1hm2me) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/enh3140u) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/lkpi1p9k) |
 | kitchen | 0.008 | 0 | 29.370 / 0.978 | 29.370 / 0.974 | 29.634 / 0.982 | 29.438 / 0.975 | 29.623 / 0.979 | +0.251 | +0.068 | -0.006 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/henar03s) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0cqbs4zk) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5s5h7yqc) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/d3e54ino) |
-| bonsai | 0.0006 | 0 | 33.015 / 4.875 | 32.927 / 4.881 | 33.724 / 4.990 | — | — | +0.775 | — | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0f1qvvso) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3benhu10) · — · — |
+| bonsai | 0.0006 | 0 | 33.015 / 4.875 | 32.927 / 4.881 | 33.724 / 4.990 | 32.752 / 4.860 | 33.705 / 4.992 | +0.775 | -0.170 | -0.019 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0f1qvvso) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3benhu10) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o39i1g19) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/729y4kul) |
 | bonsai | 0.002 | 0 | 32.349 / 2.509 | 32.343 / 2.502 | 32.930 / 2.559 | 32.143 / 2.502 | 32.912 / 2.556 | +0.554 | -0.200 | -0.017 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7oywjtk5) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/91yk517a) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/dfn1q9t7) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6b8miqkn) |
 | bonsai | 0.008 | 0 | 30.413 / 0.950 | 30.481 / 0.951 | 30.868 / 0.962 | 30.423 / 0.950 | 30.857 / 0.963 | +0.363 | -0.056 | -0.013 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/phfavhxj) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/frdrsrpo) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1cgomczu) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/i4c58fhx) |
 | counter | 0.0006 | 1 | 29.859 / 5.577 | — | — | — | — | — | — | — | — · — · — · — |
