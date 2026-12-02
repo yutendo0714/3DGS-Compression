@@ -160,6 +160,9 @@
 - 12-02 02:21、seed 1のkitchen λ0.002の4本が揃った（02:18。C [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2h5ofj1p)・A [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/srk8ud3b)・C′ [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/q0n8kdpj)・A′ [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zut8z2oa)。どれも台帳と`decode_check`が通った。記述）。
   - A − C +0.401 dB、C′ − C −0.005 dB、A′ − A −0.027 dB。
   - 44本が終わり、残りは28本。02:18から、E037のrunが横で回る。
+- 12-02 03:15、seed 1のbonsai λ0.002の4本が揃った（03:13。C [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/yxuhd9bj)・A [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/lmdqqmw4)・C′ [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fuf62q16)・A′ [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7ssl0u3u)。どれも台帳と`decode_check`が通った。記述）。
+  - A − C +0.622 dB、C′ − C +0.065 dB、A′ − A −0.022 dB。
+  - 48本が終わり、残りは24本。
 
 ## 結論
 
@@ -168,7 +171,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.end_of_training` が自動生成。O3の18本から2,500回続けた72 run）
 
-判定（runの数：C 11/18、A 11/18、C′ 11/18、A′ 11/18）：
+判定（runの数：C 12/18、A 12/18、C′ 12/18、A′ 12/18）：
 
 - 判定は、72 runが揃ってから。
 
@@ -212,7 +215,7 @@
 | kitchen | 0.002 | 1 | 31.029 / 2.955 | 31.090 / 2.956 | 31.507 / 2.997 | 31.082 / 2.946 | 31.484 / 3.008 | +0.401 | -0.005 | -0.027 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2h5ofj1p) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/srk8ud3b) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/q0n8kdpj) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zut8z2oa) |
 | kitchen | 0.008 | 1 | 29.420 / 0.958 | — | — | — | — | — | — | — | — · — · — · — |
 | bonsai | 0.0006 | 1 | 33.034 / 4.873 | — | — | — | — | — | — | — | — · — · — · — |
-| bonsai | 0.002 | 1 | 32.303 / 2.512 | — | — | — | — | — | — | — | — · — · — · — |
+| bonsai | 0.002 | 1 | 32.303 / 2.512 | 32.301 / 2.521 | 32.943 / 2.556 | 32.361 / 2.512 | 32.921 / 2.555 | +0.622 | +0.065 | -0.022 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/yxuhd9bj) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/lmdqqmw4) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fuf62q16) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7ssl0u3u) |
 | bonsai | 0.008 | 1 | 30.539 / 0.958 | — | — | — | — | — | — | — | — · — · — · — |
 
 1本の中の揺れ（CとAの評価、30,250〜32,500回の10回を最後のサイズにそろえ、直線を引いた残りの標準偏差 dB）：
@@ -235,11 +238,11 @@
 | kitchen | 0.002 | 1 | 10 / 0.058 | 30.881 → 31.090 | 10 / 0.069 | 31.166 → 31.507 |
 | kitchen | 0.008 | 1 | 0 / — | — | 0 / — | — |
 | bonsai | 0.0006 | 1 | 0 / — | — | 0 / — | — |
-| bonsai | 0.002 | 1 | 0 / — | — | 0 / — | — |
+| bonsai | 0.002 | 1 | 10 / 0.076 | 32.190 → 32.301 | 10 / 0.082 | 32.537 → 32.943 |
 | bonsai | 0.008 | 1 | 0 / — | — | 0 / — | — |
 
-- Cの残りのSDの中央値：0.058 dB（11本）
-- Aの残りのSDの中央値：0.065 dB（11本）
+- Cの残りのSDの中央値：0.061 dB（12本）
+- Aの残りのSDの中央値：0.067 dB（12本）
 
 streamごとのバイトの差（18の出発点の平均、KB）：
 
