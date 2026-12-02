@@ -73,18 +73,22 @@
   - 29.494 dB / 3.057 MB。同じseed 0どうしの、同じサイズでの差：O3より+0.101 dB（PSNR +0.081 dB、サイズ −1.72%）、O0より+0.074 dB、[E047](E047_geo_context.md)のGDより+0.031 dB。
   - O3とのstreamの差：特徴 −43.6 KB、latent −15.3 KB、確率モデル +2.2 KB（スライスのhead）、合計 −53.5 KB。最後の剪定の後の量子化のスケールの落ちは−0.02（25,000→30,000回でPSNR +0.15 dB）。
   - 04:08に、OSD counter λ0.002 seed 0を始めた（7.8 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/q8hxholk)）。
+- 12-02 06:33、OSD counter λ0.002 seed 0が06:26に終わった（学習2.27時間。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/q8hxholk)。台帳と`decode_check`が通った。記述）。
+  - 29.471 dB / 3.052 MB。同じseed 0どうしの、同じサイズでの差：OSより−0.021 dB（PSNR −0.023 dB、サイズ −0.16%）、O3より+0.081 dB、O0より+0.053 dB、ODより+0.014 dB、GDより+0.010 dB。
+  - OSとのstreamの差：特徴 −7.7 KB、確率モデル +5.6 KB（シーンごとに送る辞書とそのブロック）、latent +1.7 KB、合計 −5.0 KB。復号済みのスライスで引く辞書は、特徴を少し減らしたが、辞書を送る分でほぼ相殺された（1点だけ）。
+  - 06:28に、OS kitchen λ0.002 seed 0を始めた（9.0 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pm8kt3jy)）。
 
 ## 結果
 
 （揃ってから）
 
 <!-- results:start -->
-### 集計（`python -m gsclab.analysis.feature_slices` が自動生成。開発用の3シーン、seed 0。O3 9/9、OD 9/9、OS 1/9、OSD 0/9）
+### 集計（`python -m gsclab.analysis.feature_slices` が自動生成。開発用の3シーン、seed 0。O3 9/9、OD 9/9、OS 1/9、OSD 1/9）
 
 | シーン | λ | O3：PSNR / MB | OD | OS | OSD | streamの差 OS − O3（特徴 / offset / Gaussのスケール / latent / 確率モデル、KB） |
 |---|---|---|---|---|---|---|
 | counter | 0.0006 | 29.834 / 5.580 | 29.864 / 5.586 | — | — | — |
-| counter | 0.002 | 29.412 / 3.110 | 29.468 / 3.089 | 29.494 / 3.057 | — | -43.6 / +3.3 / -1.2 / -15.3 / +2.2 |
+| counter | 0.002 | 29.412 / 3.110 | 29.468 / 3.089 | 29.494 / 3.057 | 29.471 / 3.052 | -43.6 / +3.3 / -1.2 / -15.3 / +2.2 |
 | counter | 0.008 | 27.766 / 1.092 | 28.304 / 1.094 | — | — | — |
 | kitchen | 0.0006 | 31.788 / 5.985 | 31.678 / 6.025 | — | — | — |
 | kitchen | 0.002 | 31.180 / 2.955 | 31.167 / 2.962 | — | — | — |
