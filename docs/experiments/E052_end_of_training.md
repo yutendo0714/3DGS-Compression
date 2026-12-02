@@ -163,6 +163,9 @@
 - 12-02 03:15、seed 1のbonsai λ0.002の4本が揃った（03:13。C [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/yxuhd9bj)・A [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/lmdqqmw4)・C′ [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fuf62q16)・A′ [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7ssl0u3u)。どれも台帳と`decode_check`が通った。記述）。
   - A − C +0.622 dB、C′ − C +0.065 dB、A′ − A −0.022 dB。
   - 48本が終わり、残りは24本。
+- 12-02 04:06、seed 1のcounter λ0.008の4本が揃った（04:03。C [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/e9d53oj8)・A [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ch54amer)・C′ [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qk4fyxwn)・A′ [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bz6iu1xq)。どれも台帳と`decode_check`が通った。記述）。
+  - A − C +0.210 dB、C′ − C +0.002 dB、A′ − A +0.002 dB。
+  - 52本が終わり、残りは20本。
 
 ## 結論
 
@@ -171,7 +174,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.end_of_training` が自動生成。O3の18本から2,500回続けた72 run）
 
-判定（runの数：C 12/18、A 12/18、C′ 12/18、A′ 12/18）：
+判定（runの数：C 13/18、A 13/18、C′ 13/18、A′ 13/18）：
 
 - 判定は、72 runが揃ってから。
 
@@ -210,7 +213,7 @@
 | bonsai | 0.008 | 0 | 30.413 / 0.950 | 30.481 / 0.951 | 30.868 / 0.962 | 30.423 / 0.950 | 30.857 / 0.963 | +0.363 | -0.056 | -0.013 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/phfavhxj) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/frdrsrpo) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1cgomczu) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/i4c58fhx) |
 | counter | 0.0006 | 1 | 29.859 / 5.577 | — | — | — | — | — | — | — | — · — · — · — |
 | counter | 0.002 | 1 | 29.484 / 3.081 | 29.564 / 3.086 | 29.836 / 3.143 | 29.393 / 3.080 | 29.843 / 3.142 | +0.257 | -0.170 | +0.007 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/j42vv0ip) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/85yhp2n5) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/n2tqvxmh) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/v8a7jdc6) |
-| counter | 0.008 | 1 | 28.362 / 1.076 | — | — | — | — | — | — | — | — · — · — · — |
+| counter | 0.008 | 1 | 28.362 / 1.076 | 28.388 / 1.082 | 28.608 / 1.092 | 28.387 / 1.079 | 28.610 / 1.092 | +0.210 | +0.002 | +0.002 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/e9d53oj8) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ch54amer) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qk4fyxwn) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bz6iu1xq) |
 | kitchen | 0.0006 | 1 | 31.647 / 5.993 | — | — | — | — | — | — | — | — · — · — · — |
 | kitchen | 0.002 | 1 | 31.029 / 2.955 | 31.090 / 2.956 | 31.507 / 2.997 | 31.082 / 2.946 | 31.484 / 3.008 | +0.401 | -0.005 | -0.027 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2h5ofj1p) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/srk8ud3b) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/q0n8kdpj) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zut8z2oa) |
 | kitchen | 0.008 | 1 | 29.420 / 0.958 | — | — | — | — | — | — | — | — · — · — · — |
@@ -233,7 +236,7 @@
 | bonsai | 0.008 | 0 | 10 / 0.040 | 30.486 → 30.481 | 10 / 0.045 | 30.647 → 30.868 |
 | counter | 0.0006 | 1 | 0 / — | — | 0 / — | — |
 | counter | 0.002 | 1 | 10 / 0.023 | 29.509 → 29.564 | 10 / 0.039 | 29.641 → 29.836 |
-| counter | 0.008 | 1 | 0 / — | — | 0 / — | — |
+| counter | 0.008 | 1 | 10 / 0.027 | 28.378 → 28.388 | 10 / 0.029 | 28.452 → 28.608 |
 | kitchen | 0.0006 | 1 | 0 / — | — | 0 / — | — |
 | kitchen | 0.002 | 1 | 10 / 0.058 | 30.881 → 31.090 | 10 / 0.069 | 31.166 → 31.507 |
 | kitchen | 0.008 | 1 | 0 / — | — | 0 / — | — |
@@ -241,8 +244,8 @@
 | bonsai | 0.002 | 1 | 10 / 0.076 | 32.190 → 32.301 | 10 / 0.082 | 32.537 → 32.943 |
 | bonsai | 0.008 | 1 | 0 / — | — | 0 / — | — |
 
-- Cの残りのSDの中央値：0.061 dB（12本）
-- Aの残りのSDの中央値：0.067 dB（12本）
+- Cの残りのSDの中央値：0.058 dB（13本）
+- Aの残りのSDの中央値：0.065 dB（13本）
 
 streamごとのバイトの差（18の出発点の平均、KB）：
 
