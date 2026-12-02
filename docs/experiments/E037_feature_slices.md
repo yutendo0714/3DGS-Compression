@@ -69,25 +69,33 @@
 
 - 2026-11-29 16:48、GPUの順番を、E049の後、E046・E048の前に移した（[`configs/gpu_order.txt`](../../configs/gpu_order.txt)。共有の確率モデルの得は、送らずに済む確率モデル（39 KB、ファイルの0.7〜4%）の分だけで、合い方が完全でもBD-rateで約−2%（約+0.02 dB）が上限。E050では合い方はシーンごとのものより悪かった。E037・E049は文脈の情報を足す形で、E034が見た余地の一番大きい側にある。[研究ログ](../research_log/2026-11-29_geo_context_verdict.md)）。試運転は11-23に通っているので、キューはOS・OSDのrunから始める。判定基準は変えていない。
 - 2026-12-02 02:21、本番の最初のrun（OS counter λ0.002 seed 0）を、02:18:53に始めた（7.8 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rgowqxt7)）。E049のキューが02:16に終わって空いた枠に、GPUの順番どおり入った。学習の手順（codec30k）は、比べる系と同じで、事前登録のままである。
+- 12-02 04:13、OS counter λ0.002 seed 0が04:07に終わった（学習1.72時間。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rgowqxt7)。台帳と`decode_check`が通った。記述。判定は18本ずつが揃ってから）。
+  - 29.494 dB / 3.057 MB。同じseed 0どうしの、同じサイズでの差：O3より+0.101 dB（PSNR +0.081 dB、サイズ −1.72%）、O0より+0.074 dB、[E047](E047_geo_context.md)のGDより+0.031 dB。
+  - O3とのstreamの差：特徴 −43.6 KB、latent −15.3 KB、確率モデル +2.2 KB（スライスのhead）、合計 −53.5 KB。最後の剪定の後の量子化のスケールの落ちは−0.02（25,000→30,000回でPSNR +0.15 dB）。
+  - 04:08に、OSD counter λ0.002 seed 0を始めた（7.8 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/q8hxholk)）。
 
 ## 結果
 
 （揃ってから）
 
 <!-- results:start -->
-### 集計（`python -m gsclab.analysis.feature_slices` が自動生成。開発用の3シーン、seed 0。O3 9/9、OD 0/9、OS 0/9、OSD 0/9）
+### 集計（`python -m gsclab.analysis.feature_slices` が自動生成。開発用の3シーン、seed 0。O3 9/9、OD 9/9、OS 1/9、OSD 0/9）
 
 | シーン | λ | O3：PSNR / MB | OD | OS | OSD | streamの差 OS − O3（特徴 / offset / Gaussのスケール / latent / 確率モデル、KB） |
 |---|---|---|---|---|---|---|
-| counter | 0.0006 | 29.834 / 5.580 | — | — | — | — |
-| counter | 0.002 | 29.412 / 3.110 | — | — | — | — |
-| counter | 0.008 | 27.766 / 1.092 | — | — | — | — |
-| kitchen | 0.0006 | 31.788 / 5.985 | — | — | — | — |
-| kitchen | 0.002 | 31.180 / 2.955 | — | — | — | — |
-| kitchen | 0.008 | 29.370 / 0.978 | — | — | — | — |
-| bonsai | 0.0006 | 33.015 / 4.875 | — | — | — | — |
-| bonsai | 0.002 | 32.349 / 2.509 | — | — | — | — |
-| bonsai | 0.008 | 30.413 / 0.950 | — | — | — | — |
+| counter | 0.0006 | 29.834 / 5.580 | 29.864 / 5.586 | — | — | — |
+| counter | 0.002 | 29.412 / 3.110 | 29.468 / 3.089 | 29.494 / 3.057 | — | -43.6 / +3.3 / -1.2 / -15.3 / +2.2 |
+| counter | 0.008 | 27.766 / 1.092 | 28.304 / 1.094 | — | — | — |
+| kitchen | 0.0006 | 31.788 / 5.985 | 31.678 / 6.025 | — | — | — |
+| kitchen | 0.002 | 31.180 / 2.955 | 31.167 / 2.962 | — | — | — |
+| kitchen | 0.008 | 29.370 / 0.978 | 29.458 / 0.972 | — | — | — |
+| bonsai | 0.0006 | 33.015 / 4.875 | 32.966 / 4.878 | — | — | — |
+| bonsai | 0.002 | 32.349 / 2.509 | 32.326 / 2.526 | — | — | — |
+| bonsai | 0.008 | 30.413 / 0.950 | 30.490 / 0.959 | — | — | — |
+
+| 比較（3シーンの平均曲線） | PSNR | SSIM | LPIPS |
+|---|---|---|---|
+| OD vs O3 | -3.30% | -3.11% | -2.35% |
 
 - H37-S（OS vs O3）：両方の9 runが揃ってから（事前規則）
 - H37-D（OSD vs OS）：両方の9 runが揃ってから（事前規則）
