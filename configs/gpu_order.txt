@@ -44,6 +44,9 @@
 # rate annealed to 1/100, read again outside their verdicts) goes after E043 part c and before E051. Its jobs are short
 # (about 15 min), and the noise and the dictionary pairs' differences after the anneal are wanted before E051's, E046's
 # and E048's comparisons are read.
+# 2026-12-03 11:33: E055 (the representations the transfer probe needs: counter, kitchen, bonsai with Scaffold-GS
+# learnt again with seed 1 and O3 from it; O3 on twelve DL3DV scenes; about 40 h) goes after E053 and before E051:
+# where shared knowledge stops transferring decides the form in which the shared-part experiments go on.
 e033
 e041
 e045
@@ -57,6 +60,7 @@ e052
 e037
 e043c
 e053
+e055
 e051a
 e051b
 e046a
