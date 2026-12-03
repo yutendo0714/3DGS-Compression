@@ -40,6 +40,10 @@
 # to 1/100, each twice with two view orders: how much of a point's noise the end of training makes, and whether a
 # final anneal cuts it) goes after E049 and before E037. Its jobs are short (about 15-25 min), and if the anneal cuts
 # the noise, E037's, E043 part c's and E051's comparisons can be read again with it (outside their verdicts).
+# 2026-12-03 09:15: E053 (E052's branch (i): every new-theme arm's runs continued 2,500 iterations with every learning
+# rate annealed to 1/100, read again outside their verdicts) goes after E043 part c and before E051. Its jobs are short
+# (about 15 min), and the noise and the dictionary pairs' differences after the anneal are wanted before E051's, E046's
+# and E048's comparisons are read.
 e033
 e041
 e045
@@ -52,6 +56,7 @@ e049
 e052
 e037
 e043c
+e053
 e051a
 e051b
 e046a

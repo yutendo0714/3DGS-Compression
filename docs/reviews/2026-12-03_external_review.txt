@@ -1,0 +1,518 @@
+3D Gaussian Splatting Compression × DCAE
+研究レビュー・仮説・次期実験計画（共有用）
+2026-12-03 / UTF-8
+
+対象リポジトリ： https://github.com/yutendo0714/3DGS-Compression
+レビュー対象のmain commit：780d7eb11d42f7d4e82b868f725e492530de53cb
+https://github.com/yutendo0714/3DGS-Compression/commit/780d7eb11d42f7d4e82b868f725e492530de53cb
+
+本資料は、研究者・共同研究者・研究実装を担当するAI等への引き継ぎを想定した、ChatGPTによる研究相談の整理である。GLICを利用した点群圧縮の別研究とは無関係である。既存実験の記録、そこからの解釈、新しい仮説、提案する実験を区別する。記載された新規実験は未実施であり、リポジトリやGPUキューを変更したわけではない。
+
+================================================================
+0. Executive summary：研究の方向性
+================================================================
+
+研究の発端は、Learned Image CompressionのDCAE（CVPR 2025）で用いられる、自然画像の典型的な構造・テクスチャをLearnable Dictionaryとして学び、エントロピーモデルの確率推定に活用する考え方を3DGS圧縮に移植できないかという問いである。
+
+現時点の重要な結論：
+・辞書の利用率やcollapseの解消それ自体を目標にしてはいけない。E049では辞書が多くの項目を安定して使っても、辞書なしを上回らなかった。
+・COSA-GSは既にRD学習で属性と確率モデルを共適応させており、固定済みの表現に辞書を後付けする利得は小さい。
+・DCAEとCOSAの根本的な違いは、画像間で共有する分析・合成変換があるか、シーンごとに潜在特徴と描画器が独立最適化されるかである。
+・固定共有priorが劣る原因は、辞書の容量不足だけではなく、潜在座標系、レート条件、シーン固有分布との不一致、最適化経路の違いかもしれない。
+・辞書とanchor latentの間でビットが移動する。feature streamだけでなく、全streamの正味の符号量と歪みを見る必要がある。
+・E052に見られた学習終盤の不安定性は、辞書の小さな効果よりはるかに大きい。まず基準となる学習方法を安定させ、公平な比較を作る。
+
+主たる研究の問いを次のように置き換える。
+「3DGSの条件付き確率推定に必要な情報のうち、異なるシーンから事前学習できる知識は何か。対象シーン固有の情報として実際に符号化しなければならないものは何か。その境界をどう効率的に利用できるか。」
+
+辞書はこの問いを解くための手段であり、目的ではない。
+
+推奨する主軸：
+  A. シーン固有の潜在座標に依存しない、描画機能（Function Space）または物理量による因果的なQuery。
+  B. 共有辞書とanchor latentの情報配分を直接評価し、共通知識で説明できる部分と固有情報を分離する。
+  C. 確率分布の補正・専門家として辞書を利用し、必要ならscene-specific priorで補う。
+これらを低コストな診断でふるいにかけ、正味のRD改善を期待できるものだけフル学習する。FCGS等のfeed-forward codecも、共通潜在空間の仮説を検証する別系統の対照として有望。
+
+================================================================
+1. 現在の研究資産と実験結果（確認済み記録）
+================================================================
+
+COSA-GSを基盤にOrbit-GS、ReCo-GS、SetCOSAを検討した後、E033以降でDCAE型の共有辞書を主題として検証している。
+主要な比較基準はO3（Orbit-T：学習する回転＋チャネル別量子化ステップ）、O0（公式COSA float）。主指標は実bitstreamとPSNR・SSIM・LPIPS。開発シーンはcounter、kitchen、bonsai、レートはlambda = 0.0006, 0.002, 0.008。既存の公式int版も最終比較の対象となる。
+
+以下の数値は上記commitの実験ノート・研究ログから採用した。BD-rateは負が良く、節約率は正が良い。数値の母集団や基準を混同しないこと。
+
+[E033：OD / scene-specific dictionary]
+- COSAの24ch融合文脈cに、64項目×16次元の辞書とcross-attentionを追加。約6 KBをシーンごとに送る。anchor latentのpriorは変更しない。
+- seed 0の3シーン平均曲線でO3比PSNR BD-rate -3.30%、SSIM -3.11%、LPIPS -2.35%。ただしcounterの低レートのO3が学習終盤に崩れた影響を受ける。
+- latentの有効チャネルが減った例ではfeatureが35.7〜48.5 KB増え、増えた例ではfeatureが減る。相関は観測されたが、辞書がlatentのcollapseを引き起こしたとまでは断定できない。
+- 例：bonsai lambda 0.0006ではlatent +50.0 KB、feature -48.4 KB。片方のstreamの節約は総利得ではない。
+
+[E034：Context headroom / 学習済み属性固定]
+V0を基準としたファイル全体の節約率（9 run平均、追加モデルの伝送費用を引く前）：
+  チャネル自己回帰 V5           +0.52%
+  複数Contextの併用 V7          +0.51%（V5は含まない）
+  大容量MLP V1                 +0.36%
+  近傍文脈 V3                  +0.35%
+  2パス V4                     +0.35%
+  既復号stream等 V2            +0.28%
+  辞書 V6                      +0.05%
+  同程度のMLP V6c              +0.12%
+  COSAのB0とV0の差             -0.36%（V0の再fitの方が安い）
+- 後付けの文脈や辞書には大きな利得が見えていない。
+- これは固定表現と当該学習予算での結果であり、RD共適応後の厳密な利得上限ではない。
+
+[E035：共有Renderer]
+- DL3DV 8シーンで描画MLPを共有学習。S128固定で、個別Rendererに対する平均PSNR差 -0.109 dB（事前基準 -0.10 dBをわずかに満たさず）。S32は -0.147 dB。
+- ランダム固定MLPより学習済み共有MLPは大きく改善。汎用的な描画知識は学べるが、完全共有の画質損失を無視できない。
+- E038、E042、E044は、符号化段階、FiLM等のscene-specific補正を含む候補。
+
+[E036：共有分布表]
+- 他シーンから学んだスケール段ごとの分布表は全体 +0.01%の節約に留まる。対象シーン自身の表でも +0.02%。
+- featureのビットの91%、latentの100%を表で評価できた一方、offsetは11%、position scalingは14%、Gaussian scalingは47%。物理属性の裾や大きいsigmaの領域まで否定したわけではない。
+- 固定分布の置換だけを次の主実験にする理由は弱い。条件付き分布と共適応は別仮説として残る。
+
+[E037：feature slices / OS・OSD]
+- 32ch featureを8chずつ4群に分け、既復号のsliceとcで次のsliceの平均・scaleを予測。
+- OSDでは64×8の辞書を使用し、約5.6 KB追加。OS/OSDの対照で辞書と自己回帰の効果を切り分ける。
+- 確認した記録では未完了。DCAEの因果的Queryに最も直接対応するため優先度が高い。
+
+[E041・E045・E043：共有prior＋辞書 PD、共有priorのみ P]
+- DL3DV 6シーンで共有priorを学び固定。Orbit-Lを使用し、COSAの確率モデル39,008 Bのうち37,120 Bを送らない。辞書は128×32。
+- PD vs O3：2 seed平均曲線 PSNR BD-rate +5.40%、SSIM +5.39%、LPIPS +6.19%（悪化）。
+- PD vs P：seed 0 -2.58%、seed 1 +6.54%、2 seed平均曲線 +0.38%（PSNR）。辞書の効果は再現していない。
+- PDの損失は主にfeature stream。共有priorがシーンの分布に直接合わせられない可能性。
+- PD/PとO3ではOrbit-L/Tも異なるため、この比較だけで共有priorや辞書の因果効果は断定できない。
+
+[E046：6→24シーンの事前学習]
+- 事前学習データ増加の候補。各シーンを1レートで学ぶ。6→24にすると共有モデル更新回数も4倍になる。
+- データ多様性と総更新回数の効果を分離する追加対照が必要。確認時点で最終判定なし。
+
+[E047：共有geometry encoder GD / GM / G]
+- GD（共有geometry encoder＋辞書）vs O3：2 seed平均曲線 PSNR BD-rate -3.73%、SSIM -3.28%、LPIPS -3.03%。
+- GM（辞書なし）vs O3：PSNR -0.89%、SSIM -2.67%、LPIPS -2.66%。
+- GD vs GM：PSNR -2.86%だが、GDの辞書は実質1項目に完全collapse。共有encoderの事前学習重みも異なるので辞書の効果とは読めない。
+- GD vs O3の18点の同サイズ換算PSNR差は +0.052 ± 0.032 dB。崩れたO3の1点を除いた記述では +0.022 ± 0.012 dB。外れ値除外は正式判定ではない。
+- G（シーンごとに学んで送るencoder）は1点の崩れで正式判定不成立。崩れた点を除く記述ではGD/GMと同程度であり、共有の直接的な利得は送信しない重み約3.8 KBの可能性。
+
+[E048：AD / A]
+- 辞書部分だけ固定・共有し、COSAのpriorは事前学習重みを初期値にシーンごとに学習して送る。辞書なしAが対照。共有priorの固定による不適応を緩和する。確認時点では最終判定なし。
+
+[E049：正規化されたgeometry dictionary GDN]
+- 128項目のうち開発シーンで実質32〜74項目を使用。最上位項目の重み0.07〜0.19、同一点のseed間の利用分布の重なり0.99。
+- GDN vs O3：PSNR BD-rate +1.08%、SSIM +0.42%、LPIPS +0.12%。
+- GDN vs GM：PSNR +2.02%、SSIM +3.20%、LPIPS +2.87%。合計stream差 +0.09%。同サイズ換算PSNRは -0.016 ± 0.016 dB、崩れた1点を除いた記述では -0.002 ± 0.009 dB。
+- 重要：collapse対策をしても辞書なしを超えなかった。辞書の利用率は圧縮性能の代用指標にならない。
+
+[E050：共有priorの較正]
+- PDのanchorあたりfeature bits増加（O3比、seed 0の3シーン平均）：lambda 0.0006 +7.0%、0.002 +11.1%、0.008 +22.6%。
+- チャネルごとの単純な較正は事前基準を満たさず。文脈依存headでの補正はPで基準を満たしPDでは満たさない。低ランク補正等を検討する根拠になるが、RD改善は未実証。
+
+[E051：事前学習seed]
+- 共有部品の事前学習seedの揺れを測る。現状の比較の多くは対象シーン最適化のseedのみを変更している。未完了。
+
+[E052：学習終盤のAnnealing]
+- O3の30K checkpointから同じ2,500 stepを追加。C：学習率一定、A：指数的に1/100まで下げる。optimizer状態を引き継ぎ、mask固定。各条件で追加学習の乱数も変える。
+- 12月2日研究ログのseed 0の9点：同サイズ換算 A-C 平均 +0.412 dB（全点正）。乱数差のRMSは C 0.142 dB、A 0.019 dB。
+- これは非常に大きな兆候だが、同commitでは全72 runの正式判定は未完了。E052の実験ファイルには12月2日ログより後の途中結果も含まれる。
+- Annealingによる改善を辞書の効果として数えない。全手法・公式基準にも同一の学習予算と終盤処理を適用し、30Kの既存判定と新しい安定化プロトコルの判定を分ける。
+- なお、乱数を変えると視点順だけでなく量子化ノイズも変化し得る。GPU非決定性も含まれる。
+
+================================================================
+2. DCAEをそのまま移植してもうまくいかない理由
+================================================================
+
+DCAE（Dictionary-based Cross Attention Entropy Model）は、画像圧縮の共有変換モデルにおいて、学習データから抽出された典型的な構造を辞書として保持し、hyperprior・既復号sliceに基づくQueryで参照して確率モデルを改善する。辞書は画像ごとに送らない。原論文の辞書は128項目×640次元。論文のアブレーションでは辞書追加によって約3.1 BD-rateポイントの改善が報告されている。これは特定の画像圧縮設定での結果であり、3DGSで同程度を保証しない。
+
+(1) 共通潜在空間とscene-specific gauge
+DCAEでは同一レートのcodec内で画像間にencoder/decoderを共有する。対してCOSAではシーンごとにfeatureとrendererを最適化する。
+  W f = (W T^{-1}) (T f)
+任意の可逆変換Tを描画MLPの第一層が吸収できる場合、描画の関数クラスは変わらない。量子化・RD損失・制約まで完全に不変という意味ではない。それでも各featureのチャネルに共通の意味があるとは限らず、辞書の検索空間と予測対象の座標系が両方ずれる。
+E041のOrbit-Lは共有priorへの線形適応、E035は共有rendererによってこの問題に対処している。だが、全てのfeatureやrendererを共通化する必要があるとは限らない。
+
+(2) 辞書は情報を無から追加するわけではない
+固定した共有辞書Dと復号済み文脈Cを考える。辞書の出力 d(C,D) は決定論的な関数である。
+  H(Y | C,D,d(C,D)) = H(Y | C,D)
+Dが対象シーンと独立に事前配備されている設定では、辞書の参照は既に復号側が得た文脈の新しい処理であり、新しい対象シーン固有の観測ではない。
+  E[-log2 q(Y|C)] = H(Y|C) + E_C[KL(p(Y|C)||q(Y|C))]
+固定表現では主な利得源は確率モデルの近似誤差・汎化誤差の低減である。RD共学習で表現や文脈そのものが変われば、エントロピーや歪みも変わり得る。
+従って辞書は「学習データに共通する構造を効率よく近似する帰納バイアス」として評価するべきである。十分な容量のMLPと同じ文脈を使う限り、辞書に理論上の自動的な優位性はない。
+
+(3) Queryの情報が不足・重複している
+DCAEにはhyperprior、既復号slice、空間集約がある。E049のgeometry-only queryは材質・照明・外観を識別できない。既存のgeometry encoderも同じ情報を読むため、辞書が実質的に非線形変換を増やしただけになっている可能性がある。
+
+(4) 既存codecが既に冗長性を吸収している
+E034・E036は固定表現の追加圧縮余地が小さいことを示す。大幅改善には、表現とpriorの共適応、side informationの情報配分変更、または別の符号化順序が必要かもしれない。
+
+(5) シーンとレートの交絡
+E041は6シーン×各1レート（1レートにつき2シーン）、lambdaの明示条件なし。レートごとにfeatureの分布とanchor数が違う。低レートで共有priorが悪化する原因は要検証。学習データ数、更新回数、レート分布の交絡を外す。
+重要な補足：DCAE原論文はlambdaごとに異なるモデルを学習している。単一辞書を全レートで使う現在のCOSA系は、この点でもDCAEと異なる。
+
+================================================================
+3. 新規仮説A：Function-space Dictionary Prior（主案）
+================================================================
+
+仮説：独立に最適化されたfeature自体はシーン間で比較できなくても、各rendererが生成する物理的・外観的応答には共通性が存在する。その応答を利用すると、全rendererを固定共有しなくても未知シーンで共有priorを使えるかもしれない。
+
+対象：scene sのanchor feature f_i、renderer g_s、既復号の幾何・属性。
+共通Query候補：
+  Phi_s(f_i) = Aggregate({g_s(f_i,v_k) : k=1...K})
+標準化した視線方向、距離、局所座標を使い、レンダリング前のGaussian属性の統計を抽出する。例えば色平均・分散、視線依存性、opacity分布、共分散の固有値比、Gaussian scale、slotに依存しない集合統計。物理量はanchor spacing等で無次元化する。
+
+この案はE035の共有rendererとは異なる。rendererは個別に保ち、共通化の対象を「featureの意味を観測するためのQuery」に絞る。
+
+最重要制約：対象featureそのものを使ってQueryを作ると、復号前に得られず循環依存になる。
+実装案：E037の4 sliceを利用。
+  f = [f_0, f_1, f_2, f_3]
+  f_tilde^(j) = [decoded f_0...f_(j-1), unknown部分の補完値]
+  q_j = Phi_s(f_tilde^(j))
+  d_j = Attention(q_j,D)
+  (mu_j, sigma_j) = Head_s(c, decoded f_<j, d_j)
+補完値はまず0、次にdecoderが計算できるbaselineの条件付き平均を比較する。最初のsliceは幾何や先行stream等のみで予測する。あるいは先に全属性を復号した別anchorの応答を利用する。
+
+考慮すべき問題：
+- 未復号部分を0にしたfeatureは学習済みrendererにとって分布外である可能性がある。意味のある応答にならない場合は、完全復号した近傍の応答・prefixを明示的に学習する方式を比較。
+- 変換後featureを使う際は、compress時のfold済みrendererとの整合を取る。任意のgauge変換はprefix自体を変えるので、部分応答がgauge不変である保証はない。全featureの応答とprefixの応答を区別する。
+- rendererの重み、必要なscale/maskなどは当該streamより前に復号済みでなければならない。カメラ画像やGTのようなdecoderが持たない情報を使わない。
+- 共分散軸の符号や順序、対称形状の局所座標、slotの順序、カメラ距離・視線方向のスケール、色・照明の差に注意。
+- float推論の差でentropy codingが破綻する危険がある。CDF/indexをencoder/decoderで完全一致させる設計、量子化推論、異なる環境でのsymbol一致を必須とする。
+- 全anchor×多数視線×全sliceは計算負担が大きい。最初は少数固定方向・低次元統計・chunk処理。実利得が見えてから最適化。
+- 共通Queryを得ても、出力のfeature座標は固有である。まずscene-specific headで読む。直接共通のmuを出すことは後回し。
+
+反証：同じ因果情報を持つ生feature prefixのMLPに対し、function-space queryが未知シーンで符号長・汎化を改善しないなら、この方向の優先度を下げる。完全featureからのoracleは診断専用で、実用codecの結果として報告しない。
+
+================================================================
+4. 新規仮説B：Dictionary-assisted Hyperprior / 情報配分（主案）
+================================================================
+
+仮説：共有辞書が確率推定の一般的な構造を担うことで、anchor latentに割り当てる固有情報を減らし、総レートを小さくできる。
+既存のE033で観測されたfeatureとlatentの間のビット移動を制御する実験にする。
+
+R_total = R_latent + R_feature + R_offset + R_scales + R_mask + R_geom + R_model + R_header
+
+設計：
+- 復号済みの幾何・レート条件を共有辞書に入力してanchor latentのprior（または属性priorの基礎部分）を作る。
+- 復号したanchor latentは共有知識では説明できない対象シーンの情報として属性priorに使う。
+- latentのpriorを変える段とlatent復号後に属性priorを変える段を区別し、どちらで利得が出るか測る。latent自身の未復号値でそのpriorを検索しない。
+
+最初の比較（同じgauge、同じquery、同じ予算）：
+  latent 0ch：辞書なし B0 / 辞書あり D0
+  latent 2ch：辞書なし B2 / 辞書あり D2
+  latent 4ch：辞書なし B4 / 辞書あり D4
+必要なら1ch・8chを追加。0chは既存モデルの文脈ネットの入出力整合を取った上で実装。
+チャネル数は情報量の代理に過ぎない。実際のbit数を測る。可能なら固定latent容量のままbetaを変える：
+  L = D_render + lambda*(R_attr + beta*R_latent + R_model + ...)
+  beta=1を基準に、例えば0.5, 1, 2でPareto frontierを調べる。
+ただしbeta≠1は探索のための重み付けであり、最終評価では元の実レートで比較する。ネットワーク重みの保存費用が学習損失に含まれない場合でも最終レートに計上する。
+
+成功条件：辞書ありでlatentが減っただけでは成功ではない。R_latent + R_attr + 追加model/headerの合計が減り、同等の描画品質を達成すること。latent減少でfeature増加しただけなら否定的結果。
+
+情報理論上、固定済み表現の同じ真の条件付き分布を完璧に使えるなら、決定論的な辞書は固有情報を魔法のように置換しない。利得の仮説は有限モデルの近似性能、共有学習、RD共適応による符号化表現の変更である。
+
+================================================================
+5. 新規仮説C：Conditional Distribution Dictionary
+================================================================
+
+通常のDCAE移植は c' = c + FFN(Attention(c,D)) からmu/sigmaを予測する。この辞書の出力は特徴ベクトルである。
+代わりに辞書項目が条件付き確率分布の専門家を持つ設計を考える：
+  p(y|c) = sum_k pi_k(c) p_k(y|c)
+piはdecoderが計算する混合重み、p_kは正規化された離散分布。共有専門家を、残差の平均補正・scale補正・分布形状補正として用いる。
+
+特に有望な小実験：予測誤差の共通性。
+  r_i = (y_i-mu_{s,i})/sigma_{s,i}
+各シーンの既存priorで標準化した残差の統計を使い、既復号sliceの残差が次のsliceの不確実性を予測できるか測る。あるsliceで予測が外れたanchorは他のstreamでも外れやすいかもしれない。平均予測だけでなく条件付きscaleやconfidenceを補正する。
+
+注意：target残差そのものは復号前に不明なので、queryに使用できるのは既復号symbolの残差のみ。標準化でシーン固有のチャネル回転・相関が消えるわけではない。E036の既存分布表の否定的結果を踏まえ、まず同じ情報の単純なscale補正MLPと比べる。
+
+実装：最初は既存の離散Gaussianを維持してmu/log sigmaの補正を学ぶ。CDF実装の大変更は信号が出た後。混合CDFを使う場合はquantization binで積分した確率質量を混合し、有限精度CDF・escape symbol・整数rANSとの整合を検証する。通常のGMM、同等容量MoE/MLPとの比較がなければ辞書の新規性を主張しない。
+
+================================================================
+6. 新規仮説D：Adaptive Shared–Private Prior
+================================================================
+
+共有priorを全anchorに強制するのではなく、文脈に応じて共有と固有を使い分ける。
+  p_mix(y|c) = (1-g(c)) p_private(y|c) + g(c) p_shared(y|c,D)
+Gateが既復号情報の関数なら、anchorごとのexpert IDを送らずに済む。
+固定alpha<1のとき、同一symbol・同一private分布を比較するなら
+  p_mix >= (1-alpha) p_private
+  -log2 p_mix + log2 p_private <= -log2(1-alpha)
+となる。alpha=0.1なら理想符号長の悪化上限は約0.152 bit/symbol。これはモデル伝送費、CDF丸め、追加演算、RD学習で変化した表現を含まないため、全bitstreamやRDの保証ではない。N symbolに適用すれば上限はN倍で、実用上小さいとは限らない。
+
+初期：既存のprivate headを残して共有priorの正味の効果を検証する。共有側の効果が確認された後にprivate headを低ランクadapter等に縮小し、model bits削減を狙う。
+注意：2つの分布を毎回計算するのは復号コストが高い。適応的なhard gateの場合も、選択はdecoderで再現可能である必要がある。実データを見たencoder-only oracleの選択は、選択情報を符号化しない限り有効なcodecではない。
+
+================================================================
+7. 新規仮説E：Rate-conditioned Dictionary
+================================================================
+
+DCAEのような共有知識を使う際、rateに起因する属性分布の違いも考慮する。
+  q_i = Q(c_i, Delta_s, rate_id)
+Deltaは復号可能な量子化情報、rate_idは共有設定かheaderで伝送する。学習lambdaは自動的にdecoderが持つとは仮定しない。
+
+比較：
+ R0：単一辞書・rate条件なし（現状）
+ R1：rateごとに独立した辞書（各rateの比較）
+ R2：共通辞書＋rate条件
+ R3：共通辞書＋小さなrate-specific専門家
+辞書なしにも同じrate条件を与える。共有部品の総パラメータ、更新回数、シーン数を揃えた対照を追加する。同一シーンの複数rateを利用し、シーンとrateの交絡を避ける。
+優先：まず既存checkpointの安価な診断でレート間転移を測る。R2の大規模学習を即座に開始しない。
+
+================================================================
+8. 対象属性と別系統のベースライン
+================================================================
+
+属性別の優先順位（仮説）：
+- Anchor Feature：符号量が大きく最優先。ただしscene-specific gaugeが最大の問題。
+- Anchor Latent：featureとの情報配分の観点から最優先。
+- Offset / Gaussian Scaling / Position Scaling：物理的意味を共有しやすい。既存の研究計画§7候補2・3と重なるため重複実装を避ける。
+- Mask：低レートでの役割に注目。slot順序やanchor pruningによる違いに注意。
+- Anchor Position：既存のoctree関連probeの利得が小さく、当面は低優先。
+
+Geometry DictionaryとAppearance Dictionaryは必要に応じて分離する。似た形状でも材質や照明は違い、似た色でも幾何構造は異なる。幾何側には既復号座標・無次元化した物理属性、外観側には既復号feature slice・描画応答・近傍属性を用いる。ただし最初から2辞書をフル実装する必要はない。効果が確認されたqueryを段階的に組み合わせる。
+
+COSA-GSだけがDCAEを検証する土台である必要はない。
+FCGSは、複数シーンで学習したfeed-forwardの属性変換・確率モデルを使用する。DCAEに近い共有潜在空間を持ち、事前学習済み辞書の有用性を切り分ける補助実験に適している。
+
+FCGSでの最小実験：既存のentropy contextを基準に、同等容量のMLPと辞書ブロックを導入し、同じ学習データと予算で比較する。最初は変換ネットを固定したprobe、その後に必要ならRD共学習。FCGSで効果が出ても、それだけでCOSAにおける失敗原因がgaugeだと証明されたわけではない（codecやデータ、量子化等も違う）。あくまで仮説を支持する別系統の証拠として使う。
+LocoMoco等の長距離context、RacerGSのfeature group間自己回帰、HEMGSの共有・固有priorも比較対象。単なるslice AR、GMM、共有priorだけでは新規性が弱い可能性がある。
+
+================================================================
+9. GPU計算資源の配分（提案）
+================================================================
+
+優先順位は次の通り。実際のキュー状況は研究マシン側で確認し、既存の事前登録や実行中jobを無断で変更しないこと。
+
+最優先：
+  E052の正式判定。安定化した学習プロトコルでO0・O3の対照を作る。
+  同一checkpoint上の共有辞書・MLP・function-space queryの低コスト診断。
+優先：
+  E037（OS/OSD）の因果的slice query。必要ならまず中レートで安定化後の効果を見る。
+  Anchor latentと辞書の情報配分の交互作用。
+  E051（事前学習seedの分散）の必要最小限の評価。
+条件付き継続：
+  E048（AD/A、固定辞書＋scene-specific prior）。既存成果・残り計算量を見て判断。
+低優先または保留：
+  E046の24シーン共有prior学習（構造やqueryが有用か判明する前のスケールアップ）。
+  E042/E044（共有renderer＋FiLM）、E038（共有renderer codec）：Function-space queryで完全共有を回避できるか先に調べる。
+  E049のさらなる辞書利用率・temperature・項目数の調整（既にcollapseを解消しても改善なし）。
+
+これは未実行jobの研究価値を再評価する提案であり、既に実行中の実験や完了済みの実験を消すことではない。中断時には事前登録を修正せず、理由・状態・再開条件を追記し、途中結果を正式な棄却判定に用いない。完了済みcheckpointは再利用する。
+
+符号量から必要な利得を逆算する：
+  全体正味節約 ≈ 対象stream比率 × stream内節約率 − 追加費用の全体比
+例えば全体の35%を占める物理属性のみを改善して全体5%を削減するなら、対象streamを約14.3%削減する必要がある（画質・他stream一定、追加費用なし）。
+固定表現のprobeで0.1〜0.5%程度しか得られない候補をフル学習する場合、RD共適応で利得が大きくなる具体的なメカニズムが必要。単に「学習すれば何とかなる」は根拠にならない。
+
+================================================================
+10. 次期実験計画（新規実験IDは仮称）
+================================================================
+
+既存のE番号を勝手に予約せず、以下のP0〜P5を新規プローブ・実験の概念名とする。実装側は実際のリポジトリで空いているIDを確認して登録する。
+
+[P0：Stable Baseline]
+- E052のH52-N/H52-Gを事前登録通り判定する。
+- 結果が支持的ならO0、O3、OS/OSD等の対照にも同じ追加step、optimizer、annealing、mask固定を適用する。新規比較でのレート・描画品質を揃える。
+- 旧30K比較と安定化後の比較は別結果。旧結果を遡及して書き換えない。
+- H52の追加学習乱数の差だけでなく、元の初期化・事前学習seedの差を区別する。
+
+[P1：Cross-Scene Transfer Probe / 最優先の新規検証]
+目的：共通性が存在する場所と辞書の帰納バイアスの有用性を低コストで見つける。毎回のrasterizationとフルRD学習を避ける。
+
+入力：既存のO3/OSやDL3DVのcheckpointから、量子化済みsymbol、priorのmu/sigma、量子化step、anchor座標、mask、既復号属性、折り畳み済みrenderer重み、必要な描画応答を抽出してキャッシュする。学習用の追加シーンが不足する場合は、既存の6シーンのcheckpointで最初の診断を行う。固定表現の検証に使えるcheckpointがあることを前提とし、新規フル学習が必要ならその費用を別途評価する。
+
+Query比較：
+ Q0：既存COSA context
+ Q1：既復号feature sliceをそのまま入力
+ Q2：geometry descriptor（E047/E049に対応）
+ Q3：既復号prefixのfunction-space response
+ Q4：Q3＋geometry descriptor
+ Q5：完全なfeatureの応答（非因果Oracle、参考のみ）
+ Q6：先に復号したanchorやsliceの標準化残差（追加の小規模案）
+ Q7：既復号の物理属性・近傍のfunction response（必要時のみ）
+
+モデル対照：
+ A：同程度のパラメータ数・演算量を持つ共有MLP
+ B：ランダム固定辞書＋学習可能なquery/head
+ C：複数シーンで学習済みの固定辞書＋同じquery/head
+ D：シーン内で学習する辞書（伝送費を含む）
+ E：非因果Oracle（情報漏洩を含む診断専用）
+MLPと辞書の容量・計算量は可能な範囲で揃え、学習可能パラメータと固定パラメータの双方を記録。CがA・Bを安定して超えなければ、共通知識を辞書で持つ必然性は弱い。
+
+最初はlambda=0.002、3開発シーンで、Q0/Q1/Q3とA/Cを優先。Q2は既存結果を利用できれば再利用。ランダム辞書Bは信号が出た候補に追加してもよいが、正式な辞書優位性の主張前には必須。Q5は因果設計の情報不足を診断したいときのみ。
+
+学習用と評価用の分割はscene単位。学習用シーンの中でanchorを無作為分割して未知シーン汎化と称さない。シーン固有headを対象シーンでfitする方式はadaptationとして明示し、その重みを送信費用に計上する。対象シーンの評価symbolを利用して共有辞書を再学習しない。プローブでfit/testを分ける際は必要に応じて空間block分割を行い、近傍漏洩にも注意。
+
+評価：baselineに対するideal NLL、実rANS bits（可能なら）、対象streamと全ファイル換算の節約、追加weight/header、推論時間。E034で使った符号化の再現検査を利用。固定表現では画質が変わらないことも確認する。
+
+提案する予備ゲート（未登録なので実施前に合意すること）：
+- 共有辞書CがMLP Aとランダム辞書Bに対して、追加費用込みの全ファイル換算で一貫した節約を示す。
+- 目安は全体0.5%以上かつ3開発シーン中2以上で正。結果が小さい場合は固定表現での厳密な棄却ではなく、計算資源を投入する優先度を下げる根拠とする。
+- 1シーンのみの大幅改善や、非因果Oracleだけの改善ではフルRD学習へ進めない。
+- 辞書項目の利用率は診断であり判定条件ではない。
+
+[P2：Latent–Dictionary Competition]
+- 0/2/4ch latent×辞書有無を比較。まず中レート・少数シーン。必要に応じてbeta sweepで真のrateのPareto frontierを確認する。
+- 同一gauge・初期化・予算・最適化手順。P0後の安定化を適用。
+- 辞書によるfeature stream節約がlatentに移るだけでないかを実測。
+- 既存codecと同じrate/distortionにおいてR_latent+R_attr+R_modelが改善しなければ、情報代替仮説は支持されない。
+
+[P3：Shared Dictionary with Causal Query]
+- P1の有望方式のみをE037系のvariantとして実装。
+- 共有辞書は学習シーンで学習・固定。scene-specific headで読む。必要ならlatentとの共適応をRD学習で検証。
+- 同程度のMLP、辞書なし、ランダム固定辞書を主要対照とする。
+- まず中レートのスクリーニング。その後に3レート×複数seedの開発用RD比較。最終的にheld-out scenesで検証。
+
+[P4：Adaptive Shared–Private Prior / Rate-conditioned model]
+- P1/P3で共有priorに価値が確認された場合に実施。
+- 共有部品を補正する低ランクadapter、gate、rate conditionを導入。個別headを全て固定する必要はない。
+- 既存のE048、E050の候補8bと重複しないように整理。
+- 予測誤差が大きい領域でprivateが使われ、共通領域でsharedが使われるか分析。ただしgateの意味より実符号量が主指標。
+
+[P5：Held-out final evaluation]
+- 既存開発シーンcounter/kitchen/bonsaiで設計を確定後、まだ使用していないシーンを最終評価に使う。既存計画の残り10シーンは汚染しない。
+- 3〜5レート以上、事前学習seed・scene最適化seedを独立に複数。事前に比較条件と判定規則を固定。
+- 予備ゲート例：安定化済み同一gaugeの基準比PSNR BD-rate -1%以下、SSIM/LPIPSが悪化しない、辞書なし対照比 -0.5%以下、seed揺れを超える。最終的な目標は未知シーンで正味-2%〜-5%以上など、既存研究計画の基準を尊重して設定する。これらの値は未確定であり、過去のゲートを変更するものではない。
+- sceneごとのBD-rate、共通PSNR区間、BD-PSNR、実ファイルサイズ、各streamのbyte、復号時間、FPS、VRAMを報告。
+- 平均RD曲線だけでなくscene別BD-rateを重視。複数rateやseedを独立なsceneとして扱わない。scene単位のbootstrapや階層的評価を用い、少数sceneでは不確実性を明記。
+- 共有辞書の配備済みケースと、重みを含めて配信するケースの両方を報告。
+
+================================================================
+11. アブレーション、実装の安全性、評価上の注意
+================================================================
+
+(1) 事前学習の効果と辞書アーキテクチャの効果を分ける
+同じデータ・学習予算で独立学習する構造アブレーションに加え、同一checkpoint、同一量子化symbol上で辞書出力を定数化・queryをshuffle・辞書残差を無効化する介入アブレーションを行う。後者は既存学習済みモデルの依存性を見る診断であり、独立に再学習した辞書なしモデルとのRD比較の代わりにはならない。
+(2) O3 vs PDだけで判断しない
+Orbit-TとOrbit-Lの差を除くため、同じgaugeの対照が必要。学習率、初期化、剪定、量子化、decoder条件も統一。
+(3) 辞書のcollapse
+実効項目数、項目利用分布、query変動、出力RMS、attention entropy等は観測する。ただし均等利用自体を最適化目標にしない。正則化はレートの改善に貢献する場合にのみ有用。
+(4) 共有重みのコスト
+R_total(N) = R_shared + sum_s R_scene,s
+平均 = R_shared/N + mean_s R_scene,s
+共有辞書を事前配備できる場合はその仮定を明記。初回配信、単一scene、複数sceneでのamortizationを別々に報告。共有重みのfingerprint、version、識別子等の伝送も必要に応じて計上する。
+(5) Decoder causality / determinism
+未復号のsymbol、encoder-onlyの視点情報、GT画像、未送信のadapterや辞書などをpriorのqueryに使わない。encoderとdecoderが同じquantized inputから同じCDF/indexを生成し、bit単位でsymbolが一致することが必要。半ステップ以内の属性照合のみで満足せず、整数symbolやCDF一致も検証。FP16へのfold・rounding、CPU/GPU差も確認。
+(6) 学習中のentropy推定と実符号器
+continuous noise proxyだけで判断せず、最終評価はscene.binの実byteと復号後render。追加モデルやstream分割ヘッダも含めて台帳を一致させる。
+(7) 比較の再現性
+最終学習率、追加iteration、乱数、事前学習seed、各sceneのrate設定、データ除外条件を記録。平均曲線から1点の外れを除いた結果は診断として別掲し、事前登録の判定から恣意的に除外しない。
+
+================================================================
+12. 利用できる既存実装（リポジトリへの引き継ぎ）
+================================================================
+
+src/gsclab/models/cosa_orbit_slices.py   : 4分割feature slice、因果的entropy head、辞書
+src/gsclab/models/cosa_orbit_dict.py     : DCAE型の辞書ブロック
+src/gsclab/models/cosa_orbit_geo.py      : geometry descriptorの共有encoder、正規化辞書
+src/gsclab/models/anchor_geometry.py     : 復号済みgeometryの記述子
+src/gsclab/models/shared_prior.py        : 共有重みの保存、固定、fingerprint、tie
+src/gsclab/models/cosa_prior_pretrain.py : 多sceneの事前学習
+src/gsclab/models/cosa_dict_prior.py     : 固定辞書＋個別prior
+src/gsclab/models/warmstart.py           : optimizer引き継ぎ、annealing
+src/gsclab/probes/context_headroom.py    : 属性抽出、context headroomの測定
+src/gsclab/probes/prior_calibration.py   : 分布補正の測定
+src/gsclab/probes/shape_tables.py         : 分布表診断
+src/gsclab/probes/coder_rate.py          : 符号器でのrate測定
+src/gsclab/analysis/decode_check.py      : 復号の照合
+src/gsclab/bitstream.py                  : 実bitstream台帳
+src/gsclab/analysis/two_seeds.py         : seed揺れ・対応点の比較
+configs/gpu_order.txt                    : 既存のGPUキュー優先順位
+
+a) 最初はsrc/gsclab/probes/に独立したfunction-space transfer probeを置くことを提案する。E034の抽出・符号化cost評価を再利用し、データ抽出と学習を分離したcacheを作る。
+b) 低コストprobeで信号が出てから、cosa_orbit_slices等を継承したvariantを作る。実際の符号化順序をコード監査してからqueryを決める。
+c) 実験前にdocs/experiments/へ仮説、対照、判定基準、打ち切り条件、費用を記載。docs/RESEARCH_PLAN.mdおよび研究ログへ位置付けを追記する。
+d) bitstream台帳、decode_check、既存testとの整合を保つ。公式third_party submoduleを無闇に改変しない。既存成果を上書きしない。
+
+================================================================
+13. 研究ストーリーと新規性の候補
+================================================================
+
+案1：Beyond Scene-Specific Latent Spaces: Function-Space Dictionary Priors for 3D Gaussian Splatting Compression
+問題：シーン固有の潜在座標系によりDCAE型辞書の直接移植が難しい。
+提案：個別rendererを通じた因果的な描画応答を共通queryとし、共有辞書を用いて属性分布を予測する。
+期待する貢献：rendererや全feature座標を固定共有せずに、描画機能の共通性を確率推定へ利用する。
+最大の反証リスク：部分featureの描画応答が分布外・gauge依存、または生prefixからのMLPより有用でないこと。
+
+案2：What Needs to Be Transmitted? Shared Dictionary Priors for Efficient 3D Gaussian Splatting Compression
+問題：シーン固有のanchor latentが予測に必要な情報を担うが、その一部は事前学習できるかもしれない。
+提案：辞書による条件付き分布とanchor latentの情報配分を共同最適化し、共通・固有の情報を分ける。
+期待する貢献：共有priorが何ビットのシーン固有情報を代替できるか、実符号量で説明する。
+最大の反証リスク：latentを減らした分featureのビットが増え、総rateが変わらないこと。
+
+案3：Adaptive Shared–Private Entropy Modeling with Cross-Scene Dictionaries for 3D Gaussian Splatting
+問題：固定共有priorは分布の不一致で悪化する。
+提案：復号可能な文脈に応じて共有辞書と固有priorを混合・補正。
+期待する貢献：共有可能性に応じた適応的利用。
+最大の反証リスク：通常のinstance adaptation、MoE、GMMとの差別化不足、および復号時間増加。
+
+いずれの案も新規性・性能は未検証。特に案1・案2を主軸候補とするが、実験で反証された場合は撤退・変更する。辞書を使用すること自体を研究のゴールにしない。
+
+================================================================
+14. 参照資料・研究の範囲
+================================================================
+
+一次文献・関連研究：
+[1] Lu et al., Learned Image Compression with Dictionary-based Entropy Model, CVPR 2025.
+    https://arxiv.org/abs/2504.00496
+    https://github.com/CVL-UESTC/DCAE
+    https://openaccess.thecvf.com/content/CVPR2025/html/Lu_Learned_Image_Compression_with_Dictionary-based_Entropy_Model_CVPR_2025_paper.html
+[2] COSA-GS, Towards Practical Compression of 3D Gaussian Splatting.
+    https://arxiv.org/abs/2609.30245
+[3] Fast Feedforward 3D Gaussian Splatting Compression (FCGS).
+    https://arxiv.org/abs/2410.08017
+    https://github.com/YihangChen-ee/FCGS
+[4] HEMGS: A Hybrid Entropy Model for 3D Gaussian Splatting Data Compression.
+    https://arxiv.org/abs/2411.18473
+[5] LocoMoco: Feed-Forward 3D Gaussian Splatting Compression with Long-Context Modeling.
+    https://arxiv.org/abs/2512.00877
+[6] RacerGS: Residual-Autoregressive Context for 3D Gaussian Splatting Compression.
+    https://arxiv.org/abs/2610.34263
+[7] 3DGS compression survey.
+    https://w-m.github.io/3dgs-compression-survey/
+これらは研究の方向を考える参考文献であり、全論文の実装・実験を今回再現したわけではない。新規性の確定には関連研究の追加精読が必要。
+
+GitHub内部資料（同一commitの参照先）：
+基準URL：https://github.com/yutendo0714/3DGS-Compression/blob/780d7eb11d42f7d4e82b868f725e492530de53cb/
+以下を上記URLに連結することで対象時点の記録を参照できる。
+ docs/RESEARCH_PLAN.md
+ docs/EXPERIMENTS.md
+ docs/literature/2026-11-22_dictionary_priors.md
+ docs/literature/2026-11-23_geometry_context.md
+ docs/literature/2026-11-27_instance_adaptation.md
+ docs/experiments/E033_dict_context.md
+ docs/experiments/E034_context_headroom.md
+ docs/experiments/E035_shared_render.md
+ docs/experiments/E036_shape_tables.md
+ docs/experiments/E037_feature_slices.md
+ docs/experiments/E041_shared_prior.md
+ docs/experiments/E045_shared_prior_no_dict.md
+ docs/experiments/E046_more_scenes.md
+ docs/experiments/E047_geo_context.md
+ docs/experiments/E048_dict_prior_adapted.md
+ docs/experiments/E049_geo_dict_norm.md
+ docs/experiments/E050_prior_calibration.md
+ docs/experiments/E051_pretrain_seed.md
+ docs/experiments/E052_end_of_training.md
+ docs/research_log/2026-11-27_shared_prior_ablation_verdict.md
+ docs/research_log/2026-11-29_geo_context_verdict.md
+ docs/research_log/2026-12-01_h47g_verdict.md
+ docs/research_log/2026-12-02_gdn_verdict.md
+
+制約：GitHubの研究記録と主要実装を確認して研究相談を行った。全コードの監査、GPUサーバーの実行状況、checkpoint実体、W&Bの全runを直接確認したわけではない。未完了実験は確認時点の途中結果である。記載の新規仮説・優先順位・ゲートの例は研究相談に基づく提案であり、ユーザーによる実行承認や確定した実験仕様ではない。
+
+================================================================
+15. 引き継ぎ先への要望：まず何を実行・検討するか
+================================================================
+
+1. 最新のGitHubと実際のGPUキューを確認し、本資料の時点から更新された実験結果を優先する。
+2. E052の事前登録済み判定を行い、安定化したベースラインを確立する。既存の実験を遡及的に改変しない。
+3. E037の因果的slice方式の結果を確認し、既存コードとの重複を避けてP1の安価な転移probeを設計する。
+4. Function-space query、標準化した既復号残差、物理属性のうち、どれが他シーンの辞書で最も有用かを定量的に測定する。
+5. その結果に基づき、latentと辞書の情報配分を測るP2、共学習のP3へ進むか判断する。信号のない方式を無条件に大量学習しない。
+6. 共有モデルに優位性がある場合のみ、rate conditioningやprivate adaptation、大規模事前学習へ進む。
+7. 研究テーマの目的に照らして不要なjobは優先度を下げる。ただし、実行中jobの停止や事前登録の変更は状況と根拠を確認したうえで明示的に判断する。
+
+最終的な研究の核心：
+「どのような共通知識を符号器と復号器に事前に持たせることで、どのようなシーン固有の情報を伝送せずに済むのか。それが未知シーンのrate–distortion性能にどれだけ寄与するのか。」
+この問いに対して、辞書が有効な場合だけでなく、有効でない条件まで説明できる研究を目指す。
+
