@@ -45,7 +45,7 @@ SCENES = ("counter", "kitchen", "bonsai")
 LAMBDAS = ("0.0006", "0.002", "0.008")
 DIRECTIONS = 26
 MASK_STEPS, STREAM_STEPS = 3000, 2000
-POOL_ANCHORS = 40000                    # anchors drawn per pool run (fixed generator) for transferred heads
+POOL_ROWS, POOL_MIN = 160000, 40000      # a pool draws max(POOL_MIN, POOL_ROWS / its runs) anchors per run
 DL3DV_SCENES = ("074b65972001df85", "43975facb299a580", "6fbb0354e2b93927", "9689fea83d4cb285", "a9b62a7796b03c59",
                 "bc292846ddda1896", "4309efd5678aa6cf", "a06d96bf0e3499f1", "a54a280853ad7f4c", "c3419fd9fafc4e05",
                 "797fb920781ea34e", "2624272e8c77dbf4")
@@ -272,7 +272,7 @@ def best_shift(head, x: torch.Tensor, stream: dict) -> tuple[float, float]:
 
 # ---------------------------------------------------------------- one target
 
-def subsample(rep: dict, count: int = POOL_ANCHORS, seed: int = 0) -> torch.Tensor:
+def subsample(rep: dict, count: int = POOL_ROWS, seed: int = 0) -> torch.Tensor:
     n = rep["m"].shape[0]
     generator = torch.Generator().manual_seed(seed)
     return torch.randperm(n, generator=generator)[: min(n, count)]
@@ -358,9 +358,9 @@ def settings(names) -> list[tuple[str, Path, list[Path]]]:
     return jobs
 
 
-def pooled(rep: dict, seed: int = 0) -> dict:
-    """The rows a pool keeps of one run (POOL_ANCHORS drawn with a fixed generator)."""
-    rows = subsample(rep, seed=seed)
+def pooled(rep: dict, count: int = POOL_ROWS, seed: int = 0) -> dict:
+    """The rows a pool keeps of one run (`count` drawn with a fixed generator)."""
+    rows = subsample(rep, count, seed)
     out = {key: rep[key][rows] for key in ("m", "ms", "me", "mc", "gs", "ps", "fe")}
     out["streams"] = {name: {k: v[rows] for k, v in stream.items() if torch.is_tensor(v)}
                       for name, stream in rep["streams"].items()}
@@ -373,19 +373,19 @@ def main(argv=None):
     parser.add_argument("--only", default="", help="targets whose path contains this text (a check)")
     args = parser.parse_args(argv)
     full: dict[Path, dict] = {}
-    small: dict[Path, dict] = {}
+    small: dict[tuple, dict] = {}
 
     def target_rep(run: Path) -> dict:
         if run not in full:
             full.clear()                                         # one full representation at a time (CPU memory)
             full[run] = representation(run)
-            small.setdefault(run, pooled(full[run]))
         return full[run]
 
-    def source_rep(run: Path) -> dict:
-        if run not in small:
-            small[run] = pooled(full[run]) if run in full else pooled(representation(run))
-        return small[run]
+    def source_rep(run: Path, count: int) -> dict:
+        key = (run, count)
+        if key not in small:
+            small[key] = pooled(full[run], count) if run in full else pooled(representation(run), count)
+        return small[key]
 
     for name, target, sources in settings(args.settings):
         if args.only and args.only not in str(target):
@@ -400,7 +400,8 @@ def main(argv=None):
             report["ledger_mask"] = round(100.0 * r["ledger_mask_bits"] / r["file_bits"], 4)
             report["self"] = as_percent(self_bits(r), r["file_bits"])
         blocks = (None, "residual", "dict", "dict_frozen") if name == "S4" else (None,)
-        source_reps = [source_rep(s) for s in sources]
+        count = max(POOL_MIN, POOL_ROWS // len(sources))       # S1, S2: one whole run; S3: 4 x 40k; S4: 12 x 40k
+        source_reps = [source_rep(s, count) for s in sources]
         r = target_rep(target)
         report[name] = {"sources": [str(s.relative_to(OUTPUTS)) for s in sources],
                         **as_percent(transfer_bits(r, source_reps, blocks), r["file_bits"])}
