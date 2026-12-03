@@ -77,24 +77,43 @@
   - 29.471 dB / 3.052 MB。同じseed 0どうしの、同じサイズでの差：OSより−0.021 dB（PSNR −0.023 dB、サイズ −0.16%）、O3より+0.081 dB、O0より+0.053 dB、ODより+0.014 dB、GDより+0.010 dB。
   - OSとのstreamの差：特徴 −7.7 KB、確率モデル +5.6 KB（シーンごとに送る辞書とそのブロック）、latent +1.7 KB、合計 −5.0 KB。復号済みのスライスで引く辞書は、特徴を少し減らしたが、辞書を送る分でほぼ相殺された（1点だけ）。
   - 06:28に、OS kitchen λ0.002 seed 0を始めた（9.0 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pm8kt3jy)）。
+- 12-02 08:52〜12-03 08:55、作業のセッションが切れて、記録していなかった。キューは止まらず、失敗したrunはない。12-03 09:00に、終わった時刻（`results.json`の時刻）を添えて、下にまとめて書いた。
+  - どれも台帳と`decode_check`が通った（全streamで半ステップ以内、maskは一致）。
+  - 同じサイズでの差はseed 0どうしで、kはO3のseed 0の曲線のその点の傾き（記述。判定は各系のseed 0の9本が揃ってから。2 seedでの読み直しは[E043](E043_two_seeds.md)）。学習の時間は、始めから`results.json`まで。
+
+    | 終わり | 系 | シーン | λ | 時間 h | PSNR / MB | vs O3 | vs O0 | vs OD | vs GD | vs OS | W&B |
+    |---|---|---|---|---|---|---|---|---|---|---|---|
+    | 12-02 08:47 | OS | kitchen | 0.002 | 2.32 | 31.141 / 2.920 | −0.024 | +0.023 | −0.008 | −0.004 | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pm8kt3jy) |
+    | 12-02 12:27 | OSD | kitchen | 0.002 | 3.64 | 31.156 / 2.922 | −0.010 | +0.037 | +0.007 | +0.010 | +0.015 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/gbuew8kx) |
+    | 12-02 16:13 | OS | bonsai | 0.002 | 3.74 | 32.264 / 2.468 | −0.060 | −0.012 | −0.027 | −0.084 | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3wbwdf1i) |
+    | 12-02 20:53 | OSD | bonsai | 0.002 | 4.64 | 32.279 / 2.491 | −0.059 | −0.010 | −0.026 | −0.083 | +0.001 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bc2ofax2) |
+    | 12-02 23:27 | OS | counter | 0.008 | 2.53 | 28.271 / 1.069 | +0.538 | +0.131 | +0.004 | −0.017 | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/k9vd0pdn) |
+    | 12-03 02:41 | OSD | counter | 0.008 | 3.21 | 28.189 / 1.074 | +0.449 | +0.042 | −0.085 | −0.106 | −0.089 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/owgv4ou5) |
+    | 12-03 05:24 | OS | kitchen | 0.008 | 2.71 | 29.337 / 0.936 | +0.039 | +0.021 | −0.058 | −0.072 | — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4mtv4zcw) |
+
+  - counter λ0.008のO3（seed 0）は、学習の終わりに崩れた点である。そのため、vs O3の+0.538と+0.449は、O3の側が低いことによる。
+  - OSD − OSのstreamの差（特徴 / latent / 確率モデル / 合計、KB）：kitchen λ0.002は−2.3 / −9.1 / +5.6 / +1.5、bonsai λ0.002は+2.0 / +28.0 / +5.6 / +23.2、counter λ0.008は+2.2 / +9.1 / +5.6 / +5.0。
+    - 最初の点（counter λ0.002）で見えた特徴の−7.7 KBは、ほかの3点では続かない。
+    - OSD vs OSの同じサイズでの差は、4点で−0.021・+0.015・+0.001・−0.089 dB。辞書の得は、まだ見えない。
+  - 12-03 05:27に、OSD kitchen λ0.008 seed 0を始めた。seed 0の残りは、これを入れて9本である。
 
 ## 結果
 
 （揃ってから）
 
 <!-- results:start -->
-### 集計（`python -m gsclab.analysis.feature_slices` が自動生成。開発用の3シーン、seed 0。O3 9/9、OD 9/9、OS 1/9、OSD 1/9）
+### 集計（`python -m gsclab.analysis.feature_slices` が自動生成。開発用の3シーン、seed 0。O3 9/9、OD 9/9、OS 5/9、OSD 4/9）
 
 | シーン | λ | O3：PSNR / MB | OD | OS | OSD | streamの差 OS − O3（特徴 / offset / Gaussのスケール / latent / 確率モデル、KB） |
 |---|---|---|---|---|---|---|
 | counter | 0.0006 | 29.834 / 5.580 | 29.864 / 5.586 | — | — | — |
 | counter | 0.002 | 29.412 / 3.110 | 29.468 / 3.089 | 29.494 / 3.057 | 29.471 / 3.052 | -43.6 / +3.3 / -1.2 / -15.3 / +2.2 |
-| counter | 0.008 | 27.766 / 1.092 | 28.304 / 1.094 | — | — | — |
+| counter | 0.008 | 27.766 / 1.092 | 28.304 / 1.094 | 28.271 / 1.069 | 28.189 / 1.074 | +19.3 / +4.7 / -3.3 / -48.4 / +2.2 |
 | kitchen | 0.0006 | 31.788 / 5.985 | 31.678 / 6.025 | — | — | — |
-| kitchen | 0.002 | 31.180 / 2.955 | 31.167 / 2.962 | — | — | — |
-| kitchen | 0.008 | 29.370 / 0.978 | 29.458 / 0.972 | — | — | — |
+| kitchen | 0.002 | 31.180 / 2.955 | 31.167 / 2.962 | 31.141 / 2.920 | 31.156 / 2.922 | -18.7 / +4.0 / -1.7 / -23.4 / +2.2 |
+| kitchen | 0.008 | 29.370 / 0.978 | 29.458 / 0.972 | 29.337 / 0.936 | — | -39.9 / -2.3 / +4.9 / -6.4 / +2.2 |
 | bonsai | 0.0006 | 33.015 / 4.875 | 32.966 / 4.878 | — | — | — |
-| bonsai | 0.002 | 32.349 / 2.509 | 32.326 / 2.526 | — | — | — |
+| bonsai | 0.002 | 32.349 / 2.509 | 32.326 / 2.526 | 32.264 / 2.468 | 32.279 / 2.491 | -15.7 / +5.1 / +2.4 / -48.2 / +2.2 |
 | bonsai | 0.008 | 30.413 / 0.950 | 30.490 / 0.959 | — | — | — |
 
 | 比較（3シーンの平均曲線） | PSNR | SSIM | LPIPS |

@@ -122,6 +122,25 @@
 - 11-26 05:40、part aが終わり、PDのseed 1が9本揃った。O3のseed 1（E039）は11-27 02:50に揃った。H41を2 seedで読み直した（11-27 14:20。下の「結果」）。
 
 - 2026-11-29 16:48、GPUの順番で、part c（OD・OS・OSDのseed 1）を、E037の次（E046・E048の前）に移した（共有の確率モデルの得は、送らずに済む確率モデル（39 KB、ファイルの0.7〜4%）の分だけで、合い方が完全でもBD-rateで約−2%（約+0.02 dB）が上限。E050では合い方はシーンごとのものより悪かった。E037・E049は文脈の情報を足す形で、E034が見た余地の一番大きい側にある。[研究ログ](../research_log/2026-11-29_geo_context_verdict.md)）。ODのseed 1は、すぐに回せる。OS・OSDのseed 1は、E037のseed 0を待つ。
+- 12-02 09:01、part cの1本目（ODのseed 1、counter λ0.002）を始めた（7.8 GB）。E052のキューが09:00に終わって空いた枠に、GPUの順番どおり入った。
+  - 12-02 08:52〜12-03 08:55、作業のセッションが切れて、記録していなかった。キューは止まらず、失敗したrunはない。12-03 09:01に、終わった時刻（`results.json`の時刻）を添えて、下にまとめて書いた。
+  - 8本が終わった。どれも台帳と`decode_check`が通った（全streamで半ステップ以内、maskは一致）。同じ点の比べ（記述。H33の2 seedの判定は9本が揃ってから）：
+
+      | 終わり | シーン | λ | 時間 h | ODのseed 1：PSNR / MB | vs ODのseed 0（PSNR / サイズ） | vs O3のseed 1（同じサイズでの差 dB） | 参考：seed 0どうしのOD vs O3 | W&B |
+      |---|---|---|---|---|---|---|---|---|
+      | 12-02 11:42 | counter | 0.002 | 2.70 | 29.530 / 3.085 | +0.062 / −0.13% | +0.045 | +0.063 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ua9w3vc0) |
+      | 12-02 14:46 | kitchen | 0.002 | 3.04 | 31.056 / 2.948 | −0.111 / −0.50% | +0.029 | −0.016 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/npmgjldm) |
+      | 12-02 18:19 | bonsai | 0.002 | 3.53 | 32.299 / 2.507 | −0.026 / −0.79% | −0.000 | −0.034 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9i8aj7hi) |
+      | 12-02 20:54 | counter | 0.008 | 2.56 | 28.199 / 1.118 | −0.104 / +2.20% | −0.203 | +0.534 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wv934cl7) |
+      | 12-02 23:27 | kitchen | 0.008 | 2.52 | 29.445 / 0.966 | −0.013 / −0.67% | +0.014 | +0.098 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/tvf4or9j) |
+      | 12-03 02:41 | bonsai | 0.008 | 3.21 | 30.486 / 0.951 | −0.004 / −0.81% | −0.040 | +0.060 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ca1dxta2) |
+      | 12-03 05:15 | counter | 0.0006 | 2.55 | 29.904 / 5.559 | +0.039 / −0.48% | +0.047 | +0.030 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/e9l9774i) |
+      | 12-03 08:35 | kitchen | 0.0006 | 3.29 | 31.610 / 5.987 | −0.068 / −0.63% | −0.036 | −0.116 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/b51ayiw0) |
+
+    - 同じサイズでの差のkは、比べる側のO3の、同じseedの曲線の傾き。学習の時間は、始めから`results.json`まで。
+    - ODのseed 1 vs O3のseed 1は、8点で−0.203〜+0.047 dB（平均−0.018 dB、8点のうち4点が正）。seed 0どうし（同じ8点）では平均+0.077 dBだったが、その大きい側は、O3のseed 0の崩れた点（counter λ0.008の+0.534）である。
+    - counter λ0.008は、seed 1ではODのほうが低い（−0.203 dB、特徴が+41.4 KB）。
+  - 12-03 08:37に、9本目（bonsai λ0.0006）を始めた（9.6 GB）。
 
 ## 結果
 
@@ -136,19 +155,24 @@
 |---|---|---|
 | O0 | 9/9 | 0/9 |
 | O3 | 9/9 | 9/9 |
-| OD | 9/9 | 0/9 |
-| OS | 0/9 | 0/9 |
-| OSD | 0/9 | 0/9 |
+| OD | 9/9 | 8/9 |
+| OS | 5/9 | 0/9 |
+| OSD | 4/9 | 0/9 |
 | PD | 9/9 | 9/9 |
 | SB | 0/9 | 0/9 |
 | SBF | 0/9 | 0/9 |
 | SBP | 0/9 | 0/9 |
 | P | 9/9 | 9/9 |
-| G | 0/9 | 0/9 |
-| GM | 1/9 | 0/9 |
-| GD | 3/9 | 0/9 |
+| G | 9/9 | 9/9 |
+| GM | 9/9 | 9/9 |
+| GD | 9/9 | 9/9 |
 | PD24 | 0/9 | 0/9 |
 | P24 | 0/9 | 0/9 |
+| AD | 1/9 | 0/9 |
+| A | 0/9 | 0/9 |
+| GDN | 9/9 | 9/9 |
+| GDb | 0/9 | 0/9 |
+| GMb | 0/9 | 0/9 |
 
 | 仮説 | 比較 | 基準（PSNR BD） | seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | 2 seedの判定 |
 |---|---|---|---|---|---|---|

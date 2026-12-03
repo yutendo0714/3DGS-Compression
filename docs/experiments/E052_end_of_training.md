@@ -1,6 +1,6 @@
 # E052：学習の終わりの揺れ — 最後に学習率を下げると、1点の揺れが減るか（O3の18本から2,500回続ける）
 
-- 作成：2026-11-29 21:33（目的・仮説・判定基準は結果を見る前に固定） / 状態：事前登録
+- 作成：2026-11-29 21:33（目的・仮説・判定基準は結果を見る前に固定） / 状態：完了（2026-12-03、H52-N・H52-Gとも成立）
 - 位置付け：
   - [RESEARCH_PLAN.md](../RESEARCH_PLAN.md) §7の候補10（学習の終わりの揺れを減らす）。
   - 新テーマの比べでは、1点の揺れが、測りたい差より大きい。
@@ -179,36 +179,62 @@
   - A − C +0.482 dB、C′ − C +0.004 dB、A′ − A −0.007 dB。
   - 68本が終わり、残りは4本。
 
-## 結論
+- 12-02 08:52〜12-03 08:55、作業のセッションが切れて、記録していなかった。キューは止まらず、失敗したrunはない。12-03 08:59に、終わった時刻（`results.json`の時刻）を添えて書いた。
+- 12-02 08:58、最後の出発点（seed 1のbonsai λ0.0006）の4本が揃った（C 08:15・A 08:32・C′ 08:46・A′ 08:58。C [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rzlavsx3)・A [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/agusetv3)・C′ [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/kcn7ro0b)・A′ [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7s81f0ez)。どれも台帳と`decode_check`が通った。記述）。
+  - A − C +0.686 dB、C′ − C −0.029 dB、A′ − A +0.024 dB。
+  - 72本が揃った。キューは09:00に終わり、空いた枠には、GPUの順番どおり、E043のpart c（ODのseed 1）が09:01に入った。
+
+## 結論（H52-N・H52-G、2026-12-03 09:00）
+
+- **H52-N：成立**。視点の順だけが違う2本の差の、18の出発点でのRMSは、A′ − Aが0.018 dB、C′ − Cが0.110 dBで、比は0.16（基準：0.5以下）。
+  - いちばん大きいC′ − C（−0.317 dB）を除いても、比は0.21（記述）。
+  - 学習率を1/100まで下げながら続けると、終わりの揺れは約6分の1になる。
+- **H52-G：成立**。A vs Cの18点の対応のある比べで、+0.413 ± 0.039 dB（t = 10.48、18点すべて正、drop-oneの最小+0.391 dB）。
+  - 2 seedの平均曲線のBD-rateは、PSNR −24.58%、SSIM −9.36%、LPIPS −4.30%。BD-PSNRは+0.403 dB。
+- 2つの判定は、自動の集計（`gsclab.analysis.end_of_training`）と、`results.json`から別に書いた計算（傾きと統計を自前で計算）とで一致した。
+- 記述（判定に使わない）：
+  - 得は、レートが高いほど大きい。λ0.0006で+0.529 dB、λ0.002で+0.433、λ0.008で+0.275（どのλでも6点すべて正）。
+    - シーンでは、bonsai +0.561、kitchen +0.389、counter +0.288。seedでは、seed 0が+0.412、seed 1が+0.413。
+  - 回数を足しただけ（C）では、O3とほとんど変わらない（+0.032 ± 0.032 dB、18点のうち10点が正）。得は、学習率を下げきることから来る。
+  - Aの10回の評価で、同じサイズのPSNRは、30,250→31,250回で+0.261 dB上がり、最後の500回では+0.001 dB（−0.017〜+0.010）。2,500回で、ほぼ上がりきっている。
+  - Aのファイルは、Cより平均58.7 KB大きい（特徴 +44.7 KB、offset +6.7 KB）。同じサイズでの差は、この分を差し引いた値である。
+  - 同じ系のseed 1 vs seed 0の、同じサイズでの差のRMSは、Aで0.091 dB（O3の崩れた点を除くと0.068）、O3で0.225 dB（同0.095）。
+    - 視点の順による揺れ（0.018）は消えるが、2つのseedの30,000回の道筋の違い（1点あたり約0.07 dB）は残る。
+    - 系どうしの比べ（別々に学んだ2本）では、Aを当てても、1点の揺れは約0.07 dBと見込まれる。18点の対応のある比べのSEは約0.016 dB、2 SEは約0.03 dBになる。これまでの系どうしの差（0.02〜0.07 dB）のうち、小さい側は、18点ではまだ分けきれない。
+  - 公式のCOSAとの比べ（seed 0どうし。O0のseed 1はキューにある）：A vs O0は、BD-rate −24.87% / −13.13% / −8.66%、BD-PSNR +0.428 dB、同じサイズでの差 +0.434 ± 0.054 dB（9点すべて正）。
+  - 論文の数字（float、15K+30K）との比べ（Aは2 seedの平均）：BD-rate −24.18% / −2.91% / +5.89%、BD-PSNR +0.365 dB、同じサイズでの差 +0.321 ± 0.070 dB（9点のうち8点が正）。
+    - PSNRでは論文を超える。LPIPSでは、まだ論文より悪い（O0は+18.85%、O3は+14.26%）。
+- 事前の分岐：H52-Nが成立したので、(i)と(ii)を、それぞれ事前登録する。これまでの各実験の判定は、30,000回の結果のまま変えない。
 
 ## 結果
 
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.end_of_training` が自動生成。O3の18本から2,500回続けた72 run）
 
-判定（runの数：C 17/18、A 17/18、C′ 17/18、A′ 17/18）：
+判定（runの数：C 18/18、A 18/18、C′ 18/18、A′ 18/18）：
 
-- 判定は、72 runが揃ってから。
+- **H52-N**（基準：A′ − AのRMS ≤ 0.5 × C′ − CのRMS）：A′ − A 0.018 dB、C′ − C 0.110 dB、比 0.16 → **成立**
+- **H52-G**（基準：A vs Cの対応のある比べで、平均 > 2 SE、かつdrop-oneの最小値 > 0）：+0.413 ± 0.039 dB（t = 10.48、正 18/18、drop-oneの最小 +0.391） → **成立**
 
 比べ（記述。BD-rateは2 seedの平均曲線、PCHIP。対応のある比べは18点）：
 
 | 比べ | PSNR | SSIM | LPIPS | BD-PSNR dB | 対応のある比べ | O3の崩れた点を除く |
 |---|---|---|---|---|---|---|
-| A vs C | — | — | — | — | — | — |
-| C vs O3 | — | — | — | — | — | — |
-| A vs O3 | — | — | — | — | — | — |
-| C′ vs O3 | — | — | — | — | — | — |
-| A′ vs O3 | — | — | — | — | — | — |
+| A vs C | -24.58% | -9.36% | -4.30% | +0.403 | +0.413 ± 0.039 dB（t = 10.48、正 18/18、drop-oneの最小 +0.391） | +0.430 ± 0.037 dB（t = 11.46、正 17/17、drop-oneの最小 +0.408） |
+| C vs O3 | -2.52% | -1.77% | -1.92% | +0.032 | +0.032 ± 0.032 dB（t = 1.02、正 10/18、drop-oneの最小 +0.003） | +0.003 ± 0.012 dB（t = 0.23、正 9/17、drop-oneの最小 -0.002） |
+| A vs O3 | -26.55% | -11.00% | -6.13% | +0.435 | +0.445 ± 0.032 dB（t = 13.88、正 18/18、drop-oneの最小 +0.431） | +0.433 ± 0.032 dB（t = 13.73、正 17/17、drop-oneの最小 +0.417） |
+| C′ vs O3 | +1.47% | +1.03% | -0.25% | -0.014 | -0.007 ± 0.026 dB（t = -0.25、正 12/18、drop-oneの最小 -0.019） | -0.019 ± 0.024 dB（t = -0.83、正 11/17、drop-oneの最小 -0.025） |
+| A′ vs O3 | -25.87% | -10.78% | -6.09% | +0.425 | +0.439 ± 0.033 dB（t = 13.28、正 18/18、drop-oneの最小 +0.424） | +0.424 ± 0.031 dB（t = 13.58、正 17/17、drop-oneの最小 +0.409） |
 
 終わりの揺れ（同じ出発点から、視点の順だけが違う2本の差のRMS）と、seed 1 vs seed 0（同じ系、同じサイズでの差。kはseed 0のO3の曲線）のRMS：
 
 | 系 | 視点の順だけが違う2本の差のRMS dB | seed 1 vs seed 0のRMS dB | 同（O3の崩れた点を除く） |
 |---|---|---|---|
 | O3 | — | 0.225 | 0.095 |
-| C | — | — | — |
-| A | — | — | — |
-| C′ | — | — | — |
-| A′ | — | — | — |
+| C | 0.110 | 0.085 | 0.083 |
+| A | 0.018 | 0.091 | 0.068 |
+| C′ | — | 0.183 | 0.123 |
+| A′ | — | 0.082 | 0.069 |
 
 出発点ごと（PSNR / MB。差は同じサイズでの差 dB）：
 
@@ -229,7 +255,7 @@
 | kitchen | 0.0006 | 1 | 31.647 / 5.993 | 31.709 / 6.004 | 32.209 / 6.127 | 31.714 / 6.013 | 32.202 / 6.131 | +0.482 | +0.004 | -0.007 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6u8tqrg9) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2ro1so4n) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/v4lc5flh) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ncn9qgc9) |
 | kitchen | 0.002 | 1 | 31.029 / 2.955 | 31.090 / 2.956 | 31.507 / 2.997 | 31.082 / 2.946 | 31.484 / 3.008 | +0.401 | -0.005 | -0.027 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2h5ofj1p) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/srk8ud3b) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/q0n8kdpj) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zut8z2oa) |
 | kitchen | 0.008 | 1 | 29.420 / 0.958 | 29.437 / 0.962 | 29.791 / 0.970 | 29.480 / 0.961 | 29.787 / 0.971 | +0.342 | +0.045 | -0.006 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/dbh0vf0z) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/txf76o7x) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/gfgoa5qc) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/q332s3t8) |
-| bonsai | 0.0006 | 1 | 33.034 / 4.873 | — | — | — | — | — | — | — | — · — · — · — |
+| bonsai | 0.0006 | 1 | 33.034 / 4.873 | 32.973 / 4.865 | 33.682 / 4.964 | 32.944 / 4.866 | 33.705 / 4.961 | +0.686 | -0.029 | +0.024 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rzlavsx3) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/agusetv3) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/kcn7ro0b) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7s81f0ez) |
 | bonsai | 0.002 | 1 | 32.303 / 2.512 | 32.301 / 2.521 | 32.943 / 2.556 | 32.361 / 2.512 | 32.921 / 2.555 | +0.622 | +0.065 | -0.022 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/yxuhd9bj) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/lmdqqmw4) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fuf62q16) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7ssl0u3u) |
 | bonsai | 0.008 | 1 | 30.539 / 0.958 | 30.526 / 0.956 | 30.915 / 0.967 | 30.550 / 0.956 | 30.899 / 0.967 | +0.368 | +0.024 | -0.015 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bzacmg8m) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9w6se0rt) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/edtcr94r) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/vsv9fzrw) |
 
@@ -252,18 +278,18 @@
 | kitchen | 0.0006 | 1 | 10 / 0.060 | 31.545 → 31.709 | 10 / 0.074 | 31.853 → 32.209 |
 | kitchen | 0.002 | 1 | 10 / 0.058 | 30.881 → 31.090 | 10 / 0.069 | 31.166 → 31.507 |
 | kitchen | 0.008 | 1 | 10 / 0.056 | 29.355 → 29.437 | 10 / 0.046 | 29.565 → 29.791 |
-| bonsai | 0.0006 | 1 | 0 / — | — | 0 / — | — |
+| bonsai | 0.0006 | 1 | 10 / 0.088 | 32.967 → 32.973 | 10 / 0.077 | 33.293 → 33.682 |
 | bonsai | 0.002 | 1 | 10 / 0.076 | 32.190 → 32.301 | 10 / 0.082 | 32.537 → 32.943 |
 | bonsai | 0.008 | 1 | 10 / 0.058 | 30.444 → 30.526 | 10 / 0.039 | 30.704 → 30.915 |
 
-- Cの残りのSDの中央値：0.058 dB（17本）
-- Aの残りのSDの中央値：0.051 dB（17本）
+- Cの残りのSDの中央値：0.058 dB（18本）
+- Aの残りのSDの中央値：0.058 dB（18本）
 
 streamごとのバイトの差（18の出発点の平均、KB）：
 
 | 比べ | feat | offset | gaussian_scaling | position_scaling | anchor_latent | offset_mask | geom | ファイル全体 |
 |---|---|---|---|---|---|---|---|---|
-| A vs C | — | — | — | — | — | — | — | — |
-| C vs O3 | — | — | — | — | — | — | — | — |
-| A vs O3 | — | — | — | — | — | — | — | — |
+| A vs C | +44.7 | +6.7 | +1.7 | +1.4 | +4.2 | +0.0 | +0.0 | +58.7 |
+| C vs O3 | +0.5 | +0.0 | +0.8 | -0.1 | +1.5 | +0.0 | +0.0 | +2.9 |
+| A vs O3 | +45.2 | +6.7 | +2.5 | +1.4 | +5.8 | +0.0 | +0.0 | +61.6 |
 <!-- results:end -->
