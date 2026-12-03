@@ -96,7 +96,96 @@
   - 空きは、E043のpart cの最後の1本（ODのseed 1、bonsai λ0.0006、08:37に開始）が終わると、GPUの順番どおりこのキューに回る。
   - 解析（[`gsclab.analysis.anneal_all`](../../src/gsclab/analysis/anneal_all.py)）は、30,000回どうしの比べを、これまでの記録と同じ値で出すことを確かめた（例：GDN vs GMは−0.016 ± 0.016 dB、GD vs O0（seed 0）は+0.074 ± 0.018 dB）。
   - 解析の表には、まだ出発点が揃っていないODのseed 1の1点（17/18）も、揃いしだい入る。
+- 12-03 12:20〜21:57、作業のセッションが切れて、記録していなかった。12-03 22:03に、終わった時刻（`results.json`の時刻）を添えて書いた。
+  - 試運転は12:58:27に通った（5つのモジュールで、K = 0の続けが出発点の`scene.bin`をbit単位で再現した。20回の続けで台帳と`decode_check`が通り、PD・GDNの共有の部品は変わらなかった）。
+  - 24本が終わった（O3の18本、Pのλ0.002の6本）。どれも台帳と`decode_check`が通った。終わった時刻とW&B：O3 counter 0.002 s0（13:15）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2bis5r6r)、O3 counter 0.002 s1（13:25）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hdcqtu2m)、O3 kitchen 0.002 s0（13:44）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qtysypzf)、O3 kitchen 0.002 s1（14:01）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8jwa5rct)、O3 bonsai 0.002 s0（14:18）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3f85lz3l)、O3 bonsai 0.002 s1（14:33）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2dn1avzd)、O3 counter 0.008 s0（14:49）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/gnb1iqf1)、O3 counter 0.008 s1（15:05）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/d93mlrqp)、O3 kitchen 0.008 s0（15:24）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/sfrg0879)、O3 kitchen 0.008 s1（15:39）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/gzl9oro3)、O3 bonsai 0.008 s0（15:52）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pjrlea0n)、O3 bonsai 0.008 s1（16:20）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/m703bj93)、O3 counter 0.0006 s0（16:56）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/u5y45m8c)、O3 counter 0.0006 s1（17:13）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/xo2xnsoe)、O3 kitchen 0.0006 s0（17:49）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zqretm83)、O3 kitchen 0.0006 s1（18:17）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/axw32yan)、O3 bonsai 0.0006 s0（18:53）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/cfp9r98i)、O3 bonsai 0.0006 s1（19:08）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zna0njnn)、P counter 0.002 s0（19:41）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5rfvvzz2)、P counter 0.002 s1（20:02）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/sxshgwl6)、P kitchen 0.002 s0（20:31）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8yf21wve)、P kitchen 0.002 s1（20:56）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/sp6x663a)、P bonsai 0.002 s0（21:21）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/r6cy2ctd)、P bonsai 0.002 s1（21:47）[run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/05yk9j9f)。
+  - 記述（下の自動の表）：
+    - O3のAの得は+0.443 ± 0.033 dB（18点すべて正）、BD-rateは−26.31% / −10.38% / −5.70%。E052のA（+0.445）と同じである。
+    - この実験のO3とE052のAとの差のRMSは0.013 dB。途中の評価のあり・なしは効かない（E052のA′ − Aの0.018 dBより小さい）。
+    - O3のseed 1 vs seed 0のRMSは、30,000回の0.225 dBから、Aの後に0.084 dBになった。
+    - Pのλ0.002の6点で、Aの得は+0.440 ± 0.040 dB。P vs O3は、Aの後どうしで−0.063 ± 0.038 dB（30,000回どうしの18点では−0.051 ± 0.041 dB）。
+  - 12-03 21:52〜21:56のどこかでマシンが再起動し、tmuxのキューがすべて止まった（原因は分からない。ログの最後の書き込みは21:52、再起動は21:56）。このキューは、Pのbonsai λ0.002 seed 1（21:47）の後、次のrunを始める前だった。途中で止まったrunはない。
+  - 22:00に、止まっていた14のキューを入れ直した。入れ直しの直後に、次のことが起きた。
+    - 上位のE037とE053は、終わったrunの`decode_check`をやり直している間、GPUの空きを求めない。そのため、下位のキューが先に枠を取った。
+    - E055（E053の次）は、Scaffold-GSの学び直しを21:59に始めた（そのまま回す）。
+    - E051のa・bは、学ぶ段を22:00:42に始めた。数十秒のうちに、PIDを指定して止めた。
+    - E051から下のキュー（E051・E046・E048・E042・E038・E043のb・E044）は、いったん止めた。E037とE053のjobが始まってから入れ直す。
+    - 文字付きのキュー（e043cなど）を最初に大文字の名前で起動したため、gpuroomが呼び出し元のキューを判定できなかった。すぐに止めて、正しい名前で入れ直した。
 
 ## 結論
 
 ## 結果
+
+<!-- results:start -->
+### 集計（`python -m gsclab.analysis.anneal_all` が自動生成。記述で、判定ではない）
+
+runの数（Aの後 / 出発点）：O3 18/18、P 6/18、PD 0/18、GM 0/18、GD 0/18、GDN 0/18、G 0/18、OD 0/18、O0 0/9
+
+R1：各系の、Aの後 vs 30,000回（kはその系の30,000回の曲線）：
+
+| 系 | 対応のある比べ | BD-rate PSNR / SSIM / LPIPS | BD-PSNR dB |
+|---|---|---|---|
+| O3 | +0.443 ± 0.033 dB（18点、正 18、drop-oneの最小 +0.429、見える差） | -26.31% / -10.38% / -5.70% | +0.431 |
+| P | +0.440 ± 0.040 dB（6点、正 6、drop-oneの最小 +0.412、見える差） | — | — |
+| PD | — | — | — |
+| GM | — | — | — |
+| GD | — | — | — |
+| GDN | — | — | — |
+| G | — | — | — |
+| OD | — | — | — |
+| O0 | — | — | — |
+
+R2：系どうしの比べ（30,000回どうしと、Aの後どうし。kは比べる相手の、同じ段の曲線）：
+
+| 比べ | 30,000回どうし | Aの後どうし | Aの後のBD-rate PSNR / SSIM / LPIPS | Aの後のBD-PSNR dB |
+|---|---|---|---|---|
+| PD vs P | -0.042 ± 0.042 dB（18点、正 8、drop-oneの最小 -0.069） | — | — | — |
+| GD vs GM | +0.010 ± 0.011 dB（18点、正 10、drop-oneの最小 +0.003） | — | — | — |
+| GDN vs GM | -0.016 ± 0.016 dB（18点、正 8、drop-oneの最小 -0.023） | — | — | — |
+| OD vs O3 | +0.019 ± 0.035 dB（18点、正 9、drop-oneの最小 -0.011） | — | — | — |
+| GM vs G | +0.088 ± 0.097 dB（18点、正 8、drop-oneの最小 -0.008） | — | — | — |
+| P vs O3 | -0.051 ± 0.041 dB（18点、正 4、drop-oneの最小 -0.078） | -0.063 ± 0.038 dB（6点、正 3、drop-oneの最小 -0.080） | — | — |
+| PD vs O3 | -0.088 ± 0.045 dB（18点、正 4、drop-oneの最小 -0.125） | — | — | — |
+| GM vs O3 | +0.042 ± 0.036 dB（18点、正 9、drop-oneの最小 +0.010） | — | — | — |
+| GD vs O3 | +0.052 ± 0.032 dB（18点、正 10、drop-oneの最小 +0.022） | — | — | — |
+| GDN vs O3 | +0.026 ± 0.036 dB（18点、正 8、drop-oneの最小 -0.006） | — | — | — |
+| G vs O3 | -0.046 ± 0.101 dB（18点、正 10、drop-oneの最小 -0.083） | — | — | — |
+| O3 vs O0（seed 0） | -0.022 ± 0.052 dB（9点、正 6、drop-oneの最小 -0.034） | — | — | — |
+| P vs O0（seed 0） | -0.104 ± 0.061 dB（9点、正 2、drop-oneの最小 -0.124） | — | — | — |
+| PD vs O0（seed 0） | -0.037 ± 0.033 dB（9点、正 4、drop-oneの最小 -0.054） | — | — | — |
+| GM vs O0（seed 0） | +0.058 ± 0.027 dB（9点、正 7、drop-oneの最小 +0.045、見える差） | — | — | — |
+| GD vs O0（seed 0） | +0.074 ± 0.018 dB（9点、正 9、drop-oneの最小 +0.061、見える差） | — | — | — |
+| GDN vs O0（seed 0） | +0.039 ± 0.038 dB（9点、正 6、drop-oneの最小 +0.027） | — | — | — |
+| G vs O0（seed 0） | -0.113 ± 0.198 dB（9点、正 7、drop-oneの最小 -0.149） | — | — | — |
+| OD vs O0（seed 0） | +0.041 ± 0.021 dB（9点、正 8、drop-oneの最小 +0.032） | — | — | — |
+
+R3：同じ系のseed 1 vs seed 0の、同じサイズでの差のRMS dB（kはseed 0の、同じ段の曲線）：
+
+| 系 | 30,000回 | Aの後 |
+|---|---|---|
+| O3 | 0.225（9点） | 0.084（9点） |
+| P | 0.199（9点） | — |
+| PD | 0.109（9点） | — |
+| GM | 0.069（9点） | — |
+| GD | 0.065（9点） | — |
+| GDN | 0.127（9点） | — |
+| G | 0.594（9点） | — |
+| OD | 0.065（9点） | — |
+
+R4：Aの後 − 30,000回の、streamごとのバイト（出発点の平均、KB）：
+
+| 系 | feat | offset | gaussian_scaling | position_scaling | anchor_latent | offset_mask | geom | entropy_model | ファイル全体 |
+|---|---|---|---|---|---|---|---|---|---|
+| O3 | +45.3 | +6.6 | +2.0 | +1.4 | +5.8 | +0.0 | +0.0 | +0.0 | +61.1 |
+| P | +36.1 | +5.3 | +2.6 | +1.3 | +2.1 | +0.0 | +0.0 | +0.0 | +47.3 |
+| PD | — | — | — | — | — | — | — | — | — |
+| GM | — | — | — | — | — | — | — | — | — |
+| GD | — | — | — | — | — | — | — | — | — |
+| GDN | — | — | — | — | — | — | — | — | — |
+| G | — | — | — | — | — | — | — | — | — |
+| OD | — | — | — | — | — | — | — | — | — |
+| O0 | — | — | — | — | — | — | — | — | — |
+
+O3の確認：この実験のO3 vs E052のA（途中の評価のあり・なしだけが違う）の、同じサイズでの差のRMS：0.013（18点）
+
+<!-- results:end -->
