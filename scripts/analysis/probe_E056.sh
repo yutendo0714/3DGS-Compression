@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# E056's probe (docs/experiments/E056_mask_head.md): gsclab.mask_recode on every run `gsclab.analysis.mask_head --jobs`
+# lists (O3's 18 development runs, then E053's 18 O3 runs with the A stage, then any E055 DL3DV O3 run), as a probe
+# beside the queues (gsclab.gpuroom checked for 2 GB, gsclab.capped with 4 threads), then the note's results block.
+# In tmux so that it outlives the working session. Resumable: runs with a report are skipped.
+#   scripts/train/tmux_run.sh e056p scripts/analysis/probe_E056.sh
+set -uo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+ROOT=$(pwd)
+JOBS=scripts/train/E032.jobs.jsonl
+mapfile -t RUNS < <(.venv/bin/python -m gsclab.analysis.mask_head --jobs)
+until .venv/bin/python -m gsclab.gpuroom --jobs "${JOBS}" --need 2.0 > /dev/null; do sleep 120; done
+echo "[$(date -u +%FT%T)] E056 probe starts (${#RUNS[@]} runs)"
+cd third_party/COSA-GS
+for run in "${RUNS[@]}"; do
+    PYTHONPATH="${ROOT}/src:$(pwd)" OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+        ../../.venv/bin/python -m gsclab.capped --gpu-fraction 0.08 --threads 4 gsclab.mask_recode "${ROOT}/${run}" \
+        2>&1 | grep --line-buffered -v -i "warning\|laspy\|detach()\|return float\|^wandb: \|^$"
+done
+cd "${ROOT}"
+.venv/bin/python -m gsclab.analysis.mask_head
+echo "[$(date -u +%FT%T)] E056 probe done"

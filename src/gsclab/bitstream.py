@@ -55,7 +55,11 @@ def ledger(bitstream: bytes, model) -> dict[str, int]:
             else:
                 entropy += parameter.numel() * 2
         parts.update(entropy_model=entropy, render_mlp=render, coding_scales=scales)
-    parts["offset_mask_cdf"] = ((1 << cfg.n_offsets) - 1) * 2
+    mask_header = getattr(model, "mask_header_bytes", None)    # gsclab.models.features_first_mask (E056)
+    if mask_header is None:
+        parts["offset_mask_cdf"] = ((1 << cfg.n_offsets) - 1) * 2
+    else:                                                     # its form byte and the form's side information
+        parts["mask_head"] = mask_header(bitstream, sum(parts.values()))
 
     end, footers = len(bitstream), {}
     for name in reversed(tuple(getattr(model, "footer_streams", ()))):

@@ -3705,3 +3705,151 @@ def test_transfer_probe_readings_follow_the_note_s_rules(tmp_path):
     assert tp.summary(rs, "S1", "ms", calibrated=False)["rho"] == pytest.approx(0.7)
     text = tp.block(rs)
     assert "(ii) 中身の違い（S2が小さく、S3・S4が大きい）：成り立つ" in text and "R3：S4のMSの形" in text
+
+
+def test_mask_coder_round_trip_and_its_bytes_follow_the_ideal_length():
+    """gsclab.maskcoder: every head form decodes the mask it coded; its rANS bytes are the ideal length (+ a little);
+    fp16 parameters pack and unpack; the autoregression sees only earlier slots."""
+    import torch
+    from gsclab import maskcoder as mc
+
+    torch.manual_seed(0)
+    n, k = 6000, 10
+    width = 1 + mc.SLOT_NUMBERS * k + 3
+    x = torch.randn(n, width, device="cuda")
+    w = torch.randn(k, width, device="cuda") * 0.3
+    m = torch.zeros(n, k, device="cuda")
+    for slot in range(k):                                             # each bit leans on the one before it
+        logit = x @ w[slot] + (1.5 * m[:, slot - 1] if slot else 0.0)
+        m[:, slot] = (torch.rand(n, device="cuda") < torch.sigmoid(logit)).float()
+    flat = mc.lower(torch.arange(1.0, k * (k - 1) // 2 + 1), k)
+    assert torch.equal(flat.triu(), torch.zeros(k, k)) and flat[k - 1, k - 2] == k * (k - 1) // 2
+    sizes = {}
+    for form in (mc.SLOT_LOGISTIC, mc.LOGISTIC):
+        params = mc.fit(form, x, m)
+        assert sum(p.numel() for p in params) == mc.parameter_count(form, k, width)
+        data = mc.pack(params)
+        assert len(data) == 2 * mc.parameter_count(form, k, width)
+        assert all(torch.equal(a, b) for a, b in zip(params, mc.unpack(data, form, k, width, "cuda")))
+        stream = mc.encode(form, params, x, m)
+        assert torch.equal(mc.decode(form, params, x, stream, k), m.bool())
+        ideal = mc.ideal_bits(form, params, x, m) / 8
+        assert ideal <= len(stream) <= ideal * 1.01 + 16
+        sizes[form] = len(stream)
+    assert sizes[mc.LOGISTIC] < sizes[mc.SLOT_LOGISTIC] < n * k / 8          # all of x helps; both beat 1 bit/slot
+
+
+def _ffmask_model_with_random_state(n=400, seed=0):
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from scaffold_codec.space_filling_curves import morton_encode_magicbits
+    from gsclab.models import cosa_orbit_ffmask as arm
+
+    torch.manual_seed(seed)
+    model = arm.CompressedGaussianModel(arm.ModelConfig(orbit_rotation=True, orbit_channel_steps=True)).cuda()
+    k, c = model.cfg.n_offsets, model.cfg.anchor_feat_channels
+    flat = torch.randperm(40 ** 3)[:n].cuda()
+    coords = torch.stack((flat // 1600, (flat // 40) % 40, flat % 40), 1).to(torch.int32)
+    coords = coords[torch.argsort(morton_encode_magicbits(coords, inverse=True))].contiguous()
+    with torch.no_grad():
+        model.origin = torch.zeros(3, dtype=torch.int32, device="cuda")
+        model.coord_shape = coords.amax(0) + 1
+        model.anchor_coords = coords
+        model.set_anchor(coords.float() * model.anchor_grid_size)
+        model.anchor_feat = torch.nn.Parameter(torch.randn(n, c, device="cuda"))
+        model.offset = torch.nn.Parameter(torch.randn(n, k, 3, device="cuda") * 0.3)
+        model.offset_mask_logits = torch.nn.Parameter(torch.randn(n, k, device="cuda"))
+        model.hard_offset_mask = model.anchor_feat[:, :k] + 0.3 * torch.randn(n, k, device="cuda") > 0
+        model.log_position_scaling = torch.nn.Parameter(torch.randn(n, 1, device="cuda") * 0.2 - 3)
+        model.log_gaussian_scaling = torch.nn.Parameter(torch.randn(n, 3, device="cuda") * 0.2 - 3)
+        model.anchor_latents = torch.nn.Parameter(torch.randn(n, model.cfg.anchor_latent_channels, device="cuda"))
+        model.orbit_generator.normal_(0, 0.1)
+        model.orbit_log_channel_scale.normal_(0, 0.2)
+        model.initialize_anchor_buffers()
+        model.anchor_coord_bitstream = model.encode_anchor_coord()
+    return model
+
+
+def test_features_first_container_decodes_what_cosa_decodes_and_the_ledger_counts_the_head():
+    """gsclab.models.features_first_mask on O3: for every form, the transcoded container decodes (features first)
+    to exactly what COSA's decoder makes of O3's container; every other stream is kept byte for byte; the ledger's
+    mask_head is the form byte and its side information; compress() keeps the form with the fewest bytes."""
+    import torch
+    from gsclab import maskcoder as mc
+    from gsclab.bitstream import components, ledger
+    from gsclab.models import cosa_orbit
+    from gsclab.models.features_first_mask import FloatModel, decoded_state, side_bytes, split, transcode
+
+    model = _ffmask_model_with_random_state()
+    model.eval()
+    arm = type(model)
+    with torch.no_grad():
+        official = cosa_orbit.CompressedGaussianModel.compress(model)
+    reference = arm(model.cfg).cuda()
+    FloatModel.decompress(reference, official)
+    expected = decoded_state(reference)
+    old = split(reference, official, ours=False)
+    sizes = {}
+    for form in mc.FORMS:
+        new, report = transcode(arm, model.cfg, official, "cuda", forms=(form,))
+        decoded = arm(model.cfg).cuda()
+        decoded.decompress(new)
+        got = decoded_state(decoded)
+        assert all(torch.equal(expected[name], got[name]) for name in expected), form
+        parts = split(decoded, new, ours=True)
+        assert parts["form"] == form and parts["head"] == old["head"]
+        assert all(a == b for i, (a, b) in enumerate(zip(old["streams"], parts["streams"])) if i != old["mask_index"])
+        counted = ledger(new, decoded)
+        assert counted["mask_head"] == 1 + side_bytes(form, model.cfg.n_offsets)
+        assert sum(components(counted).values()) == len(new) == report["bytes"]
+        sizes[form] = len(new)
+    assert sizes[mc.TABLE] == len(official) + 1
+    with torch.no_grad():
+        assert model.compress() == transcode(arm, model.cfg, official, "cuda")[0]
+    assert len(model.compress()) == min(sizes.values())
+
+
+def test_mask_head_verdicts_follow_the_note_s_rules(monkeypatch):
+    """E056's block: H56 needs the seed-1 mean and the 18-run mean <= -0.2 % and every check; the matched-size dB of
+    a smaller file with the same PSNR is positive."""
+    from gsclab.analysis import mask_head as mh
+
+    def fake_report(change, run, good=True):
+        ledger = {"feat": 900_000, "mask_head": 1991, "total": 0}
+        old = int(curve[str(run).split("lmb")[1].split("_")[0]]["bytes"])
+        new = round(old * (1 + change / 100))
+        ledger["feat"] += new - sum(v for k, v in ledger.items() if k != "total")
+        ledger["total"] = new
+        return {"official_bytes": old, "bytes": new, "ledger": ledger, "other_streams_identical": True,
+                "decode_check": {"mask": good, "anchor_feat": True}, "form": "logistic", "official_mask_bytes": 20000,
+                "forms": {"logistic": {"mask_bytes": 20000 + new - old}}}
+
+    changes = {}
+    monkeypatch.setattr(mh, "report_of", lambda run: changes.get(str(run)))
+    curve = {lam: {"bytes": b, "PSNR": p} for lam, b, p in (("0.0006", 5e6, 32.0), ("0.002", 3e6, 31.0),
+                                                              ("0.008", 1e6, 29.0))}
+    monkeypatch.setattr(mh, "point", lambda run: dict(curve[str(run).split("lmb")[1].split("_")[0]]))
+    for seed in (0, 1):
+        for scene in mh.SCENES:
+            for lam in mh.LAMBDAS:
+                run = mh.source("A", scene, lam, seed)
+                changes[str(run)] = fake_report(-0.5 if seed == 1 else -0.05, run)
+    assert mh.verdict("B") is None
+    v = mh.verdict("A")
+    assert v["means"]["seed 1"] == pytest.approx(-0.5, abs=1e-3) and v["means"]["all"] == pytest.approx(-0.275, abs=1e-3)
+    assert v["checks"] and v["holds"]
+    run = mh.source("A", "counter", "0.002", 0)
+    changes[str(run)] = fake_report(-0.05, run, good=False)
+    assert not mh.verdict("A")["holds"]                                   # one failed decode check fails H56
+    for seed in (0, 1):
+        for scene in mh.SCENES:
+            for lam in mh.LAMBDAS:
+                run = mh.source("B", scene, lam, seed)
+                changes[str(run)] = fake_report(-0.1, run)
+    assert not mh.verdict("B")["holds"]                                   # -0.1 % is not enough
+    b = mh.bd("B")
+    assert b["bd_rate_mean"] == pytest.approx(-0.1, abs=0.01) and b["matched"]["mean"] > 0
+    text = mh.block()
+    assert "**H56：不成立**" in text and "**H56-B：不成立**" in text
