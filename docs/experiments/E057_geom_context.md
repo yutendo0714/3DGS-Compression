@@ -60,6 +60,7 @@
 
 - 2026-12-04 03:16、probeを始めた（tmux `e057p`、全runを1つのプロセスで）。
 - 03:50、Aの18本が終わった（Bの18本は記述として続く）。
+- 04:18、Bの18本（記述）も終わった。変化の平均−0.527%、E056と重ねて−0.964%。確認はすべて通った。
 
 ## 結論（2026-12-04 03:50）
 
@@ -111,8 +112,28 @@
 
 | シーン | λ | seed | 元のバイト | 新しいバイト | 変化 | geom：元 → 新（B） | 形 | 確認 | E056と合わせた変化 | W&B |
 |---|---|---|---|---|---|---|---|---|---|---|
+| counter | 0.0006 | 0 | 5,709,418 | 5,692,117 | -0.303% | 325,738 → 308,437 | context | OK | -0.828% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1asz8wgm) |
+| counter | 0.002 | 0 | 3,158,012 | 3,144,764 | -0.420% | 247,994 → 234,746 | context | OK | -0.914% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/i01qbdw7) |
+| counter | 0.008 | 0 | 1,092,634 | 1,084,168 | -0.775% | 139,201 → 130,735 | context | OK | -1.198% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/iajqw40e) |
+| kitchen | 0.0006 | 0 | 6,119,496 | 6,100,257 | -0.314% | 353,330 → 334,091 | context | OK | -0.746% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/soc8j0gm) |
+| kitchen | 0.002 | 0 | 3,010,605 | 2,995,821 | -0.491% | 273,057 → 258,273 | context | OK | -0.836% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/s8s10kh0) |
+| kitchen | 0.008 | 0 | 983,548 | 974,897 | -0.880% | 143,525 → 134,874 | context | OK | -1.211% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/spekmrwq) |
+| bonsai | 0.0006 | 0 | 4,988,767 | 4,973,582 | -0.304% | 440,146 → 424,961 | context | OK | -0.829% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/epge3j9k) |
+| bonsai | 0.002 | 0 | 2,558,502 | 2,546,851 | -0.455% | 318,895 → 307,244 | context | OK | -0.921% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/i1dx3csp) |
+| bonsai | 0.008 | 0 | 962,244 | 954,764 | -0.777% | 173,307 → 165,827 | context | OK | -1.136% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/k82k66br) |
+| counter | 0.0006 | 1 | 5,720,411 | 5,703,067 | -0.303% | 326,838 → 309,494 | context | OK | -0.828% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/d0avond0) |
+| counter | 0.002 | 1 | 3,139,015 | 3,125,682 | -0.425% | 249,145 → 235,812 | context | OK | -0.929% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wvx8w7ni) |
+| counter | 0.008 | 1 | 1,091,551 | 1,083,091 | -0.775% | 138,846 → 130,386 | context | OK | -1.196% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/vkxgucci) |
+| kitchen | 0.0006 | 1 | 6,124,164 | 6,104,892 | -0.315% | 354,096 → 334,824 | context | OK | -0.749% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/f19viuos) |
+| kitchen | 0.002 | 1 | 3,001,993 | 2,987,071 | -0.497% | 275,757 → 260,835 | context | OK | -0.850% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/53moajxf) |
+| kitchen | 0.008 | 1 | 970,382 | 961,566 | -0.909% | 147,241 → 138,425 | context | OK | -1.254% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ypyfagnc) |
+| bonsai | 0.0006 | 1 | 4,964,313 | 4,949,092 | -0.307% | 443,793 → 428,572 | context | OK | -0.845% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5twvqcut) |
+| bonsai | 0.002 | 1 | 2,555,426 | 2,543,711 | -0.458% | 320,024 → 308,309 | context | OK | -0.939% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ctx1y1ol) |
+| bonsai | 0.008 | 1 | 967,218 | 959,671 | -0.780% | 174,926 → 167,379 | context | OK | -1.140% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/w6fm8kdo) |
 
-- λごとの変化の平均：—
-- 記述：18本が揃ってから書く（いま0本）。
+- λごとの変化の平均：λ0.0006 -0.308%（6本）、λ0.002 -0.458%（6本）、λ0.008 -0.816%（6本）
+- 変化の平均：all -0.527%。復号の確認と台帳：すべて通過（判定には使わない）
+- BD-rate -0.573%・BD-PSNR +0.0079 dB（シーン・seedごとの平均）、平均の曲線で -0.572%・+0.0078 dB。同じサイズでのdB：+0.0074 ± 0.0012（18/18が正）。
+- 記述：E056のmaskの符号化と合わせた変化の平均 -0.964%（18本）
 
 <!-- results:end -->
