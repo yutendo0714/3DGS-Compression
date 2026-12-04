@@ -12,11 +12,11 @@ mapfile -t RUNS < <(.venv/bin/python -m gsclab.analysis.mask_head --jobs)
 until .venv/bin/python -m gsclab.gpuroom --jobs "${JOBS}" --need 2.0 > /dev/null; do sleep 120; done
 echo "[$(date -u +%FT%T)] E056 probe starts (${#RUNS[@]} runs)"
 cd third_party/COSA-GS
-for run in "${RUNS[@]}"; do
-    PYTHONPATH="${ROOT}/src:$(pwd)" OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
-        ../../.venv/bin/python -m gsclab.capped --gpu-fraction 0.08 --threads 4 gsclab.mask_recode "${ROOT}/${run}" \
-        2>&1 | grep --line-buffered -v -i "warning\|laspy\|detach()\|return float\|^wandb: \|^$"
-done
+# one process for every run: starting Python with torch from /workspace (a Windows drive under WSL) takes minutes
+# while the training queues write to it
+PYTHONPATH="${ROOT}/src:$(pwd)" OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+    ../../.venv/bin/python -m gsclab.capped --gpu-fraction 0.08 --threads 4 gsclab.mask_recode "${RUNS[@]/#/${ROOT}/}" \
+    2>&1 | grep --line-buffered -v -i "warning\|laspy\|detach()\|return float\|^wandb: \|^$"
 cd "${ROOT}"
 .venv/bin/python -m gsclab.analysis.mask_head
 echo "[$(date -u +%FT%T)] E056 probe done"
