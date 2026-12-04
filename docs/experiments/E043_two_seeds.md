@@ -144,6 +144,7 @@
   - 12-03 12:11、9本目が終わった（学習3.56時間。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/awv2m5w5)。台帳と`decode_check`が通った）。
     - 32.956 dB / 4.871 MB。ODのseed 0より、PSNRが−0.010 dB、サイズが−0.15%。O3のseed 1との同じサイズでの差は−0.078 dB（seed 0どうしでは−0.051 dB）。
     - part cのODのseed 1が、9本揃った（12:12）。H33を2 seedで判定した（下の「結果」）。OS・OSDのseed 1は、E037のseed 0の9本ずつを待つ。
+- 12-04 02:44、E037のOSのseed 0が9本揃ったので（02:14）、part cがOSのseed 1を始めた（02:18:35に始めると記録し、1本目のcounter λ0.002は、GPUの空きができた02:32:57に7.8 GBで始まった。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/a9v3f268)）。OSDのseed 1は、E037のOSDのseed 0の最後の1本（bonsai λ0.0006、02:16に開始）を待つ。
 
 ## 結果
 
