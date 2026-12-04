@@ -3739,14 +3739,16 @@ def test_mask_coder_round_trip_and_its_bytes_follow_the_ideal_length():
     assert sizes[mc.LOGISTIC] < sizes[mc.SLOT_LOGISTIC] < n * k / 8          # all of x helps; both beat 1 bit/slot
 
 
-def _ffmask_model_with_random_state(n=400, seed=0):
+def _ffmask_model_with_random_state(n=400, seed=0, module="gsclab.models.cosa_orbit_ffmask"):
+    import importlib
+
     import torch
     from gsclab.bitstream import ensure_cosa_importable
 
     ensure_cosa_importable()
     from scaffold_codec.space_filling_curves import morton_encode_magicbits
-    from gsclab.models import cosa_orbit_ffmask as arm
 
+    arm = importlib.import_module(module)
     torch.manual_seed(seed)
     model = arm.CompressedGaussianModel(arm.ModelConfig(orbit_rotation=True, orbit_channel_steps=True)).cuda()
     k, c = model.cfg.n_offsets, model.cfg.anchor_feat_channels
@@ -3853,3 +3855,97 @@ def test_mask_head_verdicts_follow_the_note_s_rules(monkeypatch):
     assert b["bd_rate_mean"] == pytest.approx(-0.1, abs=0.01) and b["matched"]["mean"] > 0
     text = mh.block()
     assert "**H56：不成立**" in text and "**H56-B：不成立**" in text
+
+
+def _surface_coords(n=6000, seed=0, scale=400):
+    """Morton-sorted integer coordinates of points near a sphere (a surface, as anchors are)."""
+    import numpy as np
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from scaffold_codec.space_filling_curves import morton_encode_magicbits
+
+    g = np.random.default_rng(seed)
+    v = g.normal(size=(n, 3))
+    v /= np.linalg.norm(v, axis=1, keepdims=True)
+    c = np.unique(np.round((v * 0.5 + 0.5) * scale + 5 + g.normal(scale=0.7, size=(n, 3))).astype(np.int64), axis=0)
+    c = torch.from_numpy(c.astype(np.int32))
+    return c[torch.argsort(morton_encode_magicbits(c, inverse=True))].contiguous()
+
+
+def test_geometry_coder_round_trip_beats_cosa_on_a_surface_and_keeps_cosa_s_order():
+    """gsclab.geomcoder: the decoded coordinates are COSA's decoder's (values and order); on a surface the context
+    model codes them in fewer bytes than COSA's octree; the context features never read an unknown bit."""
+    import numpy as np
+    import torch
+    from gsclab import geomcoder as gc
+
+    coords = _surface_coords()                                    # (makes COSA importable)
+    from scaffold_codec.octree import decode_anchor_coord, encode_anchor_coord
+    official = encode_anchor_coord(coords, 64)
+    assert torch.equal(decode_anchor_coord(official), coords)
+    data, report = gc.encode(coords, 64)
+    assert torch.equal(gc.decode(data), coords)
+    assert len(data) < len(official) and report["weight_bytes"] == 2 * gc.PARAMETERS
+    lv, _ = gc.levels(coords.numpy(), 64)
+    nodes, occ = lv[-1]
+    level = gc.Level(nodes, 0)
+    rng = np.random.default_rng(1)
+    for c, bit, rows in list(gc.batches(level))[::7]:
+        known = np.where(level.cls < c, occ, np.where(level.cls == c, occ & ((1 << bit) - 1), 0))
+        noise = np.where(level.cls > c, rng.integers(0, 256, level.n), 0)
+        noise |= np.where(level.cls == c, occ & ~((1 << bit) - 1) & 0xFF, 0)
+        assert np.array_equal(level.features(rows, bit, known), level.features(rows, bit, known | noise))
+
+
+def test_context_octree_container_round_trip_with_the_mask_coder_and_the_ledger():
+    """gsclab.models.cosa_orbit_side: compress() writes the geometry stream with its form byte and the features-first
+    mask; decompress() gives back COSA's decoded values; the ledger covers the file."""
+    import torch
+    from gsclab.bitstream import components, ledger
+    from gsclab.models import cosa_orbit_side as side
+    from gsclab.models.features_first_mask import split
+
+    model = _ffmask_model_with_random_state(n=3000, module="gsclab.models.cosa_orbit_side")
+    model.eval()
+    with torch.no_grad():
+        data = model.compress()
+    decoded = side.CompressedGaussianModel(model.cfg).cuda()
+    decoded.decompress(data)
+    assert torch.equal(decoded.anchor_coords.cpu(), model.anchor_coords.cpu())
+    assert torch.equal(decoded.hard_offset_mask, model.hard_offset_mask)
+    parts = split(decoded, data, ours=True)
+    assert parts["streams"][0][0] in (0, 1)
+    assert sum(components(ledger(data, decoded)).values()) == len(data)
+
+
+def test_geom_context_verdicts_follow_the_note_s_rules(monkeypatch):
+    """E057's block: the same rules as E056 (-0.2 % on the seed-1 mean and the 18-run mean, every check), with the
+    combined change (E056's mask coder too) described."""
+    from gsclab.analysis import geom_context as gx
+
+    sizes = {"0.0006": 5_000_000, "0.002": 3_000_000, "0.008": 1_000_000}
+
+    def fake(run, change, good=True):
+        old = sizes[str(run).split("lmb")[1].split("_")[0]]
+        new = round(old * (1 + change / 100))
+        ledger = {"geom": 200_000 + new - old, "feat": old - 200_000, "total": new}
+        return {"official_total": old, "bytes": new, "official_bytes": 200_000, "context_bytes": 200_000 + new - old - 1,
+                "form": "context", "ledger": ledger, "other_parts_identical": True,
+                "decode_check": {"anchor": good}, "with_mask": {"bytes": new - old // 200}}
+
+    reports = {}
+    monkeypatch.setattr(gx, "report_of", lambda run: reports.get(str(run)))
+    monkeypatch.setattr(gx, "point", lambda run: {"bytes": sizes[str(run).split("lmb")[1].split("_")[0]],
+                                                    "PSNR": {"0.0006": 32.0, "0.002": 31.0, "0.008": 29.0}[
+                                                        str(run).split("lmb")[1].split("_")[0]]})
+    for seed in (0, 1):
+        for scene in gx.SCENES:
+            for lam in gx.LAMBDAS:
+                run = gx.source("A", scene, lam, seed)
+                reports[str(run)] = fake(run, -0.4)
+    v = gx.verdict("A")
+    assert v["holds"] and v["means"]["seed 1"] == pytest.approx(-0.4, abs=1e-3)
+    text = gx.block()
+    assert "**H57：成立**" in text and "E056のmaskの符号化と合わせた変化の平均 -0.900%" in text
