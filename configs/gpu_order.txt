@@ -47,6 +47,10 @@
 # 2026-12-03 11:33: E055 (the representations the transfer probe needs: counter, kitchen, bonsai with Scaffold-GS
 # learnt again with seed 1 and O3 from it; O3 on twelve DL3DV scenes; about 40 h) goes after E053 and before E051:
 # where shared knowledge stops transferring decides the form in which the shared-part experiments go on.
+# 2026-12-04 04:38: E058 (O3's 18 runs continued with E053's A stage with the sent networks quantised to 8 and 4
+# bits: 36 short jobs, about 11 h; its reference, E053's O3 + A, is done) goes after E053 and before E055 (about
+# 60 h): it is a recipe component like E053's anneal and applies to every arm's final coding; E055's design is
+# unchanged and it starts about 11 h later.
 e033
 e041
 e045
@@ -60,6 +64,7 @@ e052
 e037
 e043c
 e053
+e058
 e055
 e051a
 e051b

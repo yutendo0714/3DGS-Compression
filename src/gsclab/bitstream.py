@@ -47,13 +47,15 @@ def ledger(bitstream: bytes, model) -> dict[str, int]:
         parts["coding_scales"] = len(CODING_SCALES) * 12
     else:
         entropy = render = scales = 0
+        size_of = getattr(model, "coded_parameter_bytes", None)     # gsclab.models.quantized_networks (E058)
         for name, parameter in model.coded_model_parameters():
+            size = size_of(name, parameter) if size_of else parameter.numel() * 2
             if name.startswith(("mlp_opacity.", "mlp_cov.", "mlp_color.", "mlp_set_")):   # mlp_set_*: E014 slot-free renderer
-                render += parameter.numel() * 2
+                render += size
             elif name.endswith("_coding_scale"):
-                scales += parameter.numel() * 2
+                scales += size
             else:
-                entropy += parameter.numel() * 2
+                entropy += size
         parts.update(entropy_model=entropy, render_mlp=render, coding_scales=scales)
     mask_header = getattr(model, "mask_header_bytes", None)    # gsclab.models.features_first_mask (E056)
     if mask_header is None:

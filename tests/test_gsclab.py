@@ -3739,7 +3739,7 @@ def test_mask_coder_round_trip_and_its_bytes_follow_the_ideal_length():
     assert sizes[mc.LOGISTIC] < sizes[mc.SLOT_LOGISTIC] < n * k / 8          # all of x helps; both beat 1 bit/slot
 
 
-def _ffmask_model_with_random_state(n=400, seed=0, module="gsclab.models.cosa_orbit_ffmask"):
+def _ffmask_model_with_random_state(n=400, seed=0, module="gsclab.models.cosa_orbit_ffmask", **extra):
     import importlib
 
     import torch
@@ -3750,7 +3750,7 @@ def _ffmask_model_with_random_state(n=400, seed=0, module="gsclab.models.cosa_or
 
     arm = importlib.import_module(module)
     torch.manual_seed(seed)
-    model = arm.CompressedGaussianModel(arm.ModelConfig(orbit_rotation=True, orbit_channel_steps=True)).cuda()
+    model = arm.CompressedGaussianModel(arm.ModelConfig(orbit_rotation=True, orbit_channel_steps=True, **extra)).cuda()
     k, c = model.cfg.n_offsets, model.cfg.anchor_feat_channels
     flat = torch.randperm(40 ** 3)[:n].cuda()
     coords = torch.stack((flat // 1600, (flat // 40) % 40, flat % 40), 1).to(torch.int32)
@@ -3949,3 +3949,55 @@ def test_geom_context_verdicts_follow_the_note_s_rules(monkeypatch):
     assert v["holds"] and v["means"]["seed 1"] == pytest.approx(-0.4, abs=1e-3)
     text = gx.block()
     assert "**H57：成立**" in text and "E056のmaskの符号化と合わせた変化の平均 -0.900%" in text
+
+
+def test_quantised_networks_container_training_view_and_ledger():
+    """gsclab.models.cosa_orbit_qnet: network_bits=16 is O3 bit for bit; with 8 and 4 bits the container holds integer
+    weights with fp16 row scales, the decoder gets exactly the encoder's networks and attributes, the ledger counts the
+    smaller networks, the training view of a folded render layer is what the container holds once folded, and
+    quantising a dequantised weight again changes nothing."""
+    import torch
+    from gsclab.bitstream import components, ensure_cosa_importable, ledger
+
+    ensure_cosa_importable()
+    from gsclab.models import cosa_orbit_qnet as qn
+    from gsclab.models import quantized_networks as qw
+
+    sizes = {}
+    for bits in (16, 8, 4):
+        model = _ffmask_model_with_random_state(n=500, module="gsclab.models.cosa_orbit_qnet", network_bits=bits)
+        model.eval()
+        if bits == 8:                                                  # the training view of a folded layer
+            w = model.mlp_opacity[0].weight
+            view = model.effective_weight("mlp_opacity.0", w).detach()
+            q, d = model.orbit_q(), model.feat_coding_scales() / (model.log_feat_coding_scale.exp() + 1e-8)
+            c = model.cfg.anchor_feat_channels
+            folded = torch.cat([w[:, :c] @ q.T / d, w[:, c:]], 1)
+            qi, s = qw.quantise(folded, 8)
+            assert torch.allclose(torch.cat([view[:, :c] @ q.T / d, view[:, c:]], 1), qi * s, atol=1e-5)
+            assert torch.equal(qw.fake(qi * s, 8), qi * s)              # idempotent
+        with torch.no_grad():
+            data = model.compress()
+            if bits == 16:                                             # the same random state as plain O3
+                plain = _ffmask_model_with_random_state(n=500, module="gsclab.models.cosa_orbit")
+                plain.eval()
+                assert plain.compress() == data
+        decoded = qn.CompressedGaussianModel(model.cfg).cuda()
+        decoded.decompress(data)
+        with torch.no_grad():                                          # the decoder's networks are the folded ones
+            saved = [x.detach().clone() for x in model.folded_tensors()]
+            model.fold_gauge()
+            for (n1, p1), (n2, p2) in zip(model.coded_model_parameters(), decoded.coded_model_parameters()):
+                if bits != 16 and n1 in model.quantised_names:
+                    qi, s = qw.quantise(p1, bits)
+                    expected = qi * s
+                else:
+                    expected = p1.detach().half().float()
+                assert torch.equal(expected.cpu(), p2.detach().float().cpu()), n1
+            for x, v in zip(model.folded_tensors(), saved):
+                x.copy_(v)
+        assert torch.equal(decoded.hard_offset_mask, model.hard_offset_mask)
+        counted = ledger(data, decoded)
+        assert sum(components(counted).values()) == len(data)
+        sizes[bits] = counted["entropy_model"] + counted["render_mlp"]
+    assert sizes[16] > 1.8 * sizes[8] > 1.8 * 1.6 * sizes[4]
