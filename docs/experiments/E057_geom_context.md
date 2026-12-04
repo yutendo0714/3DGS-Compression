@@ -1,6 +1,6 @@
 # E057：anchorの座標を、すでに復号した隣の占有で条件づけて符号化する（学習なし、実バイト）
 
-- 作成：2026-12-04 03:15（目的・方法・判定基準は、判定に使うrunの結果を見る前に固定） / 状態：事前登録
+- 作成：2026-12-04 03:15（目的・方法・判定基準は、判定に使うrunの結果を見る前に固定） / 状態：完了（2026-12-04 03:50。H57成立）
 - 位置付け：
   - [RESEARCH_PLAN.md](../RESEARCH_PLAN.md) §7の候補17。下からの分析（どこにビットがあるか）と、点群の符号化の分野（八分木の占有を隣の占有で条件づける、G-PCCやOctAttentionの考え方）から借りた形の組み合わせ。
   - anchorの座標（geom）は、O3のファイルの5〜20%を占める（低いレートほど大きい）。COSAの符号器（`scaffold_codec/octree.py`）は、八分木の占有のバイトを、レベルごとに1つの256通りの頻度表で符号化し（表を1レベル510 B送る）、近くのノードを見ない。
@@ -58,6 +58,61 @@
 
 ## 経過（判定に使わない）
 
-## 結論
+- 2026-12-04 03:16、probeを始めた（tmux `e057p`、全runを1つのプロセスで）。
+- 03:50、Aの18本が終わった（Bの18本は記述として続く）。
+
+## 結論（2026-12-04 03:50）
+
+- **H57：成立**。Aの18本で、ファイルの変化の平均は−0.535%（seed 1の9本：−0.538%、seed 0の9本：−0.532%）。18本すべてで、復号した値（anchor・特徴・offset・mask・position scaling・Gaussのスケール）が元のrunとビット単位で一致し、ほかの部分はバイト単位で同じで、台帳の成分の合計がファイルの大きさと一致した。
+- 強さ：BD-rate −0.587%、BD-PSNR +0.0077 dB。同じサイズでのdBは+0.0072 ± 0.0011（18/18が正）。画像の指標は元と同じなので、学習の揺れを含まない。
+- 記述：
+  - 18本すべてで、文脈つきの形（form 1）が選ばれた。geomは平均−5.0%（−3.4〜−6.1%）。λごとのファイルの変化：λ0.0006 −0.32%、λ0.002 −0.47%、λ0.008 −0.82%（低いレートほど、geomの割合が大きいので効く）。
+  - E056のmaskの符号化と重ねると、平均−0.98%（−0.77〜−1.27%）。重ねたものも、全runで復号した値が一致した。
+  - 時間：符号化は中央値42秒（重みの当てはめを含む）。復号は中央値18秒で、COSA（数秒）より遅い（座標の文脈の計算をCPUで、組とビットごとに行うため）。
+  - 予備の探索では、この文脈のモデルは、3つの開発用シーンの間では移り方が弱かった（ほかの2シーンで当てはめると、bonsaiでほぼ消える。[研究ログ](../research_log/2026-12-04_mask_head.md)）。
+- その後（事前に固定した分岐）：
+  - この座標の符号化を、E056のmaskの符号化と同じく、O3を土台にする系の標準の部品にする（`gsclab.models.cosa_orbit_side`が両方を持つ）。最終の評価では、比べる両方の系に同じ符号化を使い、得は別に報告する。
+  - 次の形の候補（記録）：1つずつ復号する形（geomの−6〜−8%、C++の復号器が要る。復号の時間も縮む）、シーンをまたいで共有する占有のモデル（3シーンでは移りが弱い。DL3DVの12シーンのO3が揃ったら、学ぶシーンを増やしたときに移るかを記述で見る）。
 
 ## 結果
+
+<!-- results:start -->
+### 集計（`python -m gsclab.analysis.geom_context` が自動生成）
+
+#### A：O3の開発用の18本
+
+| シーン | λ | seed | 元のバイト | 新しいバイト | 変化 | geom：元 → 新（B） | 形 | 確認 | E056と合わせた変化 | W&B |
+|---|---|---|---|---|---|---|---|---|---|---|
+| counter | 0.0006 | 0 | 5,579,654 | 5,562,353 | -0.310% | 325,738 → 308,437 | context | OK | -0.847% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4u5c79co) |
+| counter | 0.002 | 0 | 3,110,340 | 3,097,092 | -0.426% | 247,994 → 234,746 | context | OK | -0.930% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rs1t486i) |
+| counter | 0.008 | 0 | 1,091,745 | 1,083,279 | -0.775% | 139,201 → 130,735 | context | OK | -1.202% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6mbu3bni) |
+| kitchen | 0.0006 | 0 | 5,984,952 | 5,965,713 | -0.321% | 353,330 → 334,091 | context | OK | -0.765% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/crvxaubb) |
+| kitchen | 0.002 | 0 | 2,954,930 | 2,940,146 | -0.500% | 273,057 → 258,273 | context | OK | -0.854% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0knlgtgu) |
+| kitchen | 0.008 | 0 | 978,273 | 969,622 | -0.884% | 143,525 → 134,874 | context | OK | -1.219% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zk8nupqs) |
+| bonsai | 0.0006 | 0 | 4,874,998 | 4,859,813 | -0.311% | 440,146 → 424,961 | context | OK | -0.851% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/btwye954) |
+| bonsai | 0.002 | 0 | 2,509,076 | 2,497,425 | -0.464% | 318,895 → 307,244 | context | OK | -0.942% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/erbqcfmy) |
+| bonsai | 0.008 | 0 | 950,289 | 942,809 | -0.787% | 173,307 → 165,827 | context | OK | -1.154% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/oynenae0) |
+| counter | 0.0006 | 1 | 5,577,109 | 5,559,765 | -0.311% | 326,838 → 309,494 | context | OK | -0.850% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4wcufdw9) |
+| counter | 0.002 | 1 | 3,081,429 | 3,068,096 | -0.433% | 249,145 → 235,812 | context | OK | -0.949% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/e3gc6g4w) |
+| counter | 0.008 | 1 | 1,076,326 | 1,067,866 | -0.786% | 138,846 → 130,386 | context | OK | -1.214% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/gn7rftdc) |
+| kitchen | 0.0006 | 1 | 5,992,730 | 5,973,458 | -0.322% | 354,096 → 334,824 | context | OK | -0.765% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/effip7lc) |
+| kitchen | 0.002 | 1 | 2,954,937 | 2,940,015 | -0.505% | 275,757 → 260,835 | context | OK | -0.864% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6sk2cibn) |
+| kitchen | 0.008 | 1 | 958,150 | 949,334 | -0.920% | 147,241 → 138,425 | context | OK | -1.270% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/47j7hp5c) |
+| bonsai | 0.0006 | 1 | 4,872,981 | 4,857,760 | -0.312% | 443,793 → 428,572 | context | OK | -0.864% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/l3wczv06) |
+| bonsai | 0.002 | 1 | 2,512,366 | 2,500,651 | -0.466% | 320,024 → 308,309 | context | OK | -0.958% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ilvehv3r) |
+| bonsai | 0.008 | 1 | 957,644 | 950,097 | -0.788% | 174,926 → 167,379 | context | OK | -1.153% | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ol8dji8n) |
+
+- λごとの変化の平均：λ0.0006 -0.315%（6本）、λ0.002 -0.466%（6本）、λ0.008 -0.824%（6本）
+- **H57：成立**（変化の平均：all -0.535%、seed 1 -0.538%。基準 ≤ -0.2%。復号の確認と台帳：すべて通過）
+- BD-rate -0.587%・BD-PSNR +0.0077 dB（シーン・seedごとの平均）、平均の曲線で -0.586%・+0.0076 dB。同じサイズでのdB：+0.0072 ± 0.0011（18/18が正）。
+- 記述：E056のmaskの符号化と合わせた変化の平均 -0.981%（18本）
+
+#### B（記述）：O3 ＋ Aの段（E053）の18本。座標はAと同じ
+
+| シーン | λ | seed | 元のバイト | 新しいバイト | 変化 | geom：元 → 新（B） | 形 | 確認 | E056と合わせた変化 | W&B |
+|---|---|---|---|---|---|---|---|---|---|---|
+
+- λごとの変化の平均：—
+- 記述：18本が揃ってから書く（いま0本）。
+
+<!-- results:end -->
