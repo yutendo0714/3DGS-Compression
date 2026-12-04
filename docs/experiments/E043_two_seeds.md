@@ -162,6 +162,10 @@
   - 28.254 dB / 1.069 MB。OSのseed 0より、PSNRが−0.018 dB、サイズが+0.03%。O3のseed 1との同じサイズでの差は−0.101 dB（seed 0どうしでは+0.538 dB。O3のseed 0がこの点で崩れていたため）。
   - O3のseed 1とのstreamの差：特徴 +39.4 KB、latent −71.2 KB、確率モデル +2.2 KB、合計 −7.5 KB。
   - 12:25に、5本目（kitchen λ0.008）を始めた（9.0 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9p0543cr)）。
+- 12-04 14:10、OSのseed 1の5本目（kitchen λ0.008）が14:03に終わった（学習1.64時間。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9p0543cr)。台帳と`decode_check`が通った。記述）。
+  - 29.309 dB / 0.948 MB。OSのseed 0より、PSNRが−0.027 dB、サイズが+1.34%。O3のseed 1との同じサイズでの差は−0.096 dB（seed 0どうしでは+0.039 dB）。
+  - O3のseed 1とのstreamの差：特徴 +36.4 KB、latent −57.2 KB、確率モデル +2.2 KB、合計 −9.9 KB。
+  - 14:05に、6本目（bonsai λ0.008）を始めた（9.6 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o1hsswi9)）。
 
 ## 結果
 
@@ -181,7 +185,7 @@
 | O0 | 9/9 | 0/9 |
 | O3 | 9/9 | 9/9 |
 | OD | 9/9 | 9/9 |
-| OS | 9/9 | 4/9 |
+| OS | 9/9 | 5/9 |
 | OSD | 9/9 | 0/9 |
 | PD | 9/9 | 9/9 |
 | SB | 0/9 | 0/9 |
