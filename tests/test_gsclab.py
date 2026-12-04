@@ -4001,3 +4001,40 @@ def test_quantised_networks_container_training_view_and_ledger():
         assert sum(components(counted).values()) == len(data)
         sizes[bits] = counted["entropy_model"] + counted["render_mlp"]
     assert sizes[16] > 1.8 * sizes[8] > 1.8 * 1.6 * sizes[4]
+
+
+def test_snapped_coordinates_round_trip_and_the_snapped_container():
+    """gsclab.snapcoder: the decoded coordinates are the snapped ones (alone anchors at their cell's centre, the
+    others exact), in COSA's order, for L = 1 and 2; gsclab.models.context_octree.snap on a model: its anchors are
+    where the decoder puts them, its Gaussian positions are unchanged (offsets compensated), and the side codec's
+    container decodes to them with the ledger covering the file."""
+    import torch
+    from gsclab import snapcoder as sc
+    from gsclab.bitstream import components, ledger
+
+    coords = _surface_coords(n=4000, scale=200)
+    for levels in (1, 2):
+        data, report = sc.encode(coords, levels, 64)
+        want = torch.from_numpy(sc.snapped(coords.numpy(), levels))
+        assert torch.equal(sc.decode(data), want)
+        assert 0.0 < report["alone_fraction"] < 1.0
+    from gsclab.models import cosa_orbit, cosa_orbit_side as side
+    from gsclab.models.context_octree import snap
+    from gsclab.models.features_first_mask import FloatModel, decoded_state, transcode
+
+    model = _ffmask_model_with_random_state(n=3000, module="gsclab.models.cosa_orbit_side")
+    model.eval()
+    with torch.no_grad():
+        before = model.anchor[:, None] + model.offset * model.log_position_scaling.exp()[:, :, None]
+        info = snap(model, 1)
+        after = model.anchor[:, None] + model.offset * model.log_position_scaling.exp()[:, :, None]
+        assert torch.allclose(before, after, atol=1e-5) and info["largest_shift_voxels"] <= 0.5 + 1e-4
+        official = cosa_orbit.CompressedGaussianModel.compress(model)
+    new, _ = transcode(side.CompressedGaussianModel, model.cfg, official, "cuda")
+    decoded = side.CompressedGaussianModel(model.cfg).cuda()
+    decoded.decompress(new)
+    assert torch.equal(decoded.anchor, model.anchor)
+    reference = side.CompressedGaussianModel(model.cfg).cuda()
+    FloatModel.decompress(reference, official)
+    assert all(torch.equal(a, b) for a, b in zip(decoded_state(reference).values(), decoded_state(decoded).values()))
+    assert sum(components(ledger(new, decoded)).values()) == len(new)
