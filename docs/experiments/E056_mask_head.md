@@ -1,6 +1,6 @@
 # E056：特徴を先に復号し、maskをシーンごとの小さなheadで符号化する（SetCOSAの次の形。学習なし、実バイト）
 
-- 作成：2026-12-04 00:51（目的・方法・判定基準は、判定に使うrunの結果を見る前に固定） / 状態：事前登録
+- 作成：2026-12-04 00:51（目的・方法・判定基準は、判定に使うrunの結果を見る前に固定） / 状態：完了（2026-12-04 02:22。H56・H56-Bとも成立）
 - 位置付け：
   - [E055](E055_transfer_probe.md)の「その後の分岐」の最後の項（シーンごとのmaskの文脈は、E055と別に事前登録する）。[RESEARCH_PLAN.md](../RESEARCH_PLAN.md) §7の候補13の、maskの部分。
   - 3案のうちSetCOSA（anchorのslotの集まりを、まとまりとして符号化する）の次の形である。
@@ -77,7 +77,27 @@
 
 ## 経過（判定に使わない）
 
-## 結論
+- 2026-12-04 01:02、probeを始めた（tmux `e056p`）。
+- 01:41、1本ごとに新しいPythonのプロセスを立てる形では、torchなどを/workspace（WSLのWindowsのドライブ）から読み込むのに、学習のキューの横で1本あたり約5分かかっていた（38分で4本）。止めて、全runを1つのプロセスで回す形にし、01:43に入れ直した（終わった4本は飛ばした）。符号化と判定基準は変えていない。
+- 02:21、36本が終わった。
+
+## 結論（2026-12-04 02:22）
+
+- **H56：成立**。Aの18本で、ファイルの変化の平均は−0.446%（seed 1の9本：−0.450%、seed 0の9本：−0.443%）。18本すべてで、復号した値（anchor・特徴・offset・mask・position scaling・Gaussのスケール）が元のrunとビット単位で一致し、ほかのstreamはバイト単位で同じで、台帳の成分の合計がファイルの大きさと一致した。
+- **H56-B：成立**。O3 ＋ Aの段（E053）の18本で、変化の平均は−0.437%。確認はすべて通った。
+- 強さ（雑音について、事前に書いたとおり）：
+  - 画像の指標は元のrunと同じなので、差はファイルの大きさだけで、学習の揺れを含まない。
+  - A：BD-rate −0.424%、BD-PSNR +0.0056 dB。同じサイズでのdBは+0.0053 ± 0.0003（18/18が正）。B：BD-rate −0.417%、同じサイズで+0.0055 ± 0.0003 dB（18/18）。
+  - seedの揺れ（1点あたり約0.07 dB）よりずっと小さいが、学習を変えないので、確かに得られる小さな得である。
+- 記述：
+  - 形は、18本のうち14本でform 2（94個からのロジスティック回帰＋自己回帰）、λ0.008のkitchen・bonsaiの4本でform 1（slotごとの小さなhead）が選ばれた。COSAの表（form 0）が選ばれたrunはない。
+  - λごとの変化の平均：λ0.0006 −0.51%、λ0.002 −0.45%、λ0.008 −0.38%。
+  - E055のSELF（headを送るコストを数えない理想の長さ）の減り、0.483%に対して、実際に0.446%を得た（maskのCDFの表を送らなくなる分を含む）。λ0.008では、表の分（ファイルの約0.2%）が効いて、SELFの減りより大きい。
+  - 時間：符号化し直し（headの当てはめを含む）は中央値45秒、復号は中央値3.9秒（描画応答の計算を含む。学習のキューとGPUを分け合った値）。
+- その後（事前に固定した分岐）：
+  - このmaskの符号化を、O3を土台にする系の標準の部品にする。最終の評価（10シーン）では、比べる両方の系に同じ符号化を使い、この符号化の得は別に報告する。
+  - 次の形は、E055のS4の結果で決める。maskのheadがDL3DVの12シーンから移る場合は、送らない共有のmaskの確率モデルと比べる。移らない場合は、ほかのstream（Gaussのスケールなど）を、先に復号した特徴で条件づける形を調べる。
+  - DL3DVの12シーンのO3（E055のS4のrun）が揃ったら、同じprobeで記述として測る（`scripts/analysis/probe_E056.sh`をもう一度回す。終わったrunは飛ばす）。
 
 ## 結果
 
@@ -116,10 +136,26 @@
 | シーン | λ | seed | 元のバイト | 新しいバイト | 変化 | mask：元 → 新（B） | 形 | 確認 | W&B |
 |---|---|---|---|---|---|---|---|---|---|
 | counter | 0.0006 | 0 | 5,709,418 | 5,679,471 | -0.525% | 111,843 → 81,896 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/w4zxv4yc) |
+| counter | 0.002 | 0 | 3,158,012 | 3,142,389 | -0.495% | 74,650 → 59,027 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6paio0hq) |
+| counter | 0.008 | 0 | 1,092,634 | 1,088,006 | -0.424% | 33,094 → 28,466 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5vv8xmk1) |
 | kitchen | 0.0006 | 0 | 6,119,496 | 6,093,058 | -0.432% | 105,499 → 79,061 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/drmcsh92) |
+| kitchen | 0.002 | 0 | 3,010,605 | 3,000,206 | -0.345% | 66,392 → 55,993 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/d4t2jj25) |
+| kitchen | 0.008 | 0 | 983,548 | 980,288 | -0.331% | 25,413 → 22,153 | slot_logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/igbse8dc) |
 | bonsai | 0.0006 | 0 | 4,988,767 | 4,962,593 | -0.525% | 88,673 → 62,499 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zkty6khg) |
+| bonsai | 0.002 | 0 | 2,558,502 | 2,546,579 | -0.466% | 54,281 → 42,358 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/onz6g4qi) |
+| bonsai | 0.008 | 0 | 962,244 | 958,793 | -0.359% | 24,066 → 20,615 | slot_logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hfzpyadz) |
+| counter | 0.0006 | 1 | 5,720,411 | 5,690,377 | -0.525% | 112,127 → 82,093 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4xd0udi2) |
+| counter | 0.002 | 1 | 3,139,015 | 3,123,176 | -0.505% | 74,787 → 58,948 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/k1qp88e7) |
+| counter | 0.008 | 1 | 1,091,551 | 1,086,957 | -0.421% | 32,995 → 28,401 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6ga6kh1l) |
+| kitchen | 0.0006 | 1 | 6,124,164 | 6,097,576 | -0.434% | 105,776 → 79,188 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/q68azwmd) |
+| kitchen | 0.002 | 1 | 3,001,993 | 2,991,398 | -0.353% | 67,395 → 56,800 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/r3g4hlh7) |
+| kitchen | 0.008 | 1 | 970,382 | 967,027 | -0.346% | 26,092 → 22,737 | slot_logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/09wsieys) |
+| bonsai | 0.0006 | 1 | 4,964,313 | 4,937,573 | -0.539% | 88,954 → 62,214 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7bci899a) |
+| bonsai | 0.002 | 1 | 2,555,426 | 2,543,145 | -0.481% | 54,506 → 42,225 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/04q6zpvf) |
+| bonsai | 0.008 | 1 | 967,218 | 963,739 | -0.360% | 24,122 → 20,643 | slot_logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qqi8ybrf) |
 
-- λごとの変化の平均：λ0.0006 -0.494%（3本）
-- H56-B：18本が揃ってから判定する（いま3本）。
+- λごとの変化の平均：λ0.0006 -0.497%（6本）、λ0.002 -0.441%（6本）、λ0.008 -0.373%（6本）
+- **H56-B：成立**（変化の平均：all -0.437%。基準 ≤ -0.2%。復号の確認と台帳：すべて通過）
+- BD-rate -0.417%・BD-PSNR +0.0057 dB（シーン・seedごとの平均）、平均の曲線で -0.417%・+0.0058 dB。同じサイズでのdB：+0.0055 ± 0.0003（18/18が正）。
 
 <!-- results:end -->
