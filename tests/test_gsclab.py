@@ -3671,3 +3671,37 @@ def test_prior_calibration_starts_at_b0_and_finds_the_scale_and_centre_the_prior
     bits, values = pc.calibrated(shifted, n, folds, everyone, "K2", pc.ch.STEPS)
     assert saving(shifted, bits) > oracle(shifted, 3.0) - 0.5               # the bits near flat: not every
     assert all(abs(v - 3.0) < 0.3 for v in values["mean_shift"])           # scale shift comes all the way back
+
+
+def test_transfer_probe_readings_follow_the_note_s_rules(tmp_path):
+    """E055's block: rho = (reference - transferred) / (reference - SELF) over the lambda-0.002 targets, calibrated MS;
+    no reading before S2 (both ways) and S4 are complete; the branch needs 0.2 % below the ledger and rho >= 1/2."""
+    from gsclab.analysis import transfer_probe as tp
+
+    def write(run, ledger, self_ms, moved):                  # moved: setting -> calibrated MS (raw 0.1 worse)
+        heads = {"ms": self_ms, "me": self_ms + 0.2, "mc": self_ms - 0.1, "gs": 8.0, "gs_b0": 8.1, "ps": 3.5,
+                 "ps_b0": 3.52, "fe": 50.0, "fe_b0": 50.05}
+        report = {"run": run, "ledger_mask": ledger, "self": heads}
+        for s, v in moved.items():
+            cal = {"ms": v, "me": v + 0.2, "gs": 8.0, "ps": 3.5, "fe": 50.0}    # ME 0.2 above MS throughout
+            report[s] = {"sources": [], **{k: x for h in cal for k, x in ((h, cal[h] + 0.1), (h + "_calibrated", cal[h]))}}
+        (tmp_path / (run.replace("/", "__") + ".json")).write_text(json.dumps(report))
+
+    moved = {"S1": 1.55, "S3": 2.6, "S4": 2.4}                # SELF saving 0.5: S1 keeps 0.9, S3 and S4 below 0
+    for scene in tp.SCENES:
+        for seed, exp in ((0, "E023"), (1, "E039")):
+            write(f"{exp}/mipnerf360/{scene}/orbit_lmb0.002_rotsteps_seed{seed}", 2.0, 1.5,
+                  {**moved, **({"S2": 1.6} if seed == 0 else {})})
+    assert tp.readings(tp.reports(tmp_path)) == {}            # S2r missing
+    assert "揃ってから読む" in tp.block(tp.reports(tmp_path))
+    for scene in tp.SCENES:
+        write(f"E055/mipnerf360/{scene}/orbit_lmb0.002_rotsteps_sg1_seed0", 2.0, 1.5, {"S2r": 1.7})
+    rs = tp.reports(tmp_path)
+    assert [r["reseeded"] for r in rs][-3:] == [True] * 3
+    out = tp.readings(rs)
+    assert out["rho"]["S1"] == pytest.approx(0.9) and out["rho"]["S2"] == pytest.approx(0.7)
+    assert out["content"] and not out["gauge"] and not out["scenes"]
+    assert out["branch"] == {"ms": False, "me": False}
+    assert tp.summary(rs, "S1", "ms", calibrated=False)["rho"] == pytest.approx(0.7)
+    text = tp.block(rs)
+    assert "(ii) 中身の違い（S2が小さく、S3・S4が大きい）：成り立つ" in text and "R3：S4のMSの形" in text
