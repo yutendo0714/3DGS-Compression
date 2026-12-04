@@ -157,6 +157,7 @@
   - 32.282 dB / 2.474 MB。OSのseed 0より、PSNRが+0.018 dB、サイズが+0.27%。O3のseed 1との同じサイズでの差は+0.001 dB（seed 0どうしでは−0.060 dB）。
   - O3のseed 1とのstreamの差：特徴 +105.4 KB、latent −153.7 KB、確率モデル +2.2 KB、合計 −38.0 KB。
   - OSのseed 1のλ0.002の3点（counter・kitchen・bonsai）で、O3のseed 1との同じサイズでの差は+0.005・−0.043・+0.001 dB。
+  - 11:02に、4本目（counter λ0.008）を始めた（7.8 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/b43qoqlh)）。
 
 ## 結果
 
