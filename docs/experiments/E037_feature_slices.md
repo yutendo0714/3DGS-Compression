@@ -119,13 +119,17 @@
   - OSとのstreamの差：特徴 −40.2 KB、offset −6.4 KB、Gaussのスケール −3.8 KB、latent +18.0 KB、確率モデル +5.6 KB、合計 −28.7 KB。
   - OSD vs OSの同じサイズでの差は、8点で−0.021・+0.015・+0.001・−0.089・+0.006・−0.066・−0.613・−0.047 dB（平均−0.102 dB。崩れたcounter λ0.0006を除く7点で−0.029 dB）。
   - 00:09に、OS bonsai λ0.0006 seed 0を始めた（9.6 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zg7s07pi)）。seed 0の残りは、これを入れて2本。
+- 12-04 02:21、OS bonsai λ0.0006 seed 0が02:14に終わった（学習2.09時間。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zg7s07pi)。台帳と`decode_check`が通った。記述）。
+  - 32.955 dB / 4.801 MB。同じseed 0どうしの、同じサイズでの差：O3より−0.045 dB、O0より+0.008 dB、ODより+0.005 dB、GDより−0.026 dB。
+  - O3とのstreamの差：特徴 −61.2 KB、offset +10.1 KB、Gaussのスケール +6.7 KB、latent −36.8 KB、確率モデル +2.2 KB、合計 −73.7 KB。
+  - 02:16に、OSD bonsai λ0.0006 seed 0を始めた（9.6 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/s12rsg45)）。seed 0の最後の1本で、終わったらH37-S・H37-Dを判定する。
 
 ## 結果
 
 （揃ってから）
 
 <!-- results:start -->
-### 集計（`python -m gsclab.analysis.feature_slices` が自動生成。開発用の3シーン、seed 0。O3 9/9、OD 9/9、OS 8/9、OSD 8/9）
+### 集計（`python -m gsclab.analysis.feature_slices` が自動生成。開発用の3シーン、seed 0。O3 9/9、OD 9/9、OS 9/9、OSD 8/9）
 
 | シーン | λ | O3：PSNR / MB | OD | OS | OSD | streamの差 OS − O3（特徴 / offset / Gaussのスケール / latent / 確率モデル、KB） |
 |---|---|---|---|---|---|---|
@@ -135,15 +139,16 @@
 | kitchen | 0.0006 | 31.788 / 5.985 | 31.678 / 6.025 | 31.792 / 5.956 | 31.740 / 5.927 | -17.0 / +9.9 / +6.6 / -33.7 / +2.2 |
 | kitchen | 0.002 | 31.180 / 2.955 | 31.167 / 2.962 | 31.141 / 2.920 | 31.156 / 2.922 | -18.7 / +4.0 / -1.7 / -23.4 / +2.2 |
 | kitchen | 0.008 | 29.370 / 0.978 | 29.458 / 0.972 | 29.337 / 0.936 | 29.373 / 0.953 | -39.9 / -2.3 / +4.9 / -6.4 / +2.2 |
-| bonsai | 0.0006 | 33.015 / 4.875 | 32.966 / 4.878 | — | — | — |
+| bonsai | 0.0006 | 33.015 / 4.875 | 32.966 / 4.878 | 32.955 / 4.801 | — | -61.2 / +10.1 / +6.7 / -36.8 / +2.2 |
 | bonsai | 0.002 | 32.349 / 2.509 | 32.326 / 2.526 | 32.264 / 2.468 | 32.279 / 2.491 | -15.7 / +5.1 / +2.4 / -48.2 / +2.2 |
 | bonsai | 0.008 | 30.413 / 0.950 | 30.490 / 0.959 | 30.431 / 0.946 | 30.364 / 0.945 | +13.0 / -3.5 / +3.4 / -27.5 / +2.2 |
 
 | 比較（3シーンの平均曲線） | PSNR | SSIM | LPIPS |
 |---|---|---|---|
 | OD vs O3 | -3.30% | -3.11% | -2.35% |
+| OS vs O3 | -2.41% | -4.15% | -4.17% |
 
-- H37-S（OS vs O3）：両方の9 runが揃ってから（事前規則）
+- H37-S（OS vs O3：PSNR BD ≤ -1%、SSIM・LPIPS ≤ 0）：**成立**
 - H37-D（OSD vs OS）：両方の9 runが揃ってから（事前規則）
 
 <!-- results:end -->

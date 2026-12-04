@@ -80,3 +80,46 @@
 ## 結論
 
 ## 結果
+
+<!-- results:start -->
+### 集計（`python -m gsclab.analysis.mask_head` が自動生成）
+
+#### A：O3の開発用の18本
+
+| シーン | λ | seed | 元のバイト | 新しいバイト | 変化 | mask：元 → 新（B） | 形 | 確認 | W&B |
+|---|---|---|---|---|---|---|---|---|---|
+| counter | 0.0006 | 0 | 5,579,654 | 5,549,691 | -0.537% | 111,843 → 81,880 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/81yw92bu) |
+| counter | 0.002 | 0 | 3,110,340 | 3,094,664 | -0.504% | 74,650 → 58,974 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zqufi173) |
+| counter | 0.008 | 0 | 1,091,745 | 1,087,087 | -0.427% | 33,094 → 28,436 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ppkbadi8) |
+| kitchen | 0.0006 | 0 | 5,984,952 | 5,958,421 | -0.443% | 105,499 → 78,968 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ewwucxo9) |
+| kitchen | 0.002 | 0 | 2,954,930 | 2,944,476 | -0.354% | 66,392 → 55,938 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ipf8mus7) |
+| kitchen | 0.008 | 0 | 978,273 | 975,002 | -0.334% | 25,413 → 22,142 | slot_logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1zpjhw80) |
+| bonsai | 0.0006 | 0 | 4,874,998 | 4,848,688 | -0.540% | 88,673 → 62,363 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/chxiafye) |
+| bonsai | 0.002 | 0 | 2,509,076 | 2,497,090 | -0.478% | 54,281 → 42,295 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/um520wkr) |
+| bonsai | 0.008 | 0 | 950,289 | 946,805 | -0.367% | 24,066 → 20,582 | slot_logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/v3j1ul8b) |
+| counter | 0.0006 | 1 | 5,577,109 | 5,547,026 | -0.539% | 112,127 → 82,044 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9tphiz4n) |
+| counter | 0.002 | 1 | 3,081,429 | 3,065,514 | -0.516% | 74,787 → 58,872 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/di02z6fp) |
+| counter | 0.008 | 1 | 1,076,326 | 1,071,715 | -0.428% | 32,995 → 28,384 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/sz90aden) |
+| kitchen | 0.0006 | 1 | 5,992,730 | 5,966,146 | -0.444% | 105,776 → 79,192 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/jqmdi990) |
+| kitchen | 0.002 | 1 | 2,954,937 | 2,944,336 | -0.359% | 67,395 → 56,794 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/v7ry8q46) |
+| kitchen | 0.008 | 1 | 958,150 | 954,795 | -0.350% | 26,092 → 22,737 | slot_logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/nez4q8su) |
+| bonsai | 0.0006 | 1 | 4,872,981 | 4,846,083 | -0.552% | 88,954 → 62,056 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/jh6oiya1) |
+| bonsai | 0.002 | 1 | 2,512,366 | 2,500,000 | -0.492% | 54,506 → 42,140 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9njmyx10) |
+| bonsai | 0.008 | 1 | 957,644 | 954,149 | -0.365% | 24,122 → 20,627 | slot_logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zrb0lim3) |
+
+- λごとの変化の平均：λ0.0006 -0.509%（6本）、λ0.002 -0.450%（6本）、λ0.008 -0.379%（6本）
+- **H56：成立**（変化の平均：all -0.446%、seed 1 -0.450%。基準 ≤ -0.2%。復号の確認と台帳：すべて通過）
+- BD-rate -0.424%・BD-PSNR +0.0056 dB（シーン・seedごとの平均）、平均の曲線で -0.424%・+0.0056 dB。同じサイズでのdB：+0.0053 ± 0.0003（18/18が正）。
+
+#### B：O3 ＋ Aの段（E053）の18本
+
+| シーン | λ | seed | 元のバイト | 新しいバイト | 変化 | mask：元 → 新（B） | 形 | 確認 | W&B |
+|---|---|---|---|---|---|---|---|---|---|
+| counter | 0.0006 | 0 | 5,709,418 | 5,679,471 | -0.525% | 111,843 → 81,896 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/w4zxv4yc) |
+| kitchen | 0.0006 | 0 | 6,119,496 | 6,093,058 | -0.432% | 105,499 → 79,061 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/drmcsh92) |
+| bonsai | 0.0006 | 0 | 4,988,767 | 4,962,593 | -0.525% | 88,673 → 62,499 | logistic | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zkty6khg) |
+
+- λごとの変化の平均：λ0.0006 -0.494%（3本）
+- H56-B：18本が揃ってから判定する（いま3本）。
+
+<!-- results:end -->
