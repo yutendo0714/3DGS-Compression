@@ -36,6 +36,18 @@ def output_dir(run: Path) -> Path:
     return OUTPUTS / EXP / run.resolve().relative_to(OUTPUTS.resolve())
 
 
+def test_cameras(cfg):
+    """The test views with their images on the CPU (each moved to the GPU when it is evaluated): the 30 images of a
+    1.6K scene take about 0.6 GB, which the probe's 3.5 GB cannot spare beside the renders and LPIPS."""
+    from types import SimpleNamespace
+    ensure_cosa_importable()
+    from scene.dataset_readers import sceneLoadTypeCallbacks
+    from utils.camera_utils import cameraList_from_camInfos
+    data = cfg.data
+    info = sceneLoadTypeCallbacks["Colmap"](data.source_path, data.images, data.eval, data.lod)
+    return cameraList_from_camInfos(info.test_cameras, 1.0, SimpleNamespace(resolution=data.resolution, data_device="cpu"))
+
+
 def trained(run: Path, model_class, cfg):
     """The trained state as compress() codes it, with the header's distance scale."""
     model = model_class(cfg.model).cuda()
@@ -119,6 +131,8 @@ def one(run: Path, levels: int, cameras, light: bool = False) -> tuple[dict, byt
     counted = ledger(new, decoder)
     report["ledger"] = {**components(counted), "total": counted["total"]}
     assert counted["total"] == len(new)
+    del expected, got, held, mask
+    torch.cuda.empty_cache()                       # the coders' working memory, before the renders and LPIPS
     decoder.eval()
     t0 = time.perf_counter()
     if light:
@@ -145,7 +159,6 @@ def main(argv=None):
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args(argv)
     ensure_cosa_importable()
-    from .probes import pilot0
     from .models import cosa_orbit
     for run in args.runs:
         run = run.resolve()
@@ -157,7 +170,7 @@ def main(argv=None):
         assert module in SOURCE_MODULES, f"{run}: {module!r} (O3 runs only)"
         t0 = time.time()
         cfg = cosa_orbit.load_config(str(run / "config.yaml"))
-        cameras = pilot0.load_test_cameras(cfg)
+        cameras = test_cameras(cfg)
         out.mkdir(parents=True, exist_ok=True)
         variants = {}
         for levels in LEVELS:
