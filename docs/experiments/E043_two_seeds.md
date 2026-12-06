@@ -197,6 +197,13 @@
     | 12-06 08:31 | OSD | counter | 0.008 | 2.23 | 28.267 / 1.066 | +0.078 / −0.72% | −0.085（OSのseed 1より+0.016） | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/olrtb5mt) |
 
   - 08:33:03に、5本目（kitchen λ0.008）を始めた（9.0 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qsocmsjc)）。
+- 12-06 11:21、OSDのseed 1の5本目（kitchen λ0.008）が11:16に終わった（台帳の成分の合計 = `scene.bin`の954,892 B、`decode_check`が通った）。
+
+    | 終わり | 系 | シーン | λ | 時間 h | PSNR / MB | vs 同じ系のseed 0（PSNR / サイズ） | vs O3のseed 1（同じサイズでの差 dB） | W&B |
+    |---|---|---|---|---|---|---|---|---|
+    | 12-06 11:16 | OSD | kitchen | 0.008 | 2.72 | 29.330 / 0.955 | −0.043 / +0.17% | −0.085（OSのseed 1より+0.010） | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qsocmsjc) |
+
+  - 11:17:44に、6本目（bonsai λ0.008）を始めた（9.6 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bjn2zj9z)）。
 
 ## 結果
 
@@ -220,7 +227,7 @@
 | O3 | 9/9 | 9/9 |
 | OD | 9/9 | 9/9 |
 | OS | 9/9 | 9/9 |
-| OSD | 9/9 | 4/9 |
+| OSD | 9/9 | 5/9 |
 | PD | 9/9 | 9/9 |
 | SB | 0/9 | 0/9 |
 | SBF | 0/9 | 0/9 |
