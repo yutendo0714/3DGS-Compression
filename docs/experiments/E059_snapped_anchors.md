@@ -68,10 +68,29 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.snap_anchors` が自動生成）
 
-runの数：0/18
+runの数：18/18
 
 | シーン | λ | seed | 元のO3（B） | L=0（E056＋E057） | L=1 | L=2 | 選んだL | PSNRの差（選んだL − L=0） | 確認 | W&B |
 |---|---|---|---|---|---|---|---|---|---|---|
+| counter | 0.0006 | 0 | 5,579,654 | 5,532,390 | 5,476,997（-1.00%） | 5,445,074（-1.58%） | 2 | +0.0004 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/i0si4bv3) |
+| counter | 0.002 | 0 | 3,110,340 | 3,081,416 | 3,043,986（-1.21%） | 3,019,503（-2.01%） | 2 | +0.0007 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/adcozeq5) |
+| counter | 0.008 | 0 | 1,091,745 | 1,078,621 | 1,064,399（-1.32%） | 1,054,473（-2.24%） | 2 | +0.0006 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/408cti26) |
+| kitchen | 0.0006 | 0 | 5,984,952 | 5,939,182 | 5,879,052（-1.01%） | 5,865,763（-1.24%） | 2 | +0.0002 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/yiheozt5) |
+| kitchen | 0.002 | 0 | 2,954,930 | 2,929,692 | 2,884,658（-1.54%） | 2,873,550（-1.92%） | 2 | +0.0056 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/nl0w1sm7) |
+| kitchen | 0.008 | 0 | 978,273 | 966,351 | 946,586（-2.05%） | 939,106（-2.82%） | 2 | +0.0047 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/b37os09t) |
+| bonsai | 0.0006 | 0 | 4,874,998 | 4,833,503 | 4,768,328（-1.35%） | 4,722,117（-2.30%） | 2 | +0.0093 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rh1eahyb) |
+| bonsai | 0.002 | 0 | 2,509,076 | 2,485,439 | 2,448,649（-1.48%） | 2,419,815（-2.64%） | 2 | -0.0056 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1icg2bf7) |
+| bonsai | 0.008 | 0 | 950,289 | 939,325 | 920,142（-2.04%） | 913,049（-2.80%） | 2 | +0.0005 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/yqpcmoco) |
+| counter | 0.0006 | 1 | 5,577,109 | 5,529,682 | 5,475,250（-0.98%） | 5,444,354（-1.54%） | 2 | +0.0003 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/u6nkisgd) |
+| counter | 0.002 | 1 | 3,081,429 | 3,052,181 | 3,013,752（-1.26%） | 2,989,192（-2.06%） | 2 | -0.0020 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/z6z9i9l2) |
+| counter | 0.008 | 1 | 1,076,326 | 1,063,255 | 1,044,626（-1.75%） | 1,033,410（-2.81%） | 2 | -0.0017 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/u66ter5v) |
+| kitchen | 0.0006 | 1 | 5,992,730 | 5,946,874 | 5,886,237（-1.02%） | 5,872,337（-1.25%） | 2 | +0.0063 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pclul44q) |
+| kitchen | 0.002 | 1 | 2,954,937 | 2,929,414 | 2,884,126（-1.55%） | 2,874,347（-1.88%） | 2 | -0.0145 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wz66cn36) |
+| kitchen | 0.008 | 1 | 958,150 | 945,979 | 924,878（-2.23%） | 920,173（-2.73%） | 2 | +0.0060 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/nh8f19ej) |
+| bonsai | 0.0006 | 1 | 4,872,981 | 4,830,862 | 4,767,854（-1.30%） | 4,723,447（-2.22%） | 2 | +0.0059 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2mwynu47) |
+| bonsai | 0.002 | 1 | 2,512,366 | 2,488,285 | 2,444,107（-1.78%） | 2,412,068（-3.06%） | 2 | -0.0130 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zddxnry7) |
+| bonsai | 0.008 | 1 | 957,644 | 946,602 | 929,844（-1.77%） | 926,507（-2.12%） | 2 | -0.0029 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/lemqn58a) |
 
-- H59：18本が揃ってから判定する。
+- **H59：成立**（同じサイズでの差：18点 +0.0284 ± 0.0034 dB（18/18が正、drop-oneの最小 +0.0268）、seed 1の9点 +0.0249 ± 0.0043 dB（drop-oneの最小 +0.0223）。平均の曲線のBD-rate：PSNR -2.01%、SSIM -2.45%、LPIPS -2.36%。BD-PSNR +0.0276 dB。基準：PSNRのBD-rate ≤ -0.5%、SSIM・LPIPS ≤ 0、雑音を見る条件、全runの確認）
+- 記述：元のO3のファイルに対して、3つの符号化（E056・E057・選んだL）を合わせた変化の平均 -3.138%（画質の差の平均 +0.0000 dB）
 <!-- results:end -->
