@@ -216,6 +216,45 @@
     - 並び（GD vs O3）は、30,000回とAの後とで入れ替わらない（どちらもGDが上）。GD vs GMの符号は、30,000回（+0.010）とAの後（−0.004）とで変わるが、どちらも1 SEほどの大きさで、事前の「入れ替わる組」（各系 vs O3）には当たらない。
     - 辞書の組は、ここまで2組が読めた。PD vs P（−0.046 ± 0.038 dB）とGD vs GM（−0.004 ± 0.005 dB）のどちらでも、辞書ありは「見える差」で上回らない。残りはGDN vs GMとOD vs O3。
   - 次の系はGDN。10:39:50に、counter λ0.002 seed 0を始めた（7.8 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2u86tced)）。
+- 12-06 15:06、GDNの18本が揃った（15:05）。18本とも、台帳（成分の合計 = `total` = `scene.bin`の実バイト）と`decode_check`が通った。終わった時刻は`results.json`の時刻。
+
+    | 終わり | 系 | シーン | λ | seed | Aの後：PSNR / MB | W&B |
+    |---|---|---|---|---|---|---|
+    | 12-06 10:53 | GDN | counter | 0.002 | 0 | 29.674 / 3.162 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2u86tced) |
+    | 12-06 11:07 | GDN | counter | 0.002 | 1 | 29.867 / 3.142 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/vzfeycdx) |
+    | 12-06 11:18 | GDN | kitchen | 0.002 | 0 | 31.553 / 3.001 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3mois5ur) |
+    | 12-06 11:35 | GDN | kitchen | 0.002 | 1 | 31.540 / 3.015 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hksvc9mw) |
+    | 12-06 11:50 | GDN | bonsai | 0.002 | 0 | 32.959 / 2.560 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/34tilgrd) |
+    | 12-06 12:05 | GDN | bonsai | 0.002 | 1 | 32.899 / 2.563 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bitgx52m) |
+    | 12-06 12:19 | GDN | counter | 0.008 | 0 | 28.603 / 1.101 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/719hncis) |
+    | 12-06 12:32 | GDN | counter | 0.008 | 1 | 28.606 / 1.102 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1541l0wq) |
+    | 12-06 12:46 | GDN | kitchen | 0.008 | 0 | 29.785 / 0.975 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qdw6d6e4) |
+    | 12-06 13:01 | GDN | kitchen | 0.008 | 1 | 29.813 / 0.975 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8sske3so) |
+    | 12-06 13:14 | GDN | bonsai | 0.008 | 0 | 30.915 / 0.971 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8yewp6xr) |
+    | 12-06 13:27 | GDN | bonsai | 0.008 | 1 | 30.939 / 0.975 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/somck9n7) |
+    | 12-06 13:47 | GDN | counter | 0.0006 | 0 | 30.248 / 5.692 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6mrht6oo) |
+    | 12-06 14:03 | GDN | counter | 0.0006 | 1 | 30.234 / 5.693 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/cyfldabf) |
+    | 12-06 14:22 | GDN | kitchen | 0.0006 | 0 | 32.183 / 6.120 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1x5qx42z) |
+    | 12-06 14:38 | GDN | kitchen | 0.0006 | 1 | 32.183 / 6.121 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zqa2feib) |
+    | 12-06 14:48 | GDN | bonsai | 0.0006 | 0 | 33.694 / 4.979 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pvgjl5hj) |
+    | 12-06 15:04 | GDN | bonsai | 0.0006 | 1 | 33.724 / 4.981 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ecu62ri6) |
+
+  - 記述（下の自動の表）：
+    - GDNのAの得は+0.432 ± 0.034 dB（18点すべて正）。BD-rateは−28.22% / −11.28% / −6.26%。
+    - GDN vs GM（辞書の組）：
+      - 30,000回どうし：−0.016 ± 0.016 dB（8/18が正）。
+      - Aの後どうし：−0.020 ± 0.011 dB（6/18が正、drop-oneの最小−0.024・最大−0.011）。「見える差」の規則を満たさない（辞書ありは上回らない）。下回る向きでも、平均は1.8 SEで、2 SEに届かない。
+      - Aの後のBD-rate：+2.55% / +2.54% / +2.49%。BD-PSNR：−0.029 dB。
+      - いちばん大きい点は、counter λ0.002 seed 0（−0.175 dB）である。GDNのこのrunは、30,000回で既に低く（29.211 dB。GMは29.463 dB）、Aの後も低いまま（29.674 dB。GMは29.846 dB）。この点を除いても−0.011 dBで、向きは変わらない。
+      - GDNの辞書は潰れない（E049）。辞書を使っている形でも、GMを上回らない。
+    - GDN vs O3：
+      - 30,000回どうし：+0.026 ± 0.036 dB（8/18が正）。
+      - Aの後どうし：+0.014 ± 0.016 dB（10/18が正、drop-oneの最小+0.005）。「見える差」の規則を満たさない。
+      - Aの後のBD-rate：−0.15% / −0.07% / −0.25%。BD-PSNR：+0.007 dB。
+    - GDNのseed 1 vs seed 0のRMSは、0.127 dB → 0.071 dB。GM（0.022）・GD（0.020）ほどには減らない。上のcounter λ0.002の組（+0.199 dB）が大きい。
+    - 並び（GDN vs O3）は、30,000回とAの後とで入れ替わらない（どちらもGDNが上。ただしどちらも見える差ではない）。
+    - 辞書の組は、ここまで3組が読めた。PD vs P（−0.046 ± 0.038 dB）、GD vs GM（−0.004 ± 0.005 dB）、GDN vs GM（−0.020 ± 0.011 dB）のどれでも、辞書ありは「見える差」で上回らない。残りはOD vs O3（Gの次）。
+  - 次の系はG。15:05:41に、counter λ0.002 seed 0を始めた（7.8 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8q4ewp5x)）。
 
 ## 結論
 
@@ -224,7 +263,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.anneal_all` が自動生成。記述で、判定ではない）
 
-runの数（Aの後 / 出発点）：O3 18/18、P 18/18、PD 18/18、GM 18/18、GD 18/18、GDN 16/18、G 0/18、OD 0/18、O0 0/9
+runの数（Aの後 / 出発点）：O3 18/18、P 18/18、PD 18/18、GM 18/18、GD 18/18、GDN 18/18、G 0/18、OD 0/18、O0 0/9
 
 R1：各系の、Aの後 vs 30,000回（kはその系の30,000回の曲線）：
 
@@ -235,7 +274,7 @@ R1：各系の、Aの後 vs 30,000回（kはその系の30,000回の曲線）：
 | PD | +0.420 ± 0.037 dB（18点、正 18、drop-oneの最小 +0.402、見える差） | -23.28% / -8.21% / -4.43% | +0.407 |
 | GM | +0.437 ± 0.036 dB（18点、正 18、drop-oneの最小 +0.418、見える差） | -28.76% / -10.71% / -5.92% | +0.444 |
 | GD | +0.423 ± 0.033 dB（18点、正 18、drop-oneの最小 +0.407、見える差） | -26.29% / -10.42% / -5.57% | +0.418 |
-| GDN | +0.398 ± 0.028 dB（16点、正 16、drop-oneの最小 +0.382、見える差） | — | — |
+| GDN | +0.432 ± 0.034 dB（18点、正 18、drop-oneの最小 +0.415、見える差） | -28.22% / -11.28% / -6.26% | +0.437 |
 | G | — | — | — |
 | OD | — | — | — |
 | O0 | — | — | — |
@@ -246,14 +285,14 @@ R2：系どうしの比べ（30,000回どうしと、Aの後どうし。kは比�
 |---|---|---|---|---|
 | PD vs P | -0.042 ± 0.042 dB（18点、正 8、drop-oneの最小 -0.069） | -0.046 ± 0.038 dB（18点、正 7、drop-oneの最小 -0.064） | +0.75% / +3.66% / +4.05% | -0.014 |
 | GD vs GM | +0.010 ± 0.011 dB（18点、正 10、drop-oneの最小 +0.003） | -0.004 ± 0.005 dB（18点、正 7、drop-oneの最小 -0.007） | -0.18% / -0.41% / -0.05% | +0.000 |
-| GDN vs GM | -0.016 ± 0.016 dB（18点、正 8、drop-oneの最小 -0.023） | -0.024 ± 0.012 dB（16点、正 5、drop-oneの最小 -0.028） | — | — |
+| GDN vs GM | -0.016 ± 0.016 dB（18点、正 8、drop-oneの最小 -0.023） | -0.020 ± 0.011 dB（18点、正 6、drop-oneの最小 -0.024） | +2.55% / +2.54% / +2.49% | -0.029 |
 | OD vs O3 | +0.019 ± 0.035 dB（18点、正 9、drop-oneの最小 -0.011） | — | — | — |
 | GM vs G | +0.088 ± 0.097 dB（18点、正 8、drop-oneの最小 -0.008） | — | — | — |
 | P vs O3 | -0.051 ± 0.041 dB（18点、正 4、drop-oneの最小 -0.078） | -0.072 ± 0.028 dB（18点、正 5、drop-oneの最小 -0.080） | +6.03% / +3.47% / +3.06% | -0.081 |
 | PD vs O3 | -0.088 ± 0.045 dB（18点、正 4、drop-oneの最小 -0.125） | -0.112 ± 0.031 dB（18点、正 3、drop-oneの最小 -0.123） | +6.83% / +7.07% / +7.14% | -0.101 |
 | GM vs O3 | +0.042 ± 0.036 dB（18点、正 9、drop-oneの最小 +0.010） | +0.034 ± 0.013 dB（18点、正 14、drop-oneの最小 +0.026、見える差） | -2.61% / -2.54% / -2.66% | +0.035 |
 | GD vs O3 | +0.052 ± 0.032 dB（18点、正 10、drop-oneの最小 +0.022） | +0.030 ± 0.011 dB（18点、正 12、drop-oneの最小 +0.024、見える差） | -2.78% / -2.92% / -2.70% | +0.035 |
-| GDN vs O3 | +0.026 ± 0.036 dB（18点、正 8、drop-oneの最小 -0.006） | +0.014 ± 0.018 dB（16点、正 9、drop-oneの最小 +0.004） | — | — |
+| GDN vs O3 | +0.026 ± 0.036 dB（18点、正 8、drop-oneの最小 -0.006） | +0.014 ± 0.016 dB（18点、正 10、drop-oneの最小 +0.005） | -0.15% / -0.07% / -0.25% | +0.007 |
 | G vs O3 | -0.046 ± 0.101 dB（18点、正 10、drop-oneの最小 -0.083） | — | — | — |
 | O3 vs O0（seed 0） | -0.022 ± 0.052 dB（9点、正 6、drop-oneの最小 -0.034） | — | — | — |
 | P vs O0（seed 0） | -0.104 ± 0.061 dB（9点、正 2、drop-oneの最小 -0.124） | — | — | — |
@@ -273,7 +312,7 @@ R3：同じ系のseed 1 vs seed 0の、同じサイズでの差のRMS dB（kはs
 | PD | 0.109（9点） | 0.047（9点） |
 | GM | 0.069（9点） | 0.022（9点） |
 | GD | 0.065（9点） | 0.020（9点） |
-| GDN | 0.127（9点） | 0.083（6点） |
+| GDN | 0.127（9点） | 0.071（9点） |
 | G | 0.594（9点） | — |
 | OD | 0.065（9点） | — |
 
@@ -286,7 +325,7 @@ R4：Aの後 − 30,000回の、streamごとのバイト（出発点の平均、
 | PD | +45.1 | +6.4 | +3.8 | +1.4 | +1.5 | +0.0 | +0.0 | +0.0 | +58.3 |
 | GM | +44.9 | +7.4 | +2.7 | +1.0 | +5.8 | +0.0 | +0.0 | +0.0 | +61.8 |
 | GD | +45.7 | +7.1 | +1.9 | +1.1 | +6.1 | +0.0 | +0.0 | +0.0 | +61.9 |
-| GDN | +43.6 | +7.0 | +1.2 | +1.2 | +4.9 | +0.0 | +0.0 | +0.0 | +57.9 |
+| GDN | +45.8 | +7.7 | +1.6 | +1.3 | +6.0 | +0.0 | +0.0 | +0.0 | +62.6 |
 | G | — | — | — | — | — | — | — | — | — |
 | OD | — | — | — | — | — | — | — | — | — |
 | O0 | — | — | — | — | — | — | — | — | — |
