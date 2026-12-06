@@ -166,6 +166,20 @@
   - 29.309 dB / 0.948 MB。OSのseed 0より、PSNRが−0.027 dB、サイズが+1.34%。O3のseed 1との同じサイズでの差は−0.096 dB（seed 0どうしでは+0.039 dB）。
   - O3のseed 1とのstreamの差：特徴 +36.4 KB、latent −57.2 KB、確率モデル +2.2 KB、合計 −9.9 KB。
   - 14:05に、6本目（bonsai λ0.008）を始めた（9.6 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o1hsswi9)）。
+- 12-04 14:10〜12-06 03:03、作業のセッションが切れて、記録していなかった。12-06 03:12に、終わった時刻（`results.json`の時刻）を添えて書いた。どれも台帳と`decode_check`が通った。
+
+    | 終わり | 系 | シーン | λ | 時間 h | PSNR / MB | vs 同じ系のseed 0（PSNR / サイズ） | vs O3のseed 1（同じサイズでの差 dB） | W&B |
+    |---|---|---|---|---|---|---|---|---|
+    | 12-04 15:58 | OS | bonsai | 0.008 | 1.88 | 30.432 / 0.942 | +0.002 / −0.41% | −0.075 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o1hsswi9) |
+    | 12-04 17:18 | OS | counter | 0.0006 | 1.32 | 29.880 / 5.537 | +0.019 / −0.35% | +0.026 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/tam4al2m) |
+    | 12-04 18:44 | OS | kitchen | 0.0006 | 1.37 | 31.466 / 6.017 | −0.326 / +1.03% | −0.184 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zd0v7tnb) |
+    | 12-04 20:37 | OS | bonsai | 0.0006 | 1.77 | 32.945 / 4.808 | −0.010 / +0.13% | −0.075 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/whua35wh) |
+    | 12-04 22:07 | OSD | counter | 0.002 | 1.48 | 29.512 / 3.035 | +0.041 / −0.54% | +0.041（OSのseed 1より+0.036） | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/tnh78hjc) |
+    | 12-04 23:54 | OSD | kitchen | 0.002 | 1.75 | 30.978 / 2.919 | −0.178 / −0.09% | −0.037（OSのseed 1より+0.006） | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8snrt4hh) |
+
+  - OSのseed 1が9本揃った（12-04 20:37）。H37-Sを2 seedで判定した（下の「結果」）。
+  - OS kitchen λ0.0006 seed 1は、seed 0より0.326 dB低い（学習の終わりの崩れと見られる。記述）。
+  - 12-05 01:19ごろ、マシンが止まった（原因は分からない。ログの最後の書き込みは01:19:28、次の起動は12-06 03:02）。OSDのseed 1の3本目（bonsai λ0.002、12-05 00:00に開始）は、最後の評価のところで止まった。12-06 03:04にキューを入れ直し、このrunはやり直す。
 
 ## 結果
 
@@ -175,7 +189,10 @@
   - 強さ（判定の後に測った記述。H33の基準には入っていない）：BD-PSNRは+0.025 dB（seed 0 +0.054、seed 1 −0.004）。18点の対応のある比べは+0.019 ± 0.035 dB（18点のうち9点が正、drop-oneの最小−0.011）で、seedの揺れを踏まえた規則（平均 > 2 SE、かつdrop-oneの最小 > 0）は満たさない。
   - O3の崩れた1点（counter λ0.008 seed 0、学習の最後の5,000回で崩れた点）を除くと、−0.011 ± 0.018 dB（17点のうち8点が正）。H47と同じく、BD-rateの得は、その1点が運んでいる（除いた値は判定に使わない）。
   - streamの差（O3との差、seed 1の9点の平均）：特徴 −3.0 KB（点ごとに−34.2〜+41.4 KB）、latent −1.6 KB、確率モデル +6.0 KB（シーンごとに送る辞書）、合計 +0.8 KB。seed 0では、特徴 +2.5 KB、合計 +6.5 KB。
-- ほかの仮説（H37・H38・H42）は、それぞれの系のseed 1が揃ってから（part bとc）。
+- **H37-S（OS vs O3）、2 seedの判定：不成立**（12-06 03:12。OSのseed 1は12-04 20:37に揃った）。2 seedの平均曲線で、PSNR −0.78%、SSIM −2.89%、LPIPS −3.28%（基準はPSNR ≤ −1%、SSIM・LPIPS ≤ 0）。seed 0は−2.41%（E037の判定、成立）、seed 1は+1.29%。
+  - 強さ（判定の後に測った記述）：18点の対応のある比べは+0.004 ± 0.035 dB（9/18が正、drop-oneの最小−0.027）、seed 1だけでは−0.060 ± 0.022 dB（3/9）。BD-PSNRは+0.008 dB。
+  - seed 0の成立は、O3のseed 0の崩れた点（counter λ0.008）が運んでいた（E037の結論の読みどおり）。seed 1では、OSはO3より悪い向きである。
+- ほかの仮説（H37-D・H38・H42）は、それぞれの系のseed 1が揃ってから（part bとc）。
 
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.two_seeds` が自動生成。開発用の3シーン × 3レート）
