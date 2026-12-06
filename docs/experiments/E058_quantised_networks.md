@@ -62,3 +62,27 @@
 ## 結論
 
 ## 結果
+
+<!-- results:start -->
+### 集計（`python -m gsclab.analysis.qnet` が自動生成。比べる相手はE053のO3 ＋ A）
+
+runの数：QN8 1/18、QN4 0/18
+
+#### QN8（8ビット）
+
+| シーン | λ | seed | O3 ＋ A：PSNR / MB | この系：PSNR / MB | PSNRの差 | サイズの差 | ネットワーク（KB） | 同じサイズでの差 dB | W&B |
+|---|---|---|---|---|---|---|---|---|---|
+| counter | 0.002 | 0 | 29.804 / 3.158 | 29.751 / 3.171 | -0.053 | +0.42% | 53.3 → 29.1 | -0.057 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/u77u2rxw) |
+
+- streamの差の平均（entropy_model / render_mlp / feat / offset / gaussian_scaling / position_scaling / anchor_latent / offset_mask / geom、KB）：-17.6 / -6.5 / +40.6 / +1.0 / +4.5 / +0.9 / -9.5 / +0.0 / +0.0
+- H58-8：18本が揃ってから判定する。
+
+#### QN4（4ビット）
+
+| シーン | λ | seed | O3 ＋ A：PSNR / MB | この系：PSNR / MB | PSNRの差 | サイズの差 | ネットワーク（KB） | 同じサイズでの差 dB | W&B |
+|---|---|---|---|---|---|---|---|---|---|
+
+- streamの差の平均（entropy_model / render_mlp / feat / offset / gaussian_scaling / position_scaling / anchor_latent / offset_mask / geom、KB）：—
+- H58-4：18本が揃ってから判定する。
+
+<!-- results:end -->
