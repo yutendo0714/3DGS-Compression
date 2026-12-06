@@ -190,6 +190,13 @@
     - 横でE053のGMのrunが回っていて、速さは1.6〜3.6 it/sの間で変わった。
     - 05:27まで、私の待機用のスクリプトのawkが、CPUを1コア使い続けていた。止めた後も、しばらく約2 it/sのままだったので、これが遅れの主な原因かは分からない。
   - 06:18:03に、4本目（counter λ0.008）を始めた（7.8 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/olrtb5mt)）。
+- 12-06 08:39、OSDのseed 1の4本目（counter λ0.008）が08:31に終わった（台帳と`decode_check`が通った）。
+
+    | 終わり | 系 | シーン | λ | 時間 h | PSNR / MB | vs 同じ系のseed 0（PSNR / サイズ） | vs O3のseed 1（同じサイズでの差 dB） | W&B |
+    |---|---|---|---|---|---|---|---|---|
+    | 12-06 08:31 | OSD | counter | 0.008 | 2.23 | 28.267 / 1.066 | +0.078 / −0.72% | −0.085（OSのseed 1より+0.016） | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/olrtb5mt) |
+
+  - 08:33:03に、5本目（kitchen λ0.008）を始めた（9.0 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qsocmsjc)）。
 
 ## 結果
 
@@ -213,7 +220,7 @@
 | O3 | 9/9 | 9/9 |
 | OD | 9/9 | 9/9 |
 | OS | 9/9 | 9/9 |
-| OSD | 9/9 | 3/9 |
+| OSD | 9/9 | 4/9 |
 | PD | 9/9 | 9/9 |
 | SB | 0/9 | 0/9 |
 | SBF | 0/9 | 0/9 |
