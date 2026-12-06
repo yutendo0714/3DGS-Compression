@@ -220,6 +220,14 @@
   - seed 0との+0.622 dBは、seed 0のこの点（29.243 dB）が、学習の最後の5,000回で崩れた点だったため（E037）。seed 1は崩れず、OS・O3のseed 1と同じくらいである。
   - `decode_check`の位置のスケールの最大誤差は、表示で0.501 step。許容（0.5 + 1e-3、浮動小数の誤差の分）の中で、E053でも3回あった。
   - 17:07:32に、8本目（kitchen λ0.0006）を始めた（9.0 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bzhhy6hc)）。
+- 12-06 19:59、OSDのseed 1の8本目（kitchen λ0.0006）が19:54に終わった（台帳の成分の合計 = `scene.bin`の5,969,441 B、`decode_check`が通った）。
+
+    | 終わり | 系 | シーン | λ | 時間 h | PSNR / MB | vs 同じ系のseed 0（PSNR / サイズ） | vs O3のseed 1（同じサイズでの差 dB） | W&B |
+    |---|---|---|---|---|---|---|---|---|
+    | 12-06 19:54 | OSD | kitchen | 0.0006 | 2.77 | 31.596 / 5.969 | −0.145 / +0.71% | −0.047（OSのseed 1より+0.136） | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bzhhy6hc) |
+
+  - OSのseed 1より+0.136 dBなのは、OSのseed 1のこの点（31.466 dB）が、seed 0より0.326 dB低い点だったため（上の12-06 03:11の記録）。
+  - 19:55:28に、9本目（最後、bonsai λ0.0006）を始めた（9.6 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/k7pc0yby)）。終わったら、H37-D（OSD vs OS）を2 seedで判定する。
 
 ## 結果
 
@@ -243,7 +251,7 @@
 | O3 | 9/9 | 9/9 |
 | OD | 9/9 | 9/9 |
 | OS | 9/9 | 9/9 |
-| OSD | 9/9 | 7/9 |
+| OSD | 9/9 | 8/9 |
 | PD | 9/9 | 9/9 |
 | SB | 0/9 | 0/9 |
 | SBF | 0/9 | 0/9 |
