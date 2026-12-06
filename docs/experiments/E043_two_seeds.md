@@ -211,6 +211,15 @@
     | 12-06 14:42 | OSD | bonsai | 0.008 | 3.41 | 30.288 / 0.949 | −0.076 / +0.39% | −0.234（OSのseed 1より−0.159） | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bjn2zj9z) |
 
   - 14:44:00に、7本目（counter λ0.0006）を始めた（7.8 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ubfh9awz)）。
+- 12-06 17:13、OSDのseed 1の7本目（counter λ0.0006）が17:06に終わった（台帳の成分の合計 = `scene.bin`の5,558,041 B、`decode_check`が通った）。
+
+    | 終わり | 系 | シーン | λ | 時間 h | PSNR / MB | vs 同じ系のseed 0（PSNR / サイズ） | vs O3のseed 1（同じサイズでの差 dB） | W&B |
+    |---|---|---|---|---|---|---|---|---|
+    | 12-06 17:06 | OSD | counter | 0.0006 | 2.36 | 29.865 / 5.558 | +0.622 / +0.57% | +0.008（OSのseed 1より−0.018） | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ubfh9awz) |
+
+  - seed 0との+0.622 dBは、seed 0のこの点（29.243 dB）が、学習の最後の5,000回で崩れた点だったため（E037）。seed 1は崩れず、OS・O3のseed 1と同じくらいである。
+  - `decode_check`の位置のスケールの最大誤差は、表示で0.501 step。許容（0.5 + 1e-3、浮動小数の誤差の分）の中で、E053でも3回あった。
+  - 17:07:32に、8本目（kitchen λ0.0006）を始めた（9.0 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bzhhy6hc)）。
 
 ## 結果
 
@@ -234,7 +243,7 @@
 | O3 | 9/9 | 9/9 |
 | OD | 9/9 | 9/9 |
 | OS | 9/9 | 9/9 |
-| OSD | 9/9 | 6/9 |
+| OSD | 9/9 | 7/9 |
 | PD | 9/9 | 9/9 |
 | SB | 0/9 | 0/9 |
 | SBF | 0/9 | 0/9 |
