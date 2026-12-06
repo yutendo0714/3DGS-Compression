@@ -116,6 +116,35 @@
   - P vs O3は、30,000回どうしで−0.051 ± 0.041 dB、Aの後どうしで−0.072 ± 0.028 dB（18点のうち5点が正）。Aの後のBD-rateは+6.03% / +3.47% / +3.06%、BD-PSNRは−0.081 dB。Aの段で揺れが減った分、Pが悪いことがはっきりした。
   - 同じ系のseed 1 vs seed 0のRMSは、O3では0.225 → 0.084 dBに減ったが、Pでは0.199 → 0.185 dBで、ほとんど減らない。
   - 次の系はPD（辞書あり）。
+- 12-04 14:10〜12-06 03:03、作業のセッションが切れて、記録していなかった。12-06 03:13に、終わった時刻（`results.json`の時刻）を添えて書いた。21本が終わり、どれも台帳と`decode_check`が通った。
+
+    | 終わり | 系 | シーン | λ | seed | Aの後：PSNR / MB | W&B |
+    |---|---|---|---|---|---|---|
+    | 12-04 14:14 | PD | bonsai | 0.002 | 0 | 32.823 / 2.616 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fs8k4gew) |
+    | 12-04 14:50 | PD | bonsai | 0.002 | 1 | 32.797 / 2.593 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rcmwc62l) |
+    | 12-04 15:10 | PD | counter | 0.008 | 0 | 28.515 / 1.083 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rsy1dbbq) |
+    | 12-04 15:30 | PD | counter | 0.008 | 1 | 28.433 / 1.076 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/j6bw03c8) |
+    | 12-04 15:49 | PD | kitchen | 0.008 | 0 | 29.483 / 0.963 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3xucpo1v) |
+    | 12-04 16:11 | PD | kitchen | 0.008 | 1 | 29.401 / 0.936 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7xubsz47) |
+    | 12-04 16:56 | PD | bonsai | 0.008 | 0 | 30.534 / 0.951 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4my92pg0) |
+    | 12-04 17:22 | PD | bonsai | 0.008 | 1 | 30.372 / 0.915 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ap17v08a) |
+    | 12-04 17:59 | PD | counter | 0.0006 | 0 | 30.248 / 5.789 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0ela83kr) |
+    | 12-04 18:49 | PD | counter | 0.0006 | 1 | 30.228 / 5.781 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wes1gskk) |
+    | 12-04 19:09 | PD | kitchen | 0.0006 | 0 | 32.201 / 6.246 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0ovc8xi9) |
+    | 12-04 19:50 | PD | kitchen | 0.0006 | 1 | 32.135 / 6.253 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/69se1mam) |
+    | 12-04 20:26 | PD | bonsai | 0.0006 | 0 | 33.656 / 5.178 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rg8k4re9) |
+    | 12-04 20:52 | PD | bonsai | 0.0006 | 1 | 33.697 / 5.155 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5izub2bv) |
+    | 12-04 21:30 | GM | counter | 0.002 | 0 | 29.846 / 3.150 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/jv2dwzd5) |
+    | 12-04 22:12 | GM | counter | 0.002 | 1 | 29.861 / 3.148 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/46ettvaa) |
+    | 12-04 22:51 | GM | kitchen | 0.002 | 0 | 31.527 / 3.017 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/10os6dw8) |
+    | 12-04 23:39 | GM | kitchen | 0.002 | 1 | 31.559 / 3.004 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zcrehx2i) |
+    | 12-05 00:00 | GM | bonsai | 0.002 | 0 | 32.938 / 2.559 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5lgjmewz) |
+    | 12-05 00:41 | GM | bonsai | 0.002 | 1 | 32.957 / 2.553 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/l0h4elrg) |
+    | 12-05 01:07 | GM | counter | 0.008 | 0 | 28.622 / 1.097 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/usosb7lw) |
+
+  - PDの18本が揃った（12-04 20:52）。記述（下の自動の表）：PDのAの得は+0.420 ± 0.037 dB。PD vs Pは、Aの後どうしで−0.046 ± 0.038 dB（7/18）、BD-rate +0.75% / +3.66% / +4.05%。PD vs O3は、Aの後どうしで−0.112 ± 0.031 dB（3/18）。辞書の組（PD vs P）は、Aの後でも前に出ない。
+  - GMは7本まで（GM vs O3は、Aの後どうしの7点で+0.047 ± 0.024 dB、5/7が正。途中の記述）。
+  - 12-05 01:19ごろ、マシンが止まった（次の起動は12-06 03:02）。GM counter λ0.008 seed 1は、始まった直後に止まった。12-06 03:04にキューを入れ直し、このrunはやり直す。
 
 ## 結論
 
