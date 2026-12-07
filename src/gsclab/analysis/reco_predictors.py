@@ -21,6 +21,9 @@ from .rd import bd_psnr
 
 NOTE = NOTES / "E063_reco_predictors.md"
 EXP = "E063"
+LABEL, FORM = "H63", "P4"
+CONFIGS = {"E063": (NOTES / "E063_reco_predictors.md", "H63", "P4"),
+           "E065": (NOTES / "E065_reco_small_heads.md", "H65", "P3(8)")}
 SCENES, LAMBDAS = ts.SCENES, ts.LAMBDAS[ts.DATASET]
 THRESHOLD = -0.5
 source, jobs = e059.source, e059.jobs
@@ -82,8 +85,8 @@ def verdict() -> dict | None:
 
 
 def run_rows() -> list[str]:
-    lines = ["| シーン | λ | seed | P0のstack（E062）：PSNR / B | P4のstack：PSNR / B（サイズの差） | PSNRの差 | head B | "
-             "同じビット：P4 / P0（どちらも学習済みの点に対して） | 確認 | W&B |",
+    lines = [f"| シーン | λ | seed | P0のstack（E062）：PSNR / B | {FORM}のstack：PSNR / B（サイズの差） | PSNRの差 | head B | "
+             f"同じビット：{FORM} / P0（どちらも学習済みの点に対して） | 確認 | W&B |",
              "|---|---|---|---|---|---|---|---|---|---|"]
     for seed in ts.SEEDS:
         for scene in SCENES:
@@ -107,16 +110,16 @@ def block() -> str:
     lines += run_rows()
     v = verdict()
     if v is None:
-        lines += ["", "- H63：18本が揃ってから判定する。"]
+        lines += ["", f"- {LABEL}：18本が揃ってから判定する。"]
     else:
         p, q = v["paired"], v["paired_seed1"]
         bd = "、".join(f"{m} {v['bd'][m]:+.2f}%" for m in METRICS)
-        lines += ["", f"- **H63：{'成立' if v['holds'] else '不成立'}**（同じサイズでの差：18点 {p['mean']:+.4f} ± {p['se']:.4f} dB"
+        lines += ["", f"- **{LABEL}：{'成立' if v['holds'] else '不成立'}**（同じサイズでの差：18点 {p['mean']:+.4f} ± {p['se']:.4f} dB"
                   f"（{p['positive']}/{p['n']}が正、drop-oneの最小 {p['drop_one_min']:+.4f}）、seed 1の9点 {q['mean']:+.4f} ± "
                   f"{q['se']:.4f} dB（drop-oneの最小 {q['drop_one_min']:+.4f}）。平均の曲線のBD-rate：{bd}。BD-PSNR "
                   f"{v['bd_psnr']:+.4f} dB。基準：PSNRのBD-rate ≤ {THRESHOLD}%、SSIM・LPIPS ≤ 0、雑音を見る条件、全runの確認）"]
     if rs:
-        lines.append(f"- 記述（{len(rs)}本）：同じビットでの差の平均は、P4 "
+        lines.append(f"- 記述（{len(rs)}本）：同じビットでの差の平均は、{FORM} "
                      f"{np.mean([r['equal_bits']['psnr_stack'] - r['equal_bits']['psnr_zero'] for r in rs]):+.4f} dB、P0（同じ処理の中で）"
                      f"{np.mean([r['equal_bits']['psnr_p0'] - r['equal_bits']['psnr_zero'] for r in rs]):+.4f} dB、理想w(0.5) "
                      f"{np.mean([r['equal_bits']['psnr_oracle'] - r['equal_bits']['psnr_zero'] for r in rs]):+.4f} dB。headのバイトの平均 "
@@ -129,7 +132,11 @@ def block() -> str:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--jobs", action="store_true")
+    parser.add_argument("--exp", choices=tuple(CONFIGS), default="E063", help="E063 (P4) or E065 (P3(8))")
     args = parser.parse_args(argv)
+    global EXP, NOTE, LABEL, FORM
+    EXP = args.exp
+    NOTE, LABEL, FORM = CONFIGS[EXP]
     if args.jobs:
         for run in jobs():
             print(run.relative_to(OUTPUTS.parent))

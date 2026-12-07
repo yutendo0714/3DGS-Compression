@@ -55,9 +55,22 @@
 ## 実行
 
 - 探り：tmux `e065x`、[`scripts/analysis/probe_E065x.sh`](../../scripts/analysis/probe_E065x.sh)（4.5 GB、4スレッド）。
+- 本番の実装（判定基準の後）：[`gsclab.stack_recode`](../../src/gsclab/stack_recode.py) `--head p3`（E063のP4の道で、近くのanchorなし・隠れ層8）。集計は`gsclab.analysis.reco_predictors --exp E065`。テスト：近くのanchorなしのMLPのheadで、組み立てた容器の往復が、符号器と同じ倍率をbit単位で導く。
+- 本番：tmux `e065p`、[`scripts/analysis/probe_E065.sh`](../../scripts/analysis/probe_E065.sh)（4.5 GB、4スレッド）。
 
 ## 経過
 
 ## 結論
 
 ## 結果
+
+<!-- results:start -->
+### 集計（`python -m gsclab.analysis.reco_predictors` が自動生成）
+
+runの数：0/18
+
+| シーン | λ | seed | P0のstack（E062）：PSNR / B | P3(8)のstack：PSNR / B（サイズの差） | PSNRの差 | head B | 同じビット：P3(8) / P0（どちらも学習済みの点に対して） | 確認 | W&B |
+|---|---|---|---|---|---|---|---|---|---|
+
+- H65：18本が揃ってから判定する。
+<!-- results:end -->

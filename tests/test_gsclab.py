@@ -4312,3 +4312,38 @@ def test_reco_mlp_head_at_zero_is_o3_and_the_stack_decodes_its_factors_in_both_o
     new, _ = transcode(CompressedGaussianModel, model.cfg, official, "cuda", forms=(mc.LOGISTIC,))
     with pytest.raises(AssertionError):
         CompressedGaussianModel(model.cfg).cuda().decompress(new)
+
+
+def test_reco_mlp_head_without_neighbours_roundtrips_in_the_stack():
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from gsclab import maskcoder as mc
+    from gsclab.models import cosa_reco_posthoc
+    from gsclab.models.cosa_stack import CompressedGaussianModel
+    from gsclab.models.features_first_mask import transcode
+
+    model = _ffmask_model_with_random_state(n=3000, module="gsclab.models.cosa_stack",
+                                            reco_step_streams=["offset", "gaussian_scaling", "feat"],
+                                            reco_step_mask_free=["feat"], reco_step_head="mlp", reco_step_hidden=8)
+    model.eval()
+    g = torch.Generator("cuda").manual_seed(11)
+    with torch.no_grad():
+        model.log_offset_coding_scale.fill_(3.0)
+        context, lps, active = model.encoder_head_inputs()
+        f = torch.cat([context.float(), lps.float(), active.float()[:, None]], 1)
+        assert model.reco_mlp_inputs == 26 and model.reco_mask_columns() == [25]
+        w1 = torch.randn(3, 8, 26, device="cuda", generator=g) * 0.3
+        w1[2][:, 25] = 0.0
+        model.set_reco_head(f.mean(0), f.std(0), w1, torch.randn(3, 8, device="cuda", generator=g) * 0.3,
+                            torch.randn(3, 8, device="cuda", generator=g) * 0.5, torch.zeros(3), -0.02)
+        assert sum(p.numel() for p in model.reco_head_parameters()) == 52 + 3 * (8 * 26 + 8 + 8 + 1) + 1
+        official = cosa_reco_posthoc.CompressedGaussianModel.compress(model)
+        steps = model._reco_log_steps.clone()
+    assert steps.std(0).min() > 0.05
+    for form in (mc.TABLE, mc.LOGISTIC):
+        new, _ = transcode(CompressedGaussianModel, model.cfg, official, "cuda", forms=(form,))
+        decoded = CompressedGaussianModel(model.cfg).cuda()
+        decoded.decompress(new)
+        assert torch.equal(decoded._reco_log_steps, steps), form

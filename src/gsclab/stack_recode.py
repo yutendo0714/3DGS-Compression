@@ -21,6 +21,7 @@ run (group E062) and a line in docs/experiments/runs.jsonl.
 
     python -m gsclab.capped --gpu-fraction 0.1875 --threads 4 gsclab.stack_recode outputs/E023/mipnerf360/counter/...
     python -m gsclab.stack_recode --head p4 <runs...>      # E063: the head is P4 (per-stream MLPs with grid neighbours)
+    python -m gsclab.stack_recode --head p3 <runs...>      # E065: the head is P3(8) (per-stream MLPs on x, hidden 8)
 
 With --head p4 (E063, docs/experiments/E063_reco_predictors.md) the container's head is E063's P4: one MLP per stream
 (hidden 16, GELU; gsclab.reco_recode.train_mlp) on x, its grid neighbours' mean and their standardised count, the
@@ -38,7 +39,8 @@ from . import reco_recode as rr
 from .paths import OUTPUTS, ROOT, ensure_cosa_importable
 
 EXP = "E062"
-EXPS = {"p0": "E062", "p4": "E063"}
+EXPS = {"p0": "E062", "p4": "E063", "p3": "E065"}
+MLP_HEADS = {"p4": (True, 16), "p3": (False, 8)}      # (grid neighbours, hidden units): E063's P4, E065's P3(8)
 MASK_FREE = ("feat",)
 
 
@@ -129,9 +131,9 @@ def recode(run: Path, head: str = "p0") -> tuple[dict, bytes]:
     cfg = cosa_stack.load_config(str(run / "config.yaml"))
     cfg.model.reco_step_streams = list(rr.STREAMS)
     cfg.model.reco_step_mask_free = list(MASK_FREE)
-    if head == "p4":
-        cfg.model.reco_step_head, cfg.model.reco_step_neighbours = "mlp", True
-        cfg.model.reco_step_hidden = rr.MLP_HIDDEN
+    if head in MLP_HEADS:
+        cfg.model.reco_step_head = "mlp"
+        cfg.model.reco_step_neighbours, cfg.model.reco_step_hidden = MLP_HEADS[head]
     model = rr.trained(run, cosa_stack, cfg)
     if levels:
         snap(model, levels)
@@ -152,13 +154,15 @@ def recode(run: Path, head: str = "p0") -> tuple[dict, bytes]:
         model.set_reco_head(mean, scale, torch.zeros(3, 2 * inputs), torch.zeros(3), 0.0)
         numbers = lambda fitted: (mean, scale, torch.stack(fitted[0]), torch.stack(fitted[1]), 0.0)   # noqa: E731
     else:
-        from .models.cosa_reco_posthoc import neighbour_means
-        _, neighbours = neighbour_means(model.anchor_coords, f)
-        count_mean, count_scale = rr.standardiser(neighbours[:, None])
+        counts = ()
+        if model.cfg.reco_step_neighbours:
+            from .models.cosa_reco_posthoc import neighbour_means
+            _, neighbours = neighbour_means(model.anchor_coords, f)
+            counts = rr.standardiser(neighbours[:, None])
         hidden, width = model.cfg.reco_step_hidden, model.reco_mlp_inputs
-        model.set_reco_head(mean, scale, count_mean, count_scale, torch.zeros(3, hidden, width), torch.zeros(3, hidden),
+        model.set_reco_head(mean, scale, *counts, torch.zeros(3, hidden, width), torch.zeros(3, hidden),
                             torch.zeros(3, hidden), torch.zeros(3), 0.0)
-        numbers = lambda fitted: (mean, scale, count_mean, count_scale, *fitted, 0.0)                 # noqa: E731
+        numbers = lambda fitted: (mean, scale, *counts, *fitted, 0.0)                                 # noqa: E731
     with torch.no_grad():
         phi = model.reco_features(context, lps, active)
     # P0's ridge design on x (for p4: the first `inputs` columns are x): the container's head (p0) or a description
@@ -166,7 +170,7 @@ def recode(run: Path, head: str = "p0") -> tuple[dict, bytes]:
     design = torch.cat([x, x.square(), torch.ones_like(x[:, :1])], 1).double()
     h = sensitivities(model, attributes(model, elements, log_position_scaling, zero), train_cameras)
     stack, full, fit, oracle = fit_heads(design, elements, h, n, inputs)
-    if head == "p4":
+    if head in MLP_HEADS:
         p4, fit, oracle = fit_p4(model, phi, elements, h, n, inputs)
     del h
 
@@ -275,7 +279,7 @@ def recode(run: Path, head: str = "p0") -> tuple[dict, bytes]:
     report["side"] = {"bytes": len(side_bytes), **metrics_side,
                       "e059": {k: side_report["variants"][str(levels)][k] for k in ("bytes", "PSNR", "SSIM", "LPIPS")}}
     report["stack"] = {"bytes": len(data), "head_bytes": head_bytes, **metrics_stack}
-    if head == "p4":
+    if head in MLP_HEADS:
         e062 = json.loads((output_dir(run, "p0") / "stack_recode.json").read_text())
         report["p0"] = {k: e062["stack"][k] for k in ("bytes", "head_bytes", "PSNR", "SSIM", "LPIPS")}
     report["per_view_psnr"] = {name: [a, b] for name, a, b in zip(rendered_side["names"], rendered_side["psnr_values"],
@@ -296,7 +300,7 @@ def main(argv=None):
     parser.add_argument("runs", nargs="+", type=Path)
     parser.add_argument("--no-wandb", action="store_true")
     parser.add_argument("--force", action="store_true")
-    parser.add_argument("--head", choices=tuple(EXPS), default="p0", help="p0: E062's container; p4: E063's")
+    parser.add_argument("--head", choices=tuple(EXPS), default="p0", help="p0: E062's container; p4: E063's; p3: E065's")
     args = parser.parse_args(argv)
     ensure_cosa_importable()
     exp = EXPS[args.head]
