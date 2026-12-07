@@ -58,6 +58,9 @@
   - 05:15にキューを入れた（tmux `e058`）。GPUの順番どおり、E053の後に始まる。
 - 12-06 23:23、最初のjob（QN8 counter λ0.002 seed 0）を23:21:16に始めた（7.8 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/u77u2rxw)）。
   - E043のpart cのキューが23:19に終わり、その枠が空いた。E053のキュー（いまはOD）は1本ずつ回るので、このキューのjobはその横で回る。
+- 12-07 02:36、01:21:36（QN8 kitchen λ0.008 seed 0の終わり）から止まっていたキューが、02:36:14に次のjob（QN8 kitchen λ0.008 seed 1、9.0 GB）を始めた。
+  - 止まっていた間は、E055のO3（7.8 GB、01:01〜02:33）とE053の部分b（OS、7.8〜9.6 GB）が枠を使っていて、9.0 GBの空きがなかった。
+  - QN8の18本のうち9本が終わった（QN4の18本はその後）。この後は、E053の部分bのjobと並んで回る。
 
 ## 結論
 
@@ -66,7 +69,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.qnet` が自動生成。比べる相手はE053のO3 ＋ A）
 
-runの数：QN8 8/18、QN4 0/18
+runの数：QN8 9/18、QN4 0/18
 
 #### QN8（8ビット）
 
@@ -80,8 +83,9 @@ runの数：QN8 8/18、QN4 0/18
 | bonsai | 0.002 | 1 | 32.950 / 2.555 | 32.882 / 2.556 | -0.068 | +0.03% | 53.3 → 29.1 | -0.068 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/p8kea1bg) |
 | counter | 0.008 | 0 | 28.446 / 1.093 | 28.344 / 1.085 | -0.102 | -0.67% | 53.3 → 29.1 | -0.094 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/uvsr4ozy) |
 | counter | 0.008 | 1 | 28.610 / 1.092 | 28.563 / 1.072 | -0.047 | -1.79% | 53.3 → 29.1 | -0.026 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hpvxfjzt) |
+| kitchen | 0.008 | 0 | 29.636 / 0.984 | 29.587 / 0.966 | -0.049 | -1.81% | 53.3 → 29.1 | -0.018 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/x1rs2hqt) |
 
-- streamの差の平均（entropy_model / render_mlp / feat / offset / gaussian_scaling / position_scaling / anchor_latent / offset_mask / geom、KB）：-17.6 / -6.5 / +23.4 / +3.4 / +7.9 / +1.1 / -12.6 / +0.0 / +0.0
+- streamの差の平均（entropy_model / render_mlp / feat / offset / gaussian_scaling / position_scaling / anchor_latent / offset_mask / geom、KB）：-17.6 / -6.5 / +21.1 / +3.2 / +7.4 / +1.2 / -11.5 / +0.0 / +0.0
 - H58-8：18本が揃ってから判定する。
 
 #### QN4（4ビット）
