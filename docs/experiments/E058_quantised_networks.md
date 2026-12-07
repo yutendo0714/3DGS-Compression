@@ -1,6 +1,6 @@
 # E058：送るネットワークの重みを、学習率を下げきる段（E052のA）の中で量子化する（8ビット・4ビット）
 
-- 作成：2026-12-04 04:37（目的・方法・判定基準は、この実験の結果を見る前に固定） / 状態：事前登録
+- 作成：2026-12-04 04:37（目的・方法・判定基準は、この実験の結果を見る前に固定） / 状態：完了（H58-8・H58-4とも不成立。12-07 09:13）
 - 位置付け：
   - [RESEARCH_PLAN.md](../RESEARCH_PLAN.md) §7の候補18。MDLの見方の(a)「送る重みの置き換え」の、共有しない形である。外部の辞書で重みを送らずに済ませる形（E041・E045など）は、合い方の損が送る費用の得を上回った。ここでは、シーンごとの重みのまま、送る費用を下げる。
   - COSAは、確率モデルと描画MLP（すべて`nn.Linear`、O3で26,659個）をfp16で送る。53 KBで、ファイルの1.0%（λ0.0006）〜4.9%（λ0.008）にあたる。
@@ -61,6 +61,7 @@
 - 12-07 02:36、01:21:36（QN8 kitchen λ0.008 seed 0の終わり）から止まっていたキューが、02:36:14に次のjob（QN8 kitchen λ0.008 seed 1、9.0 GB）を始めた。
   - 止まっていた間は、E055のO3（7.8 GB、01:01〜02:33）とE053の部分b（OS、7.8〜9.6 GB）が枠を使っていて、9.0 GBの空きがなかった。
   - QN8の18本のうち9本が終わった（QN4の18本はその後）。この後は、E053の部分bのjobと並んで回る。
+- 12-07 09:13、QN4の18本が揃った（09:12:11。04:45〜09:12、1本約12〜20分）。18本とも、台帳（成分の合計 = `scene.bin`の実バイト）と`decode_check`が通った。W&Bのリンクは、下の自動の表にある。
 
 ## 結論
 
@@ -78,12 +79,25 @@
   - 画質の損が、描画MLPの量子化と確率モデルの量子化のどちらから来るかは、このrunでは分けられない（両方を同時に量子化した）。
 - QN4（4ビット）の18本は、このあと回る。H58-4は、揃ってから判定する。
 
+### H58-4（2026-12-07 09:13。QN4の18本が09:12:11に揃った）
+
+- **判定：H58-4不成立**（事前の規則）。
+  - 同じサイズでの差は−1.719 ± 0.065 dBで、18本すべてが負（drop-oneの最小 −1.743）。
+  - 平均の曲線のBD-rateは、PSNR +251.8%、SSIM +96.3%、LPIPS +68.6%。BD-PSNRは−1.700 dB。
+- 事前の分岐：H58-8が成り立たないので、4ビットを標準にする分岐は当たらない。どこで失ったかを、記述で分ける。
+  - 画質：同じλでのPSNRの差は、平均−1.62 dB（λ0.0006で−1.78、0.002で−1.63、0.008で−1.45 dB）。QN8（−0.05 dB）の約30倍である。2,500回の下げきる段では、4ビットの描画MLPと確率モデルに慣らしきれない。
+  - サイズ：送るネットワークは予想どおり約37 KB減った（53.3 KB → 16.2 KB。確率モデル−27.1、描画MLP−10.0 KB）。
+    - しかし、ほかのstreamが差し引き+194.5 KB増えた（特徴 +208.8、Gaussのスケール +18.8、位置のスケール +7.0、offset −6.2、anchor latent −33.9 KB）。
+    - ファイルは平均+6.8%大きくなった（λ0.0006で+3.2%、0.002で+7.8%、0.008で+9.5%）。
+- まとめ（E058）：送るネットワークを、Aの段の中で8ビット・4ビットに量子化する形は、どちらも画質とほかのstreamの損が、ネットワークの減りを上回った。
+  - 次の形の候補（成り立つ場合に挙げていたもの：整数の重みのエントロピー符号化、層ごとのビット数、学習の初めからの量子化）は、いまは回さない。8ビットでも、送るネットワークの減り（約24 KB）の半分以上を、ほかのstreamの増え（+18.6 KB）が打ち消した。上限（ネットワークを消しきって、ファイルの1〜5%）に対して、得が小さい。
+
 ## 結果
 
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.qnet` が自動生成。比べる相手はE053のO3 ＋ A）
 
-runの数：QN8 18/18、QN4 16/18
+runの数：QN8 18/18、QN4 18/18
 
 #### QN8（8ビット）
 
@@ -119,6 +133,8 @@ runの数：QN8 18/18、QN4 16/18
 | counter | 0.0006 | 1 | 30.262 / 5.720 | 28.536 / 5.673 | -1.726 | -0.83% | 53.3 → 16.2 | -1.719 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8oadft3k) |
 | kitchen | 0.0006 | 0 | 32.192 / 6.119 | 30.768 / 6.209 | -1.424 | +1.47% | 53.3 → 16.2 | -1.437 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2473e763) |
 | kitchen | 0.0006 | 1 | 32.211 / 6.124 | 30.498 / 6.143 | -1.713 | +0.31% | 53.3 → 16.2 | -1.716 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/45fpvwre) |
+| bonsai | 0.0006 | 0 | 33.724 / 4.989 | 31.749 / 5.406 | -1.975 | +8.36% | 53.3 → 16.2 | -2.070 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zimqg6np) |
+| bonsai | 0.0006 | 1 | 33.673 / 4.964 | 31.651 / 5.504 | -2.023 | +10.87% | 53.3 → 16.2 | -2.135 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/82n1yqmz) |
 | counter | 0.002 | 0 | 29.804 / 3.158 | 28.004 / 3.211 | -1.800 | +1.68% | 53.3 → 16.2 | -1.817 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/g4iqycic) |
 | counter | 0.002 | 1 | 29.797 / 3.139 | 28.229 / 3.264 | -1.568 | +3.99% | 53.3 → 16.2 | -1.605 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pdbd653l) |
 | kitchen | 0.002 | 0 | 31.544 / 3.011 | 30.173 / 3.333 | -1.372 | +10.71% | 53.3 → 16.2 | -1.505 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ahbbhf2g) |
@@ -132,7 +148,7 @@ runの数：QN8 18/18、QN4 16/18
 | bonsai | 0.008 | 0 | 30.879 / 0.962 | 29.275 / 1.081 | -1.604 | +12.29% | 53.3 → 16.2 | -1.848 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ms56p8lu) |
 | bonsai | 0.008 | 1 | 30.908 / 0.967 | 29.494 / 1.109 | -1.415 | +14.64% | 53.3 → 16.2 | -1.702 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/b29vau1b) |
 
-- streamの差の平均（entropy_model / render_mlp / feat / offset / gaussian_scaling / position_scaling / anchor_latent / offset_mask / geom、KB）：-27.1 / -10.0 / +158.8 / -4.9 / +20.4 / +6.6 / -26.5 / +0.0 / +0.0
-- H58-4：18本が揃ってから判定する。
+- streamの差の平均（entropy_model / render_mlp / feat / offset / gaussian_scaling / position_scaling / anchor_latent / offset_mask / geom、KB）：-27.1 / -10.0 / +208.8 / -6.2 / +18.8 / +7.0 / -33.9 / +0.0 / +0.0
+- **H58-4：不成立**（同じサイズでの差 -1.7191 ± 0.0646 dB、0/18が正、drop-oneの最小 -1.7434、雑音を見る条件：満たさない。平均の曲線のBD-rate：PSNR +251.78%、SSIM +96.33%、LPIPS +68.62%。BD-PSNR -1.6999 dB）
 
 <!-- results:end -->
