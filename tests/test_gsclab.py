@@ -4398,3 +4398,32 @@ def test_stack_on_gm_roundtrips_with_snapped_anchors_and_its_geometric_context()
         assert ((decoded.log_gaussian_scaling - model.log_gaussian_scaling).abs()
                 <= 0.5 / (s_gs * gain[:, 1, None]) + 1e-4).all(), form
         assert sum(components(ledger(new, decoded)).values()) == len(new), form
+
+
+def test_anchor_pruning_leaves_out_anchors_and_the_container_decodes_the_kept_ones():
+    """gsclab.probes.anchor_pruning.keep_anchors (E067): every per-anchor tensor loses the left-out anchors; O3's
+    container of the kept anchors decodes to exactly those anchors and their mask, and is smaller."""
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from gsclab.models import cosa_orbit
+    from gsclab.probes.anchor_pruning import PER_ANCHOR, keep_anchors
+
+    model = _ffmask_model_with_random_state(n=600, module="gsclab.models.cosa_orbit")
+    model.eval()
+    with torch.no_grad():
+        full = model.compress()
+    keep = (torch.rand(600, generator=torch.Generator().manual_seed(3)) > 0.1).cuda()
+    expected = {name: getattr(model, name).detach()[keep].clone() for name in (*PER_ANCHOR, "anchor")}
+    keep_anchors(model, keep)
+    for name, value in expected.items():
+        assert torch.equal(getattr(model, name).detach(), value), name
+    assert model.anchor_coords.shape[0] == int(keep.sum()) == model.hard_offset_mask.shape[0]
+    with torch.no_grad():
+        data = model.compress()
+    decoded = cosa_orbit.CompressedGaussianModel(model.cfg).cuda()
+    decoded.decompress(data)
+    assert torch.equal(decoded.anchor, model.anchor)
+    assert torch.equal(decoded.hard_offset_mask.bool(), model.hard_offset_mask.bool())
+    assert len(data) < len(full)
