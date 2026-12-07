@@ -1,0 +1,378 @@
+"""E060 (docs/experiments/E060_reco_posthoc.md): ReCo-P. A finished O3 run is coded again from its trained state with
+per-anchor quantisation steps from a predictor that the encoder fits after training (no training). Per run:
+
+  1. the trained state (checkpoints/final.pt; the header's distance scale) in gsclab.models.cosa_reco_posthoc with
+     the step head at zero, Orbit's gauge folded and the networks rounded to fp16 as compress() codes them;
+  2. the coded elements of the offsets, the Gaussian scaling and the features with their coder bits
+     (gsclab.probes.step_oracle.coded_elements, gsclab.probes.coder_rate), and the Gauss-Newton sensitivities of
+     the training views (every 4th) at the decoded attributes (step_oracle.sensitivities, E024-E029's); per stream,
+     an anchor's ln w is the mean over its coded elements, fitted where w > 0;
+  3. per stream, ridge regression of ln w (E029's: penalty 1e-2 x rows, design [x, x^2, 1]) on the head's inputs
+     x, the standardised [fused context c (24), dequantised log position scaling, active offsets]; the head
+     l = clamp(ALPHA/2 (y_hat - m), +-RANGE) + beta, m the element-weighted mean of y_hat over the fitted anchors,
+     beta common to the three streams and solved (bisection) so that their coder bits do not exceed the trained
+     point's; every head number rounded to fp16 as compress() codes it, beta solved after the rounding;
+  4. the container (ReCo-P), decoded by a fresh decoder of the class. The decoded geometry, anchor latents, mask and
+     position scaling must be identical to COSA's decode of the run's scene.bin, and the decoder must derive the
+     encoder's step factors exactly. The decoded offsets, Gaussian scaling and features must be within half of
+     their per-anchor step of the encoder's values. The ledger's components must sum to the container's size;
+  5. the test views (COSA's evaluate_views: PSNR, SSIM, LPIPS) of the ReCo-P decode and of the reference, COSA's
+     decode of the run's scene.bin (its size is the reference's; ReCo-P's size includes the head);
+  6. descriptive, without a container: the test PSNR at equal bits of the requantised attributes with the head's
+     factors (it should equal step 5's) and with the oracle w(0.5) (the true sensitivities, anchors no training view
+     sees at -RANGE, the same beta rule), the prediction R^2 (in sample, and cross-fitted as E029), and the spread
+     of the factors.
+
+outputs/E060/<the run's path under outputs/>/: scene_recop.bin, reco_recode.json. Each run also gets a W&B
+analysis run (group E060) and a line in docs/experiments/runs.jsonl.
+
+    python -m gsclab.capped --gpu-fraction 0.1875 --threads 4 gsclab.reco_recode outputs/E023/mipnerf360/counter/...
+    python -m gsclab.reco_recode --trial outputs/E023/...   # the zero head's container vs the run's, then one run
+"""
+import argparse
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from .mask_recode import SOURCE_MODULES, source_module
+from .paths import OUTPUTS, ROOT, ensure_cosa_importable
+
+EXP = "E060"
+STREAMS = ("offset", "gaussian_scaling", "feat")     # the head's columns, in this order
+ALPHA = 0.5                                          # E029's best form on the development scenes: pred(0.5)
+RANGE = 2.0                                          # ReCo-S's range, E024-E029's R
+RIDGE = 1e-2                                         # E029's penalty (times the fitted rows)
+TOLERANCE = 0.5 + 1e-3                               # half a step, in steps
+ATTRIBUTE = {"offset": "offset", "gaussian_scaling": "log_gaussian_scaling", "feat": "anchor_feat"}
+
+
+def output_dir(run: Path) -> Path:
+    return OUTPUTS / EXP / run.resolve().relative_to(OUTPUTS.resolve())
+
+
+# ---------------------------------------------------------------- the fit (pure; tested on the CPU)
+
+def standardiser(f: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """(mean, scale) of the head's inputs over the anchors, as fp16 values (what the container carries)."""
+    mean = f.double().mean(0)
+    scale = f.double().std(0).clamp_min(1e-3)
+    return mean.half().float(), scale.half().float()
+
+
+def ridge(design: torch.Tensor, target: torch.Tensor, fit: torch.Tensor, penalty: float = RIDGE) -> torch.Tensor:
+    """Coefficients of target ~ design on the rows `fit` (float64), with penalty x rows x I (E029's ridge)."""
+    a, y = design[fit].double(), target[fit].double()
+    eye = torch.eye(a.shape[1], dtype=a.dtype, device=a.device)
+    return torch.linalg.solve(a.T @ a + penalty * a.shape[0] * eye, a.T @ y)
+
+
+def head_from_fit(coef: torch.Tensor, prediction: torch.Tensor, count: torch.Tensor, fit: torch.Tensor,
+                  alpha: float = ALPHA) -> tuple[torch.Tensor, torch.Tensor]:
+    """(weights, bias) of one stream's row, l = alpha/2 (y_hat - m) before the clamp: the design's last column is the
+    constant; m is the element-weighted mean of the prediction over the fitted anchors."""
+    m = (count[fit] * prediction[fit]).sum() / count[fit].sum()
+    return 0.5 * alpha * coef[:-1], 0.5 * alpha * (coef[-1] - m)
+
+
+def r_squared(target, prediction, fit) -> float:
+    residual = (target - prediction)[fit]
+    return float(1.0 - residual.square().mean() / (target[fit] - target[fit].mean()).square().mean())
+
+
+def solve_shift(elements: dict, per_anchor: dict, target_bits: float, rate, low=-2.0, high=2.0,
+                iterations=40) -> float:
+    """The common shift beta: the largest in [low, high] with the streams' bits at most target_bits (bisection)."""
+    def bits(beta):
+        return sum(float(rate(e, per_anchor[s][e["anchor"]].float() + beta).double().sum()) for s, e in elements.items())
+
+    for _ in range(iterations):
+        middle = 0.5 * (low + high)
+        if bits(middle) > target_bits:
+            high = middle
+        else:
+            low = middle
+    return low
+
+
+def spread(ell: torch.Tensor, e: dict) -> dict:
+    """The element-weighted spread of one stream's factors and the share of elements at the clamp."""
+    per_element = ell[e["anchor"]].double()
+    centred = per_element - per_element.mean()
+    return {"std": float(centred.square().mean().sqrt()), "min": float(per_element.min()),
+            "max": float(per_element.max())}
+
+
+# ---------------------------------------------------------------- one run
+
+def trained(run: Path, recop, cfg):
+    """The trained state in the ReCo-P class with the head at zero, folded and rounded as compress() codes it."""
+    model = recop.CompressedGaussianModel(cfg.model).cuda()
+    checkpoint = torch.load(run / "checkpoints" / "final.pt", map_location="cpu", weights_only=False)
+    state = checkpoint["model_state"]
+    for name, parameter in model.named_parameters():                   # the head is not in an O3 checkpoint
+        if name.startswith("reco_"):
+            assert name not in state, f"{run}: {name} in the checkpoint"
+            state[name] = parameter.detach().cpu().clone()
+    model.restore_model_state(checkpoint)
+    model.eval()
+    header = (run / "scene.bin").read_bytes()[:64]
+    at = 24 + (16 if cfg.model.physical_voxel_size == 0 else 0)
+    model.distance_scale = float(np.frombuffer(header[at:at + 4], dtype=np.float32)[0])
+    with torch.no_grad():
+        if model.orbit_active:
+            model.fold_gauge()                    # the official coordinates, as compress() codes
+        model.load_coded_model_state(model.coded_model_state())
+    for parameter in model.parameters():
+        parameter.requires_grad_(False)
+    return model
+
+
+def decoded(model) -> dict:
+    return {"anchor": model.anchor.detach().clone(), "anchor_latents": model.anchor_latents.detach().clone(),
+            "mask": model.hard_offset_mask.detach().clone(),
+            "log_position_scaling": model.log_position_scaling.detach().clone(),
+            **{s: getattr(model, a).detach().clone() for s, a in ATTRIBUTE.items()}}
+
+
+def recode(run: Path, test_cameras=None) -> tuple[dict, bytes]:
+    ensure_cosa_importable()
+    from scaffold_codec.compress_and_evaluate import evaluate_views
+    from .bitstream import components, ledger
+    from .models import cosa_orbit, cosa_reco_posthoc as recop
+    from .probes.coder_rate import coder_element_bits as rate
+    from .probes.step_oracle import (attributes, coded_elements, load_cameras, oracle_log_steps, requantised,
+                                     sensitivities, test_psnr)
+    from .probes.step_sources import anchor_values, cross_fitted
+
+    start = time.time()
+    cfg = recop.load_config(str(run / "config.yaml"))
+    cfg.model.reco_step_streams = list(STREAMS)
+    model = trained(run, recop, cfg)
+    train_cameras, cameras, _ = load_cameras(cfg)
+    test_cameras = cameras if test_cameras is None else test_cameras
+    elements, log_position_scaling = coded_elements(model)
+    n = model.anchor.shape[0]
+    zero = {s: torch.zeros_like(e["x"]) for s, e in elements.items()}
+    bits0 = {s: float(rate(e, zero[s]).double().sum()) for s, e in elements.items()}
+    target = sum(bits0.values())
+    stored_ledger = json.loads((run / "ledger.json").read_text())
+    report = {"streams": {s: {"model_bytes": bits0[s] / 8, "actual_bytes": stored_ledger[s]} for s in STREAMS}}
+
+    # the head's inputs as compress() will hand them over, standardised with fp16 numbers
+    context, lps, active = model.encoder_head_inputs()
+    assert torch.equal(lps, log_position_scaling), "the head's position scaling is not the coded one"
+    f = torch.cat([context.float(), lps.float().reshape(n, -1), active.float()[:, None]], 1)
+    mean, scale = standardiser(f)
+    streams = len(STREAMS)
+    model.set_reco_head(mean, scale, torch.zeros(streams, 2 * f.shape[1]), torch.zeros(streams), 0.0)
+    with torch.no_grad():
+        phi = model.reco_features(context, lps, active)
+    design = torch.cat([phi, torch.ones_like(phi[:, :1])], 1).double()
+
+    # the sensitivities at the trained point, the fit per stream
+    h = sensitivities(model, attributes(model, elements, log_position_scaling, zero), train_cameras)
+    weights, biases, fit, oracle = [], [], {}, {}
+    for s in STREAMS:
+        e = elements[s]
+        w, count = anchor_values(e, h[s][e["flat"]], n)
+        seen = (count > 0) & (w > 0)
+        log_w = torch.where(seen, w.clamp_min(1e-300).log(), torch.zeros_like(w))
+        coef = ridge(design, log_w, seen)
+        prediction = design @ coef
+        wk, bk = head_from_fit(coef, prediction, count, seen)
+        weights.append(wk)
+        biases.append(bk)
+        _, r2_cross = cross_fitted(design, log_w, seen)
+        fit[s] = {"fitted_anchors": int(seen.sum()), "coded_anchors": int((count > 0).sum()),
+                  "r2_in_sample": r_squared(log_w, prediction, seen), "r2_cross_fitted": r2_cross}
+        oracle[s] = oracle_log_steps(w, count, ALPHA, RANGE)
+    del h
+    model.set_reco_head(mean, scale, torch.stack(weights), torch.stack(biases), 0.0)
+    with torch.no_grad():
+        model.load_coded_model_state(model.coded_model_state())       # the fp16 numbers compress() will code
+        clamped = model.reco_log_steps(context, lps, active, shift=0.0)
+    per_anchor = {s: clamped[:, i] for i, s in enumerate(STREAMS)}
+    beta = solve_shift(elements, per_anchor, target, rate)
+    with torch.no_grad():
+        model.reco_step_shift.fill_(beta)
+        model.load_coded_model_state(model.coded_model_state())
+        ell = model.reco_log_steps(context, lps, active)                # what compress() will compute
+    steps = {s: ell[:, i][elements[s]["anchor"]] for i, s in enumerate(STREAMS)}
+    bits = {s: float(rate(e, steps[s]).double().sum()) for s, e in elements.items()}
+    for i, s in enumerate(STREAMS):
+        fit[s].update(spread(ell[:, i], elements[s]), stream_bytes_change=(bits[s] - bits0[s]) / 8)
+    beta_oracle = solve_shift(elements, oracle, target, rate)
+    oracle_steps = {s: oracle[s][e["anchor"]].float() + beta_oracle for s, e in elements.items()}
+    with torch.no_grad():
+        equal_bits = {"psnr_zero": test_psnr(model, test_cameras, attributes(model, elements, log_position_scaling, zero)),
+                      "psnr_head": test_psnr(model, test_cameras, attributes(model, elements, log_position_scaling, steps)),
+                      "psnr_oracle": test_psnr(model, test_cameras,
+                                               attributes(model, elements, log_position_scaling, oracle_steps)),
+                      "beta": float(model.reco_step_shift), "beta_oracle": beta_oracle,
+                      "bits_zero": target, "bits_head": sum(bits.values())}
+    report.update(fit=fit, equal_bits=equal_bits)
+
+    with torch.no_grad():
+        t0 = time.perf_counter()
+        data = model.compress()
+        report["encode_seconds"] = round(time.perf_counter() - t0, 1)
+        checks = {"encoder_steps": bool(torch.equal(model._reco_log_steps, ell))}
+        held = {s: (elements[s], requantised(elements[s], steps[s]), elements[s]["scale"] * steps[s].exp())
+                for s in STREAMS}
+        head_bytes = sum(p.numel() for p in model.reco_head_parameters()) * 2
+        del model, context, lps, active, phi, design
+        torch.cuda.empty_cache()
+        source = (run / "scene.bin").read_bytes()
+        reference = cosa_orbit.CompressedGaussianModel(cosa_orbit.load_config(str(run / "config.yaml")).model).cuda()
+        reference.decompress(source)
+        expected = decoded(reference)
+        decoder = recop.CompressedGaussianModel(cfg.model).cuda()
+        t0 = time.perf_counter()
+        decoder.decompress(data)
+        report["decode_seconds"] = round(time.perf_counter() - t0, 1)
+        got = decoded(decoder)
+        checks["decoder_steps"] = bool(torch.equal(decoder._reco_log_steps, ell))
+        for k in ("anchor", "anchor_latents", "mask", "log_position_scaling"):
+            checks[k] = bool(torch.equal(expected[k], got[k]))
+        errors, requantised_gap = {}, {}
+        for s, (e, values, step_scale) in held.items():
+            value = got[s].reshape(-1)[e["flat"]].float()
+            errors[s] = float(((value - e["x"]).abs() * step_scale).max())
+            requantised_gap[s] = float(((value - values).abs() * step_scale).max())
+        checks["max_error_in_steps"] = errors
+        checks["requantised_gap_in_steps"] = requantised_gap
+        counted = ledger(data, decoder)
+        checks["ledger"] = counted["total"] == len(data) == sum(components(counted).values())
+        report["ledger"] = {**components(counted), "total": counted["total"]}
+        report["checks"] = checks
+        del expected, got, held
+        torch.cuda.empty_cache()
+        out = output_dir(run)
+        white = cfg.data.white_background
+        t0 = time.perf_counter()
+        reference.eval()
+        metrics_ref, views_ref = evaluate_views(reference, reference.raw_attrs(), test_cameras, white, out)
+        del reference
+        torch.cuda.empty_cache()
+        decoder.eval()
+        metrics_new, views_new = evaluate_views(decoder, decoder.raw_attrs(), test_cameras, white, out)
+        report["evaluate_seconds"] = round(time.perf_counter() - t0, 1)
+        del decoder
+        torch.cuda.empty_cache()
+    pick = lambda m: {k: float(m[k]) for k in ("PSNR", "SSIM", "LPIPS")}   # noqa: E731
+    report["reference"] = {"bytes": len(source), **pick(metrics_ref)}
+    report["recop"] = {"bytes": len(data), "head_bytes": head_bytes, **pick(metrics_new)}
+    report["per_view_psnr"] = {name: [views_ref[name]["PSNR"], views_new[name]["PSNR"]] for name in views_ref}
+    report["seconds"] = round(time.time() - start, 1)
+    return report, data
+
+
+def ok(report: dict) -> bool:
+    c = report["checks"]
+    return (all(c[k] for k in ("encoder_steps", "decoder_steps", "anchor", "anchor_latents", "mask",
+                               "log_position_scaling", "ledger"))
+            and all(v <= TOLERANCE for v in c["max_error_in_steps"].values())
+            and all(v <= 1e-3 for v in c["requantised_gap_in_steps"].values()))
+
+
+# ---------------------------------------------------------------- the trial
+
+def trial(run: Path) -> bool:
+    """The zero head's container against the run's scene.bin: the same bytes but the head's (fp16 zeros, ones) in the
+    model state, which a header-and-model-state-agnostic comparison of the tails shows; and the decode identical."""
+    ensure_cosa_importable()
+    from .models import cosa_orbit, cosa_reco_posthoc as recop
+
+    cfg = recop.load_config(str(run / "config.yaml"))
+    cfg.model.reco_step_streams = list(STREAMS)
+    model = trained(run, recop, cfg)
+    head_bytes = sum(p.numel() for p in model.reco_head_parameters()) * 2
+    with torch.no_grad():
+        data = model.compress()
+    source = (run / "scene.bin").read_bytes()
+    reference = cosa_orbit.CompressedGaussianModel(cosa_orbit.load_config(str(run / "config.yaml")).model).cuda()
+    tail = len(source) - reference.coded_model_bits() // 8 - 64
+    same_length = len(data) == len(source) + head_bytes
+    same_tail = data[-tail:] == source[-tail:]
+    zero_steps = bool(torch.all(model._reco_log_steps == 0))
+    print(f"[reco_recode] trial {run.relative_to(ROOT)}: {len(data):,} B = {len(source):,} + {head_bytes} (head): "
+          f"{same_length}; streams after the model state identical: {same_tail}; zero factors: {zero_steps}", flush=True)
+    return same_length and same_tail and zero_steps
+
+
+# ---------------------------------------------------------------- main
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("runs", nargs="+", type=Path)
+    parser.add_argument("--no-wandb", action="store_true")
+    parser.add_argument("--force", action="store_true")
+    parser.add_argument("--trial", action="store_true", help="the zero head's container check, then the first run "
+                        "without W&B into outputs/E060/_trial")
+    args = parser.parse_args(argv)
+    ensure_cosa_importable()
+    if args.trial:
+        run = args.runs[0].resolve()
+        if not trial(run):
+            print("[reco_recode] trial FAILED (zero head)", flush=True)
+            return 1
+        report, _ = recode(run)
+        (OUTPUTS / EXP / "_trial").mkdir(parents=True, exist_ok=True)
+        (OUTPUTS / EXP / "_trial" / "reco_recode.json").write_text(json.dumps(report, indent=1))
+        print(f"[reco_recode] trial run: {json.dumps({k: report[k] for k in ('reference', 'recop', 'equal_bits')})}; "
+              f"checks {'OK' if ok(report) else 'FAILED'} {report['checks']}", flush=True)
+        return 0 if ok(report) else 1
+    for run in args.runs:
+        run = run.resolve()
+        out = output_dir(run)
+        if (out / "reco_recode.json").exists() and not args.force:
+            print(f"[reco_recode] {out.relative_to(ROOT)}: done before", flush=True)
+            continue
+        module = source_module(run)
+        assert module in SOURCE_MODULES, f"{run}: {module!r} (O3 runs only)"
+        out.mkdir(parents=True, exist_ok=True)
+        report, data = recode(run)
+        (out / "scene_recop.bin").write_bytes(data)
+        stored = next(iter(json.loads((run / "results.json").read_text()).values()))
+        result = {"source_run": str(run.relative_to(ROOT.resolve())), "stored": {k: stored[k] for k in ("PSNR", "SSIM", "LPIPS")},
+                  "alpha": ALPHA, "range": RANGE, "ridge": RIDGE, **report, "all_ok": ok(report)}
+        if not args.no_wandb:
+            import wandb
+            from .launch import WANDB_PROJECT, git_revision, upsert_registry
+            name = "/".join(out.relative_to(OUTPUTS).parts)
+            wb = wandb.init(project=WANDB_PROJECT, group=EXP, job_type="analysis", name=name, dir=str(ROOT),
+                            tags=["reco-recode", *out.relative_to(OUTPUTS).parts[1:3]],
+                            config={"source_run": result["source_run"], "alpha": ALPHA, "range": RANGE, "ridge": RIDGE})
+            summary = {"checks/ok": result["all_ok"]}
+            for which in ("reference", "recop"):
+                summary.update({f"{which}/{k}": v for k, v in result[which].items()})
+            summary.update({f"equal_bits/{k}": v for k, v in result["equal_bits"].items()})
+            summary.update({f"fit/{s}/{k}": v for s, d in result["fit"].items() for k, v in d.items()})
+            wb.summary.update(summary)
+            result["wandb"] = {"id": wb.id, "url": wb.url}
+            (out / "reco_recode.json").write_text(json.dumps(result, indent=1))
+            artifact = wandb.Artifact(f"reco-recode-{wb.id}", type="analysis")
+            artifact.add_file(str(out / "reco_recode.json"), name="reco_recode.json")
+            wb.log_artifact(artifact)
+            upsert_registry({"exp": EXP, "name": name, "status": "finished" if result["all_ok"] else "failed-check",
+                             "output": str(out.relative_to(ROOT)), "wandb": wb.url, "wandb_id": wb.id,
+                             "source_run": result["source_run"], "project_commit": git_revision(ROOT)["commit"],
+                             "wall_seconds": result["seconds"]})
+            wb.finish()
+        else:
+            (out / "reco_recode.json").write_text(json.dumps(result, indent=1))
+        ref, new = result["reference"], result["recop"]
+        print(f"[reco_recode] {out.relative_to(ROOT)}: {new['bytes']:,} B ({100 * (new['bytes'] / ref['bytes'] - 1):+.3f}%), "
+              f"PSNR {new['PSNR'] - ref['PSNR']:+.4f} dB (equal bits: head "
+              f"{result['equal_bits']['psnr_head'] - result['equal_bits']['psnr_zero']:+.4f}, oracle "
+              f"{result['equal_bits']['psnr_oracle'] - result['equal_bits']['psnr_zero']:+.4f}), SSIM "
+              f"{new['SSIM'] - ref['SSIM']:+.4f}, LPIPS {new['LPIPS'] - ref['LPIPS']:+.4f}, checks "
+              f"{'OK' if result['all_ok'] else 'FAILED'}, {result['seconds']:.0f} s", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -4038,3 +4038,117 @@ def test_snapped_coordinates_round_trip_and_the_snapped_container():
     FloatModel.decompress(reference, official)
     assert all(torch.equal(a, b) for a, b in zip(decoded_state(reference).values(), decoded_state(decoded).values()))
     assert sum(components(ledger(new, decoded)).values()) == len(new)
+
+
+def test_reco_posthoc_fit_standardises_in_fp16_fits_the_ridge_and_spends_the_target_bits():
+    import torch
+    from gsclab import reco_recode as rr
+
+    g = torch.Generator().manual_seed(0)
+    f = torch.randn(5000, 4, generator=g, dtype=torch.float64) * torch.tensor([1.0, 3.0, 0.2, 7.0]) + 2.0
+    mean, scale = rr.standardiser(f)
+    assert torch.equal(mean, mean.half().float()) and torch.equal(scale, scale.half().float())   # what fp16 carries
+    assert torch.allclose(mean.double(), f.mean(0), rtol=1e-3) and torch.allclose(scale.double(), f.std(0), rtol=1e-3)
+    x = ((f - mean.double()) / scale.double())
+    design = torch.cat([x, x.square(), torch.ones_like(x[:, :1])], 1)
+    truth = torch.linspace(-0.5, 0.5, design.shape[1], dtype=torch.float64)
+    y = design @ truth + 0.01 * torch.randn(5000, generator=g, dtype=torch.float64)
+    fit = torch.rand(5000, generator=g) < 0.7
+    coef = rr.ridge(design, y, fit, penalty=1e-8)
+    assert torch.allclose(coef, truth, atol=5e-3)
+    assert rr.r_squared(y, design @ coef, fit) > 0.99
+    count = torch.randint(1, 5, (5000,), generator=g).double()
+    prediction = design @ coef
+    w, b = rr.head_from_fit(coef, prediction, count, fit, alpha=0.5)
+    m = (count[fit] * prediction[fit]).sum() / count[fit].sum()
+    assert torch.allclose(design[:, :-1] @ w + b, 0.25 * (prediction - m))   # l = alpha/2 (y_hat - m)
+    # the shift: the largest beta whose bits stay at most the target, under a rate falling with the step factor
+    elements = {"a": {"x": torch.zeros(300), "anchor": torch.arange(300) % 100},
+                "b": {"x": torch.zeros(50), "anchor": torch.arange(50)}}
+    per_anchor = {"a": torch.linspace(-1, 1, 100), "b": torch.linspace(0, 0.5, 100)}
+    rate = lambda e, ell: 10.0 + ell * 3.0                                     # noqa: E731 (bits grow with finer steps)
+    beta = rr.solve_shift(elements, per_anchor, target_bits=3600.0, rate=rate)
+    spent = sum(float(rate(e, per_anchor[s][e["anchor"]] + beta).sum()) for s, e in elements.items())
+    assert spent <= 3600.0 and 3600.0 - spent < 1e-6 * 3600
+
+
+def test_reco_posthoc_zero_head_is_o3_bit_for_bit_and_off_is_orbit_t():
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from scaffold_codec.entropy import IndexedGaussianCoder
+    from gsclab.models import cosa_orbit
+    from gsclab.models.cosa_reco_posthoc import CompressedGaussianModel, ModelConfig
+
+    off = CompressedGaussianModel(ModelConfig())
+    assert not off.reco_steps_active and isinstance(off.gaussian_coder_class(4), IndexedGaussianCoder)
+    assert ([n for n, _ in off.coded_model_parameters()]
+            == [n for n, _ in cosa_orbit.CompressedGaussianModel(cosa_orbit.ModelConfig()).coded_model_parameters()])
+    streams = ["offset", "gaussian_scaling", "feat"]
+    orbit = {"orbit_rotation": True, "orbit_channel_steps": True}
+    base = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_orbit", **orbit)
+    recop = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_reco_posthoc", reco_step_streams=streams, **orbit)
+    with torch.no_grad():
+        for m in (base, recop):
+            m.orbit_generator.copy_(torch.randn(m.orbit_generator.shape, device="cuda",
+                                                generator=torch.Generator("cuda").manual_seed(1)) * 0.3)
+            m.orbit_log_channel_scale.copy_(torch.linspace(-0.5, 0.5, len(m.orbit_log_channel_scale), device="cuda"))
+        recop.load_state_dict(base.state_dict(), strict=False)            # same networks; the head stays at zero
+    base.eval(), recop.eval()
+    with torch.no_grad():
+        a, b = base.compress(), recop.compress()
+    head = sum(p.numel() for p in recop.reco_head_parameters()) * 2       # fp16 head in the model state
+    assert head == 2 * (26 + 26 + 3 * 52 + 3 + 1)
+    assert len(b) == len(a) + head
+    assert torch.all(recop._reco_log_steps == 0)
+    tail = len(a) - base.coded_model_bits() // 8 - 64                     # the header is < 64 bytes
+    assert b[-tail:] == a[-tail:]
+
+
+def test_reco_posthoc_roundtrip_derives_the_encoder_s_steps_from_the_decoded_inputs():
+    import torch
+    from gsclab.bitstream import components, ensure_cosa_importable, ledger
+
+    ensure_cosa_importable()
+    from gsclab.models.cosa_reco_posthoc import CompressedGaussianModel
+
+    streams = ["offset", "gaussian_scaling", "feat"]
+    model = _orbit_gl_model_with_random_state(n=400, module="gsclab.models.cosa_reco_posthoc", reco_step_streams=streams,
+                                              orbit_rotation=True, orbit_channel_steps=True)
+    model.eval()
+    with torch.no_grad():
+        model.orbit_generator.normal_(0, 0.3)
+        model.orbit_log_channel_scale.normal_(0, 0.4)
+        model.log_offset_coding_scale.fill_(3.0)
+        model.log_gaussian_scaling_coding_scale.fill_(3.0)
+        context, lps, active = model.encoder_head_inputs()
+        f = torch.cat([context.float(), lps.float(), active.float()[:, None]], 1)
+        g = torch.Generator("cuda").manual_seed(3)
+        weight = torch.randn(3, 2 * f.shape[1], device="cuda", generator=g) * 0.3
+        weight[:, f.shape[1] - 1] = torch.tensor([0.8, -0.6, 0.5], device="cuda")     # the active count matters
+        weight[:, f.shape[1] - 2] = torch.tensor([-0.5, 0.7, 0.4], device="cuda")     # and the position scaling
+        model.set_reco_head(f.mean(0), f.std(0), weight, torch.tensor([0.1, -0.2, 0.0]), -0.05)
+        q = model.orbit_q()
+        s0 = model.log_feat_coding_scale.exp() + 1e-8
+        folded = (model.anchor_feat @ q.T) * (model.feat_coding_scales() / s0)  # what Orbit's fold codes
+        bitstream = model.compress()
+        log_steps = model._reco_log_steps.clone()
+        # the encoder's inputs, read again, give the factors compress() used (the tool fits and searches with them)
+        assert torch.equal(model.reco_log_steps(*model.encoder_head_inputs()), log_steps)
+    assert log_steps.std(0).min() > 0.05 and (log_steps.abs() > 0.5).any()
+    decoded = CompressedGaussianModel(model.cfg).cuda()
+    decoded.decompress(bitstream)
+    assert torch.equal(decoded._reco_log_steps, log_steps)               # the decoder derives the same factors
+    assert torch.equal(decoded.hard_offset_mask, model.hard_offset_mask)
+    gain = log_steps.exp()
+    tol = 1e-4
+    assert ((decoded.anchor_feat - folded).abs() <= 0.5 / (s0 * gain[:, 2, None]) + tol).all()
+    s_gs = model.log_gaussian_scaling_coding_scale.exp() + 1e-8
+    assert ((decoded.log_gaussian_scaling - model.log_gaussian_scaling).abs() <= 0.5 / (s_gs * gain[:, 1, None]) + tol).all()
+    s_off = model.log_offset_coding_scale.exp() + 1e-8
+    active_slots = model.hard_offset_mask[:, :, None].expand_as(model.offset)
+    bound = (0.5 / (s_off * gain[:, 0, None, None])).expand_as(model.offset)
+    assert ((decoded.offset - model.offset).abs()[active_slots] <= bound[active_slots] + tol).all()
+    parts = ledger(bitstream, decoded)
+    assert sum(components(parts).values()) == len(bitstream)
