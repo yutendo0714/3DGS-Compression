@@ -9,6 +9,9 @@
 # Writes outputs/E053/_trial/checked when it passes. Run by the queue, or by hand as a short probe (gsclab.gpuroom
 # then checks only the budget):
 #   TRIAL_GB=4.5 scripts/train/trial_E053.sh
+# Part b (scripts/train/queue_E053b.sh) names the arms whose module the trial above did not cover; the same checks
+# then write outputs/E053/_trial/checked_<arms joined by _>:
+#   scripts/train/trial_E053.sh OS OSD      # cosa_orbit_slices, without and with the per-scene dictionary
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 JOBS=scripts/train/E032.jobs.jsonl
@@ -32,8 +35,19 @@ declare -A SOURCES=(
     [PD]=outputs/E041/mipnerf360/counter/shared_prior_lmb0.002_ol_d128_pd6_seed0
     [GDN]=outputs/E049/mipnerf360/counter/orbit_geo_lmb0.002_rotsteps_gdn6_seed0
     [G]=outputs/E047/mipnerf360/counter/orbit_geo_lmb0.002_rotsteps_g32_seed0
+    [OS]=outputs/E037/mipnerf360/counter/orbit_slices_lmb0.002_rotsteps_s4_seed0
+    [OSD]=outputs/E037/mipnerf360/counter/orbit_slices_lmb0.002_rotsteps_s4_d64_seed0
 )
-ARMS=(O0 OD PD GDN G)
+if [[ $# -gt 0 ]]; then
+    ARMS=("$@")
+    MARK="${TRIAL}/checked_$(IFS=_; echo "$*")"
+else
+    ARMS=(O0 OD PD GDN G)
+    MARK="${TRIAL}/checked"
+fi
+for arm in "${ARMS[@]}"; do
+    [[ -n ${SOURCES[$arm]:-} ]] || { echo "E053 trial: no source for ${arm}"; exit 1; }
+done
 warm() {  # arm name iterations anneal: the arm's source continued as gsclab.anneal_run builds it
     local arm=$1 name=$2 out="${ROOT}/${TRIAL}/$1_$2"
     [[ -f "${out}/results.json" ]] && return 0
@@ -90,9 +104,9 @@ assert not missing and not changed, f"shared parts missing {missing[:3]} or chan
 print(f"shared check OK: {run.name}: {len(payload['names'])} shared tensors equal {Path(path).parent.name}'s")
 PY
 }
-[[ -f "${TRIAL}/checked" ]] && exit 0
+[[ -f "${MARK}" ]] && exit 0
 reserve "${TRIAL_GB}"
-echo "[$(date -u +%FT%T)] E053 trial starts"
+echo "[$(date -u +%FT%T)] E053 trial starts (${ARMS[*]})"
 for arm in "${ARMS[@]}"; do
     warm "${arm}" K0 0 1
     warm "${arm}" A20 20 0.01
@@ -116,6 +130,10 @@ for arm in "${ARMS[@]}"; do
         shared_check "${TRIAL}/${arm}_A20" "${src}" || { echo "[$(date -u +%FT%T)] E053 trial: ${arm} shared parts changed: stopping"; exit 1; }
     fi
 done
-date -u +%FT%T > "${TRIAL}/checked"
-echo "[$(date -u +%FT%T)] E053 trial passed (K = 0 with Adam kept bit for bit for O0, OD, PD, GDN, G; the anneal reported; ledger and decode checks; PD's and GDN's shared parts unchanged)"
+date -u +%FT%T > "${MARK}"
+if [[ $# -gt 0 ]]; then
+    echo "[$(date -u +%FT%T)] E053 trial passed (K = 0 with Adam kept bit for bit for ${ARMS[*]}; the anneal reported; ledger and decode checks)"
+else
+    echo "[$(date -u +%FT%T)] E053 trial passed (K = 0 with Adam kept bit for bit for O0, OD, PD, GDN, G; the anneal reported; ledger and decode checks; PD's and GDN's shared parts unchanged)"
+fi
 exit 0

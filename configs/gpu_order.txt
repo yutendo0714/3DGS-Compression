@@ -51,6 +51,11 @@
 # bits: 36 short jobs, about 11 h; its reference, E053's O3 + A, is done) goes after E053 and before E055 (about
 # 60 h): it is a recipe component like E053's anneal and applies to every arm's final coding; E055's design is
 # unchanged and it starts about 11 h later.
+# 2026-12-07 01:07: E053 part b (OS and OSD, whose 18 runs each finished with E043 part c on 12-06, continued with the
+# A stage: the trial for their module, then 36 short jobs, about 12-15 h) takes E053's place, after E053 and before
+# E058: E053's pre-registration runs part b's arms as soon as their 18 runs are complete, and OSD vs OS after the anneal
+# is a dictionary pair under its branch (a visible gain re-registers that form), wanted before E055's result sets the
+# next forms. It runs one job at a time beside E058's.
 e033
 e041
 e045
@@ -64,6 +69,7 @@ e052
 e037
 e043c
 e053
+e053b
 e058
 e055
 e051a

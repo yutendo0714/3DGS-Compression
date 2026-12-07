@@ -7,6 +7,8 @@ Lists the queue's jobs and writes the note's results block (descriptive; no verd
   R4 the stream bytes the anneal changes.
 Matched size: dPSNR - k * ln(size ratio), k the local slope of the reference arm's curve at the same stage (its
 scene and seed; `two_seeds.slopes`); R1 and R3 use the arm's own 30,000-iteration curve and its seed-0 curve.
+Part b (the arms whose 18 runs finished after part a's queue was set: OS and OSD, E037 and E043 part c) is read the
+same way; OSD vs OS is a dictionary pair (queue scripts/train/queue_E053b.sh).
 
     python -m gsclab.analysis.anneal_all           # write the results block
     python -m gsclab.analysis.anneal_all --jobs    # the queue's jobs: arm scene lambda seed source output
@@ -27,9 +29,11 @@ NOTE = NOTES / "E053_anneal_all_arms.md"
 EXP = "E053"
 SUFFIX = "_anneal"
 ARMS = ("O3", "P", "PD", "GM", "GD", "GDN", "G", "OD", "O0")          # the queue's order (part a)
+PART_B = ("OS", "OSD")                                                 # part b's queue order (queue_E053b.sh)
+ALL_ARMS = ARMS + PART_B
 LAMBDAS = ts.LAMBDAS[ts.DATASET]                                       # rate order of the curves
 QUEUE_LAMBDAS = ("0.002", "0.008", "0.0006")
-DICTIONARY_PAIRS = (("PD", "P"), ("GD", "GM"), ("GDN", "GM"), ("OD", "O3"))
+DICTIONARY_PAIRS = (("PD", "P"), ("GD", "GM"), ("GDN", "GM"), ("OD", "O3"), ("OSD", "OS"))
 OTHER_PAIRS = (("GM", "G"),)
 STREAMS = ("feat", "offset", "gaussian_scaling", "position_scaling", "anchor_latent", "offset_mask", "geom",
            "entropy_model")
@@ -174,33 +178,33 @@ def o3_check() -> str:
 
 
 def block() -> str:
-    counts = {arm: count(arm) for arm in ARMS}
+    counts = {arm: count(arm) for arm in ALL_ARMS}
     lines = ["### 集計（`python -m gsclab.analysis.anneal_all` が自動生成。記述で、判定ではない）", "",
              "runの数（Aの後 / 出発点）：" + "、".join(f"{a} {d}/{t}" for a, (d, t) in counts.items()), "",
              "R1：各系の、Aの後 vs 30,000回（kはその系の30,000回の曲線）：", "",
              "| 系 | 対応のある比べ | BD-rate PSNR / SSIM / LPIPS | BD-PSNR dB |", "|---|---|---|---|"]
-    for arm in ARMS:
+    for arm in ALL_ARMS:
         seeds = (0,) if arm == "O0" else ts.SEEDS
         lines.append(f"| {arm} | {summary_cell(gain(arm))} | {bd_cells((arm, 'A'), (arm, '30k'), seeds)} |")
     lines += ["", "R2：系どうしの比べ（30,000回どうしと、Aの後どうし。kは比べる相手の、同じ段の曲線）：", "",
               "| 比べ | 30,000回どうし | Aの後どうし | Aの後のBD-rate PSNR / SSIM / LPIPS | Aの後のBD-PSNR dB |",
               "|---|---|---|---|---|"]
-    comparisons = [*DICTIONARY_PAIRS, *OTHER_PAIRS, *((arm, "O3") for arm in ARMS if arm not in ("O3", "OD", "O0"))]
+    comparisons = [*DICTIONARY_PAIRS, *OTHER_PAIRS, *((arm, "O3") for arm in ALL_ARMS if arm not in ("O3", "OD", "O0"))]
     for test, ref in comparisons:
         lines.append(f"| {test} vs {ref} | {summary_cell(pair(test, ref, '30k'))} | "
                      f"{summary_cell(pair(test, ref, 'A'))} | {bd_cells((test, 'A'), (ref, 'A'))} |")
-    for arm in ARMS:
+    for arm in ALL_ARMS:
         if arm != "O0":
             lines.append(f"| {arm} vs O0（seed 0） | {summary_cell(pair(arm, 'O0', '30k', (0,)))} | "
                          f"{summary_cell(pair(arm, 'O0', 'A', (0,)))} | {bd_cells((arm, 'A'), ('O0', 'A'), (0,))} |")
     lines += ["", "R3：同じ系のseed 1 vs seed 0の、同じサイズでの差のRMS dB（kはseed 0の、同じ段の曲線）：", "",
               "| 系 | 30,000回 | Aの後 |", "|---|---|---|"]
-    for arm in ARMS:
+    for arm in ALL_ARMS:
         if arm != "O0":
             lines.append(f"| {arm} | {rms(seed_noise(arm, '30k'))} | {rms(seed_noise(arm, 'A'))} |")
     lines += ["", "R4：Aの後 − 30,000回の、streamごとのバイト（出発点の平均、KB）：", "",
               "| 系 | " + " | ".join(STREAMS) + " | ファイル全体 |", "|---" * (len(STREAMS) + 2) + "|"]
-    lines += [f"| {arm} | {streams(arm)} |" for arm in ARMS]
+    lines += [f"| {arm} | {streams(arm)} |" for arm in ALL_ARMS]
     lines += ["", f"O3の確認：この実験のO3 vs E052のA（途中の評価のあり・なしだけが違う）の、同じサイズでの差のRMS：{o3_check()}", ""]
     return "\n".join(lines) + "\n"
 

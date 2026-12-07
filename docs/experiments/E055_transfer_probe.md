@@ -110,6 +110,10 @@
   - 記述のGS・PS・FEには効くかもしれない。S1の「同じシーンでもB0より悪い（ρ < 0）」の読みは、確かめるまで保留にする。
   - S2・S4は、S1・S3と同じ手順でそろえるため、probeを今は変えない。S4の後に、biasを0にしたheadで、全設定のGS・PS・FEを計算し直し、記述として並べる。どのステップのheadが残ったかも記録する。
   - R3の辞書のブロック（E034の`Dictionary`）は、FFNの最後の層が0でない。R3を読むときの違いとして書いておく。
+- 12-07 01:08、E053のキューが00:59に終わり、このキューのGPUのjobが続いた。
+  - counterのScaffold-GSの学び直し（seed 1）は、12-04 01:04に終わっていた（3時間2分、anchor 296,626。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/tao5jk6y)）。これまで記録していなかった。
+  - そこからのO3（counter λ0.002 codecのseed 0）を、01:01:09に始めた（7.8 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hpf0xrfq)）。
+  - 01:07に、E053の部分b（OS・OSD、36本）を、GPUの順番でE053のすぐ後（E058とこのキューの前）に入れた。このjobはそのまま回す。この後のjobは、部分bとE058が空きを使う間、待つことがある。
 
 ## 結論
 

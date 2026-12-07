@@ -66,15 +66,22 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.qnet` が自動生成。比べる相手はE053のO3 ＋ A）
 
-runの数：QN8 1/18、QN4 0/18
+runの数：QN8 8/18、QN4 0/18
 
 #### QN8（8ビット）
 
 | シーン | λ | seed | O3 ＋ A：PSNR / MB | この系：PSNR / MB | PSNRの差 | サイズの差 | ネットワーク（KB） | 同じサイズでの差 dB | W&B |
 |---|---|---|---|---|---|---|---|---|---|
 | counter | 0.002 | 0 | 29.804 / 3.158 | 29.751 / 3.171 | -0.053 | +0.42% | 53.3 → 29.1 | -0.057 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/u77u2rxw) |
+| counter | 0.002 | 1 | 29.797 / 3.139 | 29.799 / 3.141 | +0.002 | +0.05% | 53.3 → 29.1 | +0.002 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/w4muq921) |
+| kitchen | 0.002 | 0 | 31.544 / 3.011 | 31.504 / 3.003 | -0.040 | -0.24% | 53.3 → 29.1 | -0.037 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/xfurtozm) |
+| kitchen | 0.002 | 1 | 31.495 / 3.002 | 31.464 / 3.019 | -0.031 | +0.57% | 53.3 → 29.1 | -0.038 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3389oltx) |
+| bonsai | 0.002 | 0 | 32.938 / 2.559 | 32.847 / 2.553 | -0.091 | -0.21% | 53.3 → 29.1 | -0.087 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/gr0qw64g) |
+| bonsai | 0.002 | 1 | 32.950 / 2.555 | 32.882 / 2.556 | -0.068 | +0.03% | 53.3 → 29.1 | -0.068 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/p8kea1bg) |
+| counter | 0.008 | 0 | 28.446 / 1.093 | 28.344 / 1.085 | -0.102 | -0.67% | 53.3 → 29.1 | -0.094 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/uvsr4ozy) |
+| counter | 0.008 | 1 | 28.610 / 1.092 | 28.563 / 1.072 | -0.047 | -1.79% | 53.3 → 29.1 | -0.026 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hpvxfjzt) |
 
-- streamの差の平均（entropy_model / render_mlp / feat / offset / gaussian_scaling / position_scaling / anchor_latent / offset_mask / geom、KB）：-17.6 / -6.5 / +40.6 / +1.0 / +4.5 / +0.9 / -9.5 / +0.0 / +0.0
+- streamの差の平均（entropy_model / render_mlp / feat / offset / gaussian_scaling / position_scaling / anchor_latent / offset_mask / geom、KB）：-17.6 / -6.5 / +23.4 / +3.4 / +7.9 / +1.1 / -12.6 / +0.0 / +0.0
 - H58-8：18本が揃ってから判定する。
 
 #### QN4（4ビット）
