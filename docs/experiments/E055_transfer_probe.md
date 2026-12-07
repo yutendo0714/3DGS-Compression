@@ -114,6 +114,11 @@
   - counterのScaffold-GSの学び直し（seed 1）は、12-04 01:04に終わっていた（3時間2分、anchor 296,626。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/tao5jk6y)）。これまで記録していなかった。
   - そこからのO3（counter λ0.002 codecのseed 0）を、01:01:09に始めた（7.8 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hpf0xrfq)）。
   - 01:07に、E053の部分b（OS・OSD、36本）を、GPUの順番でE053のすぐ後（E058とこのキューの前）に入れた。このjobはそのまま回す。この後のjobは、部分bとE058が空きを使う間、待つことがある。
+- 12-07 02:35、S2のcounterが02:33:53に終わった。
+  - seed 1のScaffold-GSからのO3（counter λ0.002 codecのseed 0）：29.528 dB、3,382,041 B、anchor 144,243、学習90.7分（W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hpf0xrfq)）。
+  - 台帳の成分の合計は`scene.bin`の3,382,041 Bと一致し、`decode_check`も通った。
+  - 参考：seed 0のScaffold-GSからの同じ設定（E023）は、29.412 dB、3,110,340 B、anchor 139,296だった。Scaffold-GSのseedだけが違う。
+  - 次はkitchenのScaffold-GSの学び直し（6 GB）である。GPUの順番で上のE058（9 GB）が先に空きを取るので、それが終わるまで待つことがある。
 
 ## 結論
 
