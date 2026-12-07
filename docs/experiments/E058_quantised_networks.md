@@ -83,7 +83,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.qnet` が自動生成。比べる相手はE053のO3 ＋ A）
 
-runの数：QN8 18/18、QN4 6/18
+runの数：QN8 18/18、QN4 10/18
 
 #### QN8（8ビット）
 
@@ -121,8 +121,12 @@ runの数：QN8 18/18、QN4 6/18
 | kitchen | 0.002 | 1 | 31.495 / 3.002 | 30.257 / 3.272 | -1.239 | +9.00% | 53.3 → 16.2 | -1.347 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/evojzhx8) |
 | bonsai | 0.002 | 0 | 32.938 / 2.559 | 31.003 / 2.845 | -1.935 | +11.20% | 53.3 → 16.2 | -2.110 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3sxvfu8f) |
 | bonsai | 0.002 | 1 | 32.950 / 2.555 | 31.076 / 2.810 | -1.874 | +9.97% | 53.3 → 16.2 | -2.026 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wpx3farj) |
+| counter | 0.008 | 0 | 28.446 / 1.093 | 27.185 / 1.150 | -1.261 | +5.26% | 53.3 → 16.2 | -1.326 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/uf0mfi9b) |
+| counter | 0.008 | 1 | 28.610 / 1.092 | 26.726 / 1.181 | -1.883 | +8.17% | 53.3 → 16.2 | -1.972 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ln7ddnek) |
+| kitchen | 0.008 | 0 | 29.636 / 0.984 | 28.257 / 1.068 | -1.378 | +8.55% | 53.3 → 16.2 | -1.518 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o0rmv8yt) |
+| kitchen | 0.008 | 1 | 29.789 / 0.970 | 28.603 / 1.051 | -1.186 | +8.35% | 53.3 → 16.2 | -1.307 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/y9apqlzp) |
 
-- streamの差の平均（entropy_model / render_mlp / feat / offset / gaussian_scaling / position_scaling / anchor_latent / offset_mask / geom、KB）：-27.1 / -10.0 / +258.6 / -0.8 / +25.7 / +8.1 / -35.7 / +0.0 / +0.0
+- streamの差の平均（entropy_model / render_mlp / feat / offset / gaussian_scaling / position_scaling / anchor_latent / offset_mask / geom、KB）：-27.1 / -10.0 / +196.5 / +0.3 / +23.3 / +6.7 / -27.4 / +0.0 / +0.0
 - H58-4：18本が揃ってから判定する。
 
 <!-- results:end -->

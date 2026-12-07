@@ -8,6 +8,9 @@ active count: `model.reco_step_mask_free = [feat]` (the fit leaves those two wei
 Gaussian scaling's factors use the mask, which the features-first decoder leaves in `_decoded_offset_mask`.
 compress(): O3's official container with ReCo-P's steps and E057's coordinates, then E056's transcoding (whose
 check decodes the official container with this class in COSA's order, mask before offsets).
+
+The standard head (E065, H65): `reco_step_head = "mlp"`, `reco_step_hidden = 8`, no neighbours (P3(8), fitted by
+gsclab.stack_recode --head p3); E062 measured the linear head (P0).
 """
 from .features_first_mask import FeaturesFirstMask            # first: makes COSA importable
 from .context_octree import ContextOctree                       # noqa: E402

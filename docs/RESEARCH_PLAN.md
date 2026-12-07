@@ -314,4 +314,8 @@ G1（E002）は提案の**測った仕組み**についての判定で、記録�
 - 2026-12-07 06:24 の追記（Setの状態。[E064](experiments/E064_unused_slots.md)、記述）：
   - Setの学習しない形の手がかりとして、どの訓練視点でも描かれないactiveなGaussianを数えた。activeなスロットの0.06〜0.12%、ファイルの0.01〜0.02%しかなく、外してもテスト視点のPSNRは変わらない。集まりの要素を選び直す形には余地がない。
   - Setの次の形は、別の角度から探す（学習の形はE014・E030・E031で画質が足りず、anchorの中のoffsetの相関はE007で0.21%以下）。
+- 2026-12-07 07:23 の追記（[E065](experiments/E065_reco_small_heads.md)、ReCo-Pの小さなMLPのhead）：**H65成立**。
+  - 探り（λごとに負でないことを規則に入れた）でP3(8)（streamごとのMLP、隠れ層8、約1.5 KB）を選び、本番（E062の18本）でP0のstackに対して同じサイズで+0.0077 ± 0.0024 dB（15/18が正）、BD-rate −0.70%。λ0.008も正。
+  - 学習を変えない符号化の容器のheadをP3(8)にする。容器の合計は、元のO3に対してPSNRのBD-rate −5.71%（SSIM −4.14%、LPIPS −3.50%）。
+  - ReCo-Pのheadの形はここで決める（残りの理想との差は約+0.013 dBで、判定の境目より小さい）。
 - 評価の分け方（事前に固定）：新テーマの開発には、mipnerf360の開発に使っていないシーンのうち小さい3つ（counter・kitchen・bonsai）を使う。残りの10シーン（bicycle・flowers・stump・treehill・room・garden・train・truck・playroom・drjohnson）は、最終の評価にとっておく。比べる相手はO3（Orbit-T）で、データセットの平均曲線のBD-rateで判定する。
