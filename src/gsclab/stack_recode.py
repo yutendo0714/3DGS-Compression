@@ -22,16 +22,24 @@ run (group E062) and a line in docs/experiments/runs.jsonl.
     python -m gsclab.capped --gpu-fraction 0.1875 --threads 4 gsclab.stack_recode outputs/E023/mipnerf360/counter/...
     python -m gsclab.stack_recode --head p4 <runs...>      # E063: the head is P4 (per-stream MLPs with grid neighbours)
     python -m gsclab.stack_recode --head p3 <runs...>      # E065: the head is P3(8) (per-stream MLPs on x, hidden 8)
+    python -m gsclab.stack_recode --head p3 --exp E066 <runs...>   # E066: E053's O3 and GM A stages, P3(8)
 
 With --head p4 (E063, docs/experiments/E063_reco_predictors.md) the container's head is E063's P4: one MLP per stream
 (hidden 16, GELU; gsclab.reco_recode.train_mlp) on x, its grid neighbours' mean and their standardised count, the
 feature MLP without the inputs that depend on the mask; written to outputs/E063/ (W&B group E063), compared there
 with E062's container (P0). The P0 head's equal-bit PSNR is measured beside it (no container).
+
+The container's classes follow the run's training module (`arm_of`): O3 (gsclab.models.cosa_orbit) is coded with
+gsclab.models.cosa_stack, GM and the other geometric-context arms (gsclab.models.cosa_orbit_geo; E066,
+docs/experiments/E066_stack_on_gm.md) with gsclab.models.cosa_stack_geo. A run that E059 did not code (E066: E053's
+A stages) gets its L by E059's rule here: the side container (E057's coordinates, E056's mask) for L = 0, 1 and 2,
+the smallest kept (scene_L<L>.bin and side_choice.json beside the report; no evaluation of the other L).
 """
 import argparse
 import json
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import torch
 
@@ -44,14 +52,58 @@ MLP_HEADS = {"p4": (True, 16), "p3": (False, 8)}      # (grid neighbours, hidden
 MASK_FREE = ("feat",)
 
 
-def output_dir(run: Path, head: str = "p0") -> Path:
-    return OUTPUTS / EXPS[head] / run.resolve().relative_to(OUTPUTS.resolve())
+def output_dir(run: Path, exp: str = EXP) -> Path:
+    return OUTPUTS / exp / run.resolve().relative_to(OUTPUTS.resolve())
 
 
-def side_of(run: Path) -> tuple[int, Path, dict]:
-    """(E059's chosen L, its container, E059's report) for the run."""
+def arm_of(run: Path) -> SimpleNamespace:
+    """The classes that code a finished run, by its training module: `stack` (the container's module), `side`
+    (E059's container class) and `base` (whose load_config reads the run for `side`, and whose class's compress()
+    writes COSA's order with our geometry)."""
+    from .mask_recode import source_module
+    module = source_module(run)
+    if module == "gsclab.models.cosa_orbit":
+        from .models import cosa_orbit, cosa_orbit_side, cosa_stack
+        return SimpleNamespace(name="O3", stack=cosa_stack, side=cosa_orbit_side.CompressedGaussianModel,
+                               base=cosa_orbit)
+    if module == "gsclab.models.cosa_orbit_geo":
+        from .models import cosa_orbit_geo, cosa_stack_geo
+        return SimpleNamespace(name="geo", stack=cosa_stack_geo, side=cosa_stack_geo.Side, base=cosa_orbit_geo)
+    raise ValueError(f"{run}: {module!r} (O3 and cosa_orbit_geo runs only)")
+
+
+def choose_levels(run: Path, arm, out: Path) -> tuple[int, Path, dict]:
+    """E059's rule for a run E059 did not code: the side container (E057's coordinates, E056's mask) of the trained
+    state snapped with L = 0, 1, 2 (gsclab.snap_recode's steps, without its checks and evaluation); the smallest is
+    kept. Writes out/scene_L<L>.bin and out/side_choice.json."""
+    from . import snap_recode
+    from .models.context_octree import snap
+    from .models.features_first_mask import transcode
+    variants = {}
+    for levels in snap_recode.LEVELS:
+        cfg = arm.base.load_config(str(run / "config.yaml"))
+        model = snap_recode.trained(run, arm.side, cfg)
+        moved = snap(model, levels) if levels else {}
+        with torch.no_grad():
+            official = arm.base.CompressedGaussianModel.compress(model)       # COSA's order, with our geometry
+            data, mask_report = transcode(arm.side, cfg.model, official, "cuda")
+        (out / f"scene_L{levels}.bin").write_bytes(data)
+        variants[str(levels)] = {"bytes": len(data), "mask_form": mask_report["form"], **({"snap": moved} if moved else {})}
+        del model, official
+        torch.cuda.empty_cache()
+    chosen = min(snap_recode.LEVELS, key=lambda L: variants[str(L)]["bytes"])
+    report = {"chosen": chosen, "variants": variants}
+    (out / "side_choice.json").write_text(json.dumps(report, indent=1))
+    return chosen, out / f"scene_L{chosen}.bin", report
+
+
+def side_of(run: Path, arm=None, out: Path | None = None) -> tuple[int, Path, dict]:
+    """(The chosen L, its side container, the report): E059's for the runs E059 coded, else chosen here."""
     rel = run.resolve().relative_to(OUTPUTS.resolve())
-    report = json.loads((OUTPUTS / "E059" / rel / "snap_recode.json").read_text())
+    path = OUTPUTS / "E059" / rel / "snap_recode.json"
+    if not path.exists():
+        return choose_levels(run, arm, out)
+    report = json.loads(path.read_text())
     levels = int(report["chosen"])
     return levels, OUTPUTS / "E059" / rel / f"scene_L{levels}.bin", report
 
@@ -118,16 +170,18 @@ def fit_p4(model, z, elements, h, n, inputs: int):
     return (w1, b1, w2, b2), fit, oracle
 
 
-def recode(run: Path, head: str = "p0") -> tuple[dict, bytes]:
+def recode(run: Path, head: str = "p0", exp: str | None = None) -> tuple[dict, bytes]:
     ensure_cosa_importable()
     from .bitstream import components, ledger
-    from .models import cosa_orbit, cosa_orbit_side, cosa_stack
     from .models.context_octree import snap
     from .probes.coder_rate import coder_element_bits as rate
     from .probes.step_oracle import attributes, coded_elements, load_cameras, requantised, sensitivities, test_psnr
 
     start = time.time()
-    levels, side_path, side_report = side_of(run)
+    exp = exp or EXPS[head]
+    arm = arm_of(run)
+    cosa_stack = arm.stack
+    levels, side_path, side_report = side_of(run, arm, output_dir(run, exp))
     cfg = cosa_stack.load_config(str(run / "config.yaml"))
     cfg.model.reco_step_streams = list(rr.STREAMS)
     cfg.model.reco_step_mask_free = list(MASK_FREE)
@@ -143,7 +197,7 @@ def recode(run: Path, head: str = "p0") -> tuple[dict, bytes]:
     zero = {s: torch.zeros_like(e["x"]) for s, e in elements.items()}
     bits0 = {s: float(rate(e, zero[s]).double().sum()) for s, e in elements.items()}
     target = sum(bits0.values())
-    report = {"levels": levels, "stream_bits_zero": bits0, "head": head}
+    report = {"levels": levels, "stream_bits_zero": bits0, "head": head, "arm": arm.name}
 
     context, lps, active = model.encoder_head_inputs()
     assert torch.equal(lps, log_position_scaling), "the head's position scaling is not the coded one"
@@ -236,7 +290,7 @@ def recode(run: Path, head: str = "p0") -> tuple[dict, bytes]:
         torch.cuda.empty_cache()
         white = cfg.data.white_background
         side_bytes = side_path.read_bytes()
-        side = cosa_orbit_side.CompressedGaussianModel(cosa_orbit.load_config(str(run / "config.yaml")).model).cuda()
+        side = arm.side(arm.base.load_config(str(run / "config.yaml")).model).cuda()
         side.decompress(side_bytes)
         expected = {k: v.cpu() for k, v in rr.decoded(side).items() if k in rr.EXACT}
         side.eval()
@@ -277,10 +331,11 @@ def recode(run: Path, head: str = "p0") -> tuple[dict, bytes]:
     stored = next(iter(json.loads((run / "results.json").read_text()).values()))
     report["o3"] = {"bytes": len((run / "scene.bin").read_bytes()), **{k: float(stored[k]) for k in ("PSNR", "SSIM", "LPIPS")}}
     report["side"] = {"bytes": len(side_bytes), **metrics_side,
-                      "e059": {k: side_report["variants"][str(levels)][k] for k in ("bytes", "PSNR", "SSIM", "LPIPS")}}
+                      "e059": {k: v for k, v in side_report["variants"][str(levels)].items()
+                               if k in ("bytes", "PSNR", "SSIM", "LPIPS")}}
     report["stack"] = {"bytes": len(data), "head_bytes": head_bytes, **metrics_stack}
-    if head in MLP_HEADS:
-        e062 = json.loads((output_dir(run, "p0") / "stack_recode.json").read_text())
+    if head in MLP_HEADS and exp in ("E063", "E065"):                    # E062's runs: its P0 stack beside
+        e062 = json.loads((output_dir(run, "E062") / "stack_recode.json").read_text())
         report["p0"] = {k: e062["stack"][k] for k in ("bytes", "head_bytes", "PSNR", "SSIM", "LPIPS")}
     report["per_view_psnr"] = {name: [a, b] for name, a, b in zip(rendered_side["names"], rendered_side["psnr_values"],
                                                                    rendered_stack["psnr_values"])}
@@ -301,17 +356,20 @@ def main(argv=None):
     parser.add_argument("--no-wandb", action="store_true")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--head", choices=tuple(EXPS), default="p0", help="p0: E062's container; p4: E063's; p3: E065's")
+    parser.add_argument("--exp", choices=(*EXPS.values(), "E066"), default=None,
+                        help="the experiment (outputs/<exp>/, the W&B group); default: the head's (E066: --head p3)")
     args = parser.parse_args(argv)
     ensure_cosa_importable()
-    exp = EXPS[args.head]
+    exp = args.exp or EXPS[args.head]
+    assert exp == EXPS[args.head] or (exp == "E066" and args.head == "p3"), f"{exp} with --head {args.head}"
     for run in args.runs:
         run = run.resolve()
-        out = output_dir(run, args.head)
+        out = output_dir(run, exp)
         if (out / "stack_recode.json").exists() and not args.force:
             print(f"[stack_recode] {out.relative_to(ROOT)}: done before", flush=True)
             continue
         out.mkdir(parents=True, exist_ok=True)
-        report, data = recode(run, args.head)
+        report, data = recode(run, args.head, exp)
         (out / "scene_stack.bin").write_bytes(data)
         result = {"source_run": str(run.relative_to(ROOT.resolve())), **report, "all_ok": ok(report)}
         if not args.no_wandb:
@@ -319,7 +377,7 @@ def main(argv=None):
             from .launch import WANDB_PROJECT, git_revision, upsert_registry
             name = "/".join(out.relative_to(OUTPUTS).parts)
             wb = wandb.init(project=WANDB_PROJECT, group=exp, job_type="analysis", name=name, dir=str(ROOT),
-                            tags=["stack-recode", *out.relative_to(OUTPUTS).parts[1:3]],
+                            tags=["stack-recode", result["arm"], *out.relative_to(OUTPUTS).parts[1:3]],
                             config={"source_run": result["source_run"], "levels": result["levels"]})
             summary = {"checks/ok": result["all_ok"], "mask_form": result["mask_form"]}
             for which in ("o3", "side", "stack"):
@@ -347,7 +405,7 @@ def main(argv=None):
               f"{100 * (stack['bytes'] / o3['bytes'] - 1):+.3f}% vs O3), PSNR {stack['PSNR'] - side['PSNR']:+.4f} dB vs side "
               f"({stack['PSNR'] - o3['PSNR']:+.4f} vs O3); equal bits: stack {eq['psnr_stack'] - eq['psnr_zero']:+.4f}, "
               f"{other} {eq['psnr_' + other] - eq['psnr_zero']:+.4f}, oracle {eq['psnr_oracle'] - eq['psnr_zero']:+.4f}"
-              f"{versus}; side's metrics as E059's: {abs(side['PSNR'] - side['e059']['PSNR']) < 1e-9}; checks "
+              f"{versus}; side's metrics as E059's: {abs(side['PSNR'] - side['e059'].get('PSNR', side['PSNR'])) < 1e-9}; checks "
               f"{'OK' if result['all_ok'] else 'FAILED'}, {result['seconds']:.0f} s", flush=True)
     return 0
 

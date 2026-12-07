@@ -61,18 +61,22 @@ class ExperimentConfig(FloatExperimentConfig):
     model: ModelConfig = field(default_factory=ModelConfig)
 
 
-def load_config(path, overrides=()):
-    cfg = ExperimentConfig()
-    cfg.merge_with_yaml(path)
-    cfg.merge_with_dotlist(overrides)
-    cfg.check()
-    m = cfg.model
+def check(m) -> None:
+    """The ReCo-P fields of a model config (also gsclab.models.cosa_stack_geo's)."""
     assert set(m.reco_step_streams) <= set(STREAMS) and len(set(m.reco_step_streams)) == len(m.reco_step_streams), \
         f"reco_step_streams must be distinct entries of {STREAMS}"
     assert m.reco_step_range > 0
     assert set(m.reco_step_mask_free) <= set(m.reco_step_streams), "mask-free streams must be adapted streams"
     assert m.reco_step_head in ("linear", "mlp") and m.reco_step_hidden > 0
     assert not m.reco_step_neighbours or m.reco_step_head == "mlp", "neighbour inputs are the MLP head's"
+
+
+def load_config(path, overrides=()):
+    cfg = ExperimentConfig()
+    cfg.merge_with_yaml(path)
+    cfg.merge_with_dotlist(overrides)
+    cfg.check()
+    check(cfg.model)
     return cfg
 
 

@@ -4347,3 +4347,54 @@ def test_reco_mlp_head_without_neighbours_roundtrips_in_the_stack():
         decoded = CompressedGaussianModel(model.cfg).cuda()
         decoded.decompress(new)
         assert torch.equal(decoded._reco_log_steps, steps), form
+
+
+def test_stack_on_gm_roundtrips_with_snapped_anchors_and_its_geometric_context():
+    """gsclab.models.cosa_stack_geo (E066): the stack on GM (a scene's own geometric encoder here, no shared block),
+    with E059's snapped anchors (L = 1) and the P3(8) head: the decoder rebuilds the encoder's geometric description
+    of the snapped anchors and derives the encoder's factors; the mask and anchors are the encoder's, the attributes
+    within half of their per-anchor step, and the ledger sums to the size, in every mask form."""
+    import torch
+    from gsclab.bitstream import components, ensure_cosa_importable, ledger
+
+    ensure_cosa_importable()
+    from gsclab import maskcoder as mc
+    from gsclab.models import cosa_stack_geo
+    from gsclab.models.context_octree import snap
+    from gsclab.models.features_first_mask import transcode
+
+    model = _ffmask_model_with_random_state(n=3000, module="gsclab.models.cosa_stack_geo", geo_width=8,
+                                            reco_step_streams=["offset", "gaussian_scaling", "feat"],
+                                            reco_step_mask_free=["feat"], reco_step_head="mlp", reco_step_hidden=8)
+    model.eval()
+    g = torch.Generator("cuda").manual_seed(13)
+    with torch.no_grad():
+        model.geo_project.weight.normal_(0, 0.5, generator=g)        # GM's context moves the priors (it starts at 0)
+        model.geo_project.bias.normal_(0, 0.1, generator=g)
+        model.log_offset_coding_scale.fill_(3.0)
+        model.log_gaussian_scaling_coding_scale.fill_(3.0)
+        moved = snap(model, 1)
+        assert moved["moved_fraction"] > 0.3 and model.anchor_coords.dtype == torch.float64
+        context, lps, active = model.encoder_head_inputs()
+        f = torch.cat([context.float(), lps.float(), active.float()[:, None]], 1)
+        w1 = torch.randn(3, 8, 26, device="cuda", generator=g) * 0.3
+        w1[2][:, 25] = 0.0
+        model.set_reco_head(f.mean(0), f.std(0), w1, torch.randn(3, 8, device="cuda", generator=g) * 0.3,
+                            torch.randn(3, 8, device="cuda", generator=g) * 0.5, torch.zeros(3), -0.02)
+        official = cosa_stack_geo.RecoGeo.compress(model)            # COSA's order, GM's compress, with steps
+        steps = model._reco_log_steps.clone()
+        description = model.geo_description.clone()
+    assert steps.std(0).min() > 0.05
+    for form in (mc.TABLE, mc.LOGISTIC):
+        new, _ = transcode(cosa_stack_geo.CompressedGaussianModel, model.cfg, official, "cuda", forms=(form,))
+        decoded = cosa_stack_geo.CompressedGaussianModel(model.cfg).cuda()
+        decoded.decompress(new)
+        assert torch.equal(decoded.geo_description.cpu(), description.cpu()), form
+        assert torch.equal(decoded._reco_log_steps, steps), form
+        assert torch.equal(decoded.hard_offset_mask, model.hard_offset_mask), form
+        assert torch.equal(decoded.anchor, model.anchor), form
+        gain = steps.exp()
+        s_gs = model.log_gaussian_scaling_coding_scale.exp() + 1e-8
+        assert ((decoded.log_gaussian_scaling - model.log_gaussian_scaling).abs()
+                <= 0.5 / (s_gs * gain[:, 1, None]) + 1e-4).all(), form
+        assert sum(components(ledger(new, decoded)).values()) == len(new), form
