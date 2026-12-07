@@ -119,6 +119,8 @@
   - 台帳の成分の合計は`scene.bin`の3,382,041 Bと一致し、`decode_check`も通った。
   - 参考：seed 0のScaffold-GSからの同じ設定（E023）は、29.412 dB、3,110,340 B、anchor 139,296だった。Scaffold-GSのseedだけが違う。
   - 次はkitchenのScaffold-GSの学び直し（6 GB）である。GPUの順番で上のE058（9 GB）が先に空きを取るので、それが終わるまで待つことがある。
+- 12-07 08:45、kitchenのScaffold-GSの学び直し（seed 1、15,000回）を、08:42:21に始めた（6.0 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ncq8nvpp)）。
+  - E053の部分b（OS・OSD）が08:41に終わり、空いたところに入った。E058のQN4（9.6 GB）と並んで回る。
 
 ## 結論
 

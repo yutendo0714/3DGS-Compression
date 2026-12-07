@@ -1,6 +1,6 @@
 # E053：新テーマの各系に、学習率を下げきる段（E052のA）を当てて読み直す（153本から。記述）
 
-- 作成：2026-12-03 09:13（目的・読み方・その後の分岐は、結果を見る前に固定） / 状態：部分aは完了（153本、12-07 00:59）。部分bを回す
+- 作成：2026-12-03 09:13（目的・読み方・その後の分岐は、結果を見る前に固定） / 状態：部分aは完了（153本、12-07 00:59）。部分bのOS・OSDも完了（36本、12-07 08:41）。部分bの残りの系は、出発点の18本が揃いしだい回す
 - 位置付け：
   - [E052](E052_end_of_training.md)の事前の分岐(i)。H52-Nが成立したので、事前登録する。
   - E052では、O3の18本から、学習率を1/100まで下げながら2,500回続けた（A）。その結果：
@@ -402,6 +402,30 @@
     | 12-07 04:59 | OS | bonsai | 0.0006 | 1 | 33.705 / 4.888 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/yfsat5ae) |
 
   - 記述（下の自動の表）：OSのAの得は+0.427 ± 0.037 dB（18点すべて正）。BD-rateは−25.60% / −10.38% / −5.87%で、ほかの系と同じくらいである。
+- 12-07 08:41、OSDの18本が揃った（08:41:05）。18本とも、台帳（成分の合計 = `total` = `scene.bin`の実バイト）と`decode_check`（maskも一致）が通った。1本は約10〜15分。部分bのキュー（tmux `e053b`）は、08:41:36に解析を書いて終わった。
+
+    | 終わり | 系 | シーン | λ | seed | Aの後：PSNR / MB | W&B |
+    |---|---|---|---|---|---|---|
+    | 12-07 05:12 | OSD | counter | 0.002 | 0 | 29.850 / 3.104 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/43mlcm3m) |
+    | 12-07 05:26 | OSD | counter | 0.002 | 1 | 29.842 / 3.095 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/s2o1xnzt) |
+    | 12-07 05:41 | OSD | kitchen | 0.002 | 0 | 31.509 / 2.961 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bjblaczw) |
+    | 12-07 05:56 | OSD | kitchen | 0.002 | 1 | 31.503 / 2.960 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rmobtqk2) |
+    | 12-07 06:08 | OSD | bonsai | 0.002 | 0 | 32.861 / 2.524 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/uohguzii) |
+    | 12-07 06:19 | OSD | bonsai | 0.002 | 1 | 32.875 / 2.512 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bgers5hc) |
+    | 12-07 06:29 | OSD | counter | 0.008 | 0 | 28.477 / 1.074 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hhvfb1iu) |
+    | 12-07 06:40 | OSD | counter | 0.008 | 1 | 28.530 / 1.077 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5sp4wlfy) |
+    | 12-07 06:51 | OSD | kitchen | 0.008 | 0 | 29.620 / 0.948 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hzur7yc1) |
+    | 12-07 07:02 | OSD | kitchen | 0.008 | 1 | 29.633 / 0.955 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4hm7uyf6) |
+    | 12-07 07:12 | OSD | bonsai | 0.008 | 0 | 30.764 / 0.952 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1ll1z2v9) |
+    | 12-07 07:23 | OSD | bonsai | 0.008 | 1 | 30.773 / 0.952 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/sjwanue7) |
+    | 12-07 07:35 | OSD | counter | 0.0006 | 0 | 30.178 / 5.666 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ygwn85g8) |
+    | 12-07 07:49 | OSD | counter | 0.0006 | 1 | 30.257 / 5.686 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/d6wzi8a9) |
+    | 12-07 08:02 | OSD | kitchen | 0.0006 | 0 | 32.172 / 6.067 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/en8onpqv) |
+    | 12-07 08:17 | OSD | kitchen | 0.0006 | 1 | 32.151 / 6.103 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6bxhxl2e) |
+    | 12-07 08:28 | OSD | bonsai | 0.0006 | 0 | 33.670 / 4.903 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/awrzveco) |
+    | 12-07 08:39 | OSD | bonsai | 0.0006 | 1 | 33.694 / 4.903 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/frbytrfr) |
+
+  - 記述（下の自動の表）：OSDのAの得は+0.455 ± 0.042 dB（18点すべて正）。BD-rateは−23.85% / −9.65% / −4.58%。
 
 ## 結論
 
@@ -461,12 +485,29 @@
 - seedの揺れ（R3）：OSは30,000回の0.127 dBから、Aの後0.048 dBに減った。
 - 辞書の組OSD vs OSは、OSDの18本（回っている）が揃ってから、部分aと同じ読み方と事前の分岐を当てる。
 
+### OSDの18本を足した読み（2026-12-07 08:44。部分bの2つ目。辞書の組の5つ目）
+
+- 辞書の組OSD vs OS（Aの後どうし、18点。kはOSの同じ段の曲線）：−0.010 ± 0.009 dB（6/18が正、drop-oneの最小−0.015）。2 SEは0.018 dB。BD-rateは+0.38% / +0.30% / +0.41%、BD-PSNRは−0.007 dB。**見える差ではない**。
+  - OSDは、DCAEの確率モデルの形（特徴のスライスを順に復号し、スライスごとの問い合わせで64項目 × 8次元の辞書を読む。[E037](E037_feature_slices.md)）で、こちらの辞書の形の中では、DCAEに一番近い。
+  - 30,000回どうしは−0.037 ± 0.037 dB（10/18）。その平均は、OSDのcounter λ0.0006 seed 0の崩れた点（E037。OSとの差は30,000回で−0.614 dB、Aの後で−0.090 dB）が運んでいた。この点を除く17点の平均は、30,000回で−0.003 dB、Aの後で−0.005 dBである。
+- **事前の分岐：OSD vs OSでも、辞書ありは「見える差」で上回らなかった。** 12-06 23:43の記録は、5組でも変わらない。
+  - 「これらの形の辞書の効き目は、Aの後の18点で分けられる大きさ（約0.03 dB）より小さい」。組ごとの2 SEは0.011〜0.076 dB（OSD vs OSは0.018 dB）で、5組の平均はどれも負である（−0.046〜−0.004 dB）。
+  - 「辞書の形を2 seedで事前登録し直す」は、当たらない。新テーマの次の形は、12-06の分岐のとおり、E055の結果を見てから候補を一つずつ事前登録する。
+  - E037のH37-Dの分岐の次の設計（シーンをまたいだ辞書で、送る費用を消す形）は、2 seed（E043のpart c、不成立）とAの後（ここ）の読み直しを見るまで始めないとしていた。どちらでも辞書の得は見えないので、始めない（E037に記録した）。
+- 系の並び（OSD vs O3）：30,000回−0.033 ± 0.045 dB（7/18）、Aの後−0.022 ± 0.014 dB（7/18、drop-oneの最小−0.027）。どちらの段でも負で、並びは入れ替わらない。入れ替わった組は、G・OD・O0・OSの4つのままである。
+- OSD vs O0（seed 0の9点）：30,000回−0.039 ± 0.060 dB（5/9）、Aの後+0.022 ± 0.007 dB（8/9、drop-oneの最小+0.018、見える差）。BD-rateは−2.57% / −6.90% / −7.42%。
+  - 30,000回の平均は、同じ崩れた点（O0との差−0.513 dB、Aの後−0.022 dB）が運んでいた。この点を除く8点の平均は、30,000回で+0.020 dB、Aの後で+0.027 dBである。
+- スライスの系（OS・OSD）は、O3に対して、PSNRのBD-rateがほぼ0（−0.44%・−0.07%）で、SSIM・LPIPSが−2.5〜−3.3%である。30,000回の2 seed（E043：OS vs O3で−0.78% / −2.89% / −3.28%）から、Aの後まで同じ形で残る。構造の指標の側で得をしている形に見える（記述。対応のある比べはPSNRだけで、SSIM・LPIPSの点ごとの雑音は測っていない）。
+- seedの揺れ（R3）：OSDは30,000回の0.226 dBから、Aの後0.034 dBに減った。
+- streamの差（R4）：Aの後のファイルの増加は+54.2 KBで、系の中で一番小さい（特徴が+40.9 KB。ほかの系は+43.9〜+47.7 KB）。
+- 部分bの残り：O0のseed 1（E043のpart b）、E051のGDb・GMb、E046のPD24・P24、E048のAD・A、E038・E042・E044のSB・SBF・SBP。どれも、出発点の18本がまだ揃っていない。揃った時点で、同じ読み方と分岐を当てる（キューは、そのときに足す）。
+
 ## 結果
 
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.anneal_all` が自動生成。記述で、判定ではない）
 
-runの数（Aの後 / 出発点）：O3 18/18、P 18/18、PD 18/18、GM 18/18、GD 18/18、GDN 18/18、G 18/18、OD 18/18、O0 9/9、OS 18/18、OSD 11/18
+runの数（Aの後 / 出発点）：O3 18/18、P 18/18、PD 18/18、GM 18/18、GD 18/18、GDN 18/18、G 18/18、OD 18/18、O0 9/9、OS 18/18、OSD 18/18
 
 R1：各系の、Aの後 vs 30,000回（kはその系の30,000回の曲線）：
 
@@ -482,7 +523,7 @@ R1：各系の、Aの後 vs 30,000回（kはその系の30,000回の曲線）：
 | OD | +0.421 ± 0.034 dB（18点、正 18、drop-oneの最小 +0.403、見える差） | -25.97% / -9.92% / -5.41% | +0.419 |
 | O0 | +0.406 ± 0.046 dB（9点、正 9、drop-oneの最小 +0.371、見える差） | -23.92% / -9.48% / -5.04% | +0.397 |
 | OS | +0.427 ± 0.037 dB（18点、正 18、drop-oneの最小 +0.408、見える差） | -25.60% / -10.38% / -5.87% | +0.422 |
-| OSD | +0.379 ± 0.037 dB（11点、正 11、drop-oneの最小 +0.358、見える差） | — | — |
+| OSD | +0.455 ± 0.042 dB（18点、正 18、drop-oneの最小 +0.427、見える差） | -23.85% / -9.65% / -4.58% | +0.427 |
 
 R2：系どうしの比べ（30,000回どうしと、Aの後どうし。kは比べる相手の、同じ段の曲線）：
 
@@ -492,7 +533,7 @@ R2：系どうしの比べ（30,000回どうしと、Aの後どうし。kは比�
 | GD vs GM | +0.010 ± 0.011 dB（18点、正 10、drop-oneの最小 +0.003） | -0.004 ± 0.005 dB（18点、正 7、drop-oneの最小 -0.007） | -0.18% / -0.41% / -0.05% | +0.000 |
 | GDN vs GM | -0.016 ± 0.016 dB（18点、正 8、drop-oneの最小 -0.023） | -0.020 ± 0.011 dB（18点、正 6、drop-oneの最小 -0.024） | +2.55% / +2.54% / +2.49% | -0.029 |
 | OD vs O3 | +0.019 ± 0.035 dB（18点、正 9、drop-oneの最小 -0.011） | -0.005 ± 0.016 dB（18点、正 5、drop-oneの最小 -0.013） | -1.56% / -1.37% / -1.19% | +0.011 |
-| OSD vs OS | -0.037 ± 0.037 dB（18点、正 10、drop-oneの最小 -0.047） | -0.009 ± 0.007 dB（11点、正 5、drop-oneの最小 -0.011） | — | — |
+| OSD vs OS | -0.037 ± 0.037 dB（18点、正 10、drop-oneの最小 -0.047） | -0.010 ± 0.009 dB（18点、正 6、drop-oneの最小 -0.015） | +0.38% / +0.30% / +0.41% | -0.007 |
 | GM vs G | +0.088 ± 0.097 dB（18点、正 8、drop-oneの最小 -0.008） | +0.024 ± 0.015 dB（18点、正 12、drop-oneの最小 +0.009） | -3.32% / -2.84% / -2.43% | +0.038 |
 | P vs O3 | -0.051 ± 0.041 dB（18点、正 4、drop-oneの最小 -0.078） | -0.072 ± 0.028 dB（18点、正 5、drop-oneの最小 -0.080） | +6.03% / +3.47% / +3.06% | -0.081 |
 | PD vs O3 | -0.088 ± 0.045 dB（18点、正 4、drop-oneの最小 -0.125） | -0.112 ± 0.031 dB（18点、正 3、drop-oneの最小 -0.123） | +6.83% / +7.07% / +7.14% | -0.101 |
@@ -501,7 +542,7 @@ R2：系どうしの比べ（30,000回どうしと、Aの後どうし。kは比�
 | GDN vs O3 | +0.026 ± 0.036 dB（18点、正 8、drop-oneの最小 -0.006） | +0.014 ± 0.016 dB（18点、正 10、drop-oneの最小 +0.005） | -0.15% / -0.07% / -0.25% | +0.007 |
 | G vs O3 | -0.046 ± 0.101 dB（18点、正 10、drop-oneの最小 -0.083） | +0.010 ± 0.019 dB（18点、正 10、drop-oneの最小 +0.001） | +0.71% / +0.30% / -0.24% | -0.002 |
 | OS vs O3 | +0.004 ± 0.035 dB（18点、正 9、drop-oneの最小 -0.027） | -0.013 ± 0.016 dB（18点、正 9、drop-oneの最小 -0.020） | -0.44% / -2.81% / -3.34% | -0.001 |
-| OSD vs O3 | -0.033 ± 0.045 dB（18点、正 7、drop-oneの最小 -0.061） | -0.014 ± 0.021 dB（11点、正 5、drop-oneの最小 -0.022） | — | — |
+| OSD vs O3 | -0.033 ± 0.045 dB（18点、正 7、drop-oneの最小 -0.061） | -0.022 ± 0.014 dB（18点、正 7、drop-oneの最小 -0.027） | -0.07% / -2.51% / -2.94% | -0.007 |
 | O3 vs O0（seed 0） | -0.022 ± 0.052 dB（9点、正 6、drop-oneの最小 -0.034） | +0.035 ± 0.016 dB（9点、正 6、drop-oneの最小 +0.023、見える差） | -2.17% / -4.03% / -3.88% | +0.034 |
 | P vs O0（seed 0） | -0.104 ± 0.061 dB（9点、正 2、drop-oneの最小 -0.124） | -0.084 ± 0.042 dB（9点、正 3、drop-oneの最小 -0.098） | +4.36% / +3.67% / +3.85% | -0.067 |
 | PD vs O0（seed 0） | -0.037 ± 0.033 dB（9点、正 4、drop-oneの最小 -0.054） | -0.047 ± 0.027 dB（9点、正 4、drop-oneの最小 -0.061） | +3.98% / +1.44% / +1.59% | -0.049 |
@@ -511,7 +552,7 @@ R2：系どうしの比べ（30,000回どうしと、Aの後どうし。kは比�
 | G vs O0（seed 0） | -0.113 ± 0.198 dB（9点、正 7、drop-oneの最小 -0.149） | +0.051 ± 0.040 dB（9点、正 8、drop-oneの最小 +0.034） | +1.85% / -0.99% / -2.04% | +0.001 |
 | OD vs O0（seed 0） | +0.041 ± 0.021 dB（9点、正 8、drop-oneの最小 +0.032） | +0.042 ± 0.017 dB（9点、正 8、drop-oneの最小 +0.033、見える差） | -3.01% / -5.25% / -5.15% | +0.044 |
 | OS vs O0（seed 0） | +0.044 ± 0.014 dB（9点、正 8、drop-oneの最小 +0.037、見える差） | +0.046 ± 0.008 dB（9点、正 9、drop-oneの最小 +0.040、見える差） | -3.03% / -6.65% / -7.29% | +0.047 |
-| OSD vs O0（seed 0） | -0.039 ± 0.060 dB（9点、正 5、drop-oneの最小 -0.053） | +0.032 ± 0.006 dB（6点、正 6、drop-oneの最小 +0.028、見える差） | — | — |
+| OSD vs O0（seed 0） | -0.039 ± 0.060 dB（9点、正 5、drop-oneの最小 -0.053） | +0.022 ± 0.007 dB（9点、正 8、drop-oneの最小 +0.018、見える差） | -2.57% / -6.90% / -7.42% | +0.033 |
 
 R3：同じ系のseed 1 vs seed 0の、同じサイズでの差のRMS dB（kはseed 0の、同じ段の曲線）：
 
@@ -526,7 +567,7 @@ R3：同じ系のseed 1 vs seed 0の、同じサイズでの差のRMS dB（kはs
 | G | 0.594（9点） | 0.098（9点） |
 | OD | 0.065（9点） | 0.063（9点） |
 | OS | 0.127（9点） | 0.048（9点） |
-| OSD | 0.226（9点） | — |
+| OSD | 0.226（9点） | 0.034（9点） |
 
 R4：Aの後 − 30,000回の、streamごとのバイト（出発点の平均、KB）：
 
@@ -542,7 +583,7 @@ R4：Aの後 − 30,000回の、streamごとのバイト（出発点の平均、
 | OD | +45.8 | +7.2 | +3.1 | +1.3 | +6.1 | +0.0 | +0.0 | +0.0 | +63.4 |
 | O0 | +45.3 | +6.1 | +2.5 | +1.1 | +5.5 | +0.0 | +0.0 | +0.0 | +60.5 |
 | OS | +44.8 | +6.4 | +1.8 | +1.3 | +2.5 | +0.0 | +0.0 | +0.0 | +56.7 |
-| OSD | +16.7 | +4.2 | +1.2 | +0.7 | +1.7 | +0.0 | +0.0 | +0.0 | +24.5 |
+| OSD | +40.9 | +6.9 | +2.8 | +1.2 | +2.5 | +0.0 | +0.0 | +0.0 | +54.2 |
 
 O3の確認：この実験のO3 vs E052のA（途中の評価のあり・なしだけが違う）の、同じサイズでの差のRMS：0.013（18点）
 

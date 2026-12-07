@@ -83,7 +83,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.qnet` が自動生成。比べる相手はE053のO3 ＋ A）
 
-runの数：QN8 18/18、QN4 10/18
+runの数：QN8 18/18、QN4 16/18
 
 #### QN8（8ビット）
 
@@ -115,6 +115,10 @@ runの数：QN8 18/18、QN4 10/18
 
 | シーン | λ | seed | O3 ＋ A：PSNR / MB | この系：PSNR / MB | PSNRの差 | サイズの差 | ネットワーク（KB） | 同じサイズでの差 dB | W&B |
 |---|---|---|---|---|---|---|---|---|---|
+| counter | 0.0006 | 0 | 30.255 / 5.709 | 28.462 / 5.640 | -1.793 | -1.21% | 53.3 → 16.2 | -1.784 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/upngxshk) |
+| counter | 0.0006 | 1 | 30.262 / 5.720 | 28.536 / 5.673 | -1.726 | -0.83% | 53.3 → 16.2 | -1.719 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8oadft3k) |
+| kitchen | 0.0006 | 0 | 32.192 / 6.119 | 30.768 / 6.209 | -1.424 | +1.47% | 53.3 → 16.2 | -1.437 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2473e763) |
+| kitchen | 0.0006 | 1 | 32.211 / 6.124 | 30.498 / 6.143 | -1.713 | +0.31% | 53.3 → 16.2 | -1.716 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/45fpvwre) |
 | counter | 0.002 | 0 | 29.804 / 3.158 | 28.004 / 3.211 | -1.800 | +1.68% | 53.3 → 16.2 | -1.817 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/g4iqycic) |
 | counter | 0.002 | 1 | 29.797 / 3.139 | 28.229 / 3.264 | -1.568 | +3.99% | 53.3 → 16.2 | -1.605 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pdbd653l) |
 | kitchen | 0.002 | 0 | 31.544 / 3.011 | 30.173 / 3.333 | -1.372 | +10.71% | 53.3 → 16.2 | -1.505 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ahbbhf2g) |
@@ -125,8 +129,10 @@ runの数：QN8 18/18、QN4 10/18
 | counter | 0.008 | 1 | 28.610 / 1.092 | 26.726 / 1.181 | -1.883 | +8.17% | 53.3 → 16.2 | -1.972 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ln7ddnek) |
 | kitchen | 0.008 | 0 | 29.636 / 0.984 | 28.257 / 1.068 | -1.378 | +8.55% | 53.3 → 16.2 | -1.518 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o0rmv8yt) |
 | kitchen | 0.008 | 1 | 29.789 / 0.970 | 28.603 / 1.051 | -1.186 | +8.35% | 53.3 → 16.2 | -1.307 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/y9apqlzp) |
+| bonsai | 0.008 | 0 | 30.879 / 0.962 | 29.275 / 1.081 | -1.604 | +12.29% | 53.3 → 16.2 | -1.848 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ms56p8lu) |
+| bonsai | 0.008 | 1 | 30.908 / 0.967 | 29.494 / 1.109 | -1.415 | +14.64% | 53.3 → 16.2 | -1.702 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/b29vau1b) |
 
-- streamの差の平均（entropy_model / render_mlp / feat / offset / gaussian_scaling / position_scaling / anchor_latent / offset_mask / geom、KB）：-27.1 / -10.0 / +196.5 / +0.3 / +23.3 / +6.7 / -27.4 / +0.0 / +0.0
+- streamの差の平均（entropy_model / render_mlp / feat / offset / gaussian_scaling / position_scaling / anchor_latent / offset_mask / geom、KB）：-27.1 / -10.0 / +158.8 / -4.9 / +20.4 / +6.6 / -26.5 / +0.0 / +0.0
 - H58-4：18本が揃ってから判定する。
 
 <!-- results:end -->
