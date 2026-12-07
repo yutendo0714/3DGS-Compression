@@ -4152,3 +4152,31 @@ def test_reco_posthoc_roundtrip_derives_the_encoder_s_steps_from_the_decoded_inp
     assert ((decoded.offset - model.offset).abs()[active_slots] <= bound[active_slots] + tol).all()
     parts = ledger(bitstream, decoded)
     assert sum(components(parts).values()) == len(bitstream)
+
+
+def test_rdoq_picks_the_nearest_symbol_without_a_rate_and_the_cheapest_without_a_sensitivity():
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from gsclab.probes import rdoq as rq
+    from gsclab.probes.coder_rate import symbol_bits
+
+    g = torch.Generator().manual_seed(0)
+    n = 4000
+    e = {"x": torch.randn(n, generator=g) * 3.0, "mean": torch.randn(n, generator=g) * 0.5,
+         "index": torch.randint(10, 90, (n,), generator=g).float(), "scale": torch.tensor(2.0)}
+    log_step = torch.randn(n, generator=g) * 0.3
+    w = torch.rand(n, generator=g) + 0.1
+    q0, level0, x0 = rq.nearest(e, log_step)
+    r = (e["x"] - e["mean"]) * e["scale"] * log_step.exp()
+    clear = ((r - r.floor()) - 0.5).abs() > 1e-3                      # no ties at a half
+    for form in ("2", "3"):
+        q, level, x = rq.rdoq(e, log_step, w, 0.0, form)             # no rate: the nearest symbol
+        assert torch.equal(q[clear], q0[clear]) and torch.equal(level, level0)
+        q, _, x = rq.rdoq(e, log_step, torch.zeros(n), 1.0, form)    # no sensitivity: the cheapest candidate
+        assert (symbol_bits(q, level0) <= symbol_bits(q0, level0) + 1e-9).all()
+        assert torch.allclose(x, e["mean"] + q / (e["scale"] * log_step.exp()))
+    q3, _, _ = rq.rdoq(e, log_step, w, 5.0, "3")
+    q2, _, _ = rq.rdoq(e, log_step, w, 5.0, "2")
+    assert (q3 == 0).sum() >= (q2 == 0).sum()                       # the zero candidate can only add zeros
