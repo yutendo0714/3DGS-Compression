@@ -69,7 +69,37 @@ def block() -> str:
     else:
         verdict = f"選ばれたpは{best[0]}%（平均{best[1]:+.4f} dB）→ 本番に進む（判定の基準を先に書く）"
     lines += ["", f"- 規則の当てはめ（自動。結論は本文に書く）：{verdict}"]
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines + check_rows()) + "\n"
+
+
+def check_rows() -> list[str]:
+    """The estimate's diagnosis (gsclab.probes.anchor_pruning --check; descriptive, added after the exploration): on the
+    run's training views (every 4th), the predicted dSSE (sum of the per-anchor estimates) against the exact one."""
+    lines = []
+    for lam, scene, run in runs():
+        path = output_path(run).with_name("check.json")
+        if not path.exists():
+            continue
+        c = json.loads(path.read_text())
+        lines += ["", f"### 見積もりの診断（{scene} λ{lam}、`--check`。探りの後に足した記述）", "",
+                  f"訓練視点（4枚に1枚）のSSEは{c['train_sse']:,.0f}。どの視点でも見えないanchorは{c['never_visible']}個、見積もりが0のanchorは{c['zero_estimates']}個。", "",
+                  "| 外すanchorの組 | 個数 | 予測のdSSE（anchorごとの和） | 予測（anchorどうしの交差の項を含む） | 実際のdSSE | "
+                  "減るビット | 組の中で1ボクセル内に仲間がいる割合 / 2ボクセル内 | 順番の中の一番深い位置 |",
+                  "|---|---|---|---|---|---|---|---|"]
+        for name, g in c["groups"].items():
+            if "predicted" in g:
+                cross = f"{g['predicted_with_cross_terms']:+,.0f}" if "predicted_with_cross_terms" in g else "—"
+                extra = (f" | {g['bits']:,.0f} | {100 * g['near_1']:.1f}% / {100 * g['near_2']:.1f}% | {g['last_rank']:,}"
+                         if "bits" in g else " | — | — | —")
+                lines.append(f"| {name} | {g['anchors']:,} | {g['predicted']:+,.0f} | {cross} | {g['exact']:+,.0f}{extra} |")
+        codec = c["groups"].get("codec, first 0.5% removed"), c["groups"].get("codec, nothing removed")
+        if all(codec):
+            lines += ["", f"- 探りの実際の確かめの経路（anchorを外して容器を書き、復号）で、先頭0.5%を外したときの訓練視点のSSEの増え："
+                          f"{codec[0]['sse'] - codec[1]['sse']:+,.0f}（門で外した値と比べる）。"]
+        lines += ["", "1つずつ外したとき（視点の数、予測のdSSE、実際のdSSE）：", ""]
+        for name, rows in c["singles"].items():
+            lines.append(f"- {name}：" + "、".join(f"({r['views']}, {r['predicted']:+.1f}, {r['exact']:+.1f})" for r in rows))
+    return lines
 
 
 def main(argv=None) -> int:

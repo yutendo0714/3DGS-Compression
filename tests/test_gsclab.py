@@ -4427,3 +4427,19 @@ def test_anchor_pruning_leaves_out_anchors_and_the_container_decodes_the_kept_on
     assert torch.equal(decoded.anchor, model.anchor)
     assert torch.equal(decoded.hard_offset_mask.bool(), model.hard_offset_mask.bool())
     assert len(data) < len(full)
+
+
+def test_anchor_pruning_spread_skips_neighbours_and_clustered_counts_them():
+    """gsclab.probes.anchor_pruning.spread and clustered (E067's diagnosis): spread takes the order's anchors, skipping
+    any within the radius (Chebyshev, voxels) of one already taken; clustered is the share of a group's anchors with
+    another member within the radius."""
+    import torch
+    from gsclab.probes.anchor_pruning import clustered, spread
+
+    coords = torch.tensor([[0, 0, 0], [1, 0, 0], [5, 5, 5], [7, 5, 5], [20, 0, 0]])
+    order = torch.arange(5)
+    assert spread(order, coords, 3, 1).tolist() == [0, 2, 3]
+    assert spread(order, coords, 3, 2).tolist() == [0, 2, 4]
+    assert clustered(coords, torch.tensor([0, 1, 4]), 1) == 2 / 3
+    assert clustered(coords, torch.tensor([2, 3]), 1) == 0.0
+    assert clustered(coords, torch.tensor([2, 3]), 2) == 1.0

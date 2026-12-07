@@ -113,6 +113,33 @@ def run_rows() -> list[str]:
     return lines
 
 
+def decomposition_rows(r2: dict, own: dict) -> list[str]:
+    """Descriptive (written after the results): R1 split into the side (E059's snap with E057's and E056's coders; k:
+    the own container's curve) and ReCo-P on top of it (stack vs side; k: the side's curve), GM - O3 per part, and the
+    per-point table of R2, E053's reading and R3 with each arm's side part."""
+    parts = {arm: (paired((arm, "side"), (arm, OWN)), paired((arm, STACK), (arm, "side"))) for arm in ARMS}
+    lines = ["", "R1の内訳（記述。結果を見た後に足した読み）：sideは寄せ ＋ E057の座標 ＋ E056のmaskの容器、ReCo-Pはstack vs side：", "",
+             "| 部分 | O3 | GM | GM − O3（点ごと） |", "|---|---|---|---|"]
+    for i, name in enumerate(("side vs 元の容器（kは元の容器の曲線）", "stack vs side（ReCo-P。kはsideの曲線）")):
+        gap = ts.summarise(np.asarray(parts["GM"][i]["values"]) - np.asarray(parts["O3"][i]["values"]))
+        lines.append(f"| {name} | {summary_text(parts['O3'][i])} | {summary_text(parts['GM'][i])} | "
+                     f"{gap['mean']:+.4f} ± {gap['se']:.4f} dB（{gap['positive']}/{gap['n']}が正） |")
+    lines += ["", "点ごと（記述）：", "", "| シーン | seed | λ | R2 | E053の読み | R3 | side vs 元の容器：O3 / GM |", "|---|---|---|---|---|---|---|"]
+    i = 0
+    for scene in SCENES:
+        for seed in ts.SEEDS:
+            for lam in LAMBDAS:
+                lines.append(f"| {scene} | {seed} | {lam} | {r2['values'][i]:+.4f} | {own['values'][i]:+.4f} | "
+                             f"{r2['values'][i] - own['values'][i]:+.4f} | {parts['O3'][0]['values'][i]:+.4f} / "
+                             f"{parts['GM'][0]['values'][i]:+.4f} |")
+                i += 1
+    largest = np.argsort(own["values"])[-2:]
+    lines += ["", f"- E053の読みの大きい2点（{', '.join(f'{SCENES[j // 6]} seed {j // 3 % 2} λ{LAMBDAS[j % 3]}' for j in sorted(largest))}）"
+              f"を除いた平均（記述）：R2 {np.delete(r2['values'], largest).mean():+.4f} dB、"
+              f"E053の読み {np.delete(own['values'], largest).mean():+.4f} dB"]
+    return lines
+
+
 def block() -> str:
     done = {arm: {k: r for k, r in reports(arm).items() if r is not None} for arm in ARMS}
     lines = ["### 集計（`python -m gsclab.analysis.stack_gm` が自動生成）", "",
@@ -140,6 +167,7 @@ def block() -> str:
               f"| R3：R2 − 元の容器どうし（点ごと） | {gap['mean']:+.4f} ± {gap['se']:.4f} dB（{gap['positive']}/{gap['n']}が正） | — |",
               f"| 参考：GM ＋ stack vs O3（元の容器） | {summary_text(paired(('GM', STACK), ('O3', OWN)))} | "
               f"{bd_text(bd(('GM', STACK), ('O3', OWN)))} |"]
+    lines += decomposition_rows(r2, own)
     lines += ["", "streamごとのバイトの差（stack − 元の容器、18本の平均、KB）：", "",
               "| 系 | " + " | ".join(STREAMS) + " | mask_head | ファイル全体 |", "|---|" + "---|" * (len(STREAMS) + 2)]
     for arm in ARMS:

@@ -61,8 +61,8 @@ def own_slope(run: Path) -> float:
     return ts.slopes(curve)[lambdas.index(this)]
 
 
-def removal_estimates(model, attrs, cameras, seed: int = 0):
-    """(dSSE per anchor over the views (float64), the views' SSE, their sample count)."""
+def removal_estimates(model, attrs, cameras, seed: int = 0, parts: bool = False):
+    """(dSSE per anchor over the views (float64), the views' SSE, their sample count[, dSSE/dg, ||dI/dg||^2])."""
     from scaffold_codec.renderer import prefilter_voxel, render
     pipe, background = SimpleNamespace(debug=False), torch.zeros(3, device="cuda")
     n = model.anchor.shape[0]
@@ -97,7 +97,38 @@ def removal_estimates(model, attrs, cameras, seed: int = 0):
             del image, target, sse, inside
     finally:
         handle.remove()
+    if parts:
+        return second - first, sse_total, samples, first, second
     return second - first, sse_total, samples
+
+
+def group_curvature(model, attrs, cameras, group, eps: float = 0.01) -> float:
+    """||sum over the group of dI/dg||^2 over the views, by a finite difference of the gate (the group's quadratic term
+    with the cross terms between its anchors, which the per-anchor estimate leaves out)."""
+    n = model.anchor.shape[0]
+    from scaffold_codec.renderer import prefilter_voxel, render
+    pipe, background = SimpleNamespace(debug=False), torch.zeros(3, device="cuda")
+    ones = torch.ones(n, device="cuda")
+    moved = ones.clone()
+    moved[group] = 1.0 - eps
+    now = {"gate": ones}
+    handle = model.mlp_opacity.register_forward_hook(
+        lambda module, inputs, output: output * now["gate"][now["visible"]][:, None])
+    total = 0.0
+    try:
+        with torch.no_grad():
+            for camera in cameras:
+                now["visible"] = prefilter_voxel(camera, model, pipe, background, attrs)
+                images = []
+                for gate in (ones, moved):
+                    now["gate"] = gate
+                    images.append(render(camera, model, pipe, background, attrs=attrs,
+                                         visible_mask=now["visible"])["render"].double())
+                inside = ((images[0] > 0.0) & (images[0] < 1.0)).double()
+                total += float((inside * (images[0] - images[1]) / eps).square().sum())
+    finally:
+        handle.remove()
+    return total
 
 
 def anchor_bits(model, elements, ledger: dict) -> tuple[torch.Tensor, float]:
@@ -197,12 +228,158 @@ def probe(run: Path, exact_percents=()) -> dict:
     return report
 
 
+def gated_sse(model, attrs, cameras, gate) -> list[float]:
+    """Per view, the SSE with the anchors' neural opacities times `gate` (0: the anchor left out, as removal does in
+    the renderer: its Gaussians fail the opacity > 0 selection)."""
+    from scaffold_codec.renderer import prefilter_voxel, render
+    pipe, background = SimpleNamespace(debug=False), torch.zeros(3, device="cuda")
+    now = {}
+    handle = model.mlp_opacity.register_forward_hook(
+        lambda module, inputs, output: output * gate[now["visible"]][:, None])
+    values = []
+    try:
+        with torch.no_grad():
+            for camera in cameras:
+                now["visible"] = prefilter_voxel(camera, model, pipe, background, attrs)
+                image = render(camera, model, pipe, background, attrs=attrs, visible_mask=now["visible"])["render"]
+                values.append(float((image.clamp(0.0, 1.0) - camera.original_image.cuda()).square().sum()))
+    finally:
+        handle.remove()
+    return values
+
+
+def clustered(coords: torch.Tensor, group: torch.Tensor, radius: int) -> float:
+    """The share of the group's anchors with another member within `radius` voxels (Chebyshev, on the anchor grid)."""
+    cells = {tuple(c) for c in coords[group].tolist()}
+    span = range(-radius, radius + 1)
+    near = 0
+    for x, y, z in cells:
+        near += any((x + i, y + j, z + k) in cells for i in span for j in span for k in span if (i, j, k) != (0, 0, 0))
+    return near / max(len(cells), 1)
+
+
+def spread(order: torch.Tensor, coords: torch.Tensor, count: int, radius: int) -> torch.Tensor:
+    """The first `count` anchors of the order, skipping any within `radius` voxels (Chebyshev) of one already picked."""
+    taken, picked = set(), []
+    span = range(-radius, radius + 1)
+    points = coords.tolist()
+    for a in order.tolist():
+        x, y, z = points[a]
+        if (x, y, z) in taken:
+            continue
+        picked.append(a)
+        if len(picked) == count:
+            break
+        taken.update((x + i, y + j, z + k) for i in span for j in span for k in span)
+    return torch.tensor(picked, device=order.device)
+
+
+def check(run: Path, singles: int = 12) -> dict:
+    """Diagnosis of the estimate (descriptive; E067's notes): on the same training views, the predicted dSSE against
+    the exact one (the gate set to 0) for groups (the first 0.5% and 1% of the order, the same spread 1, 2 and 4
+    voxels apart, a random 0.5%, the last 0.5%, and the anchors with the smallest contribution ||dI/dg||^2 per bit) and
+    single anchors (from the head of the order, around dSSE = 0, at random); for some groups the quadratic estimate
+    with the cross terms between their anchors (group_curvature); and the training-view SSE of the decoded container
+    with the first 0.5% removed (the probe's exact path) against the gate's."""
+    ensure_cosa_importable()
+    from scaffold_codec.renderer import prefilter_voxel
+    from .. import reco_recode as rr
+    from ..models import cosa_orbit
+    from .step_oracle import attributes, coded_elements, load_cameras
+
+    start = time.time()
+    cfg = cosa_orbit.load_config(str(run / "config.yaml"))
+    model = rr.trained(run, cosa_orbit, cfg)
+    cameras, _, _ = load_cameras(cfg)
+    elements, lps = coded_elements(model)
+    attrs = attributes(model, elements, lps, {s: torch.zeros_like(e["x"]) for s, e in elements.items()})
+    ledger = json.loads((run / "ledger.json").read_text())
+    bits, _ = anchor_bits(model, elements, ledger)
+    dsse, sse, _, first, second = removal_estimates(model, attrs, cameras, parts=True)
+    n = model.anchor.shape[0]
+    order = torch.argsort(dsse / bits)
+    contribution = torch.argsort(second / bits)
+    ones = torch.ones(n, device="cuda")
+    base = gated_sse(model, attrs, cameras, ones)
+    pipe, background = SimpleNamespace(debug=False), torch.zeros(3, device="cuda")
+    with torch.no_grad():
+        visible = torch.stack([prefilter_voxel(c, model, pipe, background, attrs) for c in cameras])
+    generator = torch.Generator(device="cuda").manual_seed(0)
+    report = {"run": str(run.relative_to(ROOT)), "anchors": n, "train_sse": sse, "sum_check": sum(base),
+              "zero_estimates": int((dsse == 0).sum()), "never_visible": int((~visible.any(0)).sum()), "groups": {}}
+    count = round(0.005 * n)
+    coords = model.anchor_coords
+    groups = {"first 0.5%": order[:count], "first 1%": order[:2 * count], "last 0.5%": order[-count:],
+              "random 0.5%": torch.randperm(n, generator=generator, device="cuda")[:count]}
+    groups.update({f"first 0.5%, {r} voxels apart": spread(order, coords, count, r) for r in (1, 2, 4)})
+    groups.update({f"least contribution {p:g}%": contribution[:round(p / 100 * n)] for p in (0.25, 0.5, 1, 2)})
+    with_cross = ("first 0.5%", "random 0.5%", "least contribution 0.5%")
+    for name, group in groups.items():
+        gate = ones.clone()
+        gate[group] = 0.0
+        exact_sse = sum(gated_sse(model, attrs, cameras, gate))
+        report["groups"][name] = {"anchors": int(group.numel()), "predicted": float(dsse[group].sum()),
+                                  "exact": exact_sse - sum(base), "bits": float(bits[group].sum()),
+                                  "near_1": clustered(coords, group, 1), "near_2": clustered(coords, group, 2),
+                                  "last_rank": int(torch.argsort(order)[group].max())}
+        if name in with_cross:
+            report["groups"][name]["predicted_with_cross_terms"] = (
+                -float(first[group].sum()) + group_curvature(model, attrs, cameras, group))
+    crossing = int(torch.searchsorted((dsse / bits)[order].contiguous(), torch.zeros(1, device="cuda", dtype=dsse.dtype)))
+    picks = {"head": order[:singles], "around zero": order[max(crossing - singles // 2, 0):crossing + singles // 2],
+             "random": torch.randperm(n, generator=generator, device="cuda")[:singles]}
+    report["singles"] = {}
+    for name, anchors in picks.items():
+        rows = []
+        for a in anchors.tolist():
+            views = visible[:, a].nonzero()[:, 0].tolist()
+            gate = ones.clone()
+            gate[a] = 0.0
+            after = gated_sse(model, attrs, [cameras[v] for v in views], gate)
+            rows.append({"anchor": a, "views": len(views), "predicted": float(dsse[a]),
+                         "exact": sum(after) - sum(base[v] for v in views), "bits": float(bits[a])})
+        report["singles"][name] = rows
+    del model, elements, attrs
+    torch.cuda.empty_cache()
+    keep = torch.ones(n, dtype=torch.bool, device="cuda")
+    keep[groups["first 0.5%"]] = False
+    for name, kept in (("codec, nothing removed", None), ("codec, first 0.5% removed", keep)):
+        model = rr.trained(run, cosa_orbit, cfg)
+        if kept is not None:
+            keep_anchors(model, kept)
+        data = model.compress()
+        del model
+        decoder = cosa_orbit.CompressedGaussianModel(cfg.model).cuda()
+        decoder.decompress(data)
+        decoder.eval()
+        report["groups"][name] = {"bytes": len(data),
+                                  "sse": sum(gated_sse(decoder, decoder.raw_attrs(), cameras,
+                                                       torch.ones(decoder.anchor.shape[0], device="cuda")))}
+        del decoder
+        torch.cuda.empty_cache()
+    report["seconds"] = round(time.time() - start, 1)
+    return report
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("runs", nargs="+", type=Path)
     parser.add_argument("--exact", type=float, action="append", default=[],
                         help="a percentage of anchors to remove and evaluate exactly (repeat the option)")
+    parser.add_argument("--check", action="store_true",
+                        help="the estimate against exact removals on the same training views (check.json)")
     args = parser.parse_args(argv)
+    if args.check:
+        for run in args.runs:
+            run = run.resolve()
+            report = check(run)
+            out = output_path(run).with_name("check.json")
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(report, indent=1))
+            print(json.dumps({k: v for k, v in report.items() if k != "singles"}, indent=1), flush=True)
+            for name, rows in report["singles"].items():
+                print(name, [(r["views"], round(r["predicted"], 4), round(r["exact"], 4)) for r in rows], flush=True)
+        return
     for run in args.runs:
         run = run.resolve()
         out = output_path(run)
