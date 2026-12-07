@@ -4480,6 +4480,18 @@ def test_anchor_pruning_spread_skips_neighbours_and_clustered_counts_them():
     assert clustered(coords, torch.tensor([2, 3]), 2) == 1.0
 
 
+def test_decoder_learning_chunks_cover_every_anchor_once_in_growing_sizes():
+    """Candidate 22's preliminary probe: a fixed random order cut into first, first, 2 first, 4 first, ... (the last
+    chunk takes the rest); every anchor exactly once; the same seed gives the same order."""
+    import torch
+    from gsclab.probes import decoder_learning as dl
+
+    parts = dl.chunks(1000, first=0.01, seed=0)
+    assert [len(p) for p in parts] == [10, 10, 20, 40, 80, 160, 320, 360]
+    assert torch.equal(torch.cat(parts).sort().values, torch.arange(1000))
+    assert all(torch.equal(a, b) for a, b in zip(parts, dl.chunks(1000, first=0.01, seed=0)))
+
+
 def test_final_eval_job_lists_come_smallest_share_first(monkeypatch):
     """E068's job lists: ascending GPU share, ties in the note's order (a stable sort on the share's column)."""
     from gsclab.analysis import final_eval as fe
