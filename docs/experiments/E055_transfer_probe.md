@@ -121,6 +121,9 @@
   - 次はkitchenのScaffold-GSの学び直し（6 GB）である。GPUの順番で上のE058（9 GB）が先に空きを取るので、それが終わるまで待つことがある。
 - 12-07 08:45、kitchenのScaffold-GSの学び直し（seed 1、15,000回）を、08:42:21に始めた（6.0 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ncq8nvpp)）。
   - E053の部分b（OS・OSD）が08:41に終わり、空いたところに入った。E058のQN4（9.6 GB）と並んで回る。
+- 12-07 09:16、kitchenのScaffold-GSの学び直し（seed 1）が09:12:55に終わった（28.2分、テストのPSNR 30.901 dB、anchor 338,097。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ncq8nvpp)）。
+  - 参考：seed 0のScaffold-GS（`outputs/scaffold15k`）は、30.899 dB、anchor 347,723だった。
+  - そこからのO3（kitchen λ0.002 codecのseed 0）を、09:13:41に始めた（9.0 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4exl5w4z)）。
 
 ## 結論
 
