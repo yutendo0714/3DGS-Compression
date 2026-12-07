@@ -4443,3 +4443,28 @@ def test_anchor_pruning_spread_skips_neighbours_and_clustered_counts_them():
     assert clustered(coords, torch.tensor([0, 1, 4]), 1) == 2 / 3
     assert clustered(coords, torch.tensor([2, 3]), 1) == 0.0
     assert clustered(coords, torch.tensor([2, 3]), 2) == 1.0
+
+
+def test_final_eval_maps_every_point_to_its_runs():
+    """gsclab.analysis.final_eval (E068): the 120 points (10 scenes x 3 lambdas x 2 seeds x O0, O3) map to distinct
+    30,000-iteration runs as the note's table says (playroom's seed 0 from E011 with O0's lambda 0.004 from E001, seed
+    1 from E012 with O0's lambda 0.004 from E011; the six E023 scenes' seed 1 new in E068), to distinct A stages named
+    by arm, lambda and seed, and the O3 + A runs to containers under outputs/E068/E068/."""
+    from gsclab.analysis import final_eval as fe
+    from gsclab.paths import OUTPUTS
+
+    db = ("deep_blending", "playroom")
+    assert fe.source(*db, "O0", "0.004", 0) == OUTPUTS / "E001/deep_blending/playroom/float_lmb0.004"
+    assert fe.source(*db, "O0", "0.004", 1) == OUTPUTS / "E011/deep_blending/playroom/float_lmb0.004_seed1"
+    assert fe.source(*db, "O3", "0.001", 0) == OUTPUTS / "E011/deep_blending/playroom/orbit_lmb0.001_rotsteps"
+    assert fe.source(*db, "O0", "0.016", 0) == OUTPUTS / "E011/deep_blending/playroom/float_lmb0.016"
+    assert fe.source(*db, "O3", "0.001", 1) == OUTPUTS / "E012/deep_blending/playroom/orbit_lmb0.001_rotsteps_seed1"
+    assert fe.source("mipnerf360", "bicycle", "O3", "0.002", 0) == OUTPUTS / "E023/mipnerf360/bicycle/orbit_lmb0.002_rotsteps_seed0"
+    assert fe.source("mipnerf360", "bicycle", "O3", "0.002", 1) == OUTPUTS / "E068/mipnerf360/bicycle/orbit_lmb0.002_rotsteps_seed1"
+    assert fe.source("mipnerf360", "room", "O0", "0.008", 1) == OUTPUTS / "E013/mipnerf360/room/float_lmb0.008_seed1"
+    assert fe.annealed(*db, "O3", "0.001", 0) == OUTPUTS / "E068/deep_blending/playroom/orbit_lmb0.001_rotsteps_seed0_anneal"
+    assert fe.stack_dir(*db, "0.001", 0) == OUTPUTS / "E068/E068/deep_blending/playroom/orbit_lmb0.001_rotsteps_seed0_anneal"
+    points = [(d, s, a, lam, seed) for d, s, lams in fe.scenes() for lam in lams for seed in fe.SEEDS for a in fe.ARMS]
+    assert len(points) == 120
+    assert len({fe.source(*p) for p in points}) == 120 and len({fe.annealed(*p) for p in points}) == 120
+    assert sum(fe.source(*p).parts[-4] == "E068" for p in points) == 36

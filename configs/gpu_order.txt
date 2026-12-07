@@ -56,6 +56,10 @@
 # E058: E053's pre-registration runs part b's arms as soon as their 18 runs are complete, and OSD vs OS after the anneal
 # is a dictionary pair under its branch (a visible gain re-registers that form), wanted before E055's result sets the
 # next forms. It runs one job at a time beside E058's.
+# 2026-12-07 15:06: E068 (the final evaluation on the 10 held-out scenes: the A stage of the 84 existing 30,000-iteration
+# runs, 36 new seed-1 runs and their A stages; about 150 h of training jobs, one at a time) goes after E051 part b and
+# before E046: E066 decided the final method (O3 + A + the training-free container) and kept E051 in its turn of this
+# order; the remaining queues (E046, E048, E042, E038, E043 part b, E044) are not part of the final method.
 e033
 e041
 e045
@@ -74,6 +78,7 @@ e058
 e055
 e051a
 e051b
+e068
 e046a
 e046b
 e048a

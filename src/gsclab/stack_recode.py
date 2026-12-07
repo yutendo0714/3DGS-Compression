@@ -23,6 +23,7 @@ run (group E062) and a line in docs/experiments/runs.jsonl.
     python -m gsclab.stack_recode --head p4 <runs...>      # E063: the head is P4 (per-stream MLPs with grid neighbours)
     python -m gsclab.stack_recode --head p3 <runs...>      # E065: the head is P3(8) (per-stream MLPs on x, hidden 8)
     python -m gsclab.stack_recode --head p3 --exp E066 <runs...>   # E066: E053's O3 and GM A stages, P3(8)
+    python -m gsclab.stack_recode --head p3 --exp E068 <runs...>   # E068: the final evaluation's O3 + A runs
 
 With --head p4 (E063, docs/experiments/E063_reco_predictors.md) the container's head is E063's P4: one MLP per stream
 (hidden 16, GELU; gsclab.reco_recode.train_mlp) on x, its grid neighbours' mean and their standardised count, the
@@ -50,6 +51,7 @@ EXP = "E062"
 EXPS = {"p0": "E062", "p4": "E063", "p3": "E065"}
 MLP_HEADS = {"p4": (True, 16), "p3": (False, 8)}      # (grid neighbours, hidden units): E063's P4, E065's P3(8)
 MASK_FREE = ("feat",)
+P3_EXPS = ("E066", "E068")      # the final container (head P3(8)) on other runs: E066 (E053's A stages), E068 (final evaluation)
 
 
 def output_dir(run: Path, exp: str = EXP) -> Path:
@@ -356,12 +358,12 @@ def main(argv=None):
     parser.add_argument("--no-wandb", action="store_true")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--head", choices=tuple(EXPS), default="p0", help="p0: E062's container; p4: E063's; p3: E065's")
-    parser.add_argument("--exp", choices=(*EXPS.values(), "E066"), default=None,
-                        help="the experiment (outputs/<exp>/, the W&B group); default: the head's (E066: --head p3)")
+    parser.add_argument("--exp", choices=(*EXPS.values(), *P3_EXPS), default=None,
+                        help="the experiment (outputs/<exp>/, the W&B group); default: the head's (E066, E068: --head p3)")
     args = parser.parse_args(argv)
     ensure_cosa_importable()
     exp = args.exp or EXPS[args.head]
-    assert exp == EXPS[args.head] or (exp == "E066" and args.head == "p3"), f"{exp} with --head {args.head}"
+    assert exp == EXPS[args.head] or (exp in P3_EXPS and args.head == "p3"), f"{exp} with --head {args.head}"
     for run in args.runs:
         run = run.resolve()
         out = output_dir(run, exp)
