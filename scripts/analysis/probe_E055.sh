@@ -3,6 +3,9 @@
 # as a probe beside the queues (gsclab.gpuroom checked for 1.5 GB, gsclab.capped with 4 threads). In tmux so that it
 # outlives the working session. Resumable: each target's report keeps the settings already done.
 #   scripts/train/tmux_run.sh e055p scripts/analysis/probe_E055.sh S1 S3
+# GS, PS, FE again with heads started at B0 (the note's 12-06 entry; descriptive; own reports in
+# outputs/E055/probe_zero_bias/), the flag after the settings:
+#   scripts/train/tmux_run.sh e055z scripts/analysis/probe_E055.sh S1 S2 S3 S4 --zero-bias
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 ROOT=$(pwd)
