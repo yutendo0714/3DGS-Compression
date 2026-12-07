@@ -1,3 +1,6 @@
 [submodule "third_party/COSA-GS"]
 	path = third_party/COSA-GS
 	url = https://github.com/pengpeng-yu/COSA-GS.git
+[submodule "third_party/FCGS"]
+	path = third_party/FCGS
+	url = https://github.com/YihangChen-ee/FCGS.git

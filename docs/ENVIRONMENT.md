@@ -40,6 +40,15 @@ eval "$(pyenv init - bash)"
   - 検証：6形状（tensor-op/SIMT両経路、222k行を含む）でCPUのint64行列積と完全一致。
 - 再現：`bash scripts/setup/01_build_extensions.sh`（最後にsubmoduleがcleanであることを確認）。
 
+## FCGS と拡張モジュール（2026-12-07、テーマの共有の座標を持つcodec）
+
+- `third_party/FCGS`：git submodule、commit **`31e59a4`**（[FCGS](https://github.com/YihangChen-ee/FCGS)、ICLR 2025、Apache-2.0 ＋ 商用禁止）。追跡ファイルは変更しない。5つのλの重みは、リポジトリの`checkpoints/`にある。
+- 要る拡張：`gridencoder`・`gridcreater`・`freqencoder`（torch-ngp系のCUDA拡張）と、CUDAの算術符号器`arithmetic`。`diff-gaussian-rasterization`・`simple-knn`は、COSAのビルドを使う。
+  - PyTorch 2はC++17が要るので、`-std=c++14`を`-std=c++17`にする：[patches/fcgs/0001-extensions-cxx17-for-torch2.patch](../patches/fcgs/0001-extensions-cxx17-for-torch2.patch)。ソースを`build/fcgs/`へ複製してパッチし、そこから`.venv`へ入れる。
+  - 手順：`bash scripts/setup/03_build_fcgs_extensions.sh`。
+  - **未ビルド**（12-07 17:4x）：このビルドは、Claude Codeの自動モードの判定で拒否された。ユーザーの判断を待っている。
+- G-PCC（`tmc3`）はビルドしない。テーマの比べでは、位置はどの系でも同じに符号化するので、属性のビットの比べには要らない。
+
 ## データ
 
 `bash scripts/setup/02_link_datasets.sh` → `data/`（gitignore）に`/datasets`へのsymlink。詳細は[DATASETS.md](DATASETS.md)。

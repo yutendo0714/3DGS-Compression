@@ -1,0 +1,55 @@
+diff -ru a/freqencoder/setup.py b/freqencoder/setup.py
+--- a/freqencoder/setup.py	2026-12-07 17:41:43.926040684 +0000
++++ b/freqencoder/setup.py	2026-12-07 17:41:43.934100244 +0000
+@@ -5,13 +5,13 @@
+ _src_path = os.path.dirname(os.path.abspath(__file__))
+ 
+ nvcc_flags = [
+-    '-O3', '-std=c++14',
++    '-O3', '-std=c++17',
+     '-U__CUDA_NO_HALF_OPERATORS__', '-U__CUDA_NO_HALF_CONVERSIONS__', '-U__CUDA_NO_HALF2_OPERATORS__',
+     '-use_fast_math'
+ ]
+ 
+ if os.name == "posix":
+-    c_flags = ['-O3', '-std=c++14']
++    c_flags = ['-O3', '-std=c++17']
+ elif os.name == "nt":
+     c_flags = ['/O2', '/std:c++17']
+ 
+diff -ru a/gridcreater/setup.py b/gridcreater/setup.py
+--- a/gridcreater/setup.py	2026-12-07 17:41:43.905891786 +0000
++++ b/gridcreater/setup.py	2026-12-07 17:41:43.917981125 +0000
+@@ -5,12 +5,12 @@
+ _src_path = os.path.dirname(os.path.abspath(__file__))
+ 
+ nvcc_flags = [
+-    '-O3', '-std=c++14',
++    '-O3', '-std=c++17',
+     '-U__CUDA_NO_HALF_OPERATORS__', '-U__CUDA_NO_HALF_CONVERSIONS__', '-U__CUDA_NO_HALF2_OPERATORS__',
+ ]
+ 
+ if os.name == "posix":
+-    c_flags = ['-O3', '-std=c++14']
++    c_flags = ['-O3', '-std=c++17']
+ elif os.name == "nt":
+     c_flags = ['/O2', '/std:c++17']
+ 
+diff -ru a/gridencoder/setup.py b/gridencoder/setup.py
+--- a/gridencoder/setup.py	2026-12-07 17:41:43.873653551 +0000
++++ b/gridencoder/setup.py	2026-12-07 17:41:43.881713110 +0000
+@@ -5,12 +5,12 @@
+ _src_path = os.path.dirname(os.path.abspath(__file__))
+ 
+ nvcc_flags = [
+-    '-O3', '-std=c++14',
++    '-O3', '-std=c++17',
+     '-U__CUDA_NO_HALF_OPERATORS__', '-U__CUDA_NO_HALF_CONVERSIONS__', '-U__CUDA_NO_HALF2_OPERATORS__',
+ ]
+ 
+ if os.name == "posix":
+-    c_flags = ['-O3', '-std=c++14']
++    c_flags = ['-O3', '-std=c++17']
+ elif os.name == "nt":
+     c_flags = ['/O2', '/std:c++17']
+ 
