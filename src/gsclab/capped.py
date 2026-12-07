@@ -5,6 +5,8 @@
 The fraction is of the whole card. An oversubscribed GPU under WSL2 spills into shared memory instead of raising
 an out-of-memory error and slows every job about 20 times, so probes beside training take a cap that keeps the
 card's total below about 22 GB; a probe that needs more fails here with an out-of-memory error instead.
+The module's main() return value is not the exit status (main() is called and the process ends normally): a module
+that must report failure to a shell script raises SystemExit (gsclab.reco_recode --trial, 2026-12-07).
 """
 import argparse
 import atexit

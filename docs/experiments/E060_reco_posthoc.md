@@ -1,6 +1,6 @@
 # E060：ReCo-P — 学習の後に符号器が合わせる、anchorごとの量子化のステップ（学習しない。O3の開発用の18本、E059と同じ）
 
-- 作成：2026-12-07 02:54（目的・仮説・判定基準は結果を見る前に固定） / 状態：事前登録
+- 作成：2026-12-07 02:54（目的・仮説・判定基準は結果を見る前に固定） / 状態：完了（H60成立、12-07 03:36）
 - 位置付け：
   - ReCo（3案の1つ）のステップの方向の、次の形である。
   - [E032](E032_reco_regions.md)（ReCo-S2。学習で領域コードを学ぶ形、11-22に事前登録）は、21本のうち2本で止めたままである。対象の7シーンのうち4つを最終の評価にとっておくと決めたので、このままでは回せない（[計画](../RESEARCH_PLAN.md)の12-06 04:01の追記）。
@@ -119,17 +119,66 @@
       - 台帳の成分の合計は、容器のサイズと一致した。
     - GPUのピークは4.30 GB（上限4.48 GB）。anchorの多いrunでは足りなくなるかもしれない。落ちたら、そのrunから上限を上げて回し直す。
 
-## 結論
+- 12-07 03:14〜03:33、本番の18本。
+  - 03:13〜03:15の1回目は、1本目（counter λ0.002 seed 1）が通った後、2本目（kitchen λ0.002 seed 1）が参照の評価のLPIPSで、GPUのメモリが足りず止まった（4.48 GBの上限に対し4.35 GB）。
+  - 評価を、COSAの`evaluate_views`と同じ演算の2段に分けた（e646d07）。1段目で描画してPSNR・SSIMを測り、8ビットの描画をCPUに残す。2段目で、モデルを消してからLPIPSを測る。確認に使うテンソルもCPUに移した。
+  - 03:18に入れ直し、残りの17本が03:33に終わった。GPUのピークは4.24 GB。LPIPSの前のGPUの使用は0.14 GB。
+
+## 結論（2026-12-07 03:36）
+
+- **判定：H60成立**（事前の規則）。18本すべてで、復号の確認が通った。
+  - 同じサイズでの差：18点で+0.0186 ± 0.0039 dB（15/18が正、drop-oneの最小 +0.0163）。seed 1の9点で+0.0200 ± 0.0066 dB（drop-oneの最小 +0.0153）。
+  - 平均の曲線のBD-rate：PSNR −1.81%、SSIM −0.74%、LPIPS −0.04%。BD-PSNRは+0.0217 dB。
+  - サイズの差は+0.007〜+0.045%（headの424 Bと、βを解いたときの端数）で、差はほとんど画質の側に出る。
+  - 1本ごとの数とW&Bのrunは、下の自動の表にある。
+- ReCo（3案の1つ）のステップの方向で、事前の基準を満たした最初の形である。学習しないので、得は同じ学習済みのモデルの上での決まった値である。
+- 記述：
+  - 平均の差は、シーンごとにcounter +0.010、kitchen +0.021、bonsai +0.026 dB。λごとに0.0006で+0.018、0.002で+0.025、0.008で+0.014 dB。seed 0は+0.018、seed 1は+0.020 dB。
+  - 負の3点は、どれも小さい（counter λ0.008 seed 1 −0.0053、bonsai λ0.008 seed 1 −0.0020、bonsai λ0.002 seed 0 −0.0011 dB）。同じシーン・λでも、seedで大きく違う（bonsai λ0.002：seed 0は−0.0011、seed 1は+0.0580 dB）。
+  - 同じビットでの差（容器を作らない計算）は、18本すべてで容器の評価と同じ値だった（食い違いの最大0.0000 dB）。
+  - 理想w(0.5)は平均+0.0422 dBで、headはその約45%を取った。
+    - 2本では、headが理想を上回った。理想は、訓練視点の感度にα = 0.5の規則を当てたもので、テスト視点での上限ではない。
+  - 同じseed 0の9本で、E029の予測の形（streamごとの水準を合わせ直した形）は平均+0.0195 dB、ReCo-Pは+0.0176 dBだった。
+  - 予測のR²（交差）の平均は、offset 0.31、Gaussのスケール 0.29、特徴 0.47。ℓの広がり（要素で重みをつけた標準偏差）は、0.21・0.18・0.26。
+  - streamごとのバイトの変化の平均は、offset −8.3 KB、Gaussのスケール −4.8 KB、特徴 +13.2 KB。βが共通なので、anchorの間だけでなく、streamの間でもビットが動いた。
+  - SSIMは、18本すべてで上がった（平均+0.00017）。LPIPSの差の平均は−0.00008で、BD-rateは0をわずかに下回った（−0.04%）。
+- 実装の記録：
+  - 評価は、試運転の後に、メモリのため、COSAの`evaluate_views`の演算を2段に分けたものにした。
+    - 同じ参照（counter λ0.002 seed 0）で、`evaluate_views`の値（試運転）とbit単位で同じだった。
+    - counter λ0.002 seed 1の1本だけは、前の形（`evaluate_views`）で測った。その参照の値は、`results.json`と同じである。
+  - 感度の計算（描画の逆伝播の足し合わせ）は、回すたびにわずかに変わる。同じrunの試運転と本番で、ReCo-Pは3 B、PSNR +0.00005 dB違った。判定には効かない大きさである。
+- その後の分岐（事前に固定）：ReCo-Pを、O3を土台にする系の、学習を変えない符号化の部品に加える。次に：
+  - E056・E057・E059と重ねたときに、得が足し合わさるかを記述で測る（E059のoffsetの補正と、offsetのステップは関わる）。
+  - ReCoの次の形を、別のノートで決める。候補は、予測器を豊かにする形（小さなMLP、近傍の量。理想との差は約+0.023 dB）と、ステップに合わせて学習を続ける形（Aの段の中で）である。
 
 ## 結果
 
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.reco_posthoc` が自動生成）
 
-runの数：0/18
+runの数：18/18
 
 | シーン | λ | seed | 元のO3：PSNR / B | ReCo-P：PSNR / B（サイズの差） | PSNRの差 | 同じビットでの差：head / 理想w(0.5) | R²（特徴、交差） | ℓの広がり（offset / Gaussのスケール / 特徴） | 確認 | W&B |
 |---|---|---|---|---|---|---|---|---|---|---|
+| counter | 0.0006 | 0 | 29.834 / 5,579,654 | 29.836 / 5,580,085（+0.008%） | +0.0023 | +0.0023 / +0.0185 | 0.432 | 0.22 / 0.18 / 0.25 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9hbrbhz6) |
+| counter | 0.002 | 0 | 29.412 / 3,110,340 | 29.430 / 3,110,768（+0.014%） | +0.0181 | +0.0181 / +0.0421 | 0.410 | 0.16 / 0.14 / 0.23 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/koesnm07) |
+| counter | 0.008 | 0 | 27.766 / 1,091,745 | 27.783 / 1,092,162（+0.038%） | +0.0161 | +0.0161 / +0.0376 | 0.463 | 0.15 / 0.14 / 0.25 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3a1slfrm) |
+| kitchen | 0.0006 | 0 | 31.788 / 5,984,952 | 31.803 / 5,985,375（+0.007%） | +0.0152 | +0.0152 / +0.0390 | 0.397 | 0.22 / 0.20 / 0.21 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/r1y2ogh9) |
+| kitchen | 0.002 | 0 | 31.180 / 2,954,930 | 31.202 / 2,955,352（+0.014%） | +0.0220 | +0.0220 / +0.0579 | 0.404 | 0.19 / 0.17 / 0.20 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/xf109khb) |
+| kitchen | 0.008 | 0 | 29.370 / 978,273 | 29.387 / 978,695（+0.043%） | +0.0171 | +0.0171 / +0.0464 | 0.357 | 0.20 / 0.17 / 0.19 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/y687egon) |
+| bonsai | 0.0006 | 0 | 33.015 / 4,874,998 | 33.039 / 4,875,393（+0.008%） | +0.0236 | +0.0236 / +0.0587 | 0.537 | 0.27 / 0.21 / 0.32 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/q2v0nz4i) |
+| bonsai | 0.002 | 0 | 32.349 / 2,509,076 | 32.348 / 2,509,485（+0.016%） | -0.0011 | -0.0011 / +0.0299 | 0.511 | 0.23 / 0.18 / 0.30 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0jhka6a9) |
+| bonsai | 0.008 | 0 | 30.413 / 950,289 | 30.458 / 950,710（+0.044%） | +0.0449 | +0.0449 / +0.0951 | 0.559 | 0.20 / 0.16 / 0.32 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/socj587z) |
+| counter | 0.0006 | 1 | 29.859 / 5,577,109 | 29.872 / 5,577,521（+0.007%） | +0.0137 | +0.0137 / +0.0225 | 0.453 | 0.22 / 0.19 / 0.26 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ujdb1qxf) |
+| counter | 0.002 | 1 | 29.484 / 3,081,429 | 29.498 / 3,081,864（+0.014%） | +0.0145 | +0.0145 / +0.0173 | 0.454 | 0.17 / 0.15 / 0.24 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rnx0achq) |
+| counter | 0.008 | 1 | 28.362 / 1,076,326 | 28.357 / 1,076,746（+0.039%） | -0.0053 | -0.0053 / +0.0390 | 0.476 | 0.14 / 0.14 / 0.26 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/u5f3a79l) |
+| kitchen | 0.0006 | 1 | 31.647 / 5,992,730 | 31.666 / 5,993,159（+0.007%） | +0.0199 | +0.0199 / +0.0523 | 0.409 | 0.22 / 0.21 / 0.22 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/84lgrphs) |
+| kitchen | 0.002 | 1 | 31.029 / 2,954,937 | 31.066 / 2,955,343（+0.014%） | +0.0372 | +0.0372 / +0.0277 | 0.443 | 0.19 / 0.18 / 0.21 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ywm37tt5) |
+| kitchen | 0.008 | 1 | 29.420 / 958,150 | 29.433 / 958,578（+0.045%） | +0.0137 | +0.0137 / +0.0685 | 0.464 | 0.22 / 0.19 / 0.22 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/648mkvh8) |
+| bonsai | 0.0006 | 1 | 33.034 / 4,872,981 | 33.067 / 4,873,376（+0.008%） | +0.0329 | +0.0329 / +0.0360 | 0.599 | 0.29 / 0.23 / 0.34 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/jy1fh1h8) |
+| bonsai | 0.002 | 1 | 32.303 / 2,512,366 | 32.361 / 2,512,766（+0.016%） | +0.0580 | +0.0580 / +0.0414 | 0.588 | 0.22 / 0.18 / 0.32 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qad497te) |
+| bonsai | 0.008 | 1 | 30.539 / 957,644 | 30.537 / 958,057（+0.043%） | -0.0020 | -0.0020 / +0.0289 | 0.547 | 0.19 / 0.15 / 0.31 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1hsyxtg8) |
 
-- H60：18本が揃ってから判定する。
+- **H60：成立**（同じサイズでの差：18点 +0.0186 ± 0.0039 dB（15/18が正、drop-oneの最小 +0.0163）、seed 1の9点 +0.0200 ± 0.0066 dB（drop-oneの最小 +0.0153）。平均の曲線のBD-rate：PSNR -1.81%、SSIM -0.74%、LPIPS -0.04%。BD-PSNR +0.0217 dB。基準：PSNRのBD-rate ≤ -0.5%、SSIM・LPIPS ≤ 0、雑音を見る条件、全runの確認）
+- 記述（18本）：同じビットでのPSNRの差の平均は、headの形 +0.0189 dB、理想w(0.5) +0.0422 dB。容器の評価との食い違いの最大 0.0000 dB。SSIMの差の平均 +0.00017、LPIPSの差の平均 -0.00008。R²（交差）の平均：offset 0.305、gaussian_scaling 0.287、feat 0.472
 <!-- results:end -->
