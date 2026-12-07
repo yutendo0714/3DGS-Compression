@@ -83,7 +83,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.qnet` が自動生成。比べる相手はE053のO3 ＋ A）
 
-runの数：QN8 18/18、QN4 1/18
+runの数：QN8 18/18、QN4 6/18
 
 #### QN8（8ビット）
 
@@ -116,8 +116,13 @@ runの数：QN8 18/18、QN4 1/18
 | シーン | λ | seed | O3 ＋ A：PSNR / MB | この系：PSNR / MB | PSNRの差 | サイズの差 | ネットワーク（KB） | 同じサイズでの差 dB | W&B |
 |---|---|---|---|---|---|---|---|---|---|
 | counter | 0.002 | 0 | 29.804 / 3.158 | 28.004 / 3.211 | -1.800 | +1.68% | 53.3 → 16.2 | -1.817 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/g4iqycic) |
+| counter | 0.002 | 1 | 29.797 / 3.139 | 28.229 / 3.264 | -1.568 | +3.99% | 53.3 → 16.2 | -1.605 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pdbd653l) |
+| kitchen | 0.002 | 0 | 31.544 / 3.011 | 30.173 / 3.333 | -1.372 | +10.71% | 53.3 → 16.2 | -1.505 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ahbbhf2g) |
+| kitchen | 0.002 | 1 | 31.495 / 3.002 | 30.257 / 3.272 | -1.239 | +9.00% | 53.3 → 16.2 | -1.347 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/evojzhx8) |
+| bonsai | 0.002 | 0 | 32.938 / 2.559 | 31.003 / 2.845 | -1.935 | +11.20% | 53.3 → 16.2 | -2.110 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3sxvfu8f) |
+| bonsai | 0.002 | 1 | 32.950 / 2.555 | 31.076 / 2.810 | -1.874 | +9.97% | 53.3 → 16.2 | -2.026 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wpx3farj) |
 
-- streamの差の平均（entropy_model / render_mlp / feat / offset / gaussian_scaling / position_scaling / anchor_latent / offset_mask / geom、KB）：-27.1 / -10.0 / +99.4 / -10.7 / +6.8 / +4.3 / -9.7 / +0.0 / +0.0
+- streamの差の平均（entropy_model / render_mlp / feat / offset / gaussian_scaling / position_scaling / anchor_latent / offset_mask / geom、KB）：-27.1 / -10.0 / +258.6 / -0.8 / +25.7 / +8.1 / -35.7 / +0.0 / +0.0
 - H58-4：18本が揃ってから判定する。
 
 <!-- results:end -->
