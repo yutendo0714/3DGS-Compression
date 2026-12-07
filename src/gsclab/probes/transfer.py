@@ -20,8 +20,12 @@ Heads:
 Bits: the mask's ideal length (-log2), the others the rANS coder's cost (E034's element_bits); % of the file.
 A transferred head is also reported with a calibration refitted on the target (mask: one bias per slot; the others:
 one mean shift and one scale-index shift), whose bytes would be sent.
+--zero-bias (descriptive, after the 12-06 finding): GS, PS, FE again, with heads started at B0 (E034's Head zeroes
+only its output weights, so it starts at B0 plus its output bias) and with E034's start once more (the steps kept,
+and a check against the first computation); the reports go to outputs/E055/probe_zero_bias/.
 
     python -m gsclab.capped --gpu-fraction 0.06 --threads 4 gsclab.probes.transfer --settings S1 S3
+    python -m gsclab.capped --gpu-fraction 0.06 --threads 4 gsclab.probes.transfer --zero-bias --settings S1 S2 S3 S4
 """
 import argparse
 import json
@@ -65,8 +69,10 @@ def dl3dv_run(scene: str) -> Path:
     return OUTPUTS / EXP / "dl3dv" / scene / "orbit_lmb0.002_rotsteps_seed0"
 
 
-def report_path(run: Path) -> Path:
-    return OUTPUTS / EXP / "probe" / (run.relative_to(OUTPUTS).as_posix().replace("/", "__") + ".json")
+def report_path(run: Path, zero_bias: bool = False) -> Path:
+    """The target's report; --zero-bias keeps its own (no write races with the first probe)."""
+    folder = "probe_zero_bias" if zero_bias else "probe"
+    return OUTPUTS / EXP / folder / (run.relative_to(OUTPUTS).as_posix().replace("/", "__") + ".json")
 
 
 # ---------------------------------------------------------------- what a run's decoder has
@@ -205,13 +211,18 @@ def slot_bias(logits: torch.Tensor, m: torch.Tensor) -> torch.Tensor:
 
 # ---------------------------------------------------------------- B0-correction heads (E034's, fitted on pools)
 
-def fit_correction(x: torch.Tensor, stream: dict, steps=STREAM_STEPS, seed=0):
+def fit_correction(x: torch.Tensor, stream: dict, steps=STREAM_STEPS, seed=0, zero_bias=False, kept=None):
     """E034's correction head (mean = B0 + d_mean, index = B0 + d_index) fitted on all rows of `x` (a tenth held out
-    for early stopping on the coder's bits); returns the head and the inputs' standardisation."""
+    for early stopping on the coder's bits); returns the head and the inputs' standardisation.
+    E034's Head zeroes only its output layer's weights, so it starts at B0 plus its output bias (PyTorch's default,
+    U(+-1/8) here), not at B0 (found 12-06). zero_bias also zeroes that bias, so that the head starts at B0; the other
+    initial weights and the batches are the same. `kept` (a list) gets the step of the head kept (0: the start)."""
     torch.manual_seed(seed)
     target, coded, mean0, index0 = (stream[k].cuda() for k in ("target", "coded", "mean0", "index0"))
     x = x.cuda()
     head = Head(x.shape[1], target.shape[1], 64, 2, None).cuda()
+    if zero_bias:
+        nn.init.zeros_(head.out.bias)
     optimiser = torch.optim.Adam(head.parameters(), lr=LR)
     schedule = torch.optim.lr_scheduler.OneCycleLR(optimiser, max_lr=LR, total_steps=steps)
     generator = torch.Generator(device="cuda").manual_seed(seed)
@@ -227,7 +238,7 @@ def fit_correction(x: torch.Tensor, stream: dict, steps=STREAM_STEPS, seed=0):
             total += b[coded[chunk]].double().sum().item()
         return total
 
-    best, state = bits(held), {k: v.clone() for k, v in head.state_dict().items()}
+    best, state, best_step = bits(held), {k: v.clone() for k, v in head.state_dict().items()}, 0
     for step in range(1, steps + 1):
         batch = fit[torch.randint(len(fit), (BATCH,), device="cuda", generator=generator)]
         d_mean, d_index = head(x[batch])
@@ -240,8 +251,10 @@ def fit_correction(x: torch.Tensor, stream: dict, steps=STREAM_STEPS, seed=0):
         if step % CHECK == 0 or step == steps:
             held_bits = bits(held)
             if held_bits < best:
-                best, state = held_bits, {k: v.clone() for k, v in head.state_dict().items()}
+                best, state, best_step = held_bits, {k: v.clone() for k, v in head.state_dict().items()}, step
     head.load_state_dict(state)
+    if kept is not None:
+        kept.append(best_step)
     return head.eval()
 
 
@@ -331,6 +344,45 @@ def as_percent(bits: dict, file_bits: float) -> dict:
     return {k: round(100.0 * v / file_bits, 4) for k, v in bits.items()}
 
 
+# ---------------------------------------------------------------- GS, PS, FE again: heads started at B0 (12-06)
+
+STARTS = {"b0": True, "e034": False}       # zero_bias: started at B0 / E034's start (B0 plus the output bias) again
+
+
+def corrections_self(rep: dict) -> dict:
+    """SELF (2-fold) of GS, PS, FE for both starts, in % of the file, and the steps kept (two folds per head)."""
+    out, fold = {}, rep["fold"]
+    for start, zero_bias in STARTS.items():
+        bits, steps = {}, {}
+        for key, name in STREAM_KEYS.items():
+            stream, kept = rep["streams"][name], []
+            bits[key] = sum(correction_bits(fit_correction(rep[key][f], {k: v[f] for k, v in stream.items()
+                                                                         if torch.is_tensor(v)},
+                                                           zero_bias=zero_bias, kept=kept), rep[key], stream, rows=~f)
+                            for f in (fold, ~fold))
+            steps[key] = kept
+        out[start], out[start + "_steps"] = as_percent(bits, rep["file_bits"]), steps
+    return out
+
+
+def corrections_moved(rep: dict, sources: list[dict]) -> dict:
+    """GS, PS, FE heads fitted on `sources` (pooled) for both starts, applied unchanged and with the refitted
+    calibration (as transfer_bits), in % of the file, and the step kept."""
+    out = {}
+    for start, zero_bias in STARTS.items():
+        bits, steps = {}, {}
+        for key, name in STREAM_KEYS.items():
+            x, stream = pool(sources, key)
+            kept = []
+            head = fit_correction(x, stream, zero_bias=zero_bias, kept=kept)
+            bits[key] = correction_bits(head, rep[key], rep["streams"][name])
+            bits[key + "_calibrated"] = correction_bits(head, rep[key], rep["streams"][name],
+                                                        best_shift(head, rep[key], rep["streams"][name]))
+            steps[key] = kept
+        out[start], out[start + "_steps"] = as_percent(bits, rep["file_bits"]), steps
+    return out
+
+
 # ---------------------------------------------------------------- settings
 
 def settings(names) -> list[tuple[str, Path, list[Path]]]:
@@ -371,6 +423,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--settings", nargs="+", default=["S1", "S3"], choices=["S1", "S2", "S3", "S4"])
     parser.add_argument("--only", default="", help="targets whose path contains this text (a check)")
+    parser.add_argument("--zero-bias", action="store_true",
+                        help="GS, PS, FE only, again, with heads started at B0 and with E034's start (its steps kept "
+                             "and a check against the first computation), in outputs/E055/probe_zero_bias/")
     args = parser.parse_args(argv)
     full: dict[Path, dict] = {}
     small: dict[tuple, dict] = {}
@@ -390,8 +445,22 @@ def main(argv=None):
     for name, target, sources in settings(args.settings):
         if args.only and args.only not in str(target):
             continue
-        path = report_path(target)
+        path = report_path(target, args.zero_bias)
         report = json.loads(path.read_text()) if path.exists() else {"run": str(target.relative_to(OUTPUTS))}
+        if args.zero_bias:
+            if name in report:
+                continue
+            t0 = time.time()
+            if "self" not in report:
+                report["self"] = corrections_self(target_rep(target))
+            count = max(POOL_MIN, POOL_ROWS // len(sources))
+            source_reps = [source_rep(s, count) for s in sources]
+            report[name] = {"sources": [str(s.relative_to(OUTPUTS)) for s in sources],
+                            **corrections_moved(target_rep(target), source_reps)}
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(report, indent=1))
+            print(f"[transfer] zero bias {name} {target.relative_to(OUTPUTS)}: {time.time() - t0:.0f} s", flush=True)
+            continue
         if name in report:
             continue
         t0 = time.time()

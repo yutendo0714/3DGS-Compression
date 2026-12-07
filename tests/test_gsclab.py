@@ -3707,6 +3707,41 @@ def test_transfer_probe_readings_follow_the_note_s_rules(tmp_path):
     assert "(ii) 中身の違い（S2が小さく、S3・S4が大きい）：成り立つ" in text and "R3：S4のMSの形" in text
 
 
+def test_transfer_probe_zero_bias_table_keeps_its_starts_apart(tmp_path):
+    """E055's GS/PS/FE again (--zero-bias): rho per start against the first report's B0, the share of heads kept at
+    step 0, and the check against the first computation."""
+    from gsclab.analysis import transfer_probe as tp
+
+    main, again = tmp_path / "probe", tmp_path / "probe_zero_bias"
+    main.mkdir(), again.mkdir()
+    for scene in tp.SCENES:
+        for seed, exp in ((0, "E023"), (1, "E039")):
+            run = f"{exp}/mipnerf360/{scene}/orbit_lmb0.002_rotsteps_seed{seed}"
+            first = {h: v for h in ("gs", "ps", "fe") for v in [3.0]}
+            report = {"run": run, "ledger_mask": 2.0,
+                      "self": {"ms": 1.5, "me": 1.6, "mc": 1.4, **first, **{h + "_b0": 3.2 for h in first}},
+                      "S1": {"sources": [], **{k: x for h in first for k, x in ((h, 3.3), (h + "_calibrated", 3.25))}}}
+            (main / (run.replace("/", "__") + ".json")).write_text(json.dumps(report))
+            zb = {"run": run,
+                  "self": {"b0": {h: 3.0 for h in first}, "b0_steps": {h: [100, 0] for h in first},
+                           "e034": {h: 3.0 for h in first}, "e034_steps": {h: [0, 0] for h in first}},
+                  "S1": {"sources": [], "b0": {k: x for h in first for k, x in ((h, 3.12), (h + "_calibrated", 3.1))},
+                         "b0_steps": {h: [200] for h in first},
+                         "e034": {k: x for h in first for k, x in ((h, 3.3), (h + "_calibrated", 3.25 + 1e-4))},
+                         "e034_steps": {h: [0] for h in first}}}
+            (again / (run.replace("/", "__") + ".json")).write_text(json.dumps(zb))
+    rs, zb = tp.reports(main), tp.zero_bias_reports(again)
+    s = tp.zero_bias_summary(rs, zb, "S1", "gs", tp.MAIN_LAMBDA)
+    assert s["n"] == 6 and s["reference"] == pytest.approx(3.2)
+    assert s["b0"]["rho"] == pytest.approx(0.5) and s["e034"]["rho"] == pytest.approx(-0.25 - 5e-4)
+    assert s["b0"]["start_kept"] == 0.0 and s["e034"]["start_kept"] == 1.0
+    assert tp.zero_bias_summary(rs, zb, "self", "fe", None)["b0"]["start_kept"] == 0.5
+    assert tp.zero_bias_check(rs, zb) == pytest.approx(1e-4)
+    text = tp.block(rs, zb)
+    assert "| S1 codecのseed違い | GS Gaussのスケール | 0.002 | 6 | 3.200 | 3.000 / 3.000 | 3.120 / 3.300 " in text
+    assert "最大でファイルの0.0001%" in text
+
+
 def test_mask_coder_round_trip_and_its_bytes_follow_the_ideal_length():
     """gsclab.maskcoder: every head form decodes the mask it coded; its rANS bytes are the ideal length (+ a little);
     fp16 parameters pack and unpack; the autoregression sees only earlier slots."""

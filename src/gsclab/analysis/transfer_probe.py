@@ -194,7 +194,99 @@ def readings_lines(rs: list[dict]) -> list[str]:
     return lines
 
 
-def block(rs: list[dict]) -> str:
+# ---------------------------------------------------------------- GS, PS, FE again with heads started at B0 (12-06)
+
+ZERO_BIAS = OUTPUTS / "E055" / "probe_zero_bias"
+STARTS = ("b0", "e034")
+STREAMS = ("gs", "ps", "fe")
+
+
+def zero_bias_reports(folder: Path = ZERO_BIAS) -> dict[str, dict]:
+    """gsclab.probes.transfer --zero-bias's reports by run."""
+    out = {}
+    for path in sorted(folder.glob("*.json")):
+        r = json.loads(path.read_text())
+        out[r["run"]] = r
+    return out
+
+
+def zero_bias_summary(rs: list[dict], zb: dict, setting: str, head: str, lam: str | None) -> dict | None:
+    """Means over the targets with both reports: B0, and per start SELF, transferred (as is / calibrated), rho
+    (calibrated) and the share of kept heads that are the start itself (step 0)."""
+    ts = [r for r in rs if (lam is None or r["lam"] == lam) and r["run"] in zb and "self" in zb[r["run"]]
+          and (setting == "self" or setting in zb[r["run"]])]
+    if not ts:
+        return None
+    mean = lambda f: sum(f(r) for r in ts) / len(ts)
+    reference = mean(lambda r: r["self"][head + "_b0"])
+    out = {"n": len(ts), "reference": reference}
+    for start in STARTS:
+        own = mean(lambda r: zb[r["run"]]["self"][start][head])
+        part = {"self": own}
+        if setting == "self":
+            steps = [s for r in ts for s in zb[r["run"]]["self"][start + "_steps"][head]]
+        else:
+            part["moved"] = mean(lambda r: zb[r["run"]][setting][start][head])
+            part["calibrated"] = mean(lambda r: zb[r["run"]][setting][start][head + "_calibrated"])
+            saving = reference - own
+            part["rho"] = (reference - part["calibrated"]) / saving if saving > 0 else float("nan")
+            steps = [s for r in ts for s in zb[r["run"]][setting][start + "_steps"][head]]
+        part["start_kept"] = sum(s == 0 for s in steps) / len(steps)
+        out[start] = part
+    return out
+
+
+def zero_bias_check(rs: list[dict], zb: dict) -> float | None:
+    """The largest |E034's start computed again - the first computation| over every number both have (% of the file)."""
+    diffs = []
+    for r in rs:
+        again = zb.get(r["run"])
+        if not again or "self" not in again:
+            continue
+        diffs += [abs(again["self"]["e034"][h] - r["self"][h]) for h in STREAMS]
+        for setting in SETTINGS:
+            if setting in again and setting in r:
+                diffs += [abs(again[setting]["e034"][k] - r[setting][k])
+                          for h in STREAMS for k in (h, h + "_calibrated")]
+    return max(diffs) if diffs else None
+
+
+def zero_bias_lines(rs: list[dict], zb: dict) -> list[str]:
+    if not zb:
+        return []
+    lines = ["GS・PS・FEを、B0から始めるhead（出力のbiasも0）で計算し直したもの（記述。12-06に見つけた初期化の不具合の確認）。"
+             "「E034の始め」は、最初の計算と同じ始め（B0 ＋ 出力のbias）でもう一度当てはめたもの。"
+             "「始めが残った」は、早期終了で始めの状態（step 0）が残ったheadの割合。", "",
+             "| 設定 | head | λ | 本数 | B0 | SELF（B0から / E034の始め） | 移したhead そのまま（同） | 合わせ直し（同） "
+             "| ρ 合わせ直し（同） | 始めが残った（同） |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
+    for setting in ("self",) + SETTINGS:
+        for lam in (MAIN_LAMBDA, None):
+            if setting in ("S2", "S2r") and lam is None:
+                continue
+            for head in STREAMS:
+                s = zero_bias_summary(rs, zb, setting, head, lam)
+                if s is None:
+                    continue
+                b, e = s["b0"], s["e034"]                  # the two starts
+                own = f"{num(b['self'])} / {num(e['self'])}"
+                if setting == "self":
+                    moved = cal = rho = "—"
+                else:
+                    moved = f"{num(b['moved'])} / {num(e['moved'])}"
+                    cal = f"{num(b['calibrated'])} / {num(e['calibrated'])}"
+                    rho = f"{num(b['rho'], 2)} / {num(e['rho'], 2)}"
+                kept = f"{b['start_kept']:.0%} / {e['start_kept']:.0%}"
+                name = "SELF（2分割）" if setting == "self" else SETTING_NAMES[setting]
+                lines.append(f"| {name} | {HEAD_NAMES[head]} | {lam or 'すべて'} | {s['n']} | {num(s['reference'])} "
+                             f"| {own} | {moved} | {cal} | {rho} | {kept} |")
+    check = zero_bias_check(rs, zb)
+    if check is not None:
+        lines += ["", f"確かめ：E034の始めでもう一度当てはめた値と、最初の計算の値の差は、最大でファイルの{num(check, 4)}%。"]
+    return lines
+
+
+def block(rs: list[dict], zb: dict | None = None) -> str:
     lines = ["### 集計（`python -m gsclab.analysis.transfer_probe` が自動生成。記述。数はファイル全体に対する%）", "",
              "R1：対象のrunごとの、SELF（2分割）のビット。maskは台帳と、ほかはCOSAの確率モデルB0と比べる。", ""]
     lines += r1_table(rs) + ["", "R1の平均（開発用のrun。減り＝基準 − SELF）：", ""] + r1_means(rs)
@@ -203,6 +295,8 @@ def block(rs: list[dict]) -> str:
     lines += ["", "R2（記述）：すべてのλの対象：", ""] + r2_table(rs, None)
     if targets(rs, "S4", None):
         lines += ["", "R3：S4のMSの形：", ""] + r3_table(rs)
+    if zb:
+        lines += [""] + zero_bias_lines(rs, zb)
     lines += [""] + readings_lines(rs) + [""]
     return "\n".join(lines) + "\n"
 
@@ -210,7 +304,7 @@ def block(rs: list[dict]) -> str:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.parse_args(argv)
-    replace_block(NOTE, block(reports()))
+    replace_block(NOTE, block(reports(), zero_bias_reports()))
     return 0
 
 
