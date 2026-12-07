@@ -16,8 +16,10 @@ per-anchor quantisation steps from a predictor that the encoder fits after train
      position scaling must be identical to COSA's decode of the run's scene.bin, and the decoder must derive the
      encoder's step factors exactly. The decoded offsets, Gaussian scaling and features must be within half of
      their per-anchor step of the encoder's values. The ledger's components must sum to the container's size;
-  5. the test views (COSA's evaluate_views: PSNR, SSIM, LPIPS) of the ReCo-P decode and of the reference, COSA's
-     decode of the run's scene.bin (its size is the reference's; ReCo-P's size includes the head);
+  5. the test views of the ReCo-P decode and of the reference, COSA's decode of the run's scene.bin (its size is the
+     reference's; ReCo-P's size includes the head): COSA's evaluate_views' PSNR, SSIM and LPIPS with its operations,
+     in two passes (render_pass with the model on the GPU, lpips_pass after it is freed: LPIPS on a 1.6K view takes
+     about 3 GB of the probe's 4.5 GB);
   6. descriptive, without a container: the test PSNR at equal bits of the requantised attributes with the head's
      factors (it should equal step 5's) and with the oracle w(0.5) (the true sensitivities, anchors no training view
      sees at -RANGE, the same beta rule), the prediction R^2 (in sample, and cross-fitted as E029), and the spread
@@ -140,7 +142,6 @@ def decoded(model) -> dict:
 
 def recode(run: Path, test_cameras=None) -> tuple[dict, bytes]:
     ensure_cosa_importable()
-    from scaffold_codec.compress_and_evaluate import evaluate_views
     from .bitstream import components, ledger
     from .models import cosa_orbit, cosa_reco_posthoc as recop
     from .probes.coder_rate import coder_element_bits as rate
@@ -221,35 +222,37 @@ def recode(run: Path, test_cameras=None) -> tuple[dict, bytes]:
         data = model.compress()
         report["encode_seconds"] = round(time.perf_counter() - t0, 1)
         checks = {"encoder_steps": bool(torch.equal(model._reco_log_steps, ell))}
-        # what the decode check needs per coded element: where, the encoder's value, its requantised value, 1 / step
-        held = {s: (elements[s]["flat"], elements[s]["x"], requantised(elements[s], steps[s]),
-                    elements[s]["scale"] * steps[s].exp()) for s in STREAMS}
+        # what the decode check needs per coded element, on the CPU: where, the encoder's value, its requantised
+        # value, 1 / step
+        held = {s: tuple(t.cpu() for t in (elements[s]["flat"], elements[s]["x"], requantised(elements[s], steps[s]),
+                                           elements[s]["scale"] * steps[s].exp())) for s in STREAMS}
+        ell = ell.cpu()
         head_bytes = sum(p.numel() for p in model.reco_head_parameters()) * 2
-        # the encoder's state goes before the decoders and the renders: LPIPS on a 1.6K view needs about 2.5 GB of the
-        # probe's 4.5 GB (the trial of 12-07 03:08 ran out of memory in the first evaluation without this)
+        # nothing of the encoder stays on the GPU: the renders and LPIPS on a 1.6K view (about 3 GB) need the rest of
+        # the probe's 4.5 GB (12-07 03:08 and 03:13: out of memory in LPIPS with the encoder's or the checks' tensors
+        # still there)
         del model, context, lps, active, phi, design, elements, steps, zero, oracle, oracle_steps, per_anchor, clamped
-        del log_position_scaling
+        del log_position_scaling, f, mean, scale, weights, biases, w, count, seen, log_w, coef, prediction, wk, bk
         torch.cuda.empty_cache()
-        out = output_dir(run)
         white = cfg.data.white_background
-        # the reference: COSA's decode of the run's scene.bin, evaluated and freed before ReCo-P's decoder exists
+        # the reference: COSA's decode of the run's scene.bin, rendered, then freed before ReCo-P's decoder exists
         source = (run / "scene.bin").read_bytes()
         reference = cosa_orbit.CompressedGaussianModel(cosa_orbit.load_config(str(run / "config.yaml")).model).cuda()
         reference.decompress(source)
-        expected = {k: v for k, v in decoded(reference).items() if k in EXACT}
+        expected = {k: v.cpu() for k, v in decoded(reference).items() if k in EXACT}
         reference.eval()
         t0 = time.perf_counter()
-        metrics_ref, views_ref = evaluate_views(reference, reference.raw_attrs(), test_cameras, white, out)
+        rendered_ref = render_pass(reference, test_cameras, white)
         seconds = time.perf_counter() - t0
         del reference
         torch.cuda.empty_cache()
-        # ReCo-P: a fresh decoder, the checks, then its evaluation
+        # ReCo-P: a fresh decoder, the checks (on the CPU), then its renders
         decoder = recop.CompressedGaussianModel(cfg.model).cuda()
         t0 = time.perf_counter()
         decoder.decompress(data)
         report["decode_seconds"] = round(time.perf_counter() - t0, 1)
-        got = decoded(decoder)
-        checks["decoder_steps"] = bool(torch.equal(decoder._reco_log_steps, ell))
+        got = {k: v.cpu() for k, v in decoded(decoder).items()}
+        checks["decoder_steps"] = bool(torch.equal(decoder._reco_log_steps.cpu(), ell))
         for k in EXACT:
             checks[k] = bool(torch.equal(expected[k], got[k]))
         errors, requantised_gap = {}, {}
@@ -264,19 +267,73 @@ def recode(run: Path, test_cameras=None) -> tuple[dict, bytes]:
         report["ledger"] = {**components(counted), "total": counted["total"]}
         report["checks"] = checks
         del expected, got, held
-        torch.cuda.empty_cache()
         decoder.eval()
         t0 = time.perf_counter()
-        metrics_new, views_new = evaluate_views(decoder, decoder.raw_attrs(), test_cameras, white, out)
-        report["evaluate_seconds"] = round(seconds + time.perf_counter() - t0, 1)
+        rendered_new = render_pass(decoder, test_cameras, white)
         del decoder
         torch.cuda.empty_cache()
-    pick = lambda m: {k: float(m[k]) for k in ("PSNR", "SSIM", "LPIPS")}   # noqa: E731
-    report["reference"] = {"bytes": len(source), **pick(metrics_ref)}
-    report["recop"] = {"bytes": len(data), "head_bytes": head_bytes, **pick(metrics_new)}
-    report["per_view_psnr"] = {name: [views_ref[name]["PSNR"], views_new[name]["PSNR"]] for name in views_ref}
+        report["gpu_gb_before_lpips"] = round(torch.cuda.memory_allocated() / 2**30, 3)
+        metrics_ref, metrics_new = lpips_pass([rendered_ref, rendered_new], test_cameras)
+        report["evaluate_seconds"] = round(seconds + time.perf_counter() - t0, 1)
+        torch.cuda.empty_cache()
+    report["reference"] = {"bytes": len(source), **metrics_ref}
+    report["recop"] = {"bytes": len(data), "head_bytes": head_bytes, **metrics_new}
+    report["per_view_psnr"] = {name: [a, b] for name, a, b in zip(rendered_ref["names"], rendered_ref["psnr_values"],
+                                                                   rendered_new["psnr_values"])}
     report["seconds"] = round(time.time() - start, 1)
     return report, data
+
+
+# ---------------------------------------------------------------- COSA's evaluation in two passes
+
+@torch.no_grad()
+def render_pass(model, cameras, white_background) -> dict:
+    """The first half of COSA's evaluate_views (scaffold_codec.compress_and_evaluate), the same operations: every
+    test view rendered, clamped and rounded to 8 bits, its PSNR and SSIM against the target; the 8-bit renders kept on
+    the CPU (as uint8: k / 255 is what the rounding gives) for LPIPS after the model is freed."""
+    from types import SimpleNamespace
+    from scaffold_codec.renderer import prefilter_voxel, render
+    from utils.image_utils import psnr
+    from utils.loss_utils import ssim
+
+    pipe = SimpleNamespace(debug=False)
+    background = torch.tensor([1.0, 1.0, 1.0] if white_background else [0.0] * 3, device="cuda")
+    attrs = model.raw_attrs()
+    out = {"names": [], "psnr": [], "ssim": [], "renders": []}
+    for camera in cameras:
+        visible = prefilter_voxel(camera, model, pipe, background, attrs)
+        prediction = render(camera, model, pipe, background, attrs=attrs, visible_mask=visible)["render"].clamp(0.0, 1.0)
+        target = camera.original_image.to(prediction.device)
+        levels = (prediction * 255).round()
+        quantized = levels / 255
+        out["names"].append(camera.image_name)
+        out["psnr"].append(psnr(quantized, target).mean())          # scalars stay on the GPU: the means below are
+        out["ssim"].append(ssim(quantized, target))                 # then evaluate_views' own reductions
+        out["renders"].append(levels.to(torch.uint8).cpu())
+        del prediction, target, levels, quantized, visible
+    out["psnr_values"] = [float(v) for v in out["psnr"]]
+    return out
+
+
+@torch.no_grad()
+def lpips_pass(rendered: list, cameras) -> list:
+    """The second half: LPIPS (VGG) of every kept render against its target, with the GPU free of models; the means
+    over the views as evaluate_views returns them (torch.stack(...).mean())."""
+    import lpips
+
+    model = lpips.LPIPS(net="vgg").cuda().eval()
+    out = []
+    for r in rendered:
+        values = []
+        for levels, camera in zip(r["renders"], cameras):
+            quantized = levels.cuda().float() / 255
+            target = camera.original_image.to(quantized.device)
+            values.append(model(quantized.unsqueeze(0), target.unsqueeze(0)).mean())
+            del quantized, target
+        out.append({"PSNR": torch.stack(r["psnr"]).mean().item(), "SSIM": torch.stack(r["ssim"]).mean().item(),
+                    "LPIPS": torch.stack(values).mean().item()})
+    del model
+    return out
 
 
 def ok(report: dict) -> bool:
