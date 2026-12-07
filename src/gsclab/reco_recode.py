@@ -316,15 +316,17 @@ def main(argv=None):
     ensure_cosa_importable()
     if args.trial:
         run = args.runs[0].resolve()
-        if not trial(run):
+        if not trial(run):                     # SystemExit: gsclab.capped does not pass main()'s return value on
             print("[reco_recode] trial FAILED (zero head)", flush=True)
-            return 1
+            raise SystemExit(1)
         report, _ = recode(run)
         (OUTPUTS / EXP / "_trial").mkdir(parents=True, exist_ok=True)
         (OUTPUTS / EXP / "_trial" / "reco_recode.json").write_text(json.dumps(report, indent=1))
         print(f"[reco_recode] trial run: {json.dumps({k: report[k] for k in ('reference', 'recop', 'equal_bits')})}; "
               f"checks {'OK' if ok(report) else 'FAILED'} {report['checks']}", flush=True)
-        return 0 if ok(report) else 1
+        if not ok(report):
+            raise SystemExit(1)
+        return 0
     for run in args.runs:
         run = run.resolve()
         out = output_dir(run)
