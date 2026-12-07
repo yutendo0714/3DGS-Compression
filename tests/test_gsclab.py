@@ -4229,3 +4229,22 @@ def test_stack_decodes_the_encoder_s_steps_in_both_orders_with_mask_free_feature
     new, _ = transcode(CompressedGaussianModel, model.cfg, official, "cuda", forms=(mc.LOGISTIC,))
     with pytest.raises(AssertionError):
         CompressedGaussianModel(model.cfg).cuda().decompress(new)
+
+
+def test_reco_predictors_neighbour_means_average_the_occupied_grid_neighbours():
+    import torch
+    from gsclab.probes.reco_predictors import neighbour_means
+
+    g = torch.Generator().manual_seed(0)
+    flat = torch.randperm(12 ** 3, generator=g)[:600]
+    coords = torch.stack((flat // 144, (flat // 12) % 12, flat % 12), 1).to(torch.int32) + 5
+    x = torch.randn(600, 4, generator=g)
+    mean, count = neighbour_means(coords, x)
+    where = {tuple(c.tolist()): i for i, c in enumerate(coords)}
+    for i in range(0, 600, 37):                                   # brute force on a sample
+        c = coords[i].tolist()
+        found = [where[(c[0] + a, c[1] + b, c[2] + d)] for a in (-1, 0, 1) for b in (-1, 0, 1) for d in (-1, 0, 1)
+                 if (a, b, d) != (0, 0, 0) and (c[0] + a, c[1] + b, c[2] + d) in where]
+        assert int(count[i]) == len(found)
+        want = x[found].mean(0) if found else torch.zeros(4)
+        assert torch.allclose(mean[i], want, atol=1e-6)
