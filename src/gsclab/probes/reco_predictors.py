@@ -48,17 +48,18 @@ def standardised(f: torch.Tensor) -> torch.Tensor:
     return (f - mean) / scale
 
 
-def fit_mlp(x: torch.Tensor, y: torch.Tensor, fit: torch.Tensor, seed: int = 0) -> torch.Tensor:
-    """Predictions of a small MLP (hidden 16, GELU) trained by MSE on the rows `fit` (gsclab.reco_recode.train_mlp)."""
+def fit_mlp(x: torch.Tensor, y: torch.Tensor, fit: torch.Tensor, seed: int = 0, hidden: int = HIDDEN) -> torch.Tensor:
+    """Predictions of a small MLP (GELU) trained by MSE on the rows `fit` (gsclab.reco_recode.train_mlp)."""
     from .. import reco_recode as rr
-    return rr.train_mlp(x, y, fit, seed=seed, hidden=HIDDEN, steps=STEPS)[-1]
+    return rr.train_mlp(x, y, fit, seed=seed, hidden=hidden, steps=STEPS)[-1]
 
 
-def mlp_numbers(inputs: int) -> int:
-    return inputs * HIDDEN + HIDDEN + HIDDEN + 1
+def mlp_numbers(inputs: int, hidden: int = HIDDEN) -> int:
+    return inputs * hidden + hidden + hidden + 1
 
 
-def probe(run: Path) -> dict:
+def probe(run: Path, hidden_sizes=None) -> dict:
+    """E063's variants (hidden_sizes None), or E065's: P0, and P3(h), P4(h) for each h in hidden_sizes."""
     ensure_cosa_importable()
     from .. import reco_recode as rr
     from ..models import cosa_reco_posthoc as recop
@@ -122,14 +123,14 @@ def probe(run: Path) -> dict:
     data = cfg.data
     info = sceneLoadTypeCallbacks["Colmap"](data.source_path, data.images, data.eval, data.lod)
     h_all = None
-    for phase in range(TRAIN_EVERY):
+    for phase in range(TRAIN_EVERY if hidden_sizes is None else 0):      # P5's passes: E063 only
         cams = cameraList_from_camInfos(info.train_cameras[phase::TRAIN_EVERY], 1.0,
                                         SimpleNamespace(resolution=data.resolution, data_device="cpu"))
         part = sensitivities(model, attributes(model, elements, lps0, zero), cams, seed=phase)
         h_all = part if h_all is None else {k: h_all[k] + part[k] for k in part}
         del cams, part
     targets_all = {}
-    for s in rr.STREAMS:
+    for s in (rr.STREAMS if hidden_sizes is None else ()):
         e = elements[s]
         w, count = anchor_values(e, h_all[s][e["flat"]] / TRAIN_EVERY, n)
         seen = (count > 0) & (w > 0)
@@ -150,12 +151,12 @@ def probe(run: Path) -> dict:
             out[s] = design @ coef
         return out
 
-    def mlp_predictions(columns, dependent, tgt):
+    def mlp_predictions(columns, dependent, tgt, hidden=HIDDEN):
         out = {}
         for s in rr.STREAMS:
             keep = ~dependent if s in MASK_FREE else torch.ones_like(dependent)
             log_w, count, seen = tgt[s]
-            out[s] = fit_mlp(columns[:, keep], log_w, seen)
+            out[s] = fit_mlp(columns[:, keep], log_w, seen, hidden=hidden)
         return out
 
     def measure(predictions, tgt, alpha, numbers):
@@ -175,17 +176,22 @@ def probe(run: Path) -> dict:
 
     variants = {}
     for name, (columns, dependent) in designs.items():
+        if hidden_sizes is not None and name != "P0":
+            continue
         variants[name] = measure(ridge_predictions(columns, dependent, targets), targets, rr.ALPHA,
                                  ridge_numbers(columns, dependent) + (columns.shape[1] - 2 * inputs) * 2)
-    for name, (columns, dependent) in mlp_inputs.items():
-        numbers = 2 * columns.shape[1] + sum(mlp_numbers(int((~dependent).sum()) if s in MASK_FREE else columns.shape[1])
-                                             for s in rr.STREAMS) + 1
-        variants[name] = measure(mlp_predictions(columns, dependent, targets), targets, rr.ALPHA, numbers)
-    variants["P5"] = measure(ridge_predictions(*designs["P0"], targets_all), targets_all, rr.ALPHA,
-                             variants["P0"]["head_numbers"])
-    for alpha in (0.75, 1.0):
-        variants[f"P0(alpha {alpha:g})"] = measure(ridge_predictions(*designs["P0"], targets), targets, alpha,
-                                                    variants["P0"]["head_numbers"])
+    for hidden in (hidden_sizes or (HIDDEN,)):
+        for name, (columns, dependent) in mlp_inputs.items():
+            numbers = 2 * columns.shape[1] + sum(mlp_numbers(int((~dependent).sum()) if s in MASK_FREE else columns.shape[1],
+                                                             hidden) for s in rr.STREAMS) + 1
+            label = name if hidden_sizes is None else f"{name}({hidden})"
+            variants[label] = measure(mlp_predictions(columns, dependent, targets, hidden), targets, rr.ALPHA, numbers)
+    if hidden_sizes is None:
+        variants["P5"] = measure(ridge_predictions(*designs["P0"], targets_all), targets_all, rr.ALPHA,
+                                 variants["P0"]["head_numbers"])
+        for alpha in (0.75, 1.0):
+            variants[f"P0(alpha {alpha:g})"] = measure(ridge_predictions(*designs["P0"], targets), targets, alpha,
+                                                        variants["P0"]["head_numbers"])
     base = variants["P0"]
     for v in variants.values():
         extra = 2 * (v["head_numbers"] - base["head_numbers"])
@@ -196,22 +202,33 @@ def probe(run: Path) -> dict:
 
 
 def summary(reports: list) -> dict:
+    """Per variant: the mean net gain over P0, its positive count, the mean equal-bit gain, and the mean net gain per
+    lambda (E065's rule)."""
     import numpy as np
     out = {}
+    lam = lambda r: r["run"].split("_lmb")[1].split("_")[0]                     # noqa: E731
     for name in reports[0]["variants"]:
         net = [r["variants"][name]["net_over_p0"] for r in reports]
         gain = [r["variants"][name]["d_psnr"] for r in reports]
+        by = {}
+        for r, v in zip(reports, net):
+            by.setdefault(lam(r), []).append(v)
         out[name] = {"mean_net_over_p0": float(np.mean(net)), "positive_over_p0": int(sum(g > 0 for g in net)),
-                     "mean_d_psnr": float(np.mean(gain))}
+                     "mean_d_psnr": float(np.mean(gain)),
+                     "mean_net_by_lambda": {k: float(np.mean(v)) for k, v in sorted(by.items())}}
     return out
 
 
 def main(argv=None):
+    global EXP                                   # --exp sets where the outputs and the W&B group go
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("runs", nargs="+", type=Path)
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--no-wandb", action="store_true")
+    parser.add_argument("--hidden", type=int, nargs="+", help="E065: P0 and P3(h), P4(h) for these hidden sizes")
+    parser.add_argument("--exp", default=EXP, help="the experiment the outputs go to (E063; E065 with --hidden)")
     args = parser.parse_args(argv)
+    EXP = args.exp
     reports = []
     for run in args.runs:
         run = run.resolve()
@@ -220,7 +237,7 @@ def main(argv=None):
             print(f"[reco_predictors] {out.relative_to(ROOT)}: done before", flush=True)
             reports.append(json.loads(out.read_text()))
             continue
-        report = probe(run)
+        report = probe(run, args.hidden)
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(report, indent=1))
         reports.append(report)
