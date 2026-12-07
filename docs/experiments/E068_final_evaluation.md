@@ -105,6 +105,10 @@
 - 実装：`gsclab.analysis.final_eval`（ジョブの一覧と結果の欄。テスト：120点がそれぞれ別のrunに対応する）、`gsclab.stack_recode --exp E068`、`scripts/train/trial_E068.sh`、`scripts/train/queue_E068.sh`、`scripts/analysis/probe_E068.sh`。GPUの順番の表に、E051のpart bの後として入れた。
 - 12-07 15:23:50、試しが通った（tandtのtrainとdeep_blendingのplayroom、λ0.016・seed 0。Aの段を20回・1/4解像度で、O0・O3の4本とも、Aの段の報告、台帳、`decode_check`が通った。O3の2本の容器も、確認がすべて通った）。試しのrunは消し、ログだけを`outputs/E068/_trial/logs`に残した（数値は読んでいない）。
 - 12-07 15:24:02、キュー（tmux `e068`）と容器のprobe（tmux `e068p`）を入れた。E051のpart bがGPUの空きを待っているので、その後に動く。
+- 12-07 17:04、jobの順を、GPUの枠の小さい順にした（同じ枠の中は、このノートの表の順のまま）。
+  - 理由：Aの段の一覧の最初が、bicycleの16.5 GBだった。キューは1本ずつ回るので、GPUがほぼ空くまで、全部のjobが待つことになる。小さい順なら、上位のキューが残す小さい空きでも進める。
+  - 変えたのは`gsclab.analysis.final_eval`の`--jobs`の出力の順だけ（テストを足した）。jobの中身、判定、段の順（既存のrunのAの段 → 新規の30,000回 → そのAの段）は変えていない。
+  - キューはGPUの空きを待っていて、jobもGPUの予約もなかった。そこでPIDで止め、17:04:12に入れ直した。最初のjobは、tandtのtrain（O3 λ0.001 seed 0、6.0 GB）である。試しは`outputs/E068/_trial/checked`があるので、もう一度は回らない。
 
 ## 結論
 

@@ -4480,6 +4480,18 @@ def test_anchor_pruning_spread_skips_neighbours_and_clustered_counts_them():
     assert clustered(coords, torch.tensor([2, 3]), 2) == 1.0
 
 
+def test_final_eval_job_lists_come_smallest_share_first(monkeypatch):
+    """E068's job lists: ascending GPU share, ties in the note's order (a stable sort on the share's column)."""
+    from gsclab.analysis import final_eval as fe
+
+    jobs = [("mipnerf360", "bicycle", "O3", "0.002", 0, 16.5, "s", "o"), ("tandt", "train", "O3", "0.001", 0, 6.0, "s", "o"),
+            ("tandt", "train", "O0", "0.001", 0, 6.0, "s", "o"), ("mipnerf360", "room", "O3", "0.002", 1, 8.0, "s", "o")]
+    monkeypatch.setitem(fe.JOB_GB, "anneal", (lambda: iter(jobs), 5))
+    assert [(j[1], j[2]) for j in fe.smallest_first("anneal")] == [("train", "O3"), ("train", "O0"), ("room", "O3"),
+                                                                  ("bicycle", "O3")]
+    assert fe.JOB_GB["train"][1] == 4 and fe.JOB_GB["stack"][1] == 0
+
+
 def test_final_eval_maps_every_point_to_its_runs():
     """gsclab.analysis.final_eval (E068): the 120 points (10 scenes x 3 lambdas x 2 seeds x O0, O3) map to distinct
     30,000-iteration runs as the note's table says (playroom's seed 0 from E011 with O0's lambda 0.004 from E001, seed

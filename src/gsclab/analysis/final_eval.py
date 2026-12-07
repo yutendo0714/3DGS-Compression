@@ -17,6 +17,8 @@ Matched size: d = dPSNR - k ln(size ratio), k the local slope of the reference's
     python -m gsclab.analysis.final_eval --jobs train     # new 30k runs to train: dataset scene arm lambda gb output
     python -m gsclab.analysis.final_eval --jobs anneal    # A stages whose source is done: dataset scene arm lambda seed gb source output
     python -m gsclab.analysis.final_eval --jobs stack     # O3 + A runs without a container: gb run
+The job lists come smallest GPU share first (ties in the note's order), so that the queue, one job at a time behind
+the queues ranked before it, can use the smaller gaps they leave (12-07: bicycle's 16.5 GB first held every job).
 """
 import argparse
 import json
@@ -193,6 +195,15 @@ def stack_jobs():
                     yield (STACK_GB_LARGE if point(run)["anchors"] > LARGE_ANCHORS else STACK_GB), run
 
 
+JOB_GB = {"train": (train_jobs, 4), "anneal": (anneal_jobs, 5), "stack": (stack_jobs, 0)}   # list, GB's position
+
+
+def smallest_first(kind: str) -> list[tuple]:
+    """A job list, smallest GPU share first; sorted() is stable, so equal shares keep the note's order."""
+    jobs, at = JOB_GB[kind]
+    return sorted(jobs(), key=lambda job: float(job[at]))
+
+
 # ---------------------------------------------------------------- the results block
 
 def run_rows() -> list[str]:
@@ -295,14 +306,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--jobs", choices=("train", "anneal", "stack"))
     args = parser.parse_args(argv)
-    if args.jobs == "train":
-        for job in train_jobs():
-            print(*job)
-    elif args.jobs == "anneal":
-        for job in anneal_jobs():
-            print(*job)
-    elif args.jobs == "stack":
-        for job in stack_jobs():
+    if args.jobs:
+        for job in smallest_first(args.jobs):
             print(*job)
     else:
         replace_block(NOTE, block())
