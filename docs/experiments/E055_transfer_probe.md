@@ -124,6 +124,11 @@
 - 12-07 09:15、kitchenのScaffold-GSの学び直し（seed 1）が09:12:55に終わった（28.2分、テストのPSNR 30.901 dB、anchor 338,097。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ncq8nvpp)）。
   - 参考：seed 0のScaffold-GS（`outputs/scaffold15k`）は、30.899 dB、anchor 347,723だった。
   - そこからのO3（kitchen λ0.002 codecのseed 0）を、09:13:41に始めた（9.0 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4exl5w4z)）。
+- 12-07 12:07、S2のkitchenが12:06:43に終わった。
+  - seed 1のScaffold-GSからのO3（kitchen λ0.002 codecのseed 0）：31.264 dB、3,453,968 B、anchor 186,560、学習166.6分（W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4exl5w4z)）。
+  - 台帳の成分の合計は`scene.bin`の3,453,968 Bと一致し、`decode_check`も通った（maskも一致）。
+  - 参考：seed 0のScaffold-GSからの同じ設定（E023）は、31.180 dB、2,954,930 B、anchor 166,912だった。
+  - 次はbonsaiのScaffold-GSの学び直し（6 GB）である。
 
 ## 結論
 
