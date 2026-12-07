@@ -1,6 +1,6 @@
 # E063：ReCo-Pの予測器を豊かにする（探り → 本番）。近くのanchor、位置、小さなMLP、感度の推定、α
 
-- 作成：2026-12-07 04:51 / 状態：探りが終わり、P4を選んだ。本番の判定の基準を事前登録した（12-07 05:23）。本番は準備中
+- 作成：2026-12-07 04:51 / 状態：完了（H63不成立、12-07 06:18）
 - 位置付け：
   - [E060](E060_reco_posthoc.md)の事前の分岐の、ReCoの次の形の候補の1つ目（予測器を豊かにする形）。2つ目（ステップに合わせて学習を続ける形）は、学習を変えるので、Aの後の18点で分けられる約0.03 dBより小さい得は見えにくい。3つ目のRDOQ（[E061](E061_rdoq.md)）は、探りで損だった。
   - ReCo-Pのheadは、同じビットで+0.019 dBを取った。理想w(0.5)（真の感度、平均+0.042 dB）の約45%で、差の約+0.02 dBが、予測を良くして取りうる幅である（理想はテスト視点での上限ではない）。
@@ -70,17 +70,56 @@
 
 ## 経過
 
-## 結論
+- 12-07 05:29〜06:16、本番の18本（tmux `e063p`、1本約2.6分）。全runで確認が通った。
+
+## 結論（2026-12-07 06:18）
+
+- **判定：H63不成立**（事前の規則）。P4のstack vs P0のstack（E062）：
+  - 同じサイズでの差は、18点で+0.0052 ± 0.0027 dB（12/18が正、drop-oneの最小 +0.0035）。平均がSEの2倍にわずかに届かない。seed 1の9点では+0.0019 ± 0.0026 dB。
+  - 平均の曲線のBD-rateは、PSNR −0.38%（基準は−0.5%以下）、SSIM +0.06%、LPIPS +0.17%。
+- 事前の分岐（不成立）：容器のheadはP0のままにする。どこで失ったかを、記述で分ける。
+  - 同じビットでの得：P4は+0.0283 dB、同じ処理の中のP0は+0.0193 dBで、P4のほうが+0.0090 dB多い（探りの+0.0115 dBと同じくらい）。予測のR²（全anchor）は、offset 0.42、Gaussのスケール 0.38、特徴 0.54。
+  - headのバイト：P4は平均5,396 B（P0は424 B）。λごとに見ると：
+
+    | λ | 同じビットでのP0に対する得 | サイズの増加 | 同じサイズでの差 |
+    |---|---|---|---|
+    | 0.0006 | +0.0136 dB | +0.09% | +0.0127 dB |
+    | 0.002 | +0.0100 dB | +0.18% | +0.0078 dB |
+    | 0.008 | +0.0035 dB | +0.52% | −0.0048 dB |
+
+  - 予測は良くなったが、約5 KBのheadの費用が、低いレートの小さなファイル（約1 MB）で得を上回った。高いレートの2つのλだけなら、得は残る。
+  - 探り（Aの段の後のモデル）の正味の差は+0.0083 dBで、本番の+0.0052 dBより大きかった。探りのλ0.008の3本では、headの費用を引いても正だった（+0.0009、−0.0017、+0.0009 dB）が、本番のλ0.008では負になった。
+- 次の形の候補（記録。回すかは別に決める）：headを小さくする形（隠れ層を減らす、streamの間で最初の層を共有する、重みを8ビットにする）。小さなファイルでの費用が下がれば、同じビットでの得（+0.009 dB）の多くが残る見込みである。
+
 
 ## 結果
 
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.reco_predictors` が自動生成）
 
-runの数：0/18
+runの数：18/18
 
 | シーン | λ | seed | P0のstack（E062）：PSNR / B | P4のstack：PSNR / B（サイズの差） | PSNRの差 | head B | 同じビット：P4 / P0（どちらも学習済みの点に対して） | 確認 | W&B |
 |---|---|---|---|---|---|---|---|---|---|
+| counter | 0.0006 | 0 | 29.840 / 5,445,498 | 29.845 / 5,450,484（+0.092%） | +0.0052 | 5,396 | +0.0104 / +0.0049 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/p7huamiq) |
+| counter | 0.002 | 0 | 29.429 / 3,019,934 | 29.436 / 3,024,906（+0.165%） | +0.0069 | 5,396 | +0.0230 / +0.0158 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/15uhotf8) |
+| counter | 0.008 | 0 | 27.782 / 1,054,898 | 27.793 / 1,059,877（+0.472%） | +0.0115 | 5,396 | +0.0264 / +0.0150 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/w5r0m7pk) |
+| kitchen | 0.0006 | 0 | 31.804 / 5,866,192 | 31.816 / 5,871,162（+0.085%） | +0.0122 | 5,396 | +0.0277 / +0.0158 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/djqt3r4g) |
+| kitchen | 0.002 | 0 | 31.199 / 2,873,991 | 31.213 / 2,878,960（+0.173%） | +0.0135 | 5,396 | +0.0275 / +0.0145 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0j65hc8k) |
+| kitchen | 0.008 | 0 | 29.387 / 939,536 | 29.388 / 944,502（+0.529%） | +0.0012 | 5,396 | +0.0135 / +0.0114 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/s76kthuw) |
+| bonsai | 0.0006 | 0 | 33.021 / 4,722,574 | 33.057 / 4,727,474（+0.104%） | +0.0356 | 5,396 | +0.0321 / -0.0031 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ul2ulug6) |
+| bonsai | 0.002 | 0 | 32.368 / 2,420,241 | 32.394 / 2,425,195（+0.205%） | +0.0261 | 5,396 | +0.0506 / +0.0250 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/g3nw1pw0) |
+| bonsai | 0.008 | 0 | 30.475 / 913,483 | 30.476 / 918,428（+0.541%） | +0.0004 | 5,396 | +0.0627 / +0.0612 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/in7efck1) |
+| counter | 0.0006 | 1 | 29.872 / 5,444,780 | 29.873 / 5,449,757（+0.091%） | +0.0012 | 5,396 | +0.0142 / +0.0128 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ki7pss8d) |
+| counter | 0.002 | 1 | 29.503 / 2,989,624 | 29.511 / 2,994,601（+0.166%） | +0.0073 | 5,396 | +0.0289 / +0.0219 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7plt97bu) |
+| counter | 0.008 | 1 | 28.361 / 1,033,826 | 28.366 / 1,038,793（+0.480%） | +0.0049 | 5,396 | +0.0057 / +0.0015 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5ixht7lm) |
+| kitchen | 0.0006 | 1 | 31.664 / 5,872,773 | 31.677 / 5,877,726（+0.084%） | +0.0138 | 5,396 | +0.0247 / +0.0100 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ytbiqpea) |
+| kitchen | 0.002 | 1 | 31.048 / 2,874,781 | 31.053 / 2,879,752（+0.173%） | +0.0052 | 5,396 | +0.0380 / +0.0329 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/sik3krle) |
+| kitchen | 0.008 | 1 | 29.449 / 920,595 | 29.454 / 925,568（+0.540%） | +0.0048 | 5,396 | +0.0284 / +0.0241 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/df9p76ax) |
+| bonsai | 0.0006 | 1 | 33.057 / 4,723,839 | 33.070 / 4,728,813（+0.105%） | +0.0128 | 5,396 | +0.0298 / +0.0171 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/v9w9wg57) |
+| bonsai | 0.002 | 1 | 32.339 / 2,412,469 | 32.340 / 2,417,498（+0.208%） | +0.0014 | 5,396 | +0.0505 / +0.0487 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/62yq6i3w) |
+| bonsai | 0.008 | 1 | 30.554 / 926,922 | 30.551 / 931,902（+0.537%） | -0.0023 | 5,396 | +0.0156 / +0.0176 | OK | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4o0xc1ws) |
 
-- H63：18本が揃ってから判定する。
+- **H63：不成立**（同じサイズでの差：18点 +0.0052 ± 0.0027 dB（12/18が正、drop-oneの最小 +0.0035）、seed 1の9点 +0.0019 ± 0.0026 dB（drop-oneの最小 +0.0006）。平均の曲線のBD-rate：PSNR -0.38%、SSIM +0.06%、LPIPS +0.17%。BD-PSNR +0.0050 dB。基準：PSNRのBD-rate ≤ -0.5%、SSIM・LPIPS ≤ 0、雑音を見る条件、全runの確認）
+- 記述（18本）：同じビットでの差の平均は、P4 +0.0283 dB、P0（同じ処理の中で）+0.0193 dB、理想w(0.5) +0.0411 dB。headのバイトの平均 5,396 B（P0は424 B）。SSIMの差の平均 +0.00004、LPIPSの差の平均 -0.00005
 <!-- results:end -->
