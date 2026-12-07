@@ -129,6 +129,9 @@
   - 台帳の成分の合計は`scene.bin`の3,453,968 Bと一致し、`decode_check`も通った（maskも一致）。
   - 参考：seed 0のScaffold-GSからの同じ設定（E023）は、31.180 dB、2,954,930 B、anchor 166,912だった。
   - 次はbonsaiのScaffold-GSの学び直し（6 GB）である。
+- 12-07 12:43、bonsaiのScaffold-GSの学び直し（seed 1、12:07:14に開始、6.0 GB）が12:41:50に終わった（32.5分、テストのPSNR 31.870 dB、anchor 468,373。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1cfv1fa1)）。
+  - 参考：seed 0のScaffold-GS（`outputs/scaffold15k`）は、31.712 dB、anchor 529,534だった。
+  - そこからのO3（bonsai λ0.002 codecのseed 0）を、12:42:38に始めた（9.6 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ugy73c49)）。これがS2の最後のjobで、その後はS4（DL3DVのO3の12本）に進む。
 
 ## 結論
 
