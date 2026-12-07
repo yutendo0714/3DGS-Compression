@@ -378,6 +378,30 @@
   - K = 20・1/100まで下げる続けは、下げきりを報告し、台帳と`decode_check`が通った（OS 3,054,056 B、OSD 3,049,699 B）。
   - 最大のGPUメモリ：OSが2.41 GB、OSDが2.59 GB（予約の大きさ）。部分aの系（2.2〜2.6 GB）と同じくらいである。
   - 最初のjob（OS counter λ0.002 seed 0）は、01:29:05に始まった（7.8 GB）。W&Bのリンクは、OSの18本の表に書く。E058の次のjobは、E055のjobが終わるまで待つ（GPUの順番で部分bが先）。
+- 12-07 05:02、OSの18本が揃った（05:00:21）。18本とも、台帳（成分の合計 = `total` = `scene.bin`の実バイト）と`decode_check`が通った。1本は約12〜15分。続けてOSDの18本が始まった。
+
+    | 終わり | 系 | シーン | λ | seed | Aの後：PSNR / MB | W&B |
+    |---|---|---|---|---|---|---|
+    | 12-07 01:41 | OS | counter | 0.002 | 0 | 29.849 / 3.109 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/d27x49o9) |
+    | 12-07 01:55 | OS | counter | 0.002 | 1 | 29.858 / 3.103 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/m1ln0qjy) |
+    | 12-07 02:10 | OS | kitchen | 0.002 | 0 | 31.522 / 2.961 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8bxebztp) |
+    | 12-07 02:25 | OS | kitchen | 0.002 | 1 | 31.481 / 2.955 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/35a3l6ev) |
+    | 12-07 02:35 | OS | bonsai | 0.002 | 0 | 32.876 / 2.501 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7hclh8xs) |
+    | 12-07 02:45 | OS | bonsai | 0.002 | 1 | 32.878 / 2.509 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/d19scoh4) |
+    | 12-07 02:52 | OS | counter | 0.008 | 0 | 28.541 / 1.076 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1s3pipet) |
+    | 12-07 03:00 | OS | counter | 0.008 | 1 | 28.515 / 1.076 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/z893jgjk) |
+    | 12-07 03:09 | OS | kitchen | 0.008 | 0 | 29.602 / 0.941 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/k9kediuk) |
+    | 12-07 03:21 | OS | kitchen | 0.008 | 1 | 29.655 / 0.950 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pd0szo06) |
+    | 12-07 03:33 | OS | bonsai | 0.008 | 0 | 30.785 / 0.968 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3xfaa53v) |
+    | 12-07 03:41 | OS | bonsai | 0.008 | 1 | 30.773 / 0.947 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/58i76nhl) |
+    | 12-07 03:55 | OS | counter | 0.0006 | 0 | 30.270 / 5.683 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ybho7kkt) |
+    | 12-07 04:08 | OS | counter | 0.0006 | 1 | 30.257 / 5.667 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/k1gqmbur) |
+    | 12-07 04:23 | OS | kitchen | 0.0006 | 0 | 32.185 / 6.090 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0cy55v2e) |
+    | 12-07 04:36 | OS | kitchen | 0.0006 | 1 | 32.074 / 6.167 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0yvlnn7w) |
+    | 12-07 04:48 | OS | bonsai | 0.0006 | 0 | 33.702 / 4.882 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/y38893h7) |
+    | 12-07 04:59 | OS | bonsai | 0.0006 | 1 | 33.705 / 4.888 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/yfsat5ae) |
+
+  - 記述（下の自動の表）：OSのAの得は+0.427 ± 0.037 dB（18点すべて正）。BD-rateは−25.60% / −10.38% / −5.87%で、ほかの系と同じくらいである。
 
 ## 結論
 
@@ -429,12 +453,20 @@
 - 共有の確率モデルの系（P・PD）は、Aの後もO0より下である。
 - 部分b：OS・OSDの18本ずつは、E043のpart cで揃った（12-06 23:18）。事前の規則（各系の18本が揃った時点で回す）どおり、部分bとして回す（下の経過）。O0のseed 1は、E043のpart bを待つ。
 
+### OSの18本を足した読み（2026-12-07 05:02。部分bの1つ目）
+
+- OS vs O3（Aの後どうし、18点）：−0.013 ± 0.016 dB（9/18が正、drop-oneの最小 −0.020）。BD-rateは−0.44% / −2.81% / −3.34%、BD-PSNRは−0.001 dB。見える差ではない。
+  - 30,000回どうしは+0.004 ± 0.035 dBだったので、並びが入れ替わった（事前に決めたとおり記録する）。どちらの段でも見える差ではない。入れ替わった組は、G・OD・O0・OSの4つになった。
+- OS vs O0（seed 0の9点）：Aの後+0.046 ± 0.008 dB（9/9が正）で見える差。BD-rateは−3.03% / −6.65% / −7.29%。同じ9点でのO3 vs O0（+0.035 ± 0.016 dB）と同じくらいである。
+- seedの揺れ（R3）：OSは30,000回の0.127 dBから、Aの後0.048 dBに減った。
+- 辞書の組OSD vs OSは、OSDの18本（回っている）が揃ってから、部分aと同じ読み方と事前の分岐を当てる。
+
 ## 結果
 
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.anneal_all` が自動生成。記述で、判定ではない）
 
-runの数（Aの後 / 出発点）：O3 18/18、P 18/18、PD 18/18、GM 18/18、GD 18/18、GDN 18/18、G 18/18、OD 18/18、O0 9/9、OS 5/18、OSD 0/18
+runの数（Aの後 / 出発点）：O3 18/18、P 18/18、PD 18/18、GM 18/18、GD 18/18、GDN 18/18、G 18/18、OD 18/18、O0 9/9、OS 18/18、OSD 0/18
 
 R1：各系の、Aの後 vs 30,000回（kはその系の30,000回の曲線）：
 
@@ -449,7 +481,7 @@ R1：各系の、Aの後 vs 30,000回（kはその系の30,000回の曲線）：
 | G | +0.499 ± 0.083 dB（18点、正 18、drop-oneの最小 +0.422、見える差） | -38.00% / -22.48% / -13.79% | +0.585 |
 | OD | +0.421 ± 0.034 dB（18点、正 18、drop-oneの最小 +0.403、見える差） | -25.97% / -9.92% / -5.41% | +0.419 |
 | O0 | +0.406 ± 0.046 dB（9点、正 9、drop-oneの最小 +0.371、見える差） | -23.92% / -9.48% / -5.04% | +0.397 |
-| OS | +0.431 ± 0.049 dB（5点、正 5、drop-oneの最小 +0.390、見える差） | — | — |
+| OS | +0.427 ± 0.037 dB（18点、正 18、drop-oneの最小 +0.408、見える差） | -25.60% / -10.38% / -5.87% | +0.422 |
 | OSD | — | — | — |
 
 R2：系どうしの比べ（30,000回どうしと、Aの後どうし。kは比べる相手の、同じ段の曲線）：
@@ -468,7 +500,7 @@ R2：系どうしの比べ（30,000回どうしと、Aの後どうし。kは比�
 | GD vs O3 | +0.052 ± 0.032 dB（18点、正 10、drop-oneの最小 +0.022） | +0.030 ± 0.011 dB（18点、正 12、drop-oneの最小 +0.024、見える差） | -2.78% / -2.92% / -2.70% | +0.035 |
 | GDN vs O3 | +0.026 ± 0.036 dB（18点、正 8、drop-oneの最小 -0.006） | +0.014 ± 0.016 dB（18点、正 10、drop-oneの最小 +0.005） | -0.15% / -0.07% / -0.25% | +0.007 |
 | G vs O3 | -0.046 ± 0.101 dB（18点、正 10、drop-oneの最小 -0.083） | +0.010 ± 0.019 dB（18点、正 10、drop-oneの最小 +0.001） | +0.71% / +0.30% / -0.24% | -0.002 |
-| OS vs O3 | +0.004 ± 0.035 dB（18点、正 9、drop-oneの最小 -0.027） | +0.022 ± 0.019 dB（5点、正 3、drop-oneの最小 +0.010） | — | — |
+| OS vs O3 | +0.004 ± 0.035 dB（18点、正 9、drop-oneの最小 -0.027） | -0.013 ± 0.016 dB（18点、正 9、drop-oneの最小 -0.020） | -0.44% / -2.81% / -3.34% | -0.001 |
 | OSD vs O3 | -0.033 ± 0.045 dB（18点、正 7、drop-oneの最小 -0.061） | — | — | — |
 | O3 vs O0（seed 0） | -0.022 ± 0.052 dB（9点、正 6、drop-oneの最小 -0.034） | +0.035 ± 0.016 dB（9点、正 6、drop-oneの最小 +0.023、見える差） | -2.17% / -4.03% / -3.88% | +0.034 |
 | P vs O0（seed 0） | -0.104 ± 0.061 dB（9点、正 2、drop-oneの最小 -0.124） | -0.084 ± 0.042 dB（9点、正 3、drop-oneの最小 -0.098） | +4.36% / +3.67% / +3.85% | -0.067 |
@@ -478,7 +510,7 @@ R2：系どうしの比べ（30,000回どうしと、Aの後どうし。kは比�
 | GDN vs O0（seed 0） | +0.039 ± 0.038 dB（9点、正 6、drop-oneの最小 +0.027） | +0.056 ± 0.031 dB（9点、正 8、drop-oneの最小 +0.042） | -1.21% / -2.65% / -3.17% | +0.033 |
 | G vs O0（seed 0） | -0.113 ± 0.198 dB（9点、正 7、drop-oneの最小 -0.149） | +0.051 ± 0.040 dB（9点、正 8、drop-oneの最小 +0.034） | +1.85% / -0.99% / -2.04% | +0.001 |
 | OD vs O0（seed 0） | +0.041 ± 0.021 dB（9点、正 8、drop-oneの最小 +0.032） | +0.042 ± 0.017 dB（9点、正 8、drop-oneの最小 +0.033、見える差） | -3.01% / -5.25% / -5.15% | +0.044 |
-| OS vs O0（seed 0） | +0.044 ± 0.014 dB（9点、正 8、drop-oneの最小 +0.037、見える差） | +0.040 ± 0.004 dB（3点、正 3、drop-oneの最小 +0.036、見える差） | — | — |
+| OS vs O0（seed 0） | +0.044 ± 0.014 dB（9点、正 8、drop-oneの最小 +0.037、見える差） | +0.046 ± 0.008 dB（9点、正 9、drop-oneの最小 +0.040、見える差） | -3.03% / -6.65% / -7.29% | +0.047 |
 | OSD vs O0（seed 0） | -0.039 ± 0.060 dB（9点、正 5、drop-oneの最小 -0.053） | — | — | — |
 
 R3：同じ系のseed 1 vs seed 0の、同じサイズでの差のRMS dB（kはseed 0の、同じ段の曲線）：
@@ -493,7 +525,7 @@ R3：同じ系のseed 1 vs seed 0の、同じサイズでの差のRMS dB（kはs
 | GDN | 0.127（9点） | 0.071（9点） |
 | G | 0.594（9点） | 0.098（9点） |
 | OD | 0.065（9点） | 0.063（9点） |
-| OS | 0.127（9点） | — |
+| OS | 0.127（9点） | 0.048（9点） |
 | OSD | 0.226（9点） | — |
 
 R4：Aの後 − 30,000回の、streamごとのバイト（出発点の平均、KB）：
@@ -509,7 +541,7 @@ R4：Aの後 − 30,000回の、streamごとのバイト（出発点の平均、
 | G | +47.7 | +6.9 | +3.0 | +1.2 | +6.9 | +0.0 | +0.0 | +0.0 | +65.7 |
 | OD | +45.8 | +7.2 | +3.1 | +1.3 | +6.1 | +0.0 | +0.0 | +0.0 | +63.4 |
 | O0 | +45.3 | +6.1 | +2.5 | +1.1 | +5.5 | +0.0 | +0.0 | +0.0 | +60.5 |
-| OS | +37.0 | +5.3 | +1.2 | +1.2 | +2.4 | +0.0 | +0.0 | +0.0 | +47.0 |
+| OS | +44.8 | +6.4 | +1.8 | +1.3 | +2.5 | +0.0 | +0.0 | +0.0 | +56.7 |
 | OSD | — | — | — | — | — | — | — | — | — |
 
 O3の確認：この実験のO3 vs E052のA（途中の評価のあり・なしだけが違う）の、同じサイズでの差のRMS：0.013（18点）
