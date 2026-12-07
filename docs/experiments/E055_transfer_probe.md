@@ -137,6 +137,11 @@
   - 台帳の成分の合計は`scene.bin`の2,886,714 Bと一致し、`decode_check`も通った（maskも一致）。
   - 参考：seed 0のScaffold-GSからの同じ設定（E023）は、32.349 dB、2,509,076 B、anchor 156,366だった。
   - S4の1本目（DL3DVの074b65972001df85、O3 λ0.002 codecのseed 0）を15:46:02に始めた（7.8 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0cg3kwqr)）。
+- 12-07 16:52、S4の1本目（074b65972001df85）が16:50:32に終わった。
+  - 37.077 dB、1,250,229 B、anchor 54,014、学習62.6分（W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0cg3kwqr)）。
+  - 台帳の成分の合計は`scene.bin`の1,250,229 Bと一致し、`decode_check`も通った（maskも一致）。
+  - 2本目（43975facb299a580）を16:51:03に始めた（7.8 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/tzjaxiub)）。1本約65分なので、残りの11本は、ほかのキューと並んで約12時間の見込み。
+  - S2のrunが揃ったので、S2のprobe（両向き、3シーン × 2）を16:52:32にtmux `e055p`で始めた（GPU 1.5 GB、4スレッド）。読むのは、S4が揃ってから（規則どおり）。
 
 ## 結論
 
