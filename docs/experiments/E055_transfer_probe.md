@@ -132,6 +132,11 @@
 - 12-07 12:43、bonsaiのScaffold-GSの学び直し（seed 1、12:07:14に開始、6.0 GB）が12:41:50に終わった（32.5分、テストのPSNR 31.870 dB、anchor 468,373。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1cfv1fa1)）。
   - 参考：seed 0のScaffold-GS（`outputs/scaffold15k`）は、31.712 dB、anchor 529,534だった。
   - そこからのO3（bonsai λ0.002 codecのseed 0）を、12:42:38に始めた（9.6 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ugy73c49)）。これがS2の最後のjobで、その後はS4（DL3DVのO3の12本）に進む。
+- 12-07 15:46、S2のbonsaiが15:45:31に終わり、S2の3シーンが揃った。
+  - seed 1のScaffold-GSからのO3（bonsai λ0.002 codecのseed 0）：32.633 dB、2,886,714 B、anchor 163,858、学習182.1分（W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ugy73c49)）。
+  - 台帳の成分の合計は`scene.bin`の2,886,714 Bと一致し、`decode_check`も通った（maskも一致）。
+  - 参考：seed 0のScaffold-GSからの同じ設定（E023）は、32.349 dB、2,509,076 B、anchor 156,366だった。
+  - S4の1本目（DL3DVの074b65972001df85、O3 λ0.002 codecのseed 0）を15:46:02に始めた（7.8 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0cg3kwqr)）。
 
 ## 結論
 
