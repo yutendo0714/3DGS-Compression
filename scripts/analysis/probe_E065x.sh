@@ -18,7 +18,7 @@ until .venv/bin/python -m gsclab.gpuroom --jobs "${JOBS}" --need 4.5 > /dev/null
 echo "[$(date -u +%FT%T)] E065 exploration starts (${#RUNS[@]} runs)"
 cd third_party/COSA-GS
 PYTHONPATH="${ROOT}/src:$(pwd)" OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
-    ../../.venv/bin/python -m gsclab.capped --gpu-fraction 0.1875 --threads 4 --report-peak gsclab.probes.reco_predictors --exp E065 --hidden 4 8 "${RUNS[@]}" \
+    ../../.venv/bin/python -m gsclab.capped --gpu-fraction 0.1875 --threads 4 --report-peak gsclab.probes.reco_predictors "${RUNS[@]}" --exp E065 --hidden 4 8 \
     2>&1 | grep --line-buffered -v -i "warning\|laspy\|detach()\|return float\|^wandb: \|^$"
 cd "${ROOT}"
 echo "[$(date -u +%FT%T)] E065 exploration done"
