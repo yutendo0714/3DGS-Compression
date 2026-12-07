@@ -80,6 +80,30 @@ def head_from_fit(coef: torch.Tensor, prediction: torch.Tensor, count: torch.Ten
     return 0.5 * alpha * coef[:-1], 0.5 * alpha * (coef[-1] - m)
 
 
+MLP_HIDDEN, MLP_STEPS = 16, 1000                     # E063's P3/P4: one small MLP per stream
+
+
+def train_mlp(x: torch.Tensor, y: torch.Tensor, fit: torch.Tensor, seed: int = 0, hidden: int = MLP_HIDDEN,
+              steps: int = MLP_STEPS):
+    """A small MLP (hidden units, GELU) trained by MSE on the rows `fit` (full batch, Adam lr 1e-2, weight decay 1e-4,
+    the target's mean added to the output): (w1 (hidden, inputs), b1, w2 (hidden,), b2 with the mean, predictions)."""
+    torch.manual_seed(seed)
+    net = torch.nn.Sequential(torch.nn.Linear(x.shape[1], hidden), torch.nn.GELU(), torch.nn.Linear(hidden, 1)).to(x.device)
+    optimiser = torch.optim.Adam(net.parameters(), lr=1e-2, weight_decay=1e-4)
+    xs, ys = x[fit].float(), y[fit].float()
+    mean = ys.mean()
+    with torch.enable_grad():
+        for _ in range(steps):
+            optimiser.zero_grad()
+            loss = (net(xs)[:, 0] + mean - ys).square().mean()
+            loss.backward()
+            optimiser.step()
+    with torch.no_grad():
+        prediction = (net(x.float())[:, 0] + mean).double()
+        return (net[0].weight.detach().clone(), net[0].bias.detach().clone(), net[2].weight[0].detach().clone(),
+                (net[2].bias[0] + mean).detach().clone(), prediction)
+
+
 def r_squared(target, prediction, fit) -> float:
     residual = (target - prediction)[fit]
     return float(1.0 - residual.square().mean() / (target[fit] - target[fit].mean()).square().mean())

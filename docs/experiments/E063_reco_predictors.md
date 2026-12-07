@@ -62,9 +62,25 @@
 ## 実行
 
 - 探り：tmux `e063x`、[`scripts/analysis/probe_E063x.sh`](../../scripts/analysis/probe_E063x.sh)（GPUの予算に4.5 GBの空きを確かめてから、`gsclab.capped`で上限をつけ、4スレッド）。W&Bにまとめのanalysisのrunを1つ。
+- 本番の実装（12-07 05:3x、判定基準の後）：
+  - [`gsclab.models.cosa_reco_posthoc`](../../src/gsclab/models/cosa_reco_posthoc.py)にMLPのhead（`reco_step_head = "mlp"`、`reco_step_neighbours`）を足した。線形のheadのパラメータの順（E060・E062の容器の並び）は変えていない。
+  - [`gsclab.stack_recode`](../../src/gsclab/stack_recode.py) `--head p4`：E062と同じ手順で、headだけをP4にする。MLPの当てはめは、探りと同じ関数（`gsclab.reco_recode.train_mlp`）。
+  - テスト：MLPのheadが0ならO3と同じ（headの分を除く）。組み立てた容器で、maskの3つの形のどれでも、復号器が符号器と同じ倍率をbit単位で導く。特徴のMLPがmaskに依る入力を読むと、復号で止まる。
+- 本番：tmux `e063p`、[`scripts/analysis/probe_E063.sh`](../../scripts/analysis/probe_E063.sh)（4.5 GB、4スレッド）。
 
 ## 経過
 
 ## 結論
 
 ## 結果
+
+<!-- results:start -->
+### 集計（`python -m gsclab.analysis.reco_predictors` が自動生成）
+
+runの数：0/18
+
+| シーン | λ | seed | P0のstack（E062）：PSNR / B | P4のstack：PSNR / B（サイズの差） | PSNRの差 | head B | 同じビット：P4 / P0（どちらも学習済みの点に対して） | 確認 | W&B |
+|---|---|---|---|---|---|---|---|---|---|
+
+- H63：18本が揃ってから判定する。
+<!-- results:end -->

@@ -33,32 +33,13 @@ HIDDEN = 16
 STEPS = 1000
 SLOPE_BETA = 0.1
 MASK_FREE = ("feat",)
-NEIGHBOURS = [(a, b, c) for a in (-1, 0, 1) for b in (-1, 0, 1) for c in (-1, 0, 1) if (a, b, c) != (0, 0, 0)]
 
 
 def output_path(run: Path) -> Path:
     return OUTPUTS / EXP / "explore" / run.resolve().relative_to(OUTPUTS.resolve()) / "predictors.json"
 
 
-def neighbour_means(coords: torch.Tensor, x: torch.Tensor):
-    """(mean of x over the anchors in the 26 grid neighbours of each anchor, their count): what a decoder computes
-    from the decoded grid coordinates and the per-anchor inputs."""
-    c = coords.long()
-    c = c - c.min(0).values + 1
-    dims = c.max(0).values + 2
-    key = lambda q: (q[:, 0] * dims[1] + q[:, 1]) * dims[2] + q[:, 2]            # noqa: E731
-    own = key(c)
-    order = own.argsort()
-    ordered = own[order]
-    total = torch.zeros_like(x)
-    count = torch.zeros(x.shape[0], device=x.device)
-    for d in NEIGHBOURS:
-        k = key(c + torch.tensor(d, device=c.device))
-        at = torch.searchsorted(ordered, k).clamp(max=len(ordered) - 1)
-        found = ordered[at] == k
-        total[found] += x[order[at[found]]]
-        count[found] += 1
-    return total / count.clamp_min(1)[:, None], count
+from ..models.cosa_reco_posthoc import neighbour_means          # noqa: E402  (one implementation, the codec's)
 
 
 def standardised(f: torch.Tensor) -> torch.Tensor:
@@ -68,20 +49,9 @@ def standardised(f: torch.Tensor) -> torch.Tensor:
 
 
 def fit_mlp(x: torch.Tensor, y: torch.Tensor, fit: torch.Tensor, seed: int = 0) -> torch.Tensor:
-    """Predictions of a small MLP (hidden 16, GELU) trained by MSE on the rows `fit` (full batch, Adam)."""
-    torch.manual_seed(seed)
-    net = torch.nn.Sequential(torch.nn.Linear(x.shape[1], HIDDEN), torch.nn.GELU(), torch.nn.Linear(HIDDEN, 1)).to(x.device)
-    optimiser = torch.optim.Adam(net.parameters(), lr=1e-2, weight_decay=1e-4)
-    xs, ys = x[fit].float(), y[fit].float()
-    mean = ys.mean()
-    with torch.enable_grad():
-        for _ in range(STEPS):
-            optimiser.zero_grad()
-            loss = (net(xs)[:, 0] + mean - ys).square().mean()
-            loss.backward()
-            optimiser.step()
-    with torch.no_grad():
-        return (net(x.float())[:, 0] + mean).double()
+    """Predictions of a small MLP (hidden 16, GELU) trained by MSE on the rows `fit` (gsclab.reco_recode.train_mlp)."""
+    from .. import reco_recode as rr
+    return rr.train_mlp(x, y, fit, seed=seed, hidden=HIDDEN, steps=STEPS)[-1]
 
 
 def mlp_numbers(inputs: int) -> int:

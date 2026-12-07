@@ -22,6 +22,11 @@ predict_offset_and_log_gaussian_scaling receives on both sides, the one COSA's o
 is the popcount of the encoder's hard mask or of the decoded mask symbols. With every head number at 0 (as built),
 the factors are 0 and the attribute streams are O3's bit for bit.
 
+`reco_step_head = "mlp"` (E063's P4) replaces the linear row of each stream by a small MLP (one per stream, hidden
+`reco_step_hidden`, GELU) on x and, with `reco_step_neighbours`, on the mean of x over the anchors in the 26 grid
+neighbours (from the decoded grid coordinates) and their standardised count: r_k = w2_k . gelu(W1_k z + b1_k) + b2_k,
+l = clamp(r, +-R) + beta. Its numbers are coded model parameters as the linear head's.
+
 `reco_step_mask_free` lists the streams whose factors a decoder may need before the mask (E056's features-first
 order decodes the features before the mask: gsclab.models.cosa_stack, E062): their rows weigh the active count (and
 its square) by 0, so their factors are computed with any count; the other streams' factors wait for the mask, which
@@ -46,6 +51,9 @@ class ModelConfig(cosa_orbit.ModelConfig):
     reco_step_streams: list[str] = field(default_factory=list)
     reco_step_range: float = 2.0
     reco_step_mask_free: list[str] = field(default_factory=list)
+    reco_step_head: str = "linear"            # "linear" (E060: [x, x^2]) or "mlp" (E063: one small MLP per stream)
+    reco_step_hidden: int = 16
+    reco_step_neighbours: bool = False        # the MLP also reads the grid neighbours' mean of x and their count
 
 
 @dataclass
@@ -63,7 +71,33 @@ def load_config(path, overrides=()):
         f"reco_step_streams must be distinct entries of {STREAMS}"
     assert m.reco_step_range > 0
     assert set(m.reco_step_mask_free) <= set(m.reco_step_streams), "mask-free streams must be adapted streams"
+    assert m.reco_step_head in ("linear", "mlp") and m.reco_step_hidden > 0
+    assert not m.reco_step_neighbours or m.reco_step_head == "mlp", "neighbour inputs are the MLP head's"
     return cfg
+
+
+NEIGHBOURS = [(a, b, c) for a in (-1, 0, 1) for b in (-1, 0, 1) for c in (-1, 0, 1) if (a, b, c) != (0, 0, 0)]
+
+
+def neighbour_means(coords: torch.Tensor, x: torch.Tensor):
+    """(mean of x over the anchors in the 26 grid neighbours of each anchor, their count), from the integer grid
+    coordinates both sides hold (the decoded ones; the encoder's after E059's snapping)."""
+    c = coords.long()
+    c = c - c.min(0).values + 1
+    dims = c.max(0).values + 2
+    key = lambda q: (q[:, 0] * dims[1] + q[:, 1]) * dims[2] + q[:, 2]            # noqa: E731
+    own = key(c)
+    order = own.argsort()
+    ordered = own[order]
+    total = torch.zeros_like(x)
+    count = torch.zeros(x.shape[0], device=x.device)
+    for d in NEIGHBOURS:
+        k = key(c + torch.tensor(d, device=c.device))
+        at = torch.searchsorted(ordered, k).clamp(max=len(ordered) - 1)
+        found = ordered[at] == k
+        total[found] += x[order[at[found]]]
+        count[found] += 1
+    return total / count.clamp_min(1)[:, None], count
 
 
 class CompressedGaussianModel(cosa_orbit.CompressedGaussianModel):
@@ -72,10 +106,20 @@ class CompressedGaussianModel(cosa_orbit.CompressedGaussianModel):
         self.reco_step_columns = {name: i for i, name in enumerate(cfg.reco_step_streams)}
         if self.reco_steps_active:
             inputs, streams = self.reco_head_inputs, len(cfg.reco_step_streams)
-            self.reco_feature_mean = nn.Parameter(torch.zeros(inputs))
-            self.reco_feature_scale = nn.Parameter(torch.ones(inputs))
-            self.reco_step_weight = nn.Parameter(torch.zeros(streams, 2 * inputs))
-            self.reco_step_bias = nn.Parameter(torch.zeros(streams))
+            self.reco_feature_mean = nn.Parameter(torch.zeros(inputs))       # the order is the container's layout:
+            self.reco_feature_scale = nn.Parameter(torch.ones(inputs))       # the linear head's as E060 coded it
+            if cfg.reco_step_head == "linear":
+                self.reco_step_weight = nn.Parameter(torch.zeros(streams, 2 * inputs))
+                self.reco_step_bias = nn.Parameter(torch.zeros(streams))
+            else:
+                if cfg.reco_step_neighbours:
+                    self.reco_count_mean = nn.Parameter(torch.zeros(1))
+                    self.reco_count_scale = nn.Parameter(torch.ones(1))
+                hidden, width = cfg.reco_step_hidden, self.reco_mlp_inputs
+                self.reco_mlp_w1 = nn.Parameter(torch.zeros(streams, hidden, width))
+                self.reco_mlp_b1 = nn.Parameter(torch.zeros(streams, hidden))
+                self.reco_mlp_w2 = nn.Parameter(torch.zeros(streams, hidden))
+                self.reco_mlp_b2 = nn.Parameter(torch.zeros(streams))
             self.reco_step_shift = nn.Parameter(torch.zeros(1))
         self._reco_context = None                # the fused context of the current compress / decompress
         self._reco_log_position_scaling = None   # the (de)quantised position scaling the offset prior read
@@ -92,9 +136,26 @@ class CompressedGaussianModel(cosa_orbit.CompressedGaussianModel):
     def reco_head_inputs(self) -> int:
         return self.cfg.anchor_context_channels + EXTRA_INPUTS
 
+    @property
+    def reco_mlp_inputs(self) -> int:
+        """The MLP's input width: x, and with neighbours their mean of x and the standardised count."""
+        inputs = self.reco_head_inputs
+        return inputs + (inputs + 1 if self.cfg.reco_step_neighbours else 0)
+
+    def reco_mask_columns(self) -> list:
+        """The input columns that depend on the mask (the active count, and its neighbours' mean)."""
+        inputs = self.reco_head_inputs
+        if self.cfg.reco_step_head == "linear":
+            return [inputs - 1, 2 * inputs - 1]
+        return [inputs - 1] + ([2 * inputs - 1] if self.cfg.reco_step_neighbours else [])
+
     def reco_head_parameters(self) -> list:
-        return [self.reco_feature_mean, self.reco_feature_scale, self.reco_step_weight, self.reco_step_bias,
-                self.reco_step_shift]
+        if self.cfg.reco_step_head == "linear":
+            return [self.reco_feature_mean, self.reco_feature_scale, self.reco_step_weight, self.reco_step_bias,
+                    self.reco_step_shift]
+        counts = [self.reco_count_mean, self.reco_count_scale] if self.cfg.reco_step_neighbours else []
+        return [self.reco_feature_mean, self.reco_feature_scale, *counts, self.reco_mlp_w1, self.reco_mlp_b1,
+                self.reco_mlp_w2, self.reco_mlp_b2, self.reco_step_shift]
 
     def gaussian_coder_class(self, block_count):   # the official code calls self.gaussian_coder_class(block_count)
         return StepCoder(self, block_count) if self.reco_steps_active else IndexedGaussianCoder(block_count)
@@ -102,21 +163,38 @@ class CompressedGaussianModel(cosa_orbit.CompressedGaussianModel):
     # ------------------------------------------------------------------ the head
 
     def reco_features(self, context, log_position_scaling, active):
-        """(N, 2F) inputs of the linear head: [x, x^2], x the standardised [c, log position scaling, active offsets]."""
+        """The head's inputs: [x, x^2] for the linear head; x (and the neighbours' mean of x, the standardised count)
+        for the MLP. x is the standardised [c, log position scaling, active offsets]."""
         n = context.shape[0]
         f = torch.cat([context.float(), log_position_scaling.float().reshape(n, -1), active.float().reshape(n, 1)], 1)
         x = (f - self.reco_feature_mean) / self.reco_feature_scale
-        return torch.cat([x, x.square()], 1)
+        if self.cfg.reco_step_head == "linear":
+            return torch.cat([x, x.square()], 1)
+        if not self.cfg.reco_step_neighbours:
+            return x
+        mean, count = neighbour_means(self.anchor_coords, x)
+        return torch.cat([x, mean, ((count - self.reco_count_mean) / self.reco_count_scale)[:, None]], 1)
+
+    def reco_head_outputs(self, z):
+        """(N, streams) r before the clamp."""
+        if self.cfg.reco_step_head == "linear":
+            return z @ self.reco_step_weight.T + self.reco_step_bias
+        hidden = torch.nn.functional.gelu(torch.einsum("nd,khd->nkh", z, self.reco_mlp_w1) + self.reco_mlp_b1)
+        return (hidden * self.reco_mlp_w2).sum(-1) + self.reco_mlp_b2
 
     def reco_log_steps(self, context, log_position_scaling, active, shift=None):
         """(N, streams) log step factors; `shift` replaces beta (the encoder's search), None reads the parameter."""
-        r = self.reco_features(context, log_position_scaling, active) @ self.reco_step_weight.T + self.reco_step_bias
+        r = self.reco_head_outputs(self.reco_features(context, log_position_scaling, active))
         bound = self.cfg.reco_step_range
         return r.clamp(-bound, bound) + (self.reco_step_shift if shift is None else shift)
 
     @torch.no_grad()
-    def set_reco_head(self, mean, scale, weight, bias, shift):
-        for parameter, value in zip(self.reco_head_parameters(), (mean, scale, weight, bias, shift)):
+    def set_reco_head(self, *values):
+        """The head's numbers in reco_head_parameters()' order (linear: mean, scale, weight, bias, shift; MLP: mean,
+        scale, [count mean, count scale], w1, b1, w2, b2, shift)."""
+        parameters = self.reco_head_parameters()
+        assert len(values) == len(parameters)
+        for parameter, value in zip(parameters, values):
             parameter.copy_(torch.as_tensor(value, dtype=parameter.dtype).reshape(parameter.shape))
 
     @torch.no_grad()
@@ -165,9 +243,11 @@ class CompressedGaussianModel(cosa_orbit.CompressedGaussianModel):
         return ((self._decoded_mask_symbols[:, None] >> shifts) & 1).bool()
 
     def active_input_weights(self, stream: str) -> torch.Tensor:
-        """The weights of `stream`'s row on the active count and on its square."""
-        inputs = self.reco_head_inputs
-        return self.reco_step_weight[self.reco_step_columns[stream], [inputs - 1, 2 * inputs - 1]]
+        """The weights of `stream`'s row (linear) or first layer (MLP) on the inputs that depend on the mask."""
+        column, mask_columns = self.reco_step_columns[stream], self.reco_mask_columns()
+        if self.cfg.reco_step_head == "linear":
+            return self.reco_step_weight[column, mask_columns]
+        return self.reco_mlp_w1[column][:, mask_columns]
 
     # ------------------------------------------------------------------ the coder's view (StepCoder.adapt)
 

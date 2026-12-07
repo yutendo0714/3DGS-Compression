@@ -20,6 +20,12 @@ outputs/E062/<the run's path under outputs/>/: scene_stack.bin, stack_recode.jso
 run (group E062) and a line in docs/experiments/runs.jsonl.
 
     python -m gsclab.capped --gpu-fraction 0.1875 --threads 4 gsclab.stack_recode outputs/E023/mipnerf360/counter/...
+    python -m gsclab.stack_recode --head p4 <runs...>      # E063: the head is P4 (per-stream MLPs with grid neighbours)
+
+With --head p4 (E063, docs/experiments/E063_reco_predictors.md) the container's head is E063's P4: one MLP per stream
+(hidden 16, GELU; gsclab.reco_recode.train_mlp) on x, its grid neighbours' mean and their standardised count, the
+feature MLP without the inputs that depend on the mask; written to outputs/E063/ (W&B group E063), compared there
+with E062's container (P0). The P0 head's equal-bit PSNR is measured beside it (no container).
 """
 import argparse
 import json
@@ -32,11 +38,12 @@ from . import reco_recode as rr
 from .paths import OUTPUTS, ROOT, ensure_cosa_importable
 
 EXP = "E062"
+EXPS = {"p0": "E062", "p4": "E063"}
 MASK_FREE = ("feat",)
 
 
-def output_dir(run: Path) -> Path:
-    return OUTPUTS / EXP / run.resolve().relative_to(OUTPUTS.resolve())
+def output_dir(run: Path, head: str = "p0") -> Path:
+    return OUTPUTS / EXPS[head] / run.resolve().relative_to(OUTPUTS.resolve())
 
 
 def side_of(run: Path) -> tuple[int, Path, dict]:
@@ -77,7 +84,39 @@ def fit_heads(design, elements, h, n, inputs: int):
     return stack, full, fit, oracle
 
 
-def recode(run: Path) -> tuple[dict, bytes]:
+def fit_p4(model, z, elements, h, n, inputs: int):
+    """E063's P4 per stream: an MLP on z (the feature row without the mask's columns), folded with alpha/2 and the
+    centring into the head's numbers; the fit report and the oracle w(0.5)'s per-anchor factors."""
+    from .probes.step_oracle import oracle_log_steps
+    from .probes.step_sources import anchor_values
+    mask_columns = model.reco_mask_columns()
+    hidden, width = model.cfg.reco_step_hidden, z.shape[1]
+    w1 = torch.zeros(len(rr.STREAMS), hidden, width, device=z.device)
+    b1 = torch.zeros(len(rr.STREAMS), hidden, device=z.device)
+    w2 = torch.zeros(len(rr.STREAMS), hidden, device=z.device)
+    b2 = torch.zeros(len(rr.STREAMS), device=z.device)
+    fit, oracle = {}, {}
+    for i, s in enumerate(rr.STREAMS):
+        e = elements[s]
+        w, count = anchor_values(e, h[s][e["flat"]], n)
+        seen = (count > 0) & (w > 0)
+        log_w = torch.where(seen, w.clamp_min(1e-300).log(), torch.zeros_like(w))
+        keep = torch.ones(width, dtype=torch.bool, device=z.device)
+        if s in MASK_FREE:
+            keep[mask_columns] = False
+        first, first_bias, second, second_bias, prediction = rr.train_mlp(z[:, keep], log_w, seen,
+                                                                          hidden=hidden)
+        m = (count[seen] * prediction[seen]).sum() / count[seen].sum()
+        w1[i][:, keep] = first
+        b1[i] = first_bias
+        w2[i] = 0.5 * rr.ALPHA * second
+        b2[i] = 0.5 * rr.ALPHA * (second_bias - m)
+        fit[s] = {"fitted_anchors": int(seen.sum()), "r2_in_sample": rr.r_squared(log_w, prediction, seen)}
+        oracle[s] = oracle_log_steps(w, count, rr.ALPHA, rr.RANGE)
+    return (w1, b1, w2, b2), fit, oracle
+
+
+def recode(run: Path, head: str = "p0") -> tuple[dict, bytes]:
     ensure_cosa_importable()
     from .bitstream import components, ledger
     from .models import cosa_orbit, cosa_orbit_side, cosa_stack
@@ -90,6 +129,9 @@ def recode(run: Path) -> tuple[dict, bytes]:
     cfg = cosa_stack.load_config(str(run / "config.yaml"))
     cfg.model.reco_step_streams = list(rr.STREAMS)
     cfg.model.reco_step_mask_free = list(MASK_FREE)
+    if head == "p4":
+        cfg.model.reco_step_head, cfg.model.reco_step_neighbours = "mlp", True
+        cfg.model.reco_step_hidden = rr.MLP_HIDDEN
     model = rr.trained(run, cosa_stack, cfg)
     if levels:
         snap(model, levels)
@@ -99,24 +141,38 @@ def recode(run: Path) -> tuple[dict, bytes]:
     zero = {s: torch.zeros_like(e["x"]) for s, e in elements.items()}
     bits0 = {s: float(rate(e, zero[s]).double().sum()) for s, e in elements.items()}
     target = sum(bits0.values())
-    report = {"levels": levels, "stream_bits_zero": bits0}
+    report = {"levels": levels, "stream_bits_zero": bits0, "head": head}
 
     context, lps, active = model.encoder_head_inputs()
     assert torch.equal(lps, log_position_scaling), "the head's position scaling is not the coded one"
     f = torch.cat([context.float(), lps.float().reshape(n, -1), active.float()[:, None]], 1)
     inputs = f.shape[1]
     mean, scale = rr.standardiser(f)
-    model.set_reco_head(mean, scale, torch.zeros(3, 2 * inputs), torch.zeros(3), 0.0)
+    if head == "p0":
+        model.set_reco_head(mean, scale, torch.zeros(3, 2 * inputs), torch.zeros(3), 0.0)
+        numbers = lambda fitted: (mean, scale, torch.stack(fitted[0]), torch.stack(fitted[1]), 0.0)   # noqa: E731
+    else:
+        from .models.cosa_reco_posthoc import neighbour_means
+        _, neighbours = neighbour_means(model.anchor_coords, f)
+        count_mean, count_scale = rr.standardiser(neighbours[:, None])
+        hidden, width = model.cfg.reco_step_hidden, model.reco_mlp_inputs
+        model.set_reco_head(mean, scale, count_mean, count_scale, torch.zeros(3, hidden, width), torch.zeros(3, hidden),
+                            torch.zeros(3, hidden), torch.zeros(3), 0.0)
+        numbers = lambda fitted: (mean, scale, count_mean, count_scale, *fitted, 0.0)                 # noqa: E731
     with torch.no_grad():
         phi = model.reco_features(context, lps, active)
-    design = torch.cat([phi, torch.ones_like(phi[:, :1])], 1).double()
+    # P0's ridge design on x (for p4: the first `inputs` columns are x): the container's head (p0) or a description
+    x = phi[:, :inputs]
+    design = torch.cat([x, x.square(), torch.ones_like(x[:, :1])], 1).double()
     h = sensitivities(model, attributes(model, elements, log_position_scaling, zero), train_cameras)
     stack, full, fit, oracle = fit_heads(design, elements, h, n, inputs)
+    if head == "p4":
+        p4, fit, oracle = fit_p4(model, phi, elements, h, n, inputs)
     del h
 
-    def factors(head):
+    def factors(fitted):
         """The head's per-anchor factors and per-element steps with beta solved after the fp16 rounding."""
-        model.set_reco_head(mean, scale, torch.stack(head[0]), torch.stack(head[1]), 0.0)
+        model.set_reco_head(*numbers(fitted))
         with torch.no_grad():
             model.load_coded_model_state(model.coded_model_state())
             clamped = model.reco_log_steps(context, lps, active, shift=0.0)
@@ -128,11 +184,27 @@ def recode(run: Path) -> tuple[dict, bytes]:
         return ell, {s: ell[:, i][elements[s]["anchor"]] for i, s in enumerate(rr.STREAMS)}
 
     psnr = lambda steps: test_psnr(model, test_cameras, attributes(model, elements, log_position_scaling, steps))  # noqa: E731
-    ell_full, steps_full = factors(full)                                  # descriptive: E060's form
-    with torch.no_grad():
-        psnr_full = psnr(steps_full)
-    del ell_full, steps_full
-    ell, steps = factors(stack)                                           # ReCo-P/s: what the container codes
+
+    def p0_steps(fitted):
+        """P0's factors computed directly (for p4's description: the container's head is the MLP)."""
+        per_anchor = {}
+        for i, s in enumerate(rr.STREAMS):
+            r = design[:, :-1].float() @ fitted[0][i].float() + float(fitted[1][i])
+            per_anchor[s] = r.clamp(-rr.RANGE, rr.RANGE)
+        beta = rr.solve_shift(elements, per_anchor, target, rate)
+        return {s: per_anchor[s][e["anchor"]] + beta for s, e in elements.items()}
+
+    if head == "p0":
+        ell_full, steps_full = factors(full)                              # descriptive: E060's form
+        with torch.no_grad():
+            psnr_full = psnr(steps_full)
+        del ell_full, steps_full
+        ell, steps = factors(stack)                                       # ReCo-P/s: what the container codes
+        alternatives = {"psnr_full": psnr_full}
+    else:
+        with torch.no_grad():
+            alternatives = {"psnr_p0": psnr(p0_steps(stack))}            # E062's P0, here without a container
+        ell, steps = factors(p4)                                          # P4: what the container codes
     assert bool((model.active_input_weights("feat") == 0).all())
     bits = {s: float(rate(e, steps[s]).double().sum()) for s, e in elements.items()}
     for i, s in enumerate(rr.STREAMS):
@@ -140,7 +212,7 @@ def recode(run: Path) -> tuple[dict, bytes]:
     beta_oracle = rr.solve_shift(elements, oracle, target, rate)
     with torch.no_grad():
         report["equal_bits"] = {
-            "psnr_zero": psnr(zero), "psnr_stack": psnr(steps), "psnr_full": psnr_full,
+            "psnr_zero": psnr(zero), "psnr_stack": psnr(steps), **alternatives,
             "psnr_oracle": psnr({s: oracle[s][e["anchor"]].float() + beta_oracle for s, e in elements.items()}),
             "beta": float(model.reco_step_shift), "bits_zero": target, "bits_stack": sum(bits.values())}
     report["fit"] = fit
@@ -203,6 +275,9 @@ def recode(run: Path) -> tuple[dict, bytes]:
     report["side"] = {"bytes": len(side_bytes), **metrics_side,
                       "e059": {k: side_report["variants"][str(levels)][k] for k in ("bytes", "PSNR", "SSIM", "LPIPS")}}
     report["stack"] = {"bytes": len(data), "head_bytes": head_bytes, **metrics_stack}
+    if head == "p4":
+        e062 = json.loads((output_dir(run, "p0") / "stack_recode.json").read_text())
+        report["p0"] = {k: e062["stack"][k] for k in ("bytes", "head_bytes", "PSNR", "SSIM", "LPIPS")}
     report["per_view_psnr"] = {name: [a, b] for name, a, b in zip(rendered_side["names"], rendered_side["psnr_values"],
                                                                    rendered_stack["psnr_values"])}
     report["seconds"] = round(time.time() - start, 1)
@@ -221,23 +296,25 @@ def main(argv=None):
     parser.add_argument("runs", nargs="+", type=Path)
     parser.add_argument("--no-wandb", action="store_true")
     parser.add_argument("--force", action="store_true")
+    parser.add_argument("--head", choices=tuple(EXPS), default="p0", help="p0: E062's container; p4: E063's")
     args = parser.parse_args(argv)
     ensure_cosa_importable()
+    exp = EXPS[args.head]
     for run in args.runs:
         run = run.resolve()
-        out = output_dir(run)
+        out = output_dir(run, args.head)
         if (out / "stack_recode.json").exists() and not args.force:
             print(f"[stack_recode] {out.relative_to(ROOT)}: done before", flush=True)
             continue
         out.mkdir(parents=True, exist_ok=True)
-        report, data = recode(run)
+        report, data = recode(run, args.head)
         (out / "scene_stack.bin").write_bytes(data)
         result = {"source_run": str(run.relative_to(ROOT.resolve())), **report, "all_ok": ok(report)}
         if not args.no_wandb:
             import wandb
             from .launch import WANDB_PROJECT, git_revision, upsert_registry
             name = "/".join(out.relative_to(OUTPUTS).parts)
-            wb = wandb.init(project=WANDB_PROJECT, group=EXP, job_type="analysis", name=name, dir=str(ROOT),
+            wb = wandb.init(project=WANDB_PROJECT, group=exp, job_type="analysis", name=name, dir=str(ROOT),
                             tags=["stack-recode", *out.relative_to(OUTPUTS).parts[1:3]],
                             config={"source_run": result["source_run"], "levels": result["levels"]})
             summary = {"checks/ok": result["all_ok"], "mask_form": result["mask_form"]}
@@ -250,7 +327,7 @@ def main(argv=None):
             artifact = wandb.Artifact(f"stack-recode-{wb.id}", type="analysis")
             artifact.add_file(str(out / "stack_recode.json"), name="stack_recode.json")
             wb.log_artifact(artifact)
-            upsert_registry({"exp": EXP, "name": name, "status": "finished" if result["all_ok"] else "failed-check",
+            upsert_registry({"exp": exp, "name": name, "status": "finished" if result["all_ok"] else "failed-check",
                              "output": str(out.relative_to(ROOT)), "wandb": wb.url, "wandb_id": wb.id,
                              "source_run": result["source_run"], "project_commit": git_revision(ROOT)["commit"],
                              "wall_seconds": result["seconds"]})
@@ -258,12 +335,15 @@ def main(argv=None):
         else:
             (out / "stack_recode.json").write_text(json.dumps(result, indent=1))
         side, stack, o3, eq = result["side"], result["stack"], result["o3"], result["equal_bits"]
+        other = "full" if "psnr_full" in eq else "p0"
+        versus = (f"; vs E062's P0 {stack['PSNR'] - result['p0']['PSNR']:+.4f} dB at "
+                  f"{100 * (stack['bytes'] / result['p0']['bytes'] - 1):+.3f}%" if "p0" in result else "")
         print(f"[stack_recode] {out.relative_to(ROOT)}: L={result['levels']}, mask form {result['mask_form']}: stack "
               f"{stack['bytes']:,} B ({100 * (stack['bytes'] / side['bytes'] - 1):+.3f}% vs side, "
               f"{100 * (stack['bytes'] / o3['bytes'] - 1):+.3f}% vs O3), PSNR {stack['PSNR'] - side['PSNR']:+.4f} dB vs side "
               f"({stack['PSNR'] - o3['PSNR']:+.4f} vs O3); equal bits: stack {eq['psnr_stack'] - eq['psnr_zero']:+.4f}, "
-              f"full {eq['psnr_full'] - eq['psnr_zero']:+.4f}, oracle {eq['psnr_oracle'] - eq['psnr_zero']:+.4f}; side's "
-              f"metrics as E059's: {abs(side['PSNR'] - side['e059']['PSNR']) < 1e-9}; checks "
+              f"{other} {eq['psnr_' + other] - eq['psnr_zero']:+.4f}, oracle {eq['psnr_oracle'] - eq['psnr_zero']:+.4f}"
+              f"{versus}; side's metrics as E059's: {abs(side['PSNR'] - side['e059']['PSNR']) < 1e-9}; checks "
               f"{'OK' if result['all_ok'] else 'FAILED'}, {result['seconds']:.0f} s", flush=True)
     return 0
 

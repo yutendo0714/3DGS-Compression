@@ -4248,3 +4248,67 @@ def test_reco_predictors_neighbour_means_average_the_occupied_grid_neighbours():
         assert int(count[i]) == len(found)
         want = x[found].mean(0) if found else torch.zeros(4)
         assert torch.allclose(mean[i], want, atol=1e-6)
+
+
+def test_reco_mlp_head_at_zero_is_o3_and_the_stack_decodes_its_factors_in_both_orders():
+    import pytest
+    import torch
+    from gsclab.bitstream import components, ensure_cosa_importable, ledger
+
+    ensure_cosa_importable()
+    from gsclab import maskcoder as mc
+    from gsclab.models import cosa_orbit, cosa_reco_posthoc
+    from gsclab.models.cosa_reco_posthoc import neighbour_means
+    from gsclab.models.cosa_stack import CompressedGaussianModel
+    from gsclab.models.features_first_mask import transcode
+
+    streams = ["offset", "gaussian_scaling", "feat"]
+    mlp = {"reco_step_head": "mlp", "reco_step_neighbours": True, "reco_step_hidden": 16}
+    # zero head: O3's streams bit for bit
+    orbit = {"orbit_rotation": True, "orbit_channel_steps": True}
+    base = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_orbit", **orbit)
+    zero = _orbit_gl_model_with_random_state(module="gsclab.models.cosa_reco_posthoc", reco_step_streams=streams,
+                                             **orbit, **mlp)
+    with torch.no_grad():
+        zero.load_state_dict(base.state_dict(), strict=False)
+    base.eval(), zero.eval()
+    with torch.no_grad():
+        a, b = base.compress(), zero.compress()
+    head = sum(p.numel() for p in zero.reco_head_parameters()) * 2
+    assert head == 2 * (26 + 26 + 2 + 3 * 16 * 53 + 3 * 16 + 3 * 16 + 3 + 1)
+    assert len(b) == len(a) + head and torch.all(zero._reco_log_steps == 0)
+    tail = len(a) - base.coded_model_bits() // 8 - 64
+    assert b[-tail:] == a[-tail:]
+
+    # the stack with a random MLP head (the feature MLP blind to the mask's columns)
+    model = _ffmask_model_with_random_state(n=3000, module="gsclab.models.cosa_stack", reco_step_streams=streams,
+                                            reco_step_mask_free=["feat"], **mlp)
+    model.eval()
+    g = torch.Generator("cuda").manual_seed(7)
+    with torch.no_grad():
+        model.log_offset_coding_scale.fill_(3.0)
+        model.log_gaussian_scaling_coding_scale.fill_(3.0)
+        context, lps, active = model.encoder_head_inputs()
+        f = torch.cat([context.float(), lps.float(), active.float()[:, None]], 1)
+        _, count = neighbour_means(model.anchor_coords, f)
+        width = model.reco_mlp_inputs
+        w1 = torch.randn(3, 16, width, device="cuda", generator=g) * 0.3
+        w1[2][:, model.reco_mask_columns()] = 0.0
+        model.set_reco_head(f.mean(0), f.std(0), count.mean(), count.std(), w1,
+                            torch.randn(3, 16, device="cuda", generator=g) * 0.3,
+                            torch.randn(3, 16, device="cuda", generator=g) * 0.5, torch.zeros(3), 0.05)
+        official = cosa_reco_posthoc.CompressedGaussianModel.compress(model)
+        steps = model._reco_log_steps.clone()
+    assert steps.std(0).min() > 0.05 and model.reco_mask_columns() == [25, 51]
+    for form in mc.FORMS:
+        new, _ = transcode(CompressedGaussianModel, model.cfg, official, "cuda", forms=(form,))
+        decoded = CompressedGaussianModel(model.cfg).cuda()
+        decoded.decompress(new)
+        assert torch.equal(decoded._reco_log_steps, steps), form
+        assert sum(components(ledger(new, decoded)).values()) == len(new), form
+    with torch.no_grad():                                          # a feature MLP that reads the count is refused
+        model.reco_mlp_w1[2, 0, 25] = 0.5
+        official = cosa_reco_posthoc.CompressedGaussianModel.compress(model)
+    new, _ = transcode(CompressedGaussianModel, model.cfg, official, "cuda", forms=(mc.LOGISTIC,))
+    with pytest.raises(AssertionError):
+        CompressedGaussianModel(model.cfg).cuda().decompress(new)
