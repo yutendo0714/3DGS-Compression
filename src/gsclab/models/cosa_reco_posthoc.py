@@ -12,9 +12,9 @@ x = (f - mu) / sigma, and give one log step factor per anchor i and adapted stre
 The steps are applied as in ReCo-S (gsclab.models.cosa_reco_steps.StepCoder): symbols = round((v - mean) s e^l), the
 scale index shifted by l / Delta, so that the index keeps meaning sigma in units of 1/s.
 
-The head's numbers (mu, sigma, W, b, beta: 211 for three streams) are coded model parameters. compress() rounds them
+The head's numbers (mu, sigma, W, b, beta: 212 for three streams) are coded model parameters. compress() rounds them
 to fp16 with the other networks before it codes anything, so the encoder and the decoder use the same values. The
-container is O3's with 422 more bytes in its model state. The decoder must be this class (a decoder change).
+container is O3's with 424 more bytes in its model state. The decoder must be this class (a decoder change).
 
 The factors are computed at the first adapted coder call (the offsets), when both sides hold the position scaling
 and the mask. The encoder's dequantised position scaling and the decoder's decoded one are the tensor that

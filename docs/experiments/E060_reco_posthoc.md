@@ -22,7 +22,7 @@
 - xは、復号器がoffsetより先に持つ量を標準化したものである：融合した文脈c（24 ch）、復号した位置のスケール（対数）、activeなoffsetの数。
   - COSAの復号の順は、幾何 → anchor latent → 文脈 → 位置のスケール → mask → offset → Gaussのスケール → 特徴である。
   - 位置のスケールは、両側で、offsetの確率モデルが読むのと同じテンソルを使う（`predict_offset_and_log_gaussian_scaling`の入力）。
-- headの数（標準化の平均と幅、W、b、β：211個）は、ほかのネットワークと同じくfp16で送る（422 B）。
+- headの数（標準化の平均と幅、W、b、β：212個）は、ほかのネットワークと同じくfp16で送る（424 B）。
   - COSAの`compress()`は、符号化の前にネットワークをfp16に丸める。そのため、符号器と復号器は同じ値を使う。
   - 復号器はこのクラスである（復号器の変更）。
 - headがすべて0なら、属性のstreamはO3と1ビットも違わない（テストで確かめた）。
@@ -87,11 +87,11 @@
 
 - テスト（[`tests/test_gsclab.py`](../../tests/test_gsclab.py)の`reco_posthoc`の3つ）：
   - 当てはめの計算（fp16の標準化、ridge、headの式、βの探索）。
-  - headが0なら、容器はO3とheadの422 Bだけ違い、それより後ろのstreamは同じ。
+  - headが0なら、容器はO3とheadの424 Bだけ違い、それより後ろのstreamは同じ。
   - 往復で、復号器が符号器と同じ倍率を導き、属性が半ステップ以内に戻り、台帳が合う。
   - 12-07 02:53に3つとも通った（GPUの2つは、`gsclab.capped`で1.4 GBの上限）。
 - 試運転：`python -m gsclab.reco_recode --trial outputs/E023/mipnerf360/counter/orbit_lmb0.002_rotsteps_seed0`
-  - 実際のrunで、headが0の容器が、元の`scene.bin`とheadの422 Bだけ違い、それより後ろのstreamが同じことを確かめる。
+  - 実際のrunで、headが0の容器が、元の`scene.bin`とheadの424 Bだけ違い、それより後ろのstreamが同じことを確かめる。
   - 続けて、その1本を測る（W&Bなし、`outputs/E060/_trial`）。
 - 本番：tmux `e060p`、[`scripts/analysis/probe_E060.sh`](../../scripts/analysis/probe_E060.sh)。
   - E059と同じ形のprobeである。GPUの予算に4.5 GBの空きがあるのを確かめてから、`gsclab.capped`で上限をつけ、4スレッドで回す。

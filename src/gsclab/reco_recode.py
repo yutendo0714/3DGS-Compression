@@ -47,6 +47,7 @@ RANGE = 2.0                                          # ReCo-S's range, E024-E029
 RIDGE = 1e-2                                         # E029's penalty (times the fitted rows)
 TOLERANCE = 0.5 + 1e-3                               # half a step, in steps
 ATTRIBUTE = {"offset": "offset", "gaussian_scaling": "log_gaussian_scaling", "feat": "anchor_feat"}
+EXACT = ("anchor", "anchor_latents", "mask", "log_position_scaling")   # decoded exactly as COSA decodes scene.bin
 
 
 def output_dir(run: Path) -> Path:
@@ -220,27 +221,41 @@ def recode(run: Path, test_cameras=None) -> tuple[dict, bytes]:
         data = model.compress()
         report["encode_seconds"] = round(time.perf_counter() - t0, 1)
         checks = {"encoder_steps": bool(torch.equal(model._reco_log_steps, ell))}
-        held = {s: (elements[s], requantised(elements[s], steps[s]), elements[s]["scale"] * steps[s].exp())
-                for s in STREAMS}
+        # what the decode check needs per coded element: where, the encoder's value, its requantised value, 1 / step
+        held = {s: (elements[s]["flat"], elements[s]["x"], requantised(elements[s], steps[s]),
+                    elements[s]["scale"] * steps[s].exp()) for s in STREAMS}
         head_bytes = sum(p.numel() for p in model.reco_head_parameters()) * 2
-        del model, context, lps, active, phi, design
+        # the encoder's state goes before the decoders and the renders: LPIPS on a 1.6K view needs about 2.5 GB of the
+        # probe's 4.5 GB (the trial of 12-07 03:08 ran out of memory in the first evaluation without this)
+        del model, context, lps, active, phi, design, elements, steps, zero, oracle, oracle_steps, per_anchor, clamped
+        del log_position_scaling
         torch.cuda.empty_cache()
+        out = output_dir(run)
+        white = cfg.data.white_background
+        # the reference: COSA's decode of the run's scene.bin, evaluated and freed before ReCo-P's decoder exists
         source = (run / "scene.bin").read_bytes()
         reference = cosa_orbit.CompressedGaussianModel(cosa_orbit.load_config(str(run / "config.yaml")).model).cuda()
         reference.decompress(source)
-        expected = decoded(reference)
+        expected = {k: v for k, v in decoded(reference).items() if k in EXACT}
+        reference.eval()
+        t0 = time.perf_counter()
+        metrics_ref, views_ref = evaluate_views(reference, reference.raw_attrs(), test_cameras, white, out)
+        seconds = time.perf_counter() - t0
+        del reference
+        torch.cuda.empty_cache()
+        # ReCo-P: a fresh decoder, the checks, then its evaluation
         decoder = recop.CompressedGaussianModel(cfg.model).cuda()
         t0 = time.perf_counter()
         decoder.decompress(data)
         report["decode_seconds"] = round(time.perf_counter() - t0, 1)
         got = decoded(decoder)
         checks["decoder_steps"] = bool(torch.equal(decoder._reco_log_steps, ell))
-        for k in ("anchor", "anchor_latents", "mask", "log_position_scaling"):
+        for k in EXACT:
             checks[k] = bool(torch.equal(expected[k], got[k]))
         errors, requantised_gap = {}, {}
-        for s, (e, values, step_scale) in held.items():
-            value = got[s].reshape(-1)[e["flat"]].float()
-            errors[s] = float(((value - e["x"]).abs() * step_scale).max())
+        for s, (flat, x, values, step_scale) in held.items():
+            value = got[s].reshape(-1)[flat].float()
+            errors[s] = float(((value - x).abs() * step_scale).max())
             requantised_gap[s] = float(((value - values).abs() * step_scale).max())
         checks["max_error_in_steps"] = errors
         checks["requantised_gap_in_steps"] = requantised_gap
@@ -250,16 +265,10 @@ def recode(run: Path, test_cameras=None) -> tuple[dict, bytes]:
         report["checks"] = checks
         del expected, got, held
         torch.cuda.empty_cache()
-        out = output_dir(run)
-        white = cfg.data.white_background
-        t0 = time.perf_counter()
-        reference.eval()
-        metrics_ref, views_ref = evaluate_views(reference, reference.raw_attrs(), test_cameras, white, out)
-        del reference
-        torch.cuda.empty_cache()
         decoder.eval()
+        t0 = time.perf_counter()
         metrics_new, views_new = evaluate_views(decoder, decoder.raw_attrs(), test_cameras, white, out)
-        report["evaluate_seconds"] = round(time.perf_counter() - t0, 1)
+        report["evaluate_seconds"] = round(seconds + time.perf_counter() - t0, 1)
         del decoder
         torch.cuda.empty_cache()
     pick = lambda m: {k: float(m[k]) for k in ("PSNR", "SSIM", "LPIPS")}   # noqa: E731
