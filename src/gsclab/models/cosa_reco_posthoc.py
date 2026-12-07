@@ -21,6 +21,11 @@ and the mask. The encoder's dequantised position scaling and the decoder's decod
 predict_offset_and_log_gaussian_scaling receives on both sides, the one COSA's offset prior reads. The active count
 is the popcount of the encoder's hard mask or of the decoded mask symbols. With every head number at 0 (as built),
 the factors are 0 and the attribute streams are O3's bit for bit.
+
+`reco_step_mask_free` lists the streams whose factors a decoder may need before the mask (E056's features-first
+order decodes the features before the mask: gsclab.models.cosa_stack, E062): their rows weigh the active count (and
+its square) by 0, so their factors are computed with any count; the other streams' factors wait for the mask, which
+the features-first decoder leaves in `_decoded_offset_mask`.
 """
 from dataclasses import dataclass, field
 
@@ -40,6 +45,7 @@ EXTRA_INPUTS = 2        # the decoded log position scaling and the number of act
 class ModelConfig(cosa_orbit.ModelConfig):
     reco_step_streams: list[str] = field(default_factory=list)
     reco_step_range: float = 2.0
+    reco_step_mask_free: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -56,6 +62,7 @@ def load_config(path, overrides=()):
     assert set(m.reco_step_streams) <= set(STREAMS) and len(set(m.reco_step_streams)) == len(m.reco_step_streams), \
         f"reco_step_streams must be distinct entries of {STREAMS}"
     assert m.reco_step_range > 0
+    assert set(m.reco_step_mask_free) <= set(m.reco_step_streams), "mask-free streams must be adapted streams"
     return cfg
 
 
@@ -73,7 +80,9 @@ class CompressedGaussianModel(cosa_orbit.CompressedGaussianModel):
         self._reco_context = None                # the fused context of the current compress / decompress
         self._reco_log_position_scaling = None   # the (de)quantised position scaling the offset prior read
         self._reco_log_steps = None              # (N, streams), computed at the first adapted coder call
+        self._reco_steps_with_mask = False       # whether they were computed with the mask (else mask-free rows only)
         self._decoded_mask_symbols = None        # set by decode_offset_mask during decompress
+        self._decoded_offset_mask = None         # set by the features-first decoder (gsclab.models.features_first_mask)
 
     @property
     def reco_steps_active(self) -> bool:
@@ -128,6 +137,9 @@ class CompressedGaussianModel(cosa_orbit.CompressedGaussianModel):
             self._reco_context = fused.detach()
             self._reco_log_position_scaling = None
             self._reco_log_steps = None
+            self._reco_steps_with_mask = False
+            self._decoded_mask_symbols = None
+            self._decoded_offset_mask = None
         return fused
 
     def predict_offset_and_log_gaussian_scaling(self, context, log_position_scaling):
@@ -141,11 +153,21 @@ class CompressedGaussianModel(cosa_orbit.CompressedGaussianModel):
         return symbols
 
     def coding_mask(self, encoding: bool):
-        """(N, n_offsets) bool: the encoder's hard mask, or the decoded symbols' bits."""
+        """(N, n_offsets) bool: the encoder's hard mask, the features-first decoder's mask or the decoded symbols'
+        bits; None while a decoder has not decoded the mask yet."""
         if encoding:
             return self.offset_mask().bool()
+        if self._decoded_offset_mask is not None:
+            return self._decoded_offset_mask.bool()
+        if self._decoded_mask_symbols is None:
+            return None
         shifts = torch.arange(self.cfg.n_offsets - 1, -1, -1, device=self.anchor.device)
         return ((self._decoded_mask_symbols[:, None] >> shifts) & 1).bool()
+
+    def active_input_weights(self, stream: str) -> torch.Tensor:
+        """The weights of `stream`'s row on the active count and on its square."""
+        inputs = self.reco_head_inputs
+        return self.reco_step_weight[self.reco_step_columns[stream], [inputs - 1, 2 * inputs - 1]]
 
     # ------------------------------------------------------------------ the coder's view (StepCoder.adapt)
 
@@ -154,12 +176,22 @@ class CompressedGaussianModel(cosa_orbit.CompressedGaussianModel):
         column = self.reco_step_columns.get(stream)
         if column is None:
             return None
-        if self._reco_log_steps is None:
+        mask = self.coding_mask(encoding)
+        if self._reco_log_steps is None or (mask is not None and not self._reco_steps_with_mask):
             assert self._reco_context is not None and self._reco_log_position_scaling is not None, \
                 "the head's inputs were not captured before the first adapted stream"
-            active = self.coding_mask(encoding).sum(1)
+            if mask is None:                     # a features-first decoder, before the mask: mask-free rows only
+                assert stream in self.cfg.reco_step_mask_free, f"{stream}'s step factors need the mask"
+                assert all(bool((self.active_input_weights(s) == 0).all()) for s in self.cfg.reco_step_mask_free), \
+                    "a mask-free stream weighs the active count"
+                active = torch.zeros(self._reco_context.shape[0], device=self._reco_context.device)
+            else:
+                active = mask.sum(1)
             with torch.no_grad():
                 self._reco_log_steps = self.reco_log_steps(self._reco_context, self._reco_log_position_scaling, active)
+            self._reco_steps_with_mask = mask is not None
+        elif not self._reco_steps_with_mask:
+            assert stream in self.cfg.reco_step_mask_free, f"{stream}'s step factors need the mask"
         return self._reco_log_steps[:, column]
 
     def element_log_steps(self, shape, encoding: bool):
@@ -180,6 +212,7 @@ class CompressedGaussianModel(cosa_orbit.CompressedGaussianModel):
         if stream != "offset":
             return log_step[:, None].expand(shape)
         mask = self.coding_mask(encoding)
+        assert mask is not None, "the offsets' elements need the mask"
         active = mask[:, :, None].expand(-1, -1, 3)
         values = log_step[:, None, None].expand(active.shape)[active]
         assert values.shape == shape, "offset elements do not match the active mask"

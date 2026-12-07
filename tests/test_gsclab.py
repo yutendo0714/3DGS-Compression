@@ -3780,7 +3780,9 @@ def test_features_first_container_decodes_what_cosa_decodes_and_the_ledger_count
     mask_head is the form byte and its side information; compress() keeps the form with the fewest bytes."""
     import torch
     from gsclab import maskcoder as mc
-    from gsclab.bitstream import components, ledger
+    from gsclab.bitstream import components, ensure_cosa_importable, ledger
+
+    ensure_cosa_importable()                     # before cosa_orbit (the test failed when it ran first)
     from gsclab.models import cosa_orbit
     from gsclab.models.features_first_mask import FloatModel, decoded_state, side_bytes, split, transcode
 
@@ -4180,3 +4182,50 @@ def test_rdoq_picks_the_nearest_symbol_without_a_rate_and_the_cheapest_without_a
     q3, _, _ = rq.rdoq(e, log_step, w, 5.0, "3")
     q2, _, _ = rq.rdoq(e, log_step, w, 5.0, "2")
     assert (q3 == 0).sum() >= (q2 == 0).sum()                       # the zero candidate can only add zeros
+
+
+def test_stack_decodes_the_encoder_s_steps_in_both_orders_with_mask_free_feature_factors():
+    import pytest
+    import torch
+    from gsclab.bitstream import components, ensure_cosa_importable, ledger
+
+    ensure_cosa_importable()
+    from gsclab import maskcoder as mc
+    from gsclab.models import cosa_reco_posthoc
+    from gsclab.models.cosa_stack import CompressedGaussianModel
+    from gsclab.models.features_first_mask import transcode
+
+    streams = ["offset", "gaussian_scaling", "feat"]
+    model = _ffmask_model_with_random_state(n=3000, module="gsclab.models.cosa_stack", reco_step_streams=streams,
+                                            reco_step_mask_free=["feat"])   # E057's coder needs a few thousand
+    model.eval()
+    with torch.no_grad():
+        model.log_offset_coding_scale.fill_(3.0)
+        model.log_gaussian_scaling_coding_scale.fill_(3.0)
+        context, lps, active = model.encoder_head_inputs()
+        f = torch.cat([context.float(), lps.float(), active.float()[:, None]], 1)
+        inputs = f.shape[1]
+        weight = torch.randn(3, 2 * inputs, device="cuda", generator=torch.Generator("cuda").manual_seed(5)) * 0.3
+        weight[:, inputs - 1] = torch.tensor([0.8, -0.6, 0.0], device="cuda")     # offsets, scaling weigh the count
+        weight[2, [inputs - 1, 2 * inputs - 1]] = 0.0                              # the features do not
+        model.set_reco_head(f.mean(0), f.std(0), weight, torch.tensor([0.1, -0.2, 0.0]), -0.05)
+        official = cosa_reco_posthoc.CompressedGaussianModel.compress(model)   # COSA's order, with steps
+        steps = model._reco_log_steps.clone()
+    assert steps.std(0).min() > 0.05
+    for form in mc.FORMS:                                          # the table (COSA's order) and both head forms
+        new, report = transcode(CompressedGaussianModel, model.cfg, official, "cuda", forms=(form,))
+        decoded = CompressedGaussianModel(model.cfg).cuda()
+        decoded.decompress(new)
+        assert torch.equal(decoded._reco_log_steps, steps), form    # the same factors, features first or not
+        assert torch.equal(decoded.hard_offset_mask, model.hard_offset_mask), form
+        gain = steps.exp()
+        s_gs = model.log_gaussian_scaling_coding_scale.exp() + 1e-8
+        assert ((decoded.log_gaussian_scaling - model.log_gaussian_scaling).abs()
+                <= 0.5 / (s_gs * gain[:, 1, None]) + 1e-4).all(), form
+        assert sum(components(ledger(new, decoded)).values()) == len(new), form
+    with torch.no_grad():                                          # a feature row that weighs the count is refused
+        model.reco_step_weight[2, inputs - 1] = 0.5
+        official = cosa_reco_posthoc.CompressedGaussianModel.compress(model)
+    new, _ = transcode(CompressedGaussianModel, model.cfg, official, "cuda", forms=(mc.LOGISTIC,))
+    with pytest.raises(AssertionError):
+        CompressedGaussianModel(model.cfg).cuda().decompress(new)

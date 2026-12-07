@@ -210,6 +210,7 @@ class FeaturesFirstMask:
             x = mc.inputs(self, feat, log_position_scaling)
             params = mc.unpack(parts["side"], parts["form"], k, x.shape[1], device)
             offset_mask = mc.decode(parts["form"], params, x, mask_stream, k)
+            self._decoded_offset_mask = offset_mask        # for coders that need the mask before the offsets (E062)
             self.codec_times["entropy_decode_seconds"] += time.perf_counter() - entropy_start
             del x, params
             active_offset_mask = offset_mask[:, :, None].expand(-1, -1, 3)
