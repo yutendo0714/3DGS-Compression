@@ -110,13 +110,24 @@
   - 3本とも、台帳の成分の合計は`scene.bin`と一致し、`decode_check`も通った。
   - 4本目（counter λ0.008・seed 0）を、12-08 03:24:00に始めた（7.8 GB。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/51m3zjhs)）。
   - 12-07 17:38から、テーマ（DCAE型の辞書・共有の知識）だけを進める方針になった。この実験は、テーマの実験（共有の幾何の符号器の学ぶ段のseedの揺れ）なので、そのまま回す。
+- 2026-12-08 15:20、λ0.008・seed 0の3本が終わった（counter 06:06:41、kitchen 08:49:37、bonsai 15:16:35）：
+
+    | run | PSNR | B | anchor | 学習 | W&B |
+    |---|---|---|---|---|---|
+    | counter | 28.335 dB | 1,087,311 | 68,411 | 161.1分 | [51m3zjhs](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/51m3zjhs) |
+    | kitchen | 29.495 dB | 966,318 | 75,656 | 159.7分 | [bm5ttb3n](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bm5ttb3n) |
+    | bonsai | 30.538 dB | 968,512 | 76,693 | 303.4分 | [l12fr6z4](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/l12fr6z4) |
+
+  - 3本とも、台帳の成分の合計は`scene.bin`と一致し、`decode_check`も通った（maskも一致）。
+  - kitchenは06:08:24に、bonsaiは10:10:44に始めた（bonsaiは、E055のS4のrunが空けるまで待った）。bonsaiは、E069とpart bの学ぶ段とGPUを分け合い、学習に303分かかった（λ0.002は193分）。
+  - 7本目（counter λ0.0006・seed 0、7.8 GB）は、15:18:30から空きを待っている。bonsaiが空けた枠に、空き待ちだった2つのprobe（FCGSの余地のprobeの4 GBと、E055のbiasを0にしたS4の1.5 GB）が先に入った。probeはGPUの順番の外で、取り分が合えば入る（gpuroomの決まり）。FCGSのprobeが4 GBを空ければ始まる（このprobeは設定ごとに取り分を返す）。
 
 ## 結果
 
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.pretrain_seed` が自動生成。開発用の3シーン × 3レート × 2 seed）
 
-判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：5/9、GDb seed 1：0/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：0/9、GMb seed 1：0/9）：
+判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：6/9、GDb seed 1：0/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：0/9、GMb seed 1：0/9）：
 
 | 比較 | 基準 | BD-rate seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | BD-PSNR（2 seed） | 対応のある比べ（18点） | 判定 |
 |---|---|---|---|---|---|---|---|
@@ -190,7 +201,7 @@
 | GD6 | 9.47時間、最大5.20 GiB | （seed 0） |
 | GD6b | 10.04時間、最大5.19 GiB | 1.363（12個のテンソル） |
 | GM6 | 11.10時間、最大4.33 GiB | （seed 0） |
-| GM6b | — | — |
+| GM6b | 4.93時間、最大4.33 GiB | — |
 
 同じ点の比べ（符号化のseed 0。PSNR / MB）：
 
@@ -204,7 +215,7 @@
 | kitchen | 0.008 | 29.370 / 0.978 | 29.455 / 0.963 | 29.495 / 0.966 | 29.497 / 0.964 | — | +0.040 / +0.38% | — | +6.7 / +0.4 / -0.6 / -1.5 / -1.3 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bm5ttb3n) · — |
 | bonsai | 0.0006 | 33.015 / 4.875 | 32.994 / 4.864 | — | 32.941 / 4.852 | — | — | — | — | — · — |
 | bonsai | 0.002 | 32.349 / 2.509 | 32.373 / 2.510 | 32.381 / 2.505 | 32.240 / 2.515 | — | +0.008 / -0.19% | — | -1.8 / -1.1 / -2.5 / +0.4 / +0.7 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hod4f9v5) · — |
-| bonsai | 0.008 | 30.413 / 0.950 | 30.599 / 0.967 | — | 30.580 / 0.962 | — | — | — | — | — · — |
+| bonsai | 0.008 | 30.413 / 0.950 | 30.599 / 0.967 | 30.538 / 0.969 | 30.580 / 0.962 | — | -0.061 / +0.14% | — | -0.5 / -1.2 / +2.3 / +0.5 / -0.2 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/l12fr6z4) · — |
 
 同じ点の比べ（符号化のseed 1。PSNR / MB）：
 
@@ -229,5 +240,6 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 | kitchen | 0.002 | 0 | 2 / 1 / 2 / 2 / — | — | — |
 | kitchen | 0.008 | 0 | 3 / 2 / 2 / 1 / — | — | — |
 | bonsai | 0.002 | 0 | 2 / 2 / 2 / 1 / — | — | — |
+| bonsai | 0.008 | 0 | 0 / 2 / 2 / 2 / — | — | — |
 
 <!-- results:end -->
