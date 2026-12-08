@@ -4588,3 +4588,28 @@ def test_final_eval_maps_every_point_to_its_runs():
     assert len(points) == 120
     assert len({fe.source(*p) for p in points}) == 120 and len({fe.annealed(*p) for p in points}) == 120
     assert sum(fe.source(*p).parts[-4] == "E068" for p in points) == 36
+
+
+def test_fcgs_headroom_geometry_features_and_channel_groups_are_causal():
+    """gsclab.probes.fcgs_headroom: 24 standardised position features per Gaussian (finite); with channel groups
+    (CC3, CC8) the prediction of a group does not change when that group's or a later group's symbols change (only
+    the decoded earlier groups are read), and without groups the symbols are not read at all."""
+    import torch
+    from gsclab.probes import fcgs_headroom as fh
+
+    torch.manual_seed(0)
+    xyz = torch.randn(300, 3) * torch.tensor([3.0, 1.0, 0.2])
+    g = fh.geometry(xyz, threads=1)
+    assert g.shape == (300, 24) and torch.isfinite(g).all()
+    assert g.mean(0).abs().max() < 1e-4
+    n = 7
+    r = {"ctx": torch.randn(n, 5), "hyper": torch.randn(n, 2), "x": torch.randn(n, 8), "g": torch.randn(n, 24)}
+    for arm in ("noG", "G", "CC3", "CC8"):
+        extra = fh.Extra(arm, 7 + (24 if arm == "G" else 0), 8, gate=0.0)
+        for j, cols in enumerate(fh.GROUPS[arm] or [list(range(8))]):
+            later = [c for grp in (fh.GROUPS[arm] or [list(range(8))])[j:] for c in grp]
+            changed = dict(r, x=r["x"].clone())
+            changed["x"][:, later] += 10.0
+            a, b = extra(r), extra(changed)
+            for t, u in zip(a, b):
+                assert torch.allclose(t[:, cols], u[:, cols]), (arm, j)
