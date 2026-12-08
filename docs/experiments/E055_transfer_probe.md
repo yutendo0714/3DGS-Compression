@@ -169,6 +169,18 @@
     - 早期終了で始めの状態が残ったheadは、ほとんどない（E034の始めは0%。B0からの始めは、FEのSELFで6%（λ0.002）・2%（すべて）だけ）。
     - B0から始めても、SELFは同じ（差はファイルの0.002%以内）。移したheadは、同じか、むしろ悪い（ρ、合わせ直し：S1のFE −13.26 vs −10.64、S3のFE −12.41 vs −5.04、S2の学び直したrunへのFE −46.02 vs −37.73）。
     - そのため、GS・PS・FEの補正が移らないこと（S1の「同じシーンでもB0より悪い」を含む）は、初期化の不具合のせいではない。12-06に保留にした読みは、そのまま残す。
+- 12-08 10:10、S4の12本がそろった（キューは10:08:47に終わった）。
+  - 残りの4本も、台帳の成分の合計が`scene.bin`と一致し、`decode_check`も通った（maskも一致）。
+
+    | シーン | PSNR | B | anchor | 学習 | W&B |
+    |---|---|---|---|---|---|
+    | a54a280853ad7f4c | 33.602 dB | 1,300,362 | 64,252 | 104.7分 | [41djszky](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/41djszky) |
+    | c3419fd9fafc4e05 | 37.264 dB | 1,294,221 | 47,313 | 62.1分 | [cvwn1b54](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/cvwn1b54) |
+    | 797fb920781ea34e | 37.101 dB | 1,264,181 | 50,617 | 91.8分 | [l8u5n6wv](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/l8u5n6wv) |
+    | 2624272e8c77dbf4 | 33.428 dB | 1,121,169 | 49,145 | 78.9分 | [dk2w44ac](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/dk2w44ac) |
+
+  - S4のprobeを、10:10:09にtmux `e055p4`で始めた（GPU 1.5 GB、4スレッド）。
+  - 次：biasを0にしたheadでのS4の計算し直し → 規則で読み、結論を書く。
 
 ## 結論
 
