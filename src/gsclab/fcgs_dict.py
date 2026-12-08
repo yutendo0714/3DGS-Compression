@@ -267,3 +267,95 @@ def side_bits(model, p: dict) -> dict:
                                                  file_name=str(folder / f"{name}.b"))
     return out
 
+
+
+CODER_CHUNK = 100_000
+
+
+def _decode_fea_colours(model, lat: torch.Tensor) -> torch.Tensor:
+    """The colours FCGS decodes from the latent (Decoder_fea and its heads), in the same row pieces as `prepare`
+    (another piece size can change the last bit of a matmul)."""
+    from .fcgs_entropy import _rows_apply
+
+    def decode(z):
+        h = model.Decoder_fea(z)
+        return torch.cat([model.head_f_dc(h), model.head_f_rst(h)], -1)
+
+    return _rows_apply(decode, lat)
+
+
+@torch.no_grad()
+def decode_check(model, p: dict, extras: dict | None = None) -> dict:
+    """Code every stream of one prepared part with the mixture (FCGS's components plus the extra one, if any) and
+    decode it the way a decoder can, in FCGS's order (fea, feq, geo; spatial groups; channel groups): every context
+    (the grids of the earlier groups, the channel prefix, the extra block's query) is rebuilt from values already
+    decoded. Per stream: whether the decoded symbols equal the coded ones, whether the decoder's spatial context
+    equalled the encoder's, and the bytes written (one file per chunk of rows and channel group)."""
+    import tempfile
+    from pathlib import Path
+
+    from model.encodings_cuda import decoder_gaussian_mixed_chunk, encoder_gaussian_mixed_chunk
+
+    extras = extras or {}
+    dec = dict(p)
+    dec["lat_q"], dec["fe_q"], dec["geo_q"] = (torch.zeros_like(p[k]) for k in ("lat_q", "fe_q", "geo_q"))
+    dec["fe_final"] = torch.zeros_like(p["fe_final"])
+    feq_rows = p["mask_feq"].nonzero()[:, 0]
+    out = {}
+    with tempfile.TemporaryDirectory() as folder:
+        for s in STREAMS:
+            hyper, x, q = _stream_tensors(p, s)
+            q = torch.ones_like(x) if q is None else q
+            xdec = torch.zeros_like(x)
+            dec[{"fea": "lat_q", "feq": "fe_q", "geo": "geo_q"}[s]] = xdec          # the decoder's view, filled below
+            enc_grids, dec_grids = Grids(model, p, s), Grids(model, dec, s)
+            groups = channel_groups(s)
+            written, ctx_equal, n_files = 0, True, 0
+            for g in range(4):
+                lo, hi = enc_grids.cum[g], enc_grids.cum[g + 1]
+                if hi <= lo:
+                    continue
+                built = (enc_grids.build(g), dec_grids.build(g)) if g > 0 else (None, None)
+                for i in range(lo, hi, CHUNK):
+                    rows = torch.arange(i, min(i + CHUNK, hi), device=x.device)
+                    ctx = []
+                    for grids, b in zip((enc_grids, dec_grids), built):
+                        part = grids.read(b, grids.xyz[rows]) if b is not None else \
+                            grids.xyz.new_zeros(len(rows), 12 * grids.width)
+                        ctx.append(torch.cat([part, grids.freq[rows]], -1))
+                    ctx_equal &= torch.equal(ctx[0], ctx[1])
+                    for j, cols in enumerate(groups):
+                        cols_t = torch.tensor(cols, device=x.device)
+                        r_e = {"ctx": ctx[0], "hyper": hyper[rows], "x": x[rows], "q": q[rows]}
+                        r_d = {"ctx": ctx[1], "hyper": hyper[rows], "x": xdec[rows], "q": q[rows]}
+                        lists = []
+                        for r in (r_e, r_d):
+                            comps = fcgs_components(model, s, r)
+                            if s in extras:
+                                comps.append(extras[s](r))
+                            probs = torch.softmax(torch.stack([c[2] for c in comps], -1), -1)
+                            lists.append(([c[0][:, cols_t].contiguous().view(-1) for c in comps],
+                                          [c[1][:, cols_t].contiguous().view(-1) for c in comps],
+                                          [probs[:, cols_t, k].contiguous().view(-1) for k in range(len(comps))]))
+                        name = str(Path(folder) / f"{s}_{g}_{i}_{j}.b")
+                        qc = q[rows][:, cols_t].contiguous().view(-1)
+                        written += encoder_gaussian_mixed_chunk(x=x[rows][:, cols_t].contiguous().view(-1),
+                                                                mean_list=lists[0][0], scale_list=lists[0][1],
+                                                                prob_list=lists[0][2], Q=qc, file_name=name,
+                                                                chunk_size=CODER_CHUNK)
+                        values = decoder_gaussian_mixed_chunk(mean_list=lists[1][0], scale_list=lists[1][1],
+                                                              prob_list=lists[1][2], Q=qc, file_name=name,
+                                                              chunk_size=CODER_CHUNK)
+                        xdec[rows[:, None], cols_t[None, :]] = values.view(len(rows), len(cols))
+                        n_files += 1
+                    if s == "feq":                       # later groups' grids read these decoded colours
+                        dec["fe_final"][feq_rows[rows]] = xdec[rows]
+                del built
+            if s == "fea":
+                dec["fe_final"][p["mask_fea"]] = _decode_fea_colours(model, xdec)
+            elif s == "feq":
+                dec["fe_final"][p["mask_feq"]] = xdec
+            out[s] = {"symbols_equal": bool(torch.equal(xdec, x)), "context_equal": bool(ctx_equal),
+                      "bytes": written / 8, "files": n_files}
+    out["colours_equal"] = bool(torch.equal(dec["fe_final"], p["fe_final"]))
+    return out
