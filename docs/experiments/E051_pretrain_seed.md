@@ -120,7 +120,8 @@
 
   - 3本とも、台帳の成分の合計は`scene.bin`と一致し、`decode_check`も通った（maskも一致）。
   - kitchenは06:08:24に、bonsaiは10:10:44に始めた（bonsaiは、E055のS4のrunが空けるまで待った）。bonsaiは、E069とpart bの学ぶ段とGPUを分け合い、学習に303分かかった（λ0.002は193分）。
-  - 7本目（counter λ0.0006・seed 0、7.8 GB）は、15:18:30から空きを待っている。bonsaiが空けた枠に、空き待ちだった2つのprobe（FCGSの余地のprobeの4 GBと、E055のbiasを0にしたS4の1.5 GB）が先に入った。probeはGPUの順番の外で、取り分が合えば入る（gpuroomの決まり）。FCGSのprobeが4 GBを空ければ始まる（このprobeは設定ごとに取り分を返す）。
+  - 7本目（counter λ0.0006・seed 0、7.8 GB）は、15:18:30から空きを待っている。bonsaiが空けた枠に、空き待ちだった2つのprobe（FCGSの余地のprobeの4 GBと、E055のbiasを0にしたS4の1.5 GB）が先に入った。probeはGPUの順番の外で、取り分が合えば入る（gpuroomの決まり）。
+  - 7本目は、15:36:23に始まった（18分待った。FCGSのprobeの設定が15:35:53に終わり、そのprobeが返した枠に入った。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/h16cl7td)）。
 
 ## 結果
 
