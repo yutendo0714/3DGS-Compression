@@ -243,3 +243,27 @@ def effective_entries(weights: torch.Tensor) -> float:
     """exp(entropy) of the mean attention over rows and heads (a diagnostic, not a criterion)."""
     p = weights.mean((0, 1))
     return float(torch.exp(-(p * torch.log(p.clamp_min(1e-12))).sum()))
+
+
+@torch.no_grad()
+def side_bits(model, p: dict) -> dict:
+    """The streams every arm shares, coded as compress() codes them: the positions (G-PCC, tmc3), the mask and the
+    three hyperprior streams (FCGS's factorised models). Needs gsclab.fcgs_bridge.fcgs(gpcc=True) first."""
+    import tempfile
+    from pathlib import Path
+
+    import model.FCGS_model as fm
+    from model.encodings_cuda import encoder, encoder_factorized_chunk
+
+    out = {}
+    with tempfile.TemporaryDirectory() as folder:
+        folder = Path(folder)
+        size = fm.compress_gaussian_params(gaussian_params=p["xyz_sorted"], bin_path=str(folder / "xyz_gpcc.bin"))
+        out["xyz"] = size[-1]["file_size"]["total"] * 8 * 1024 * 1024
+        out["mask"] = encoder(x=p["mask_fea"].float()[:, None], file_name=str(folder / "mask.b"))
+        for name, x, prior in (("fea_hyp", p["lat_hyp_q"], model.EF_fea), ("feq_hyp", p["fe_hyp_q"], model.EF_feq),
+                               ("geo_hyp", p["geo_hyp_q"], model.EF_geo)):
+            out[name] = encoder_factorized_chunk(x=x, lower_func=prior._logits_cumulative, Q=model.Q,
+                                                 file_name=str(folder / f"{name}.b"))
+    return out
+

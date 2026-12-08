@@ -2,13 +2,15 @@
 shared latent space (docs/RESEARCH_PLAN.md §7, 2026-12-07). The pinned submodule is used unchanged.
 
 Positions: FCGS voxelises them to a 16-bit grid, sorts the voxels in Morton order and codes them losslessly with
-G-PCC (tmc3, not built here); its encoder and decoder both work on the devoxelised positions. The stubs below keep
+G-PCC (tmc3); its encoder and decoder both work on the devoxelised positions. By default the stubs below keep
 exactly those positions in a side file (`xyz.npy`) in place of the G-PCC bitstream, so the decoder sees the same
-positions, and the position bits are left out of every count (they are the same in every arm of the theme's
-comparisons, which change only the probability model of the attributes).
+positions, and the position bits are left out (they are the same in every arm of the theme's comparisons, which
+change only the probability model of the attributes). With --gpcc (gpcc=True), FCGS's own G-PCC path runs with the
+tmc3 built by scripts/setup/04_build_gpcc.sh (release v23.0-rc2), so the counts include the positions.
 
-    python -m gsclab.fcgs_bridge <scene.ply> --lambdas 0.0001 0.0016 --out outputs/fcgs_check/<name>
+    python -m gsclab.fcgs_bridge <scene.ply> --lambdas 0.0001 0.0016 --out outputs/fcgs_check/<name> [--gpcc]
 """
+import os
 import argparse
 import json
 import sys
@@ -42,18 +44,33 @@ def _read_positions(bin_path, gpcc_codec_path="tmc3"):
     return torch.from_numpy(means).cuda(), None, None, None
 
 
-def fcgs():
-    """FCGS's model module, with G-PCC replaced by the side file."""
+TMC3 = ROOT / "build" / "tmc13" / "cmake-build" / "tmc3" / "tmc3"
+_GPCC = {}
+
+
+def fcgs(gpcc: bool | None = None):
+    """FCGS's model module, with G-PCC replaced by the side file (the default, set at the first import), or with
+    gpcc=True FCGS's own G-PCC path on tmc3; gpcc=None leaves the current choice."""
     if str(FCGS_ROOT) not in sys.path:
         sys.path.insert(0, str(FCGS_ROOT))
     import model.FCGS_model as fm
-    fm.compress_gaussian_params, fm.decompress_gaussian_params = _keep_positions, _read_positions
+    if not _GPCC:
+        _GPCC.update(compress=fm.compress_gaussian_params, decompress=fm.decompress_gaussian_params)
+        gpcc = bool(gpcc)
+    if gpcc is None:
+        return fm
+    if gpcc:
+        assert TMC3.exists(), f"{TMC3} missing: scripts/setup/04_build_gpcc.sh"
+        os.environ["PATH"] = f"{TMC3.parent}{os.pathsep}{os.environ.get('PATH', '')}"
+        fm.compress_gaussian_params, fm.decompress_gaussian_params = _GPCC["compress"], _GPCC["decompress"]
+    else:
+        fm.compress_gaussian_params, fm.decompress_gaussian_params = _keep_positions, _read_positions
     return fm
 
 
-def codec(lam: float):
+def codec(lam: float, gpcc: bool = False):
     """The released network for one lambda, as FCGS's encoder script builds it (3D grids 70/80/90, radius 3)."""
-    fm = fcgs()
+    fm = fcgs(gpcc)
     model = fm.FCGS(Q=1, resolutions_list=[300, 400, 500], resolutions_list_3D=[70, 80, 90], norm_radius=3).cuda()
     state = torch.load(FCGS_ROOT / "checkpoints" / f"checkpoint_{lam}.pkl", map_location="cuda", weights_only=True)
     model.load_state_dict(state, strict=True)
@@ -91,16 +108,18 @@ def read_gaussians_cpu(ply: Path) -> tuple[torch.Tensor, torch.Tensor]:
 
 
 def file_bits(folder: Path) -> int:
-    return 8 * sum(p.stat().st_size for p in folder.glob("*.b"))
+    """The attribute files (*.b) and, when G-PCC ran, the positions' file."""
+    return 8 * sum(p.stat().st_size for p in [*folder.glob("*.b"), *folder.glob("xyz_gpcc.bin")])
 
 
 @torch.no_grad()
-def encode(ply: Path, lam: float, out: Path, determ: bool = True, check: bool = True, chunks=CHUNKS) -> dict:
+def encode(ply: Path, lam: float, out: Path, determ: bool = True, check: bool = True, chunks=CHUNKS,
+           gpcc: bool = False) -> dict:
     """Code one scene; per part the reported bits and the coded files' bits; with `check`, decode and compare."""
-    model = codec(lam)
+    model = codec(lam, gpcc)
     xyz, fea = read_gaussians(ply)
     n = xyz.shape[0]
-    report = {"ply": str(ply), "lambda": lam, "gaussians": n, "chunks": list(chunks), "parts": []}
+    report = {"ply": str(ply), "lambda": lam, "gaussians": n, "chunks": list(chunks), "gpcc": gpcc, "parts": []}
     t0 = time.time()
     for s in range(int(np.ceil(n / STEP))):
         folder = out / f"{lam}" / f"{s}"
@@ -116,7 +135,7 @@ def encode(ply: Path, lam: float, out: Path, determ: bool = True, check: bool = 
             part["decoded_max_error"] = float((dec_fea - result[1]).abs().max())
         report["parts"].append(part)
     report["seconds"] = round(time.time() - t0, 1)
-    report["attribute_bits"] = sum(p["file_bits"] for p in report["parts"])
+    report["attribute_bits"] = sum(p["file_bits"] for p in report["parts"])        # with positions when gpcc
     report["ply_bytes"] = ply.stat().st_size
     return report
 
@@ -128,13 +147,15 @@ def main(argv=None) -> int:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--no-check", action="store_true")
     parser.add_argument("--chunks", type=int, nargs=3, default=CHUNKS, help="the coder's chunk sizes (fea, feq, geo)")
+    parser.add_argument("--gpcc", action="store_true", help="code the positions with FCGS's G-PCC path (tmc3)")
     args = parser.parse_args(argv)
     out = args.out if args.out.is_absolute() else ROOT / args.out
     for lam in args.lambdas:
-        report = encode(args.ply, lam, out, check=not args.no_check, chunks=args.chunks)
+        report = encode(args.ply, lam, out, check=not args.no_check, chunks=args.chunks, gpcc=args.gpcc)
         (out / f"report_{lam}.json").write_text(json.dumps(report, indent=1))
         parts = report["parts"]
-        print(f"[fcgs] lambda {lam}: {report['gaussians']:,} Gaussians, attributes {report['attribute_bits'] / 8:,.0f} B "
+        print(f"[fcgs] lambda {lam}: {report['gaussians']:,} Gaussians, files {report['attribute_bits'] / 8:,.0f} B "
+              f"(positions {sum(p['bits']['xyz'] for p in parts) / 8:,.0f}) "
               f"(mask {sum(p['bits']['mask'] for p in parts) / 8:,.0f}, fea {sum(p['bits']['fea'] for p in parts) / 8:,.0f}, "
               f"feq {sum(p['bits']['feq'] for p in parts) / 8:,.0f}, geo {sum(p['bits']['geo'] for p in parts) / 8:,.0f}), "
               f"ply {report['ply_bytes']:,} B, decoded equal: {[p.get('decoded_equal') for p in parts]}, "

@@ -32,7 +32,7 @@ import torch
 import yaml
 
 from . import fcgs_bridge as fb
-from .fcgs_dict import STREAMS, Extra, effective_entries, parameter_counts, row_bits, rows_of, stream_bits
+from .fcgs_dict import STREAMS, Extra, effective_entries, parameter_counts, row_bits, rows_of, side_bits, stream_bits
 from .fcgs_entropy import prepare
 
 MANIFEST = Path("/datasets/DL3DV-GS-960P/manifests/fcgs_official_train500_test9_seed20260917.json")
@@ -46,11 +46,16 @@ DEV_COUNT = 20
 # ---------------------------------------------------------------- scenes
 
 def splits(manifest: Path = MANIFEST) -> dict[str, list[Path]]:
+    """train / dev from the local subset of FCGS's official training list; test: all 100 scenes of FCGS's official
+    test list (third_party/FCGS/dataset/hash_name_test.txt; 91 fetched by gsclab.dl3dv_gs on 12-08, the note's
+    amendment before any run)."""
+    from .dl3dv_gs import official, ply_path
+
     m = json.loads(manifest.read_text())
     train = sorted(m["train"], key=lambda r: hashlib.sha256(r["scene_id"].encode()).hexdigest())
     ply = lambda r: DATA / r["relative_ply"]                       # noqa: E731
     return {"dev": [ply(r) for r in train[:DEV_COUNT]], "train": [ply(r) for r in train[DEV_COUNT:]],
-            "test": [ply(r) for r in sorted(m["test"], key=lambda r: r["scene_id"])]}
+            "test": [ply_path(subset, scene) for subset, scene in official("test")]}
 
 
 def scene_id(ply: Path) -> str:
@@ -123,22 +128,28 @@ class Buffer:
 # ---------------------------------------------------------------- evaluation of whole parts
 
 @torch.no_grad()
-def part_bits(model, extras: dict, xyz, fea, part: int, coded: bool = False) -> dict:
-    """Ideal bits per stream of one part (rows in chunks); with `coded`, the bits FCGS's coder writes."""
+def part_bits(model, extras: dict, xyz, fea, part: int, coded: bool = False, side: bool = False) -> dict:
+    """Ideal bits per stream of one part (rows in chunks); with `coded`, the bits FCGS's coder writes; with `side`,
+    the shared streams (positions, mask, hyperpriors) as compress() codes them."""
     rows = slice(part * fb.STEP, (part + 1) * fb.STEP)
     p = prepare(model, xyz[rows].cuda(), fea[rows].cuda())
     out = {s: stream_bits(model, p, s, extras.get(s), coded) for s in STREAMS}
+    if side:
+        out["side"] = side_bits(model, p)
     out["gaussians"] = p["n"]
     return out
 
 
-def evaluate(model, extras: dict, scenes: list[Path], coded: bool = False, first_part_only: bool = False) -> dict:
+def evaluate(model, extras: dict, scenes: list[Path], coded: bool = False, first_part_only: bool = False,
+             side: bool = False) -> dict:
     out = {}
     for ply in scenes:
         xyz, fea, count = parts_of(ply, device="cpu")
-        parts = [part_bits(model, extras, xyz, fea, k, coded) for k in range(1 if first_part_only else count)]
+        parts = [part_bits(model, extras, xyz, fea, k, coded, side) for k in range(1 if first_part_only else count)]
         out[scene_id(ply)] = {s: {key: sum(p[s][key] for p in parts) for key in parts[0][s]} for s in STREAMS}
         out[scene_id(ply)]["gaussians"] = sum(p["gaussians"] for p in parts)
+        if side:
+            out[scene_id(ply)]["side"] = {key: sum(p["side"][key] for p in parts) for key in parts[0]["side"]}
         del xyz, fea
         torch.cuda.empty_cache()
     return out
@@ -242,8 +253,13 @@ def test(cfg: dict) -> dict:
         prm.requires_grad_(False)
     for e in extras.values():
         e.eval()
+    scenes = splits()["test"]
+    missing = [str(p) for p in scenes if not p.exists()]
+    assert not missing, f"test scenes missing: {missing}"
+    if arm == "F0":
+        fb.fcgs(gpcc=True)                     # the shared streams once per lambda (the same in every arm)
     return {"arm": arm, "lam": lam, "seed": seed, "checkpoint": cfg.get("checkpoint"),
-            "test": evaluate(model, extras, splits()["test"], coded=True)}
+            "test": evaluate(model, extras, scenes, coded=True, side=arm == "F0")}
 
 
 def main(argv=None) -> int:

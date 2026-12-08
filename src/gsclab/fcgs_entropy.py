@@ -33,6 +33,7 @@ def prepare(model, xyz: torch.Tensor, fea: torch.Tensor, determ: bool = True) ->
     """The fixed part of compress() for one part of a scene: symbols, hyperprior symbols, positions, groups."""
     fm = fcgs()
     xyz, fea = fm.sorted_orig_voxels(xyz, fea)
+    xyz_sorted = xyz                               # what compress() hands to G-PCC (devoxelised, Morton order)
     torch.manual_seed(1)
     order = torch.randperm(xyz.size(0))
     xyz, fea = xyz[order], fea[order]
@@ -74,7 +75,7 @@ def prepare(model, xyz: torch.Tensor, fea: torch.Tensor, determ: bool = True) ->
         "lat_hyp_q": model.quantize(_rows_apply(model.Encoder_fea_hyp, lat_q), model.Q, True),
         "fe_hyp_q": model.quantize(_rows_apply(model.Encoder_feq_hyp, fe_q), model.Q, True),
         "geo_hyp_q": model.quantize(_rows_apply(model.Encoder_geo_hyp, geo_q), model.Q, True),
-        "determ": determ,
+        "determ": determ, "xyz_sorted": xyz_sorted,
     }
 
 

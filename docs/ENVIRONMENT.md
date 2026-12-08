@@ -47,7 +47,7 @@ eval "$(pyenv init - bash)"
   - PyTorch 2はC++17が要るので、`-std=c++14`を`-std=c++17`にする：[patches/fcgs/0001-extensions-cxx17-for-torch2.patch](../patches/fcgs/0001-extensions-cxx17-for-torch2.patch)。ソースを`build/fcgs/`へ複製してパッチし、そこから`.venv`へ入れる。
   - 手順：`bash scripts/setup/03_build_fcgs_extensions.sh`。
   - 12-07に、このビルドはClaude Codeの自動モードの判定で拒否された。12-08にユーザーが許可し、4つともビルドして`.venv`に入れた（import可、submoduleはclean）。
-- G-PCC（`tmc3`）はビルドしない。テーマの比べでは、位置はどの系でも同じに符号化するので、属性のビットの比べには要らない。
+- G-PCC（`tmc3`、MPEGの参照ソフト、release-v23.0-rc2）：12-08にユーザーの許可でビルドした（`bash scripts/setup/04_build_gpcc.sh` → `build/tmc13/cmake-build/tmc3/tmc3`）。CMake 4では`-DCMAKE_POLICY_VERSION_MINIMUM=3.5`が要る（ソースは変えない）。`gsclab.fcgs_bridge --gpcc`で、FCGSの位置の経路がこれを使う。テーマの比べでは、位置はどの系でも同じなので、判定には使わない（総ファイルの記述に使う）。
 
 ## データ
 
