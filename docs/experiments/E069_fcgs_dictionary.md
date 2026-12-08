@@ -170,6 +170,7 @@
     - シーン0の最初の部分（100万個）：5.5 GBを超えた。
   - そこで、[`scripts/train/queue_E069t.sh`](../../scripts/train/queue_E069t.sh)の取り分を、復号の確かめで8 GB、testのrunで4 GBにした（確かめる部分は、事前に決めたとおりdevの3シーンの最初の部分のまま）。
 - 12-08 20:17:40、持っていた予約を返した。空き待ちだったFCGSの余地のprobe（4 GB、g2_s4000の設定）が、20:19:04に先にその枠に入った（probeはGPUの順番の外で、取り分が合えば入る）。FM・80,000回は、次の空きで始まる。
+- 12-08 21:39:46、FM・λ4e-4・seed 0・80,000回（予算の確かめの2本目）が始まった（[vfhflk2v](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/vfhflk2v)）。FCGSの余地のprobeは、最後の設定のあと、21:39:11にすべて終わっていた。このrunから、評価は8,192行ずつ（上の直し）。
 
 ## 結論
 
