@@ -4480,6 +4480,52 @@ def test_anchor_pruning_spread_skips_neighbours_and_clustered_counts_them():
     assert clustered(coords, torch.tensor([2, 3]), 2) == 1.0
 
 
+def test_fcgs_dictionary_applies_the_notes_rule(tmp_path):
+    """E069's block: savings of FD per scene (mean over lambda and seed, paired by lambda and seed; F0 pairs with
+    every seed), the rule 1-4 (mean > 2 SE, drop-one min > 0, every lambda > 0, >= 0.5 %), H69-D needs FM and FDr,
+    the budget check flags 80k >= 0.2 % lower."""
+    import json as _json
+
+    from gsclab.analysis import fcgs_dictionary as fd
+
+    def write(path, payload):
+        path.mkdir(parents=True, exist_ok=True)
+        (path / "results.json").write_text(_json.dumps({"fcgs": payload}))
+
+    scenes = [f"s{i}" for i in range(5)]
+    factor = {"F0": 1.00, "FR": 0.99, "FM": 0.985, "FDr": 0.986, "FD": 0.975}    # FD ~1 % under FM and FDr
+    for lam in fd.LAMBDAS:
+        def test_set(arm, seed):
+            return {sc: {s: {"ideal": 1e6 * (1 + i) * factor[arm] * (1 + 0.001 * (seed or 0)) * (1 + 0.0005 * i),
+                             "coded": 1.01e6 * (1 + i) * factor[arm]} for s in fd.STREAMS}
+                    for i, sc in enumerate(scenes)}
+        write(tmp_path / "test" / f"lmb{lam}" / "F0", {"test": test_set("F0", None)})
+        for arm in fd.ARMS:
+            for seed in fd.SEEDS:
+                write(tmp_path / "test" / f"lmb{lam}" / f"{arm}_seed{seed}", {"test": test_set(arm, seed)})
+    runs = fd.test_runs(tmp_path)
+    assert len(runs) == 27
+    h = fd.hypotheses(runs)
+    assert h["complete"] and h["H69-D"] and h["H69-E"]
+    assert h["FM"]["rule"]["mean"] == pytest.approx(100 * (0.985 - 0.975) / 0.985, rel=1e-3)
+    assert h["FM"]["savings"]["pairs"] == 6 and set(h["FM"]["savings"]["per_lambda"]) == set(fd.LAMBDAS)
+    sv = fd.savings(runs, "F0", "FD")
+    assert sv["pairs"] == 6                   # FD seed 1 carries x1.001: (2.5 + 100 * (1 - 0.975 * 1.001)) / 2
+    assert sum(sv["scenes"].values()) / 5 == pytest.approx((2.5 + 100 * (1 - 0.975 * 1.001)) / 2, rel=1e-6)
+    # a saving below 0.5 % with 1-3 met is "small"
+    small = fd.rule({"scenes": {f"s{i}": 0.2 + 0.01 * i for i in range(5)}, "per_lambda": {lam: 0.2 for lam in fd.LAMBDAS}})
+    assert small["c1"] and small["c2"] and small["c3"] and not small["c4"] and small["small"] and not small["met"]
+    # budget: 80k lower by 0.3 % -> short
+    dev = lambda total: {"dev": {"d0": {s: {"ideal": total / 3} for s in fd.STREAMS}}}    # noqa: E731
+    write(tmp_path / "lmb0.0004" / "FD_seed0", dev(1000.0))
+    write(tmp_path / "lmb0.0004" / "FD_seed0_80k", dev(997.0))
+    write(tmp_path / "lmb0.0004" / "FM_seed0", dev(1000.0))
+    write(tmp_path / "lmb0.0004" / "FM_seed0_80k", dev(999.0))
+    b = fd.budget(tmp_path)
+    assert b["FD"]["short"] and not b["FM"]["short"] and b["FD"]["lower_pct"] == pytest.approx(0.3)
+    assert "H69-D" in fd.block(tmp_path)
+
+
 def test_fcgs_bridge_keeps_the_decoder_positions_in_place_of_gpcc(tmp_path):
     """The G-PCC stub keeps the positions FCGS's encoder hands to G-PCC (float32, same order) beside the bitstream and
     reports no position bits; the report's part names follow FCGS's compress() return order."""

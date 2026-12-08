@@ -233,10 +233,8 @@ def run(cfg: dict) -> dict:
     return info
 
 
-def test(cfg: dict) -> dict:
-    """mode=test: the trained arm (checkpoint=<its run's checkpoint.pt>; none for F0) on the 9 test scenes, every
-    part, ideal bits and the bits FCGS's arithmetic coder writes. Run only after every training run is done and the
-    note's budget check has been applied."""
+def trained(cfg: dict):
+    """The arm's network as its checkpoint left it (FCGS as released for F0): (model, extras), no gradients."""
     arm, lam, seed = cfg["arm"], float(cfg["lam"]), int(cfg["seed"])
     model = fb.codec(lam)
     extras = {}
@@ -253,6 +251,33 @@ def test(cfg: dict) -> dict:
         prm.requires_grad_(False)
     for e in extras.values():
         e.eval()
+    return model, extras
+
+
+def decode_checks(cfg: dict) -> dict:
+    """mode=decode_check: the arm's mixture coded and decoded on the first part of the first `dev_scenes` dev
+    scenes (fcgs_dict.decode_check); before the test runs."""
+    from .fcgs_dict import decode_check
+
+    model, extras = trained(cfg)
+    out = {}
+    for ply in splits()["dev"][: cfg["dev_scenes"]]:
+        xyz, fea, _ = parts_of(ply, device="cpu")
+        p = prepare(model, xyz[: fb.STEP].cuda(), fea[: fb.STEP].cuda())
+        out[scene_id(ply)] = decode_check(model, p, extras)
+        del p
+        torch.cuda.empty_cache()
+    ok = all(v[s]["symbols_equal"] and v[s]["context_equal"] for v in out.values() for s in STREAMS) and \
+        all(v["colours_equal"] for v in out.values())
+    return {"arm": cfg["arm"], "lam": float(cfg["lam"]), "seed": int(cfg["seed"]), "all_equal": ok, "dev": out}
+
+
+def test(cfg: dict) -> dict:
+    """mode=test: the trained arm (checkpoint=<its run's checkpoint.pt>; none for F0) on the 100 test scenes, every
+    part, ideal bits and the bits FCGS's arithmetic coder writes; for F0 also the shared streams. Run only after every
+    training run is done, the note's budget check is written and the decode checks have passed."""
+    arm, lam, seed = cfg["arm"], float(cfg["lam"]), int(cfg["seed"])
+    model, extras = trained(cfg)
     scenes = splits()["test"]
     missing = [str(p) for p in scenes if not p.exists()]
     assert not missing, f"test scenes missing: {missing}"
@@ -272,7 +297,8 @@ def main(argv=None) -> int:
         torch.cuda.set_per_process_memory_fraction(float(fraction))
     cfg = load_config(argv[0], argv[1:])
     out = Path(cfg["data.model_path"])
-    info = test(cfg) if cfg.get("mode") == "test" else run(cfg)
+    mode = cfg.get("mode", "train")
+    info = {"train": run, "test": test, "decode_check": decode_checks}[mode](cfg)
     (out / "results.json").write_text(json.dumps({"fcgs": info}, indent=1))
     (out / "per_view.json").write_text(json.dumps({"fcgs": {}}))
     return 0
