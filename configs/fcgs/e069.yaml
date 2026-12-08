@@ -1,0 +1,19 @@
+# The dictionary theme on FCGS (gsclab.fcgs_train). Values here are the trial's; the experiment note fixes the
+# run's values before any run reads a test scene.
+arm: FD
+lam: 0.0004
+seed: 0
+steps: 200
+batch: 32768          # Gaussians per step (rows drawn in proportion over the buffer)
+lr: 1.0e-4            # DCAE's Adam rate; cosine to 1/100
+clip: 1.0             # DCAE's gradient clipping
+buffer_parts: 2
+keep: 0.25            # share of a part's rows kept in the buffer
+refresh_every: 50     # steps between new parts
+log_every: 50
+dev_every: 100
+dev_scenes: 2         # dev scenes for the training curve (first part of each)
+final_eval: false     # the dev and test evaluation at the end (false in trials: no test scene is read)
+width: 256
+entries: 128
+heads: 8

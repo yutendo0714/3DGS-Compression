@@ -74,6 +74,22 @@ def read_gaussians(ply: Path) -> tuple[torch.Tensor, torch.Tensor]:
     return g._xyz.detach(), fea
 
 
+def read_gaussians_cpu(ply: Path) -> tuple[torch.Tensor, torch.Tensor]:
+    """The same arrays as `read_gaussians`, read on the CPU without FCGS's GaussianModel (for loader threads):
+    rest[:, 3 k + c] = f_rest_(15 c + k), as load_ply's (N, 3, 15) -> (N, 15, 3) transpose lays them out."""
+    from plyfile import PlyData
+
+    v = PlyData.read(str(ply)).elements[0].data
+    n = len(v)
+    col = lambda name: np.asarray(v[name], dtype=np.float32)                     # noqa: E731
+    xyz = np.stack([col(c) for c in "xyz"], 1)
+    dc = np.stack([col(f"f_dc_{i}") for i in range(3)], 1)
+    rest = np.stack([col(f"f_rest_{i}") for i in range(45)], 1).reshape(n, 3, 15).transpose(0, 2, 1).reshape(n, 45)
+    fea = np.concatenate([dc, rest, col("opacity")[:, None], np.stack([col(f"scale_{i}") for i in range(3)], 1),
+                          np.stack([col(f"rot_{i}") for i in range(4)], 1)], 1)
+    return torch.from_numpy(np.ascontiguousarray(xyz)), torch.from_numpy(np.ascontiguousarray(fea))
+
+
 def file_bits(folder: Path) -> int:
     return 8 * sum(p.stat().st_size for p in folder.glob("*.b"))
 
