@@ -6,6 +6,7 @@ treated as untrusted (only the one member is read, its path checked), and delete
 was fetched (sizes, SHA-256). For E069's test set (all 100 official test scenes; docs/experiments/E069_*.md).
 
     python -m gsclab.dl3dv_gs --split test
+    python -m gsclab.dl3dv_gs --split test --verify   # re-hash every ply against the manifest
 """
 import argparse
 import datetime as dt
@@ -75,13 +76,31 @@ def fetch(subset: str, scene: str) -> dict:
     return entry
 
 
+def verify(manifest: Path) -> int:
+    """Re-hash every ply of the manifest; 0 if all sizes and SHA-256 match."""
+    record = json.loads(manifest.read_text())
+    bad = []
+    for scene, e in record["scenes"].items():
+        path = DATA / e["relative_ply"]
+        ok = path.exists() and path.stat().st_size == e["ply_bytes"] and sha256(path) == e.get("ply_sha256")
+        if not ok:
+            bad.append(scene)
+    print(f"[dl3dv_gs] verify {manifest.name}: {len(record['scenes']) - len(bad)}/{len(record['scenes'])} match; "
+          f"mismatched or unhashed {bad}", flush=True)
+    return 1 if bad else 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--split", default="test", choices=["test", "train"])
+    parser.add_argument("--verify", action="store_true", help="re-hash every ply and compare with the manifest")
+    parser.add_argument("--manifest", default=None, help="manifest path (default: today's name)")
     args = parser.parse_args(argv)
     scenes = official(args.split)
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d")
-    manifest = DATA / "manifests" / f"fcgs_official_{args.split}{len(scenes)}_{stamp}.json"
+    manifest = Path(args.manifest) if args.manifest else DATA / "manifests" / f"fcgs_official_{args.split}{len(scenes)}_{stamp}.json"
+    if args.verify:
+        return verify(manifest)
     record = json.loads(manifest.read_text()) if manifest.exists() else {
         "dataset_repo": REPO, "split": args.split, "list": str((LISTS / f"hash_name_{args.split}.txt").relative_to(ROOT)),
         "member": MEMBER, "created_utc": dt.datetime.now(dt.timezone.utc).isoformat(), "scenes": {}}
@@ -92,6 +111,11 @@ def main(argv=None) -> int:
                                            "relative_ply": str(ply_path(subset, scene).relative_to(DATA)),
                                            "ply_bytes": ply_path(subset, scene).stat().st_size, "downloaded": False,
                                            "note": "already present before this download"}
+            e = record["scenes"][scene]
+            if "ply_sha256" not in e and ply_path(subset, scene).exists():
+                e.update(ply_sha256=sha256(ply_path(subset, scene)),
+                         hashed_utc=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))
+                manifest.write_text(json.dumps(record, indent=1))
             continue
         t0 = time.time()
         for attempt in (1, 2, 3):

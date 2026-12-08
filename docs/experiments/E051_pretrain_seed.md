@@ -116,7 +116,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.pretrain_seed` が自動生成。開発用の3シーン × 3レート × 2 seed）
 
-判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：4/9、GDb seed 1：0/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：0/9、GMb seed 1：0/9）：
+判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：5/9、GDb seed 1：0/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：0/9、GMb seed 1：0/9）：
 
 | 比較 | 基準 | BD-rate seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | BD-PSNR（2 seed） | 対応のある比べ（18点） | 判定 |
 |---|---|---|---|---|---|---|---|
@@ -201,7 +201,7 @@
 | counter | 0.008 | 27.766 / 1.092 | 28.319 / 1.090 | 28.335 / 1.087 | 28.344 / 1.085 | — | +0.016 / -0.24% | — | -2.6 / +1.1 / -1.5 / +0.1 / +0.2 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/51m3zjhs) · — |
 | kitchen | 0.0006 | 31.788 / 5.985 | 31.761 / 5.974 | — | 31.765 / 5.963 | — | — | — | — | — · — |
 | kitchen | 0.002 | 31.180 / 2.955 | 31.159 / 2.952 | 31.156 / 2.954 | 31.151 / 2.967 | — | -0.002 / +0.05% | — | +30.6 / +0.1 / +4.9 / +1.3 / -34.4 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wuj8d3p4) · — |
-| kitchen | 0.008 | 29.370 / 0.978 | 29.455 / 0.963 | — | 29.497 / 0.964 | — | — | — | — | — · — |
+| kitchen | 0.008 | 29.370 / 0.978 | 29.455 / 0.963 | 29.495 / 0.966 | 29.497 / 0.964 | — | +0.040 / +0.38% | — | +6.7 / +0.4 / -0.6 / -1.5 / -1.3 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bm5ttb3n) · — |
 | bonsai | 0.0006 | 33.015 / 4.875 | 32.994 / 4.864 | — | 32.941 / 4.852 | — | — | — | — | — · — |
 | bonsai | 0.002 | 32.349 / 2.509 | 32.373 / 2.510 | 32.381 / 2.505 | 32.240 / 2.515 | — | +0.008 / -0.19% | — | -1.8 / -1.1 / -2.5 / +0.4 / +0.7 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hod4f9v5) · — |
 | bonsai | 0.008 | 30.413 / 0.950 | 30.599 / 0.967 | — | 30.580 / 0.962 | — | — | — | — | — · — |
@@ -227,6 +227,7 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 | counter | 0.002 | 0 | 2 / 1 / 2 / 2 / — | — | — |
 | counter | 0.008 | 0 | 0 / 2 / 2 / 2 / — | — | — |
 | kitchen | 0.002 | 0 | 2 / 1 / 2 / 2 / — | — | — |
+| kitchen | 0.008 | 0 | 3 / 2 / 2 / 1 / — | — | — |
 | bonsai | 0.002 | 0 | 2 / 2 / 2 / 1 / — | — | — |
 
 <!-- results:end -->
