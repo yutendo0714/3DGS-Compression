@@ -58,7 +58,13 @@ SCAFFOLD_MODULES = {"official": ("scaffold.train", "scaffold15k", ()),
                                f"shared.mlp={OUTPUTS / 'E035' / 'shared' / 's128' / 'shared_mlp.pt'}")),
                     "p128f": ("gsclab.models.scaffold_film", "E044/scaffold15k_p128f",           # E044
                               ("data.data_device=cpu", "shared.film=true",
-                               f"shared.mlp={OUTPUTS / 'E044' / 'shared' / 'p128f' / 'shared_mlp.pt'}"))}
+                               f"shared.mlp={OUTPUTS / 'E044' / 'shared' / 'p128f' / 'shared_mlp.pt'}")),
+                    # E070: the stages learnt again with train.seed=1 (E055's official one; A-S128F's new)
+                    "official_sg1": ("scaffold.train", "E055/scaffold15k_seed1", ("train.seed=1",)),
+                    "s128f_sg1": ("gsclab.models.scaffold_film", "E070/scaffold15k_s128f_seed1",
+                                  ("data.data_device=cpu", "shared.film=true",
+                                   f"shared.mlp={OUTPUTS / 'E035' / 'shared' / 's128' / 'shared_mlp.pt'}",
+                                   "train.seed=1"))}
 
 
 def datasets() -> dict:

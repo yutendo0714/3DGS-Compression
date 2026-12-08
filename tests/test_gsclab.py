@@ -4613,3 +4613,75 @@ def test_fcgs_headroom_geometry_features_and_channel_groups_are_causal():
             a, b = extra(r), extra(changed)
             for t, u in zip(a, b):
                 assert torch.allclose(t[:, cols], u[:, cols]), (arm, j)
+
+
+def test_transfer_aligned_settings_pair_the_families_and_stage_seeds(tmp_path, monkeypatch):
+    """E070's probe: S2 moves between the two Scaffold-GS stage seeds of one scene within a family (O0: E023 and E070;
+    SBF: E042 and E070), S3 from the other two scenes' four runs of the same family, S1S between SBF's codec seeds
+    (only once those runs exist); a target is listed only when it and its sources are complete."""
+    from gsclab.probes import transfer_aligned as ta
+
+    monkeypatch.setattr(ta, "OUTPUTS", tmp_path)
+
+    def finish(path):
+        path.mkdir(parents=True, exist_ok=True)
+        (path / "results.json").write_text("{}")
+
+    for family in ("U", "S"):
+        for scene in ta.SCENES:
+            for sg in (0, 1):
+                finish(ta.run_path(family, scene, sg))
+    assert ta.run_path("U", "counter", 0) == tmp_path / "E023/mipnerf360/counter/float_lmb0.002_seed0"
+    assert ta.run_path("S", "counter", 0) == tmp_path / "E042/mipnerf360/counter/shared_film_lmb0.002_s128f_seed0"
+    assert ta.run_path("S", "kitchen", 1) == tmp_path / "E070/mipnerf360/kitchen/shared_film_lmb0.002_s128f_sg1_seed0"
+    jobs = ta.settings(["S2U", "S2S", "S3U", "S3S", "S1S"])
+    by = lambda name: [(t, s) for n, t, s in jobs if n == name]
+    assert len(by("S2U")) == len(by("S2S")) == len(by("S3U")) == len(by("S3S")) == 6 and not by("S1S")
+    for target, sources in by("S2S"):
+        assert sources == [ta.run_path("S", target.parent.name, 1 - ("_sg1_" in target.name))]
+    for target, sources in by("S3U"):
+        assert len(sources) == 4 and all(s.parent.name != target.parent.name and s.name.startswith("float") for s in sources)
+    for scene in ta.SCENES:
+        finish(ta.run_path("S", scene, 0, 1))
+    s1 = [(t.name, [s.name for s in src]) for n, t, src in ta.settings(["S1S"])]
+    assert len(s1) == 6 and ("shared_film_lmb0.002_s128f_seed1", ["shared_film_lmb0.002_s128f_seed0"]) in s1
+
+
+def test_transfer_aligned_readings_follow_the_note_s_rules(tmp_path):
+    """E070's block: rho over each setting's 6 targets (calibrated MS, ratio of means); G70 = S2S small, C70 = S2U
+    large, H70 = S3S small; no reading before the four settings are complete; S1S read only when present."""
+    from gsclab.analysis import transfer_aligned as ta
+
+    def write(run, moved):
+        heads = {"ms": 1.5, "me": 1.7, "mc": 1.4, "gs": 8.0, "gs_b0": 8.1, "ps": 3.5, "ps_b0": 3.52, "fe": 50.0,
+                 "fe_b0": 50.05}
+        report = {"run": run, "ledger_mask": 2.0, "self": heads}
+        for s, v in moved.items():
+            cal = {"ms": v, "me": v + 0.2, "gs": 8.0, "ps": 3.5, "fe": 50.0}
+            report[s] = {"sources": [], **{k: x for h in cal for k, x in ((h, cal[h] + 0.1), (h + "_calibrated", cal[h]))}}
+            if s.startswith("S3"):
+                report[s].update({f"ms_{b}": v + 0.1 for b in ("residual", "dict", "dict_frozen")})
+                report[s].update({f"ms_{b}_calibrated": v for b in ("residual", "dict", "dict_frozen")})
+        (tmp_path / (run.replace("/", "__") + ".json")).write_text(json.dumps(report))
+
+    runs = {"U": ["E023/mipnerf360/{}/float_lmb0.002_seed0", "E070/mipnerf360/{}/float_lmb0.002_sg1_seed0"],
+            "S": ["E042/mipnerf360/{}/shared_film_lmb0.002_s128f_seed0",
+                  "E070/mipnerf360/{}/shared_film_lmb0.002_s128f_sg1_seed0"]}
+    moved = {"U": {"S2U": 2.5, "S3U": 2.6}, "S": {"S2S": 1.6, "S3S": 1.8}}   # SELF saving 0.5: rho -1, -1.2, 0.8, 0.4
+    for family, patterns in runs.items():
+        for scene in ta.SCENES:
+            for i, pattern in enumerate(patterns):
+                write(pattern.format(scene), moved[family] if (family, i) != ("S", 1) or scene != "bonsai" else
+                      {"S2S": 1.6})
+    rs = ta.reports(tmp_path)
+    assert [r["family"] for r in rs] == ["S"] * 6 + ["U"] * 6 and rs[1]["stage_seed"] == 1
+    assert ta.readings(rs) == {}                               # S3S has 5 of its 6 targets
+    assert "揃ってから読む" in ta.block(rs)
+    write(runs["S"][1].format("bonsai"), {"S2S": 1.6, "S3S": 1.8})
+    rs = ta.reports(tmp_path)
+    out = ta.readings(rs)
+    assert out["rho"]["S2S"] == pytest.approx(0.8) and out["rho"]["S2U"] == pytest.approx(-1.0)
+    assert out["G70"] and out["C70"] and not out["H70"] and "S1S" not in out
+    text = ta.block(rs)
+    assert "G70（S2Sが小さい：共有のセットで座標がそろう）：成り立つ" in text and "学ぶシーンを増やす形" in text
+    assert "R3（記述）：S3のMSの形" in text and ta.summary(rs, "S3S", "ms", form="ms_dict")["rho"] == pytest.approx(0.4)

@@ -80,15 +80,20 @@ e069
 e069t
 e051a
 e051b
+e042
+e070
 e068
 e046a
 e046b
 e048a
 e048b
-e042
 e038
 e043b
 e044
 # 2026-12-08 06:48: e069 (the dictionary theme on FCGS, the theme's main line since 12-07) after e055, before
 # e051a; e068 is paused (12-07 17:38, outside the theme).
 # 2026-12-08 08:01: e069t (E069's test phase, started by hand after the note's budget check) right after e069.
+# 2026-12-08 11:44: e042 and e070 after e051b, before e068: E055's pre-registered branch (read 12-08 11:24: its
+# reading (i)) makes E070 (does the shared render MLP align the coordinates?) the next experiment, and E042's
+# stage-B runs at lambda 0.002 (the first three of its queue) are E070's premise. E046 and E048 (shared parts
+# trained with each scene's codec stage) keep their design; only their turn moves back.
