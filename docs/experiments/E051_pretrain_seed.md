@@ -122,13 +122,17 @@
   - kitchenは06:08:24に、bonsaiは10:10:44に始めた（bonsaiは、E055のS4のrunが空けるまで待った）。bonsaiは、E069とpart bの学ぶ段とGPUを分け合い、学習に303分かかった（λ0.002は193分）。
   - 7本目（counter λ0.0006・seed 0、7.8 GB）は、15:18:30から空きを待っている。bonsaiが空けた枠に、空き待ちだった2つのprobe（FCGSの余地のprobeの4 GBと、E055のbiasを0にしたS4の1.5 GB）が先に入った。probeはGPUの順番の外で、取り分が合えば入る（gpuroomの決まり）。
   - 7本目は、15:36:23に始まった（18分待った。FCGSのprobeの設定が15:35:53に終わり、そのprobeが返した枠に入った。W&B [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/h16cl7td)）。
+- 2026-12-08 19:43、7本目（counter λ0.0006・seed 0）が19:26に終わった：29.864 dB、5,575,341 B、anchor 198,491、学習224.6分（[h16cl7td](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/h16cl7td)）。
+  - 台帳の成分の合計は`scene.bin`と一致し、`decode_check`も通った（maskも一致）。
+  - 同じ点のGD（seed 0）との差は、+0.005 dB・サイズ−0.16%（上の集計の表）。
+  - 8本目（kitchen λ0.0006・seed 0、9.0 GB）は、19:28:20に始まった（[4h1clslk](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4h1clslk)）。
 
 ## 結果
 
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.pretrain_seed` が自動生成。開発用の3シーン × 3レート × 2 seed）
 
-判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：6/9、GDb seed 1：0/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：0/9、GMb seed 1：0/9）：
+判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：7/9、GDb seed 1：0/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：0/9、GMb seed 1：0/9）：
 
 | 比較 | 基準 | BD-rate seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | BD-PSNR（2 seed） | 対応のある比べ（18点） | 判定 |
 |---|---|---|---|---|---|---|---|
@@ -202,13 +206,13 @@
 | GD6 | 9.47時間、最大5.20 GiB | （seed 0） |
 | GD6b | 10.04時間、最大5.19 GiB | 1.363（12個のテンソル） |
 | GM6 | 11.10時間、最大4.33 GiB | （seed 0） |
-| GM6b | 4.93時間、最大4.33 GiB | — |
+| GM6b | 9.05時間、最大4.33 GiB | — |
 
 同じ点の比べ（符号化のseed 0。PSNR / MB）：
 
 | シーン | λ | O3 | GD | GDb | GM | GMb | ΔPSNR GDb − GD / サイズ比 − 1 | ΔPSNR GMb − GM / サイズ比 − 1 | streamの差 GDb − GD（特徴 / offset / Gaussのスケール / 位置のスケール / latent / 確率モデル、KB） | W&B（GDb · GMb） |
 |---|---|---|---|---|---|---|---|---|---|---|
-| counter | 0.0006 | 29.834 / 5.580 | 29.859 / 5.584 | — | 29.857 / 5.561 | — | — | — | — | — · — |
+| counter | 0.0006 | 29.834 / 5.580 | 29.859 / 5.584 | 29.864 / 5.575 | 29.857 / 5.561 | — | +0.005 / -0.16% | — | -21.3 / +2.0 / -1.4 / +0.6 / +11.6 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/h16cl7td) · — |
 | counter | 0.002 | 29.412 / 3.110 | 29.471 / 3.086 | 29.485 / 3.088 | 29.463 / 3.089 | — | +0.014 / +0.05% | — | +19.2 / +4.1 / +0.7 / +1.1 / -23.0 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ug53g741) · — |
 | counter | 0.008 | 27.766 / 1.092 | 28.319 / 1.090 | 28.335 / 1.087 | 28.344 / 1.085 | — | +0.016 / -0.24% | — | -2.6 / +1.1 / -1.5 / +0.1 / +0.2 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/51m3zjhs) · — |
 | kitchen | 0.0006 | 31.788 / 5.985 | 31.761 / 5.974 | — | 31.765 / 5.963 | — | — | — | — | — · — |
@@ -236,6 +240,7 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 
 | シーン | λ | seed | 潰れたch O3 / GD / GDb / GM / GMb | GDbの辞書：実質の項目 / 最上位の割合 / 項のRMS比 | GD6bの6シーンとの重なり / 共通の項目への重み |
 |---|---|---|---|---|---|
+| counter | 0.0006 | 0 | 1 / 2 / 2 / 2 / — | — | — |
 | counter | 0.002 | 0 | 2 / 1 / 2 / 2 / — | — | — |
 | counter | 0.008 | 0 | 0 / 2 / 2 / 2 / — | — | — |
 | kitchen | 0.002 | 0 | 2 / 1 / 2 / 2 / — | — | — |

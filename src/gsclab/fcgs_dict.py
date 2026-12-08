@@ -25,10 +25,16 @@ import math
 import torch
 from torch import nn
 
-from .fcgs_entropy import CHUNK, Grids, mixture_bits
+from .fcgs_entropy import Grids, mixture_bits
 
 STREAMS = ("fea", "feq", "geo")
 LOGIT_START = -8.0
+# Rows evaluated (and coded: one file per chunk) at a time in `stream_bits` and `decode_check`. 32,768 (fcgs_entropy's
+# CHUNK) until 12-08 19:29, when E069's first run, after its 80,000 steps, ran out of its 4 GB in the final dev
+# evaluation (a part's 256-channel latents with four mixture components and the block's [8 heads x rows x 128]
+# attention: 3.55 GiB at the peak in a fresh process). Per row the same arithmetic; a matmul's last bit can depend
+# on the number of rows.
+ROW_CHUNK = 8192
 
 
 def channel_groups(stream: str) -> list[list[int]]:
@@ -79,7 +85,7 @@ def rows_of(model, p: dict, keep: float | None = None, generator: torch.Generato
 @torch.no_grad()
 def stream_bits(model, p: dict, stream: str, extra: nn.Module | None = None, coded: bool = False) -> dict:
     """Ideal bits of a stream's coded rows (and, with `coded`, the bits FCGS's arithmetic coder writes, one file
-    per chunk), group by group and chunk by chunk: each group's grids are built once."""
+    per ROW_CHUNK rows), group by group and chunk by chunk: each group's grids are built once."""
     grids = Grids(model, p, stream)
     total, written = 0.0, 0
     for g in range(4):
@@ -87,8 +93,8 @@ def stream_bits(model, p: dict, stream: str, extra: nn.Module | None = None, cod
         if hi <= lo:
             continue
         built = grids.build(g) if g > 0 else None
-        for i in range(lo, hi, CHUNK):
-            rows = torch.arange(i, min(i + CHUNK, hi), device=grids.xyz.device)
+        for i in range(lo, hi, ROW_CHUNK):
+            rows = torch.arange(i, min(i + ROW_CHUNK, hi), device=grids.xyz.device)
             ctx = (grids.read(built, grids.xyz[rows]) if built is not None
                    else grids.xyz.new_zeros(len(rows), 12 * grids.width))
             r = _rows(p, stream, grids, rows, torch.cat([ctx, grids.freq[rows]], -1))
@@ -172,7 +178,8 @@ class Attention(nn.Module):
         k = self.k(v).view(-1, h, d).transpose(0, 1)                  # [h, E, d]
         q = self.q(self.norm_x(x)).view(n, h, d).transpose(0, 1)      # [h, n, d]
         a = torch.softmax(q @ k.transpose(1, 2) * self.scale[:, None, None], -1)   # [h, n, E]
-        self.last_weights = a.detach()
+        if torch.is_grad_enabled():              # for the training log (entries in use); not kept in evaluation
+            self.last_weights = a.detach()
         y = (a @ v.view(-1, h, d).transpose(0, 1)).transpose(0, 1).reshape(n, w)
         return x + self.out(y)
 
@@ -316,8 +323,8 @@ def decode_check(model, p: dict, extras: dict | None = None) -> dict:
                 if hi <= lo:
                     continue
                 built = (enc_grids.build(g), dec_grids.build(g)) if g > 0 else (None, None)
-                for i in range(lo, hi, CHUNK):
-                    rows = torch.arange(i, min(i + CHUNK, hi), device=x.device)
+                for i in range(lo, hi, ROW_CHUNK):
+                    rows = torch.arange(i, min(i + ROW_CHUNK, hi), device=x.device)
                     ctx = []
                     for grids, b in zip((enc_grids, dec_grids), built):
                         part = grids.read(b, grids.xyz[rows]) if b is not None else \

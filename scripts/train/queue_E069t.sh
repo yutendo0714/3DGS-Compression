@@ -6,8 +6,11 @@
 #      scenes; the queue stops if any is not exact;
 #   2. the test runs (mode=test) on the 100 test scenes: F0 at every lambda (with the shared streams), then the 24
 #      trained runs.
-# One job at a time beside the other queues (gsclab.gpuroom, 4 GB, reserved in logs/gpu_reservations/e069t.json;
-# configs/gpu_order.txt ranks e069t right after e069).
+# One job at a time beside the other queues (gsclab.gpuroom, reserved in logs/gpu_reservations/e069t.json;
+# configs/gpu_order.txt ranks e069t right after e069): 8 GB for a decode check, 4 GB for a test run. A decode check
+# holds the encoder's and the decoder's arrays and grids of a 1M-Gaussian part at once: 5.26 GiB at the peak on dev
+# scene 1's first part (901,351 Gaussians; FD_seed0_80k, 12-08), more than 5.5 GiB on scene 0's (1M); a test run's
+# peak was 2.96 GiB on the largest dev part seen (858,533 fea rows).
 #   scripts/train/tmux_run.sh e069t scripts/train/queue_E069t.sh 40k
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -18,7 +21,9 @@ TAG=$([[ ${BUDGET} == 80k ]] && echo "_80k" || echo "")
 JOBS=scripts/train/E032.jobs.jsonl
 RESERVATION=logs/gpu_reservations/e069t.json
 CONFIG=${ROOT}/configs/fcgs/e069.yaml
-NEED=4
+NEED_CHECK=8
+NEED_TEST=4
+NEED=${NEED_CHECK}                      # job() reserves NEED: the decode checks first, then the test runs (below)
 CARD_GB=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits -i 0 | awk '{print $1 / 1024}')
 trap 'rm -f "${RESERVATION}"' EXIT
 room() { .venv/bin/python -m gsclab.gpuroom --jobs "${JOBS}" --need "$1" > /dev/null; }
@@ -57,6 +62,7 @@ for lam in 0.0004 0.0001 0.0016; do
         echo "[$(date -u +%FT%T)] E069 ${name} exact"
     done
 done
+NEED=${NEED_TEST}
 for lam in 0.0004 0.0001 0.0016; do
     job "test/lmb${lam}/F0" mode=test arm=F0 lam=${lam} seed=0 \
         || echo "[$(date -u +%FT%T)] E069 test/lmb${lam}/F0 failed twice: skipped"

@@ -15,7 +15,8 @@ the other 480 for training. Parts as FCGS's encoder script cuts a scene (<= 1M G
 Outputs (mode=train): metrics.jsonl (train loss, dev bits), results.json (the dev scenes: ideal bits per scene and
 stream), checkpoint.pt (the trained modules). mode=test (a separate run, after every training run and the note's
 budget check): results.json with the test scenes' ideal bits and the bits FCGS's arithmetic coder writes. Both
-write an empty per_view.json (no rendering: every arm decodes the same scene).
+write an empty per_view.json (no rendering: every arm decodes the same scene). mode=final_eval: a finished
+training run's final dev evaluation from its checkpoint (see `final_eval`).
 """
 import hashlib
 import json
@@ -227,6 +228,10 @@ def run(cfg: dict) -> dict:
         state = {name: getattr(model, name).state_dict() for name in TRAINED}
         torch.save({"fcgs": state, "extras": {s: e.state_dict() for s, e in extras.items()}, "cfg": cfg},
                    out / "checkpoint.pt")
+        del optimiser, schedule, buffer, rows, bits, b, loss     # the training state, before the final evaluation
+        for prm in trainable:
+            prm.grad = None
+        torch.cuda.empty_cache()
     if cfg["final_eval"]:                       # every dev scene, every part (ideal bits); never a test scene here
         info["dev"] = evaluate(model, extras, scenes["dev"])
     metrics.close()
@@ -252,6 +257,32 @@ def trained(cfg: dict):
     for e in extras.values():
         e.eval()
     return model, extras
+
+
+def final_eval(cfg: dict) -> dict:
+    """mode=final_eval (checkpoint=<the run's checkpoint.pt>, in the run's own output directory): the end of a
+    training run whose training finished and whose final evaluation did not (E069 FD_seed0_80k, 12-08 19:29: out of
+    its 4 GB before fcgs_dict.ROW_CHUNK). The same results.json as `run` (train_seconds: the last training record
+    of metrics.jsonl). Also the first parts of the first `dev_scenes` dev scenes again, against the run's last
+    logged dev bits: the checkpoint is the state the training ended in."""
+    arm, lam, seed, out = cfg["arm"], float(cfg["lam"]), int(cfg["seed"]), Path(cfg["data.model_path"])
+    records = [json.loads(line) for line in (out / "metrics.jsonl").read_text().splitlines() if line.strip()]
+    steps = [r for r in records if "bits_per_gaussian" in r]
+    logged = [r for r in records if "test_dev_bits" in r][-1]
+    assert steps[-1]["iteration"] == cfg["steps"] == logged["iteration"], "the run's training did not finish"
+    counts = {}                                 # as `run` counts them (trained() leaves no parameter learnt)
+    if ARMS[arm] is not None:
+        counts = {s: parameter_counts(Extra(s, ARMS[arm], cfg["width"], cfg["entries"], cfg["heads"],
+                                            seed=seed + 17 * i)) for i, s in enumerate(STREAMS)}
+    model, extras = trained(cfg)
+    scenes = splits()["dev"]
+    first = evaluate(model, extras, scenes[: cfg["dev_scenes"]], first_part_only=True)
+    bits = sum(v[s]["ideal"] for v in first.values() for s in STREAMS)
+    return {"arm": arm, "lam": lam, "seed": seed, "extra_parameters": counts, "train_seconds": steps[-1]["seconds"],
+            "final_eval_from": str(cfg["checkpoint"]),
+            "checkpoint_check": {"iteration": logged["iteration"], "logged_dev_bits": logged["test_dev_bits"],
+                                 "dev_bits": bits, "relative": bits / logged["test_dev_bits"] - 1},
+            "dev": evaluate(model, extras, scenes)}
 
 
 def decode_checks(cfg: dict) -> dict:
@@ -298,7 +329,7 @@ def main(argv=None) -> int:
     cfg = load_config(argv[0], argv[1:])
     out = Path(cfg["data.model_path"])
     mode = cfg.get("mode", "train")
-    info = {"train": run, "test": test, "decode_check": decode_checks}[mode](cfg)
+    info = {"train": run, "test": test, "decode_check": decode_checks, "final_eval": final_eval}[mode](cfg)
     (out / "results.json").write_text(json.dumps({"fcgs": info}, indent=1))
     (out / "per_view.json").write_text(json.dumps({"fcgs": {}}))
     return 0
