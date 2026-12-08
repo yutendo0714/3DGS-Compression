@@ -46,7 +46,7 @@ eval "$(pyenv init - bash)"
 - 要る拡張：`gridencoder`・`gridcreater`・`freqencoder`（torch-ngp系のCUDA拡張）と、CUDAの算術符号器`arithmetic`。`diff-gaussian-rasterization`・`simple-knn`は、COSAのビルドを使う。
   - PyTorch 2はC++17が要るので、`-std=c++14`を`-std=c++17`にする：[patches/fcgs/0001-extensions-cxx17-for-torch2.patch](../patches/fcgs/0001-extensions-cxx17-for-torch2.patch)。ソースを`build/fcgs/`へ複製してパッチし、そこから`.venv`へ入れる。
   - 手順：`bash scripts/setup/03_build_fcgs_extensions.sh`。
-  - **未ビルド**（12-07）：このビルドは、Claude Codeの自動モードの判定で拒否された。ユーザーの判断を待っている。
+  - 12-07に、このビルドはClaude Codeの自動モードの判定で拒否された。12-08にユーザーが許可し、4つともビルドして`.venv`に入れた（import可、submoduleはclean）。
 - G-PCC（`tmc3`）はビルドしない。テーマの比べでは、位置はどの系でも同じに符号化するので、属性のビットの比べには要らない。
 
 ## データ

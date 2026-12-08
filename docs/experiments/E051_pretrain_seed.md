@@ -116,7 +116,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.pretrain_seed` が自動生成。開発用の3シーン × 3レート × 2 seed）
 
-判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：3/9、GDb seed 1：0/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：0/9、GMb seed 1：0/9）：
+判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：4/9、GDb seed 1：0/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：0/9、GMb seed 1：0/9）：
 
 | 比較 | 基準 | BD-rate seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | BD-PSNR（2 seed） | 対応のある比べ（18点） | 判定 |
 |---|---|---|---|---|---|---|---|
@@ -198,7 +198,7 @@
 |---|---|---|---|---|---|---|---|---|---|---|
 | counter | 0.0006 | 29.834 / 5.580 | 29.859 / 5.584 | — | 29.857 / 5.561 | — | — | — | — | — · — |
 | counter | 0.002 | 29.412 / 3.110 | 29.471 / 3.086 | 29.485 / 3.088 | 29.463 / 3.089 | — | +0.014 / +0.05% | — | +19.2 / +4.1 / +0.7 / +1.1 / -23.0 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ug53g741) · — |
-| counter | 0.008 | 27.766 / 1.092 | 28.319 / 1.090 | — | 28.344 / 1.085 | — | — | — | — | — · — |
+| counter | 0.008 | 27.766 / 1.092 | 28.319 / 1.090 | 28.335 / 1.087 | 28.344 / 1.085 | — | +0.016 / -0.24% | — | -2.6 / +1.1 / -1.5 / +0.1 / +0.2 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/51m3zjhs) · — |
 | kitchen | 0.0006 | 31.788 / 5.985 | 31.761 / 5.974 | — | 31.765 / 5.963 | — | — | — | — | — · — |
 | kitchen | 0.002 | 31.180 / 2.955 | 31.159 / 2.952 | 31.156 / 2.954 | 31.151 / 2.967 | — | -0.002 / +0.05% | — | +30.6 / +0.1 / +4.9 / +1.3 / -34.4 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wuj8d3p4) · — |
 | kitchen | 0.008 | 29.370 / 0.978 | 29.455 / 0.963 | — | 29.497 / 0.964 | — | — | — | — | — · — |
@@ -225,6 +225,7 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 | シーン | λ | seed | 潰れたch O3 / GD / GDb / GM / GMb | GDbの辞書：実質の項目 / 最上位の割合 / 項のRMS比 | GD6bの6シーンとの重なり / 共通の項目への重み |
 |---|---|---|---|---|---|
 | counter | 0.002 | 0 | 2 / 1 / 2 / 2 / — | — | — |
+| counter | 0.008 | 0 | 0 / 2 / 2 / 2 / — | — | — |
 | kitchen | 0.002 | 0 | 2 / 1 / 2 / 2 / — | — | — |
 | bonsai | 0.002 | 0 | 2 / 2 / 2 / 1 / — | — | — |
 
