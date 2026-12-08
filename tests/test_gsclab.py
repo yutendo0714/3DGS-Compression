@@ -4480,6 +4480,21 @@ def test_anchor_pruning_spread_skips_neighbours_and_clustered_counts_them():
     assert clustered(coords, torch.tensor([2, 3]), 2) == 1.0
 
 
+def test_fcgs_bridge_keeps_the_decoder_positions_in_place_of_gpcc(tmp_path):
+    """The G-PCC stub keeps the positions FCGS's encoder hands to G-PCC (float32, same order) beside the bitstream and
+    reports no position bits; the report's part names follow FCGS's compress() return order."""
+    import numpy as np
+    import torch
+    from gsclab import fcgs_bridge as fb
+
+    xyz = torch.tensor([[0.0, 1.5, -2.0], [3.25, 0.0, 1.0]], dtype=torch.float64)
+    out = fb._keep_positions(xyz, tmp_path / "xyz_gpcc.bin")
+    assert out[-1]["file_size"]["total"] == 0.0
+    kept = np.load(tmp_path / "xyz.npy")
+    assert kept.dtype == np.float32 and np.array_equal(kept, xyz.numpy().astype(np.float32))
+    assert fb.PARTS[:3] == ("total", "xyz", "mask") and len(fb.PARTS) == 12
+
+
 def test_decoder_learning_chunks_cover_every_anchor_once_in_growing_sizes():
     """Candidate 22's preliminary probe: a fixed random order cut into first, first, 2 first, 4 first, ... (the last
     chunk takes the rest); every anchor exactly once; the same seed gives the same order."""
