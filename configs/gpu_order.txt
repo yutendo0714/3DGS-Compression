@@ -76,6 +76,7 @@ e053
 e053b
 e058
 e055
+e069
 e051a
 e051b
 e068
@@ -87,3 +88,5 @@ e042
 e038
 e043b
 e044
+# 2026-12-08 06:48: e069 (the dictionary theme on FCGS, the theme's main line since 12-07) after e055, before
+# e051a; e068 is paused (12-07 17:38, outside the theme).

@@ -39,12 +39,16 @@ def prepare(model, xyz: torch.Tensor, fea: torch.Tensor, determ: bool = True) ->
     fe, op, sc, ro = torch.split(fea, [48, 1, 3, 4], dim=-1)
     _, norm_xyz, _ = fm.normalize_xyz(xyz, K=model.norm_radius)
     n = xyz.shape[0]
-    mask_fea = (model.Encoder_mask(fea) > 0.01)[:, 0]
+    mask_fea = (_rows_apply(model.Encoder_mask, fea) > 0.01)[:, 0]
     mask_feq = ~mask_fea
 
-    lat_q = model.quantize(model.Encoder_fea(fea[mask_fea]), model.Q, True)
-    out = model.Decoder_fea(lat_q)
-    fe_dec = torch.cat([model.head_f_dc(out), model.head_f_rst(out)], -1)
+    lat_q = model.quantize(_rows_apply(model.Encoder_fea, fea[mask_fea]), model.Q, True)
+
+    def decode(z):
+        out = model.Decoder_fea(z)
+        return torch.cat([model.head_f_dc(out), model.head_f_rst(out)], -1)
+
+    fe_dec = _rows_apply(decode, lat_q)
 
     def step(base, ad):
         return (base * ad[:, 0:1] + ad[:, 1:2]) * (1 + torch.tanh(ad[:, 2:3]))
@@ -62,33 +66,93 @@ def prepare(model, xyz: torch.Tensor, fea: torch.Tensor, determ: bool = True) ->
     fe_final[mask_feq] = fe_q
     sn = _groups(n)
     return {
-        "n": n, "norm_xyz": norm_xyz, "freq": model.freq_enc(norm_xyz), "mask_fea": mask_fea, "mask_feq": mask_feq,
+        "n": n, "norm_xyz": norm_xyz, "freq": _rows_apply(model.freq_enc, norm_xyz), "mask_fea": mask_fea,
+        "mask_feq": mask_feq,
         "sn": sn, "kn": [int(mask_fea[:s].sum()) for s in sn], "tn": [int(mask_feq[:s].sum()) for s in sn],
         "lat_q": lat_q, "fe_q": fe_q, "geo_q": geo_q, "fe_final": fe_final, "q_fe": q_fe,
         "q_geo": torch.cat([q_op, q_sc, q_ro], -1),
-        "lat_hyp_q": model.quantize(model.Encoder_fea_hyp(lat_q), model.Q, True),
-        "fe_hyp_q": model.quantize(model.Encoder_feq_hyp(fe_q), model.Q, True),
-        "geo_hyp_q": model.quantize(model.Encoder_geo_hyp(geo_q), model.Q, True),
+        "lat_hyp_q": model.quantize(_rows_apply(model.Encoder_fea_hyp, lat_q), model.Q, True),
+        "fe_hyp_q": model.quantize(_rows_apply(model.Encoder_feq_hyp, fe_q), model.Q, True),
+        "geo_hyp_q": model.quantize(_rows_apply(model.Encoder_geo_hyp, geo_q), model.Q, True),
         "determ": determ,
     }
 
 
+CHUNK = 32768                    # rows read and evaluated at a time (memory does not grow with the part)
+NET_CHUNK = 131072               # rows per pass of the fixed networks in `prepare`
+
+
+def _rows_apply(fn, x: torch.Tensor) -> torch.Tensor:
+    """fn over the rows of x in NET_CHUNK pieces (the same values as one pass; checked in the tests)."""
+    if x.shape[0] <= NET_CHUNK:
+        return fn(x)
+    return torch.cat([fn(x[i: i + NET_CHUNK]) for i in range(0, x.shape[0], NET_CHUNK)])
+
+
+class Grids:
+    """compress()'s spatial context for one stream's coded rows in one part, as FCGS's Spatial_CTX computes it,
+    but with each group's grids built once and the rows read in chunks, so any subset of rows can be asked for:
+    group g's grids come from the rows decoded before it (fea: the earlier fea rows' latents through the grid
+    projection; feq: every earlier Gaussian's decoded colours; geo: every earlier Gaussian's geometry symbols)."""
+
+    def __init__(self, model, p: dict, stream: str):
+        self.model, self.p, self.stream = model, p, stream
+        self.sel = {"fea": p["mask_fea"], "feq": p["mask_feq"], "geo": None}[stream]
+        self.cum = {"fea": p["kn"], "feq": p["tn"], "geo": p["sn"]}[stream]
+        self.xyz = p["norm_xyz"] if self.sel is None else p["norm_xyz"][self.sel]
+        self.freq = p["freq"] if self.sel is None else p["freq"][self.sel]
+        self.width = 8 if stream == "geo" else 48
+        self.n = self.xyz.shape[0]
+
+    def build(self, g: int) -> tuple:
+        from model.grid_utils import _grid_creater
+        p, sp, sn = self.p, self.model.feq_spatial_ctx, self.p["sn"]
+        if self.stream == "fea":
+            xyz = self.xyz[: self.cum[g]]
+            values = torch.cat([self.model.latdim_2_griddim_fea(p["lat_q"][i: i + CHUNK])
+                                for i in range(0, self.cum[g], CHUNK)]) if self.cum[g] else p["lat_q"].new_zeros(0, 48)
+        else:
+            xyz = p["norm_xyz"][: sn[g]]
+            values = (p["fe_final"] if self.stream == "feq" else p["geo_q"])[: sn[g]]
+        d = p["determ"]
+        return (_grid_creater.apply(xyz, values, sp.reso_3D, sp.off_3D, d),
+                _grid_creater.apply(xyz[:, 0:2], values, sp.reso_2D, sp.off_2D, d),
+                _grid_creater.apply(xyz[:, 0::2], values, sp.reso_2D, sp.off_2D, d),
+                _grid_creater.apply(xyz[:, 1:3], values, sp.reso_2D, sp.off_2D, d))
+
+    def read(self, grids: tuple, xyz: torch.Tensor) -> torch.Tensor:
+        from model.grid_utils import _grid_encoder
+        sp = self.model.feq_spatial_ctx
+        g3, gxy, gxz, gyz = grids
+        return torch.cat([_grid_encoder.apply(xyz, g3, sp.off_3D, sp.reso_3D),
+                          _grid_encoder.apply(xyz[:, 0:2], gxy, sp.off_2D, sp.reso_2D),
+                          _grid_encoder.apply(xyz[:, 0::2], gxz, sp.off_2D, sp.reso_2D),
+                          _grid_encoder.apply(xyz[:, 1:3], gyz, sp.off_2D, sp.reso_2D)], -1)
+
+    def group_of(self, rows: torch.Tensor) -> torch.Tensor:
+        return torch.bucketize(rows, torch.tensor(self.cum[1:4], device=rows.device), right=True)
+
+    def context(self, rows: torch.Tensor | None = None) -> torch.Tensor:
+        """[len(rows), 12 x width + 27] for coded rows `rows` (all rows if None); group 0 reads zeros."""
+        rows = torch.arange(self.n, device=self.xyz.device) if rows is None else rows
+        out = self.xyz.new_zeros(len(rows), 12 * self.width)
+        group = self.group_of(rows)
+        for g in (1, 2, 3):
+            idx = (group == g).nonzero()[:, 0]
+            if len(idx) == 0:
+                continue
+            grids = self.build(g)
+            for i in range(0, len(idx), CHUNK):
+                part = idx[i: i + CHUNK]
+                out[part] = self.read(grids, self.xyz[rows[part]])
+            del grids
+        return torch.cat([out, self.freq[rows]], -1)
+
+
 def spatial_context(model, p: dict, stream: str) -> torch.Tensor:
     """compress()'s spatial-context input for every coded row of `stream`, groups in order."""
-    sn, xyz, sp = p["sn"], p["norm_xyz"], model.feq_spatial_ctx
-    if stream == "fea":
-        sel, values, cum = p["mask_fea"], model.latdim_2_griddim_fea(p["lat_q"]), p["kn"]
-        ctx = [sp.forward(xyz[: sn[g]][sel[: sn[g]]], xyz[sn[g]: sn[g + 1]][sel[sn[g]: sn[g + 1]]],
-                          values[: cum[g]], determ=p["determ"]) for g in (1, 2, 3)]
-    else:
-        sel = p["mask_feq"] if stream == "feq" else None
-        values = p["fe_final"] if stream == "feq" else p["geo_q"]
-        ctx = [sp.forward(xyz[: sn[g]], xyz[sn[g]: sn[g + 1]] if sel is None else xyz[sn[g]: sn[g + 1]][sel[sn[g]: sn[g + 1]]],
-                          values[: sn[g]], determ=p["determ"]) for g in (1, 2, 3)]
-    first = (sn[1] if sel is None else int(sel[: sn[1]].sum()))
-    ctx = torch.cat([ctx[0].new_zeros(first, ctx[0].shape[-1]), *ctx], 0)
-    freq = p["freq"] if sel is None else p["freq"][sel]
-    return torch.cat([ctx, freq], -1)
+    fcgs()
+    return Grids(model, p, stream).context()
 
 
 def mixture_bits(x, means, scales, logits, q) -> torch.Tensor:

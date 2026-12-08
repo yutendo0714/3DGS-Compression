@@ -25,7 +25,7 @@ import math
 import torch
 from torch import nn
 
-from .fcgs_entropy import mixture_bits, spatial_context
+from .fcgs_entropy import CHUNK, Grids, mixture_bits
 
 STREAMS = ("fea", "feq", "geo")
 LOGIT_START = -8.0
@@ -44,15 +44,79 @@ def channel_groups(stream: str) -> list[list[int]]:
 SIZES = {"fea": (603, 64, 256), "feq": (603, 24, 48), "geo": (123, 16, 8)}    # spatial context, hyperprior, symbols
 
 
+def _stream_tensors(p: dict, stream: str) -> tuple:
+    """(hyperprior symbols, symbols, steps) of a stream's coded rows."""
+    if stream == "fea":
+        return p["lat_hyp_q"], p["lat_q"], None
+    if stream == "feq":
+        return p["fe_hyp_q"], p["fe_q"], p["q_fe"]
+    return p["geo_hyp_q"], p["geo_q"], p["q_geo"]
+
+
+def _rows(p: dict, stream: str, grids: Grids, rows: torch.Tensor, ctx: torch.Tensor) -> dict:
+    hyper, x, q = _stream_tensors(p, stream)
+    return {"ctx": ctx, "hyper": hyper[rows], "x": x[rows], "q": torch.ones_like(x[rows]) if q is None else q[rows]}
+
+
 @torch.no_grad()
-def rows_of(model, p: dict) -> dict:
-    """Per stream, the coded rows of one prepared part: spatial context, hyperprior symbols, symbols, steps."""
-    return {
-        "fea": {"ctx": spatial_context(model, p, "fea"), "hyper": p["lat_hyp_q"], "x": p["lat_q"],
-                "q": torch.ones_like(p["lat_q"])},
-        "feq": {"ctx": spatial_context(model, p, "feq"), "hyper": p["fe_hyp_q"], "x": p["fe_q"], "q": p["q_fe"]},
-        "geo": {"ctx": spatial_context(model, p, "geo"), "hyper": p["geo_hyp_q"], "x": p["geo_q"], "q": p["q_geo"]},
-    }
+def rows_of(model, p: dict, keep: float | None = None, generator: torch.Generator | None = None,
+            device: str | None = None) -> dict:
+    """Per stream, the coded rows of one prepared part (all, or a random share `keep`): spatial context,
+    hyperprior symbols, symbols, steps. Only the asked rows' contexts are computed; with `device`, each stream's
+    rows move there as soon as they are made (less GPU memory)."""
+    out = {}
+    for s in STREAMS:
+        grids = Grids(model, p, s)
+        rows = torch.arange(grids.n, device=grids.xyz.device)
+        if keep is not None:
+            rows = torch.randperm(grids.n, generator=generator)[: int(round(keep * grids.n))].to(rows.device)
+        r = _rows(p, s, grids, rows, grids.context(rows))
+        out[s] = r if device is None else {k: v.to(device) for k, v in r.items()}
+        del grids
+    return out
+
+
+@torch.no_grad()
+def stream_bits(model, p: dict, stream: str, extra: nn.Module | None = None, coded: bool = False) -> dict:
+    """Ideal bits of a stream's coded rows (and, with `coded`, the bits FCGS's arithmetic coder writes, one file
+    per chunk), group by group and chunk by chunk: each group's grids are built once."""
+    grids = Grids(model, p, stream)
+    total, written = 0.0, 0
+    for g in range(4):
+        lo, hi = grids.cum[g], grids.cum[g + 1]
+        if hi <= lo:
+            continue
+        built = grids.build(g) if g > 0 else None
+        for i in range(lo, hi, CHUNK):
+            rows = torch.arange(i, min(i + CHUNK, hi), device=grids.xyz.device)
+            ctx = (grids.read(built, grids.xyz[rows]) if built is not None
+                   else grids.xyz.new_zeros(len(rows), 12 * grids.width))
+            r = _rows(p, stream, grids, rows, torch.cat([ctx, grids.freq[rows]], -1))
+            total += row_bits(model, stream, r, extra).double().sum().item()
+            if coded:
+                written += coded_rows(model, stream, r, extra)
+        del built
+    return {"ideal": total, "rows": grids.n, **({"coded": written} if coded else {})}
+
+
+@torch.no_grad()
+def coded_rows(model, stream: str, r: dict, extra: nn.Module | None = None) -> int:
+    """Bits FCGS's arithmetic coder writes for rows r with the same mixture (all components in its lists)."""
+    import tempfile
+    from pathlib import Path
+
+    from model.encodings_cuda import encoder_gaussian_mixed_chunk
+
+    comps = fcgs_components(model, stream, r)
+    if extra is not None:
+        comps.append(extra(r))
+    probs = torch.softmax(torch.stack([c[2] for c in comps], -1), -1)
+    with tempfile.TemporaryDirectory() as folder:
+        return encoder_gaussian_mixed_chunk(
+            x=r["x"].contiguous().view(-1), mean_list=[c[0].contiguous().view(-1) for c in comps],
+            scale_list=[c[1].contiguous().view(-1) for c in comps],
+            prob_list=[probs[..., k].contiguous().view(-1) for k in range(len(comps))],
+            Q=r["q"].contiguous().view(-1), file_name=str(Path(folder) / f"{stream}.b"), chunk_size=100_000)
 
 
 def fcgs_components(model, stream: str, r: dict):

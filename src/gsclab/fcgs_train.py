@@ -12,9 +12,10 @@ quantisation and the hyperprior encoders stay as released (the coded symbols are
 Scenes (the local DL3DV-GS-960P subset, FCGS's official split): the 9 official test scenes (evaluation only), 20
 of the 500 official training scenes held out as dev (the 20 lowest SHA-256 of their ids; training curves only),
 the other 480 for training. Parts as FCGS's encoder script cuts a scene (<= 1M Gaussians each).
-Outputs: metrics.jsonl (train loss, dev bits), results.json (per scene and stream: ideal bits; on test also the
-bits FCGS's arithmetic coder writes), checkpoint.pt (the trained modules), per_view.json (empty: no rendering,
-every arm decodes the same scene).
+Outputs (mode=train): metrics.jsonl (train loss, dev bits), results.json (the dev scenes: ideal bits per scene and
+stream), checkpoint.pt (the trained modules). mode=test (a separate run, after every training run and the note's
+budget check): results.json with the test scenes' ideal bits and the bits FCGS's arithmetic coder writes. Both
+write an empty per_view.json (no rendering: every arm decodes the same scene).
 """
 import hashlib
 import json
@@ -31,7 +32,7 @@ import torch
 import yaml
 
 from . import fcgs_bridge as fb
-from .fcgs_dict import STREAMS, Extra, effective_entries, parameter_counts, row_bits, rows_of
+from .fcgs_dict import STREAMS, Extra, effective_entries, parameter_counts, row_bits, rows_of, stream_bits
 from .fcgs_entropy import prepare
 
 MANIFEST = Path("/datasets/DL3DV-GS-960P/manifests/fcgs_official_train500_test9_seed20260917.json")
@@ -40,7 +41,6 @@ ARMS = {"F0": None, "FR": None, "FM": "mlp", "FD": "dict", "FDr": "dict_frozen"}
 TRAINED = ("context_analyzer_fea", "context_analyzer_feq", "context_analyzer_geo", "Decoder_fea_hyp",
            "Decoder_feq_hyp", "Decoder_geo_hyp", "fea_channel_ctx", "feq_channel_ctx")
 DEV_COUNT = 20
-EVAL_ROWS = 131072
 
 
 # ---------------------------------------------------------------- scenes
@@ -68,14 +68,12 @@ def cpu_rows(model, xyz, fea, part: int, keep: float, generator: torch.Generator
     """A random share `keep` of a part's coded rows (each stream alike), on the CPU in fp32 (the spatial context
     exceeds fp16's range). The steps are the model's constants: one row per stream."""
     rows = slice(part * fb.STEP, (part + 1) * fb.STEP)
-    p = prepare(model, xyz[rows], fea[rows])
-    r = rows_of(model, p)
+    p = prepare(model, xyz[rows].cuda(), fea[rows].cuda())         # only the part on the GPU
+    r = rows_of(model, p, keep, generator, device="cpu")
     out = {}
     for s in STREAMS:
-        n = r[s]["x"].shape[0]
-        idx = torch.randperm(n, generator=generator)[: int(round(keep * n))].cuda()
-        out[s] = {k: v[idx].cpu() for k, v in r[s].items() if k != "q"}
-        out[s]["q"] = r[s]["q"][:1].cpu()
+        out[s] = {k: v for k, v in r[s].items() if k != "q"}
+        out[s]["q"] = r[s]["q"][:1]
     out["gaussians"] = int(round(keep * p["n"]))
     return out
 
@@ -99,7 +97,8 @@ class Buffer:
 
     def refresh(self, model):
         ply, xyz, fea, part = self.loaded.get()
-        self.parts.append(cpu_rows(model, xyz.cuda(), fea.cuda(), part, self.keep, self.generator))
+        self.parts.append(cpu_rows(model, xyz, fea, part, self.keep, self.generator))
+        torch.cuda.empty_cache()
         if len(self.parts) > self.size:
             self.parts.pop(0)
 
@@ -127,49 +126,16 @@ class Buffer:
 def part_bits(model, extras: dict, xyz, fea, part: int, coded: bool = False) -> dict:
     """Ideal bits per stream of one part (rows in chunks); with `coded`, the bits FCGS's coder writes."""
     rows = slice(part * fb.STEP, (part + 1) * fb.STEP)
-    p = prepare(model, xyz[rows], fea[rows])
-    r = rows_of(model, p)
-    out = {}
-    for s in STREAMS:
-        n = r[s]["x"].shape[0]
-        ideal = 0.0
-        for start in range(0, n, EVAL_ROWS):
-            chunk = {k: v[start: start + EVAL_ROWS] for k, v in r[s].items()}
-            ideal += row_bits(model, s, chunk, extras.get(s)).double().sum().item()
-        out[s] = {"ideal": ideal, "rows": n}
-        if coded:
-            out[s]["coded"] = coded_bits(model, s, r[s], extras.get(s))
+    p = prepare(model, xyz[rows].cuda(), fea[rows].cuda())
+    out = {s: stream_bits(model, p, s, extras.get(s), coded) for s in STREAMS}
     out["gaussians"] = p["n"]
     return out
-
-
-@torch.no_grad()
-def coded_bits(model, stream: str, r: dict, extra) -> int:
-    """The stream coded with FCGS's arithmetic coder (one file per stream; FCGS splits it into a few more files)."""
-    import tempfile
-
-    from .fcgs_dict import fcgs_components
-    fb.fcgs()
-    from model.encodings_cuda import encoder_gaussian_mixed_chunk
-
-    comps = fcgs_components(model, stream, r)
-    if extra is not None:
-        comps.append(extra(r))
-    logits = torch.stack([c[2] for c in comps], -1)
-    probs = torch.softmax(logits, -1)
-    with tempfile.TemporaryDirectory() as folder:
-        return encoder_gaussian_mixed_chunk(
-            x=r["x"].contiguous().view(-1),
-            mean_list=[c[0].contiguous().view(-1) for c in comps],
-            scale_list=[c[1].contiguous().view(-1) for c in comps],
-            prob_list=[probs[..., k].contiguous().view(-1) for k in range(len(comps))],
-            Q=r["q"].contiguous().view(-1), file_name=str(Path(folder) / f"{stream}.b"), chunk_size=100_000)
 
 
 def evaluate(model, extras: dict, scenes: list[Path], coded: bool = False, first_part_only: bool = False) -> dict:
     out = {}
     for ply in scenes:
-        xyz, fea, count = parts_of(ply)
+        xyz, fea, count = parts_of(ply, device="cpu")
         parts = [part_bits(model, extras, xyz, fea, k, coded) for k in range(1 if first_part_only else count)]
         out[scene_id(ply)] = {s: {key: sum(p[s][key] for p in parts) for key in parts[0][s]} for s in STREAMS}
         out[scene_id(ply)]["gaussians"] = sum(p["gaussians"] for p in parts)
@@ -225,10 +191,13 @@ def run(cfg: dict) -> dict:
             if step % cfg["refresh_every"] == 0:
                 buffer.refresh(model)
             rows, gaussians = buffer.batch(cfg["batch"], generator)
-            bits = {s: row_bits(model, s, rows[s], extras.get(s)).sum() for s in STREAMS}
-            loss = sum(bits.values()) / gaussians
             optimiser.zero_grad(set_to_none=True)
-            loss.backward()
+            bits = {}
+            for s in STREAMS:                  # one stream's graph at a time; the gradients add up to the total's
+                b = row_bits(model, s, rows[s], extras.get(s)).sum() / gaussians
+                b.backward()
+                bits[s] = b.detach() * gaussians
+            loss = sum(bits.values()) / gaussians
             torch.nn.utils.clip_grad_norm_(trainable, cfg["clip"])
             optimiser.step()
             schedule.step()
@@ -247,18 +216,47 @@ def run(cfg: dict) -> dict:
         state = {name: getattr(model, name).state_dict() for name in TRAINED}
         torch.save({"fcgs": state, "extras": {s: e.state_dict() for s, e in extras.items()}, "cfg": cfg},
                    out / "checkpoint.pt")
-    if cfg["final_eval"]:
+    if cfg["final_eval"]:                       # every dev scene, every part (ideal bits); never a test scene here
         info["dev"] = evaluate(model, extras, scenes["dev"])
-        info["test"] = evaluate(model, extras, scenes["test"], coded=True)
     metrics.close()
     return info
 
 
+def test(cfg: dict) -> dict:
+    """mode=test: the trained arm (checkpoint=<its run's checkpoint.pt>; none for F0) on the 9 test scenes, every
+    part, ideal bits and the bits FCGS's arithmetic coder writes. Run only after every training run is done and the
+    note's budget check has been applied."""
+    arm, lam, seed = cfg["arm"], float(cfg["lam"]), int(cfg["seed"])
+    model = fb.codec(lam)
+    extras = {}
+    if arm != "F0":
+        state = torch.load(cfg["checkpoint"], map_location="cuda", weights_only=False)
+        for name in TRAINED:
+            getattr(model, name).load_state_dict(state["fcgs"][name])
+        if ARMS[arm] is not None:
+            extras = {s: Extra(s, ARMS[arm], cfg["width"], cfg["entries"], cfg["heads"], seed=seed + 17 * i).cuda()
+                      for i, s in enumerate(STREAMS)}
+            for s, e in extras.items():
+                e.load_state_dict(state["extras"][s])
+    for prm in list(model.parameters()) + [p for e in extras.values() for p in e.parameters()]:
+        prm.requires_grad_(False)
+    for e in extras.values():
+        e.eval()
+    return {"arm": arm, "lam": lam, "seed": seed, "checkpoint": cfg.get("checkpoint"),
+            "test": evaluate(model, extras, splits()["test"], coded=True)}
+
+
 def main(argv=None) -> int:
+    """GSCLAB_GPU_FRACTION caps the process's GPU memory (beside the other queues), as the COSA modules do."""
+    import os
+
     argv = sys.argv[1:] if argv is None else argv
+    fraction = os.environ.get("GSCLAB_GPU_FRACTION")
+    if fraction:
+        torch.cuda.set_per_process_memory_fraction(float(fraction))
     cfg = load_config(argv[0], argv[1:])
     out = Path(cfg["data.model_path"])
-    info = run(cfg)
+    info = test(cfg) if cfg.get("mode") == "test" else run(cfg)
     (out / "results.json").write_text(json.dumps({"fcgs": info}, indent=1))
     (out / "per_view.json").write_text(json.dumps({"fcgs": {}}))
     return 0
