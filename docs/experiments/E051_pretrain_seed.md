@@ -190,13 +190,21 @@
     - 最後の剪定の後（25,500回）には、anchor_latentのスケールが落ちる。この落ちは、比べた4本（GD・GDbの各seed）すべてにある。2,500回のうちに戻らなかったのは、このrunだけである。
     - 事前の規則どおり、除かない。
   - 5本目（kitchen λ0.008・seed 1、9.0 GB）は、12:49:28に始まった（[8iwk0u4u](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8iwk0u4u)）。part bの2本目は、空きを待ち続けている。
+- 2026-12-09 19:46、seed 1の5〜7本目が終わった。3本とも、台帳の成分の合計は`scene.bin`と一致し、`decode_check`も通った（maskも一致）。急な落ちはない。
+  - 5本目（kitchen λ0.008・seed 1）は14:46:25に終わった：29.433 dB、962,555 B、anchor 76,021、学習115.3分（[8iwk0u4u](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8iwk0u4u)）。
+    - 同じ点のGD（seed 1）との差は、−0.029 dB・サイズ−0.26%。最後の5,000回で+0.230 dB伸びた。
+  - 6本目（bonsai λ0.008・seed 1）は17:11:29に終わった：30.496 dB、960,891 B、anchor 76,315、学習141.0分（[rge2gkvm](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rge2gkvm)）。
+    - GD（seed 1）との差は、−0.042 dB・サイズ−0.31%。最後の5,000回で+0.296 dB伸びた。
+  - 7本目（counter λ0.0006・seed 1）は18:58:28に終わった：29.931 dB、5,561,133 B、anchor 198,652、学習102.7分（[8vwtd5b3](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8vwtd5b3)）。
+    - GD（seed 1）との差は、+0.075 dB・サイズ+0.05%。最後の5,000回で+0.181 dB伸びた。
+  - 8本目（kitchen λ0.0006・seed 1、9.0 GB）は、19:01:00に始まった（[z2n6dla8](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/z2n6dla8)）。残りは、その後のbonsai λ0.0006・seed 1の1本。part bの2本目は、空きを待ち続けている。
 
 ## 結果
 
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.pretrain_seed` が自動生成。開発用の3シーン × 3レート × 2 seed）
 
-判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：9/9、GDb seed 1：4/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：1/9、GMb seed 1：0/9）：
+判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：9/9、GDb seed 1：7/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：1/9、GMb seed 1：0/9）：
 
 | 比較 | 基準 | BD-rate seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | BD-PSNR（2 seed） | 対応のある比べ（18点） | 判定 |
 |---|---|---|---|---|---|---|---|
@@ -232,9 +240,9 @@
 
 | 比較 | counter | kitchen | bonsai |
 |---|---|---|---|
-| GDb vs O3 | — | — | — |
+| GDb vs O3 | -7.27% / +0.088 dB | — | — |
 | GDb vs GMb | — | — | — |
-| GDb vs GD | — | — | — |
+| GDb vs GD | +0.58% / -0.008 dB | — | — |
 | GMb vs GM | — | — | — |
 | GMb vs O3 | — | — | — |
 | GD vs O3 | -7.95% / +0.096 dB | -1.27% / +0.016 dB | -2.71% / +0.037 dB |
@@ -295,21 +303,22 @@
 
 | シーン | λ | O3 | GD | GDb | GM | GMb | ΔPSNR GDb − GD / サイズ比 − 1 | ΔPSNR GMb − GM / サイズ比 − 1 | streamの差 GDb − GD（特徴 / offset / Gaussのスケール / 位置のスケール / latent / 確率モデル、KB） | W&B（GDb · GMb） |
 |---|---|---|---|---|---|---|---|---|---|---|
-| counter | 0.0006 | 29.859 / 5.577 | 29.856 / 5.559 | — | 29.930 / 5.558 | — | — | — | — | — · — |
+| counter | 0.0006 | 29.859 / 5.577 | 29.856 / 5.559 | 29.931 / 5.561 | 29.930 / 5.558 | — | +0.075 / +0.05% | — | +6.7 / +3.9 / +13.8 / -0.1 / -22.1 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8vwtd5b3) · — |
 | counter | 0.002 | 29.484 / 3.081 | 29.508 / 3.075 | 29.524 / 3.077 | 29.483 / 3.086 | — | +0.017 / +0.05% | — | +6.1 / +0.2 / -0.7 / -0.3 / -3.3 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6xhtaduq) · — |
 | counter | 0.008 | 28.362 / 1.076 | 28.354 / 1.086 | 28.185 / 1.102 | 28.377 / 1.086 | — | -0.170 / +1.52% | — | +52.5 / -3.2 / -4.8 / -0.3 / -23.9 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/j1ak5u77) · — |
 | kitchen | 0.0006 | 31.647 / 5.993 | 31.624 / 5.997 | — | 31.643 / 5.987 | — | — | — | — | — · — |
 | kitchen | 0.002 | 31.029 / 2.955 | 31.049 / 2.942 | 31.057 / 2.951 | 31.065 / 2.947 | — | +0.008 / +0.34% | — | +16.4 / +0.2 / +2.5 / -1.2 / -8.5 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5olhe6j8) · — |
-| kitchen | 0.008 | 29.420 / 0.958 | 29.462 / 0.965 | — | 29.437 / 0.963 | — | — | — | — | — · — |
+| kitchen | 0.008 | 29.420 / 0.958 | 29.462 / 0.965 | 29.433 / 0.963 | 29.437 / 0.963 | — | -0.029 / -0.26% | — | +1.0 / +0.3 / -0.5 / -0.9 / -2.2 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8iwk0u4u) · — |
 | bonsai | 0.0006 | 33.034 / 4.873 | 33.030 / 4.896 | — | 33.002 / 4.909 | — | — | — | — | — · — |
 | bonsai | 0.002 | 32.303 / 2.512 | 32.349 / 2.511 | 32.370 / 2.510 | 32.288 / 2.508 | — | +0.022 / -0.02% | — | +4.8 / +2.5 / -1.2 / -2.5 / -4.4 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fqg70hw1) · — |
-| bonsai | 0.008 | 30.539 / 0.958 | 30.538 / 0.964 | — | 30.507 / 0.962 | — | — | — | — | — · — |
+| bonsai | 0.008 | 30.539 / 0.958 | 30.538 / 0.964 | 30.496 / 0.961 | 30.507 / 0.962 | — | -0.042 / -0.31% | — | -6.5 / +0.3 / -0.8 / -0.0 / +3.5 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rge2gkvm) · — |
 
 latentのチャネルと辞書の使われ方（記述。潰れたチャネル：1 KB未満。学ぶ段の6シーンとの重なり：その平均の注意とのBhattacharyya係数。共通の項目：6シーンのうち3シーン以上が使う項目）：
 
 | シーン | λ | seed | 潰れたch O3 / GD / GDb / GM / GMb | GDbの辞書：実質の項目 / 最上位の割合 / 項のRMS比 | GD6bの6シーンとの重なり / 共通の項目への重み |
 |---|---|---|---|---|---|
 | counter | 0.0006 | 0 | 1 / 2 / 2 / 2 / — | — | — |
+| counter | 0.0006 | 1 | 0 / 0 / 1 / 1 / — | — | — |
 | counter | 0.002 | 0 | 2 / 1 / 2 / 2 / 2 | — | — |
 | counter | 0.002 | 1 | 0 / 1 / 1 / 1 / — | — | — |
 | counter | 0.008 | 0 | 0 / 2 / 2 / 2 / — | — | — |
@@ -318,9 +327,11 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 | kitchen | 0.002 | 0 | 2 / 1 / 2 / 2 / — | — | — |
 | kitchen | 0.002 | 1 | 0 / 1 / 1 / 1 / — | — | — |
 | kitchen | 0.008 | 0 | 3 / 2 / 2 / 1 / — | — | — |
+| kitchen | 0.008 | 1 | 0 / 2 / 2 / 2 / — | — | — |
 | bonsai | 0.0006 | 0 | 2 / 2 / 2 / 1 / — | — | — |
 | bonsai | 0.002 | 0 | 2 / 2 / 2 / 1 / — | — | — |
 | bonsai | 0.002 | 1 | 0 / 2 / 2 / 2 / — | — | — |
 | bonsai | 0.008 | 0 | 0 / 2 / 2 / 2 / — | — | — |
+| bonsai | 0.008 | 1 | 0 / 2 / 2 / 2 / — | — | — |
 
 <!-- results:end -->
