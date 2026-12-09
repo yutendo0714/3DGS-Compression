@@ -140,7 +140,7 @@
   - 9本目（bonsai λ0.0006・seed 0、9.6 GB）は、12-08 23:15:24に始まった（[fwnyp6j6](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fwnyp6j6)）。seed 0の9本の最後である。
   - part bの学ぶ段（GM6b：DL3DVの6シーン、学ぶ段のseed 1）が、01:11に終わった（12-08 10:10:43から15.0時間、そのうち学習14.8時間。E069・part aとGPUを分け合った。W&B [xh93ak53](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/xh93ak53)）。
     - 6シーンとも、台帳の成分の合計が`scene.bin`と一致し、`decode_check`も通った（maskも一致）。送る確率モデルは40,592 B（GMと同じ）。
-    - 6シーンの結果（PSNR / MB）：074b6597 37.428 / 2.028、43975fac 32.067 / 1.486、6fbb0354 30.852 / 1.031、9689fea8 31.554 / 2.119、a9b62a77 30.750 / 3.146、bc292846 31.452 / 0.758。集計の表を手で更新した（01:2x。共有のブロックは、GM6のseed 0のブロックから相対L2で1.453離れた：4個のテンソル。seedが効いている）。
+    - 6シーンの結果（PSNR / MB）：074b6597 37.428 / 2.028、43975fac 32.067 / 1.486、6fbb0354 30.852 / 1.031、9689fea8 31.554 / 2.119、a9b62a77 30.750 / 3.146、bc292846 31.452 / 0.758。集計の表を手で更新した（01:19。共有のブロックは、GM6のseed 0のブロックから相対L2で1.453離れた：4個のテンソル。seedが効いている）。
   - part bのGMbの1本目（counter λ0.002・seed 0、7.8 GB）は、01:18:02に始まった（[w9wkmwou](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/w9wkmwou)）。
 
 ## 結果
