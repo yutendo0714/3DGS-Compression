@@ -170,13 +170,17 @@
       - 測った点はほぼ同じなのに（0.966 vs 0.963 MB、2.954 vs 2.952 MB）、補間では30.3 dBでGDb 1.233 MB、GD 1.476 MB（−16%）になる。
       - 区間の91%を占める下の部分で−11.5%、上の9%で+25.6%、合わせて−8.56%。
     - H51（BD-rate）のBD-rateには、この効き方が（2 seedの平均で薄まって）入る。H51-NとH51-P（対応のある比べ）は、この点を−0.436 dBの損として数える。判定のときは、両方をこの読み方とともに書く。
+- 2026-12-09 10:00、seed 1の2本目（kitchen λ0.002・seed 1）が08:27:41に終わった：31.057 dB、2,951,450 B、anchor 169,172、学習133.4分（[5olhe6j8](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5olhe6j8)）。
+  - 台帳の成分の合計は`scene.bin`と一致し、`decode_check`も通った（maskも一致）。
+  - 同じ点のGD（seed 1）との差は、+0.008 dB・サイズ+0.34%。急な落ちはなく、最後の5,000回で+0.109 dB伸びた。
+  - 3本目（bonsai λ0.002・seed 1、9.6 GB）は、08:30:03に始まった（[fqg70hw1](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fqg70hw1)）。part bの2本目（kitchen λ0.002・seed 0、9.0 GB）は、空きを待ち続けている（上の理由）。
 
 ## 結果
 
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.pretrain_seed` が自動生成。開発用の3シーン × 3レート × 2 seed）
 
-判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：9/9、GDb seed 1：1/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：1/9、GMb seed 1：0/9）：
+判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：9/9、GDb seed 1：2/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：1/9、GMb seed 1：0/9）：
 
 | 比較 | 基準 | BD-rate seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | BD-PSNR（2 seed） | 対応のある比べ（18点） | 判定 |
 |---|---|---|---|---|---|---|---|
@@ -279,7 +283,7 @@
 | counter | 0.002 | 29.484 / 3.081 | 29.508 / 3.075 | 29.524 / 3.077 | 29.483 / 3.086 | — | +0.017 / +0.05% | — | +6.1 / +0.2 / -0.7 / -0.3 / -3.3 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6xhtaduq) · — |
 | counter | 0.008 | 28.362 / 1.076 | 28.354 / 1.086 | — | 28.377 / 1.086 | — | — | — | — | — · — |
 | kitchen | 0.0006 | 31.647 / 5.993 | 31.624 / 5.997 | — | 31.643 / 5.987 | — | — | — | — | — · — |
-| kitchen | 0.002 | 31.029 / 2.955 | 31.049 / 2.942 | — | 31.065 / 2.947 | — | — | — | — | — · — |
+| kitchen | 0.002 | 31.029 / 2.955 | 31.049 / 2.942 | 31.057 / 2.951 | 31.065 / 2.947 | — | +0.008 / +0.34% | — | +16.4 / +0.2 / +2.5 / -1.2 / -8.5 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5olhe6j8) · — |
 | kitchen | 0.008 | 29.420 / 0.958 | 29.462 / 0.965 | — | 29.437 / 0.963 | — | — | — | — | — · — |
 | bonsai | 0.0006 | 33.034 / 4.873 | 33.030 / 4.896 | — | 33.002 / 4.909 | — | — | — | — | — · — |
 | bonsai | 0.002 | 32.303 / 2.512 | 32.349 / 2.511 | — | 32.288 / 2.508 | — | — | — | — | — · — |
@@ -295,6 +299,7 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 | counter | 0.008 | 0 | 0 / 2 / 2 / 2 / — | — | — |
 | kitchen | 0.0006 | 0 | 1 / 1 / 1 / 2 / — | — | — |
 | kitchen | 0.002 | 0 | 2 / 1 / 2 / 2 / — | — | — |
+| kitchen | 0.002 | 1 | 0 / 1 / 1 / 1 / — | — | — |
 | kitchen | 0.008 | 0 | 3 / 2 / 2 / 1 / — | — | — |
 | bonsai | 0.0006 | 0 | 2 / 2 / 2 / 1 / — | — | — |
 | bonsai | 0.002 | 0 | 2 / 2 / 2 / 1 / — | — | — |

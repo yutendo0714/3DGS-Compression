@@ -77,6 +77,7 @@ e053b
 e058
 e055
 e069
+e069k
 e069t
 e051a
 e051b
@@ -97,3 +98,6 @@ e044
 # reading (i)) makes E070 (does the shared render MLP align the coordinates?) the next experiment, and E042's
 # stage-B runs at lambda 0.002 (the first three of its queue) are E070's premise. E046 and E048 (shared parts
 # trained with each scene's codec stage) keep their design; only their turn moves back.
+# 2026-12-09 09:58: e069k (E069's 80,000-step runs: the budget check found FD's dev bits 0.646 % lower at 80,000 steps
+# than at 40,000, so every arm is trained again at 80,000 steps) right after e069, whose 40,000-step queue stops after
+# its FM run; e069k asks for no room while that queue still runs.
