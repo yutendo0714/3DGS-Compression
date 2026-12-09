@@ -235,6 +235,13 @@
     - feaでは、FDとFDrはほぼ同じだった。どちらもFMより、feaのビットが0.56〜0.58%少ない。学んだ表と乱数のままの表の差は、このdevの1組では見えない。
     - 合計のビットは、FM（3,306,634,049）、FDr（3,307,861,305）、FD（3,308,854,620）の順に少ない。差はどれも0.07%以内。
   - FR・λ4e-4・seed 0・80,000回が、19:43:08に始まった（[ym0du56g](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ym0du56g)）。
+- 12-09 23:01、FR・λ4e-4・seed 0・80,000回が22:55:48に終わった（[ym0du56g](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ym0du56g)、学習11,268秒＝3.1時間。足した成分がないので速い）：
+  - devの20シーンの理想のビットは、合わせて3,441,148,614（Gaussian 1個あたり91.77ビット。fea 497,520,599、feq 1,092,885,004、geo 1,850,743,011）。
+  - 以下は記述である（devだけ、λ4e-4・seed 0の1組。判定には使わない）。
+    - FRに対する節約は、FDが3.84%（fea 5.95%、feq 7.04%、geo 1.39%。20シーンすべてで正）、FMが3.91%、FDrが3.87%。
+    - 4つ目の成分を足すと、形（学ぶ辞書・MLP・乱数のままの表）によらず、ほぼ同じだけビットが減る。形どうしの差は0.07%以内である。
+    - FRのF0に対する節約は1.91%（fea 6.58%、feq 1.87%、geo 0.60%）。
+  - FD・λ4e-4・seed 1・80,000回が、22:56:19に始まった（[fmvigeju](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fmvigeju)）。
 
 ## 結論
 

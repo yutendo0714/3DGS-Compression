@@ -79,6 +79,9 @@
 - 2026-12-08 11:44、GPUの順番で、このキューを[E070](E070_aligned_transfer.md)と一緒に、E051の後（E046・E048の前）に移した。
   - 段階Bの最初の3本（λ0.002）は、E070（共有のセットで、確率モデルにとっての座標がそろうか）の前提である。
   - 段階Bの設計とH42は変えない。
+- 2026-12-09 23:00、段階Bの最初のrun（SBF・counter・λ0.002・seed 0、7.8 GB）が、22:59:10に始まった（[tbvhzh8y](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/tbvhzh8y)）。
+  - E051のpart aのキューが22:57:08に終わり、空いた枠に入った。同じ時刻に、E051のpart bの2本目（9.0 GB）も始まった。
+  - 段階Bの9 runは、λ0.002・0.008・0.0006の順に、各λでcounter・kitchen・bonsaiの順で回す。1本2〜4時間の見込み。
 
 ## 結果
 
