@@ -174,13 +174,29 @@
   - 台帳の成分の合計は`scene.bin`と一致し、`decode_check`も通った（maskも一致）。
   - 同じ点のGD（seed 1）との差は、+0.008 dB・サイズ+0.34%。急な落ちはなく、最後の5,000回で+0.109 dB伸びた。
   - 3本目（bonsai λ0.002・seed 1、9.6 GB）は、08:30:03に始まった（[fqg70hw1](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fqg70hw1)）。part bの2本目（kitchen λ0.002・seed 0、9.0 GB）は、空きを待ち続けている（上の理由）。
+- 2026-12-09 13:06、seed 1の3本目と4本目が終わった。どちらも、台帳の成分の合計は`scene.bin`と一致し、`decode_check`も通った（maskも一致）。
+  - 3本目（bonsai λ0.002・seed 1）は10:59:50に終わった：32.370 dB、2,510,453 B、anchor 158,497、学習148.3分（[fqg70hw1](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fqg70hw1)）。
+    - 同じ点のGD（seed 1）との差は、+0.022 dB・サイズ−0.02%。急な落ちはなく、最後の5,000回で+0.427 dB伸びた。
+  - 4本目（counter λ0.008・seed 1）は12:47:00に終わった：28.185 dB、1,102,456 B、anchor 66,084、学習103.2分（[j1ak5u77](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/j1ak5u77)）。
+    - 同じ点のGD（seed 1）との差は、−0.170 dB・サイズ+1.52%（anchorは3.1%少ない）。
+    - 学習の途中、17,500回から18,000回のあいだで乱れた（記述）：
+      - EMAのlossが、0.0473から0.0530に上がった。同じseedのGDでは、0.0471から0.0480だった。
+      - 同じ500回のうちに、featの符号化のスケールが1.24から1.46に、Gaussianのscalingのスケールが6.47から7.34に上がった（量子化が細かくなる）。GDでは、1.28のまま、6.42から6.28だった。
+    - 乱れの前後で、学習の記録（500回ごと）のPSNRを、同じseedのGDと比べた：
+      - 17,500回までの36点では、差は±0.33 dB以内（平均+0.006 dB）。
+      - 18,000〜24,500回では、平均−0.415 dB（最も離れて−1.36 dB）。
+      - 最後の剪定の後（25,500回から）では、平均−0.158 dB。
+    - testのPSNRは、20,000回の時点でGD（seed 1）より0.37 dB低かった（27.960 vs 28.329）。その後も追いつかなかった（25,000回で−0.19 dB、30,000回で−0.17 dB）。
+    - 最後の剪定の後（25,500回）には、anchor_latentのスケールが落ちる。この落ちは、比べた4本（GD・GDbの各seed）すべてにある。2,500回のうちに戻らなかったのは、このrunだけである。
+    - 事前の規則どおり、除かない。
+  - 5本目（kitchen λ0.008・seed 1、9.0 GB）は、12:49:28に始まった（[8iwk0u4u](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8iwk0u4u)）。part bの2本目は、空きを待ち続けている。
 
 ## 結果
 
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.pretrain_seed` が自動生成。開発用の3シーン × 3レート × 2 seed）
 
-判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：9/9、GDb seed 1：2/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：1/9、GMb seed 1：0/9）：
+判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：9/9、GDb seed 1：4/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：1/9、GMb seed 1：0/9）：
 
 | 比較 | 基準 | BD-rate seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | BD-PSNR（2 seed） | 対応のある比べ（18点） | 判定 |
 |---|---|---|---|---|---|---|---|
@@ -281,12 +297,12 @@
 |---|---|---|---|---|---|---|---|---|---|---|
 | counter | 0.0006 | 29.859 / 5.577 | 29.856 / 5.559 | — | 29.930 / 5.558 | — | — | — | — | — · — |
 | counter | 0.002 | 29.484 / 3.081 | 29.508 / 3.075 | 29.524 / 3.077 | 29.483 / 3.086 | — | +0.017 / +0.05% | — | +6.1 / +0.2 / -0.7 / -0.3 / -3.3 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6xhtaduq) · — |
-| counter | 0.008 | 28.362 / 1.076 | 28.354 / 1.086 | — | 28.377 / 1.086 | — | — | — | — | — · — |
+| counter | 0.008 | 28.362 / 1.076 | 28.354 / 1.086 | 28.185 / 1.102 | 28.377 / 1.086 | — | -0.170 / +1.52% | — | +52.5 / -3.2 / -4.8 / -0.3 / -23.9 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/j1ak5u77) · — |
 | kitchen | 0.0006 | 31.647 / 5.993 | 31.624 / 5.997 | — | 31.643 / 5.987 | — | — | — | — | — · — |
 | kitchen | 0.002 | 31.029 / 2.955 | 31.049 / 2.942 | 31.057 / 2.951 | 31.065 / 2.947 | — | +0.008 / +0.34% | — | +16.4 / +0.2 / +2.5 / -1.2 / -8.5 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5olhe6j8) · — |
 | kitchen | 0.008 | 29.420 / 0.958 | 29.462 / 0.965 | — | 29.437 / 0.963 | — | — | — | — | — · — |
 | bonsai | 0.0006 | 33.034 / 4.873 | 33.030 / 4.896 | — | 33.002 / 4.909 | — | — | — | — | — · — |
-| bonsai | 0.002 | 32.303 / 2.512 | 32.349 / 2.511 | — | 32.288 / 2.508 | — | — | — | — | — · — |
+| bonsai | 0.002 | 32.303 / 2.512 | 32.349 / 2.511 | 32.370 / 2.510 | 32.288 / 2.508 | — | +0.022 / -0.02% | — | +4.8 / +2.5 / -1.2 / -2.5 / -4.4 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fqg70hw1) · — |
 | bonsai | 0.008 | 30.539 / 0.958 | 30.538 / 0.964 | — | 30.507 / 0.962 | — | — | — | — | — · — |
 
 latentのチャネルと辞書の使われ方（記述。潰れたチャネル：1 KB未満。学ぶ段の6シーンとの重なり：その平均の注意とのBhattacharyya係数。共通の項目：6シーンのうち3シーン以上が使う項目）：
@@ -297,12 +313,14 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 | counter | 0.002 | 0 | 2 / 1 / 2 / 2 / 2 | — | — |
 | counter | 0.002 | 1 | 0 / 1 / 1 / 1 / — | — | — |
 | counter | 0.008 | 0 | 0 / 2 / 2 / 2 / — | — | — |
+| counter | 0.008 | 1 | 0 / 2 / 3 / 2 / — | — | — |
 | kitchen | 0.0006 | 0 | 1 / 1 / 1 / 2 / — | — | — |
 | kitchen | 0.002 | 0 | 2 / 1 / 2 / 2 / — | — | — |
 | kitchen | 0.002 | 1 | 0 / 1 / 1 / 1 / — | — | — |
 | kitchen | 0.008 | 0 | 3 / 2 / 2 / 1 / — | — | — |
 | bonsai | 0.0006 | 0 | 2 / 2 / 2 / 1 / — | — | — |
 | bonsai | 0.002 | 0 | 2 / 2 / 2 / 1 / — | — | — |
+| bonsai | 0.002 | 1 | 0 / 2 / 2 / 2 / — | — | — |
 | bonsai | 0.008 | 0 | 0 / 2 / 2 / 2 / — | — | — |
 
 <!-- results:end -->

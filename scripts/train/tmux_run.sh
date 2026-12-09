@@ -16,9 +16,10 @@ if tmux has-session -t "=${SESSION}" 2>/dev/null; then          # "=": the exact
 fi
 
 printf -v CMD '%q ' "$@"
+# The status is read into rc first: a $(date) in the same word resets $?, so before 2026-12-09 every exit line said 0.
 tmux new-session -d -s "${SESSION}" -c "${ROOT_DIR}" \
     "set -o pipefail; echo \"[\$(date -Is)] start: ${CMD}\"; ${CMD} 2>&1 | tee -a '${LOG}'; \
-     echo \"[\$(date -Is)] exit=\$?\" | tee -a '${LOG}'"
+     rc=\$?; echo \"[\$(date -Is)] exit=\${rc}\" | tee -a '${LOG}'"
 tmux set-option -t "${SESSION}" remain-on-exit on >/dev/null
 echo "started tmux session '${SESSION}' (log: logs/${SESSION}.log)"
 echo "  attach: tmux attach -t ${SESSION}    tail: tail -f logs/${SESSION}.log"
