@@ -331,6 +331,14 @@
     - 15,000回のテストでは、GMが一度下がっていた（29.294 dB、GMbは29.638 dB）。20,000回で並んだ。
     - 同じ点のO3・GD・GDb（seed 1）は、29.420・29.462・29.433 dB、0.958〜0.965 MB。
   - 15本目（bonsai λ0.008・seed 1、9.6 GB）は、20:32:01に始まった（[mqihtzgt](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mqihtzgt)）。
+- 2026-12-10 22:15、part bの15本目（GMb・bonsai λ0.008・seed 1）が22:10:42に終わった。
+  - 結果：30.542 dB、959,582 B、anchor 75,881、学習96.8分（[mqihtzgt](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mqihtzgt)）。
+  - 台帳の成分の合計は`scene.bin`と一致し、`decode_check`も通った（maskも一致）。急な落ちはない。
+  - 同じ点のGM（seed 1）との差は、+0.035 dB・サイズ−0.29%。streamの差は、どれも1.5 KB以内。
+    - 25,000回のテストでは、GMbが−0.101 dB低かった（30.123 vs 30.224 dB）。最後の5,000回の伸びが、GMより大きかった（+0.419 vs +0.283 dB）。
+    - 25,000回の差（−0.101 dB）は、ここまでの15点で最も大きい。13本目のときに書いた「25,000回の差は−0.025〜+0.067 dB」は、15点では−0.101〜+0.067 dBになる。
+    - 同じ点のO3・GD・GDb（seed 1）は、30.539・30.538・30.496 dB、0.958〜0.964 MB。
+  - 16本目（counter λ0.0006・seed 1、7.8 GB）は、22:13:39に始まった（[60reodhc](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/60reodhc)）。
 
 ## 結論
 
@@ -366,7 +374,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.pretrain_seed` が自動生成。開発用の3シーン × 3レート × 2 seed）
 
-判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：9/9、GDb seed 1：9/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：9/9、GMb seed 1：5/9）：
+判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：9/9、GDb seed 1：9/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：9/9、GMb seed 1：6/9）：
 
 | 比較 | 基準 | BD-rate seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | BD-PSNR（2 seed） | 対応のある比べ（18点） | 判定 |
 |---|---|---|---|---|---|---|---|
@@ -473,7 +481,7 @@
 | kitchen | 0.008 | 29.420 / 0.958 | 29.462 / 0.965 | 29.433 / 0.963 | 29.437 / 0.963 | 29.412 / 0.959 | -0.029 / -0.26% | -0.025 / -0.38% | +1.0 / +0.3 / -0.5 / -0.9 / -2.2 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8iwk0u4u) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/jzkphlcf) |
 | bonsai | 0.0006 | 33.034 / 4.873 | 33.030 / 4.896 | 33.013 / 4.870 | 33.002 / 4.909 | — | -0.016 / -0.53% | — | +5.5 / -8.6 / -0.1 / -1.6 / -20.7 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1tgfuncr) · — |
 | bonsai | 0.002 | 32.303 / 2.512 | 32.349 / 2.511 | 32.370 / 2.510 | 32.288 / 2.508 | 32.376 / 2.505 | +0.022 / -0.02% | +0.088 / -0.10% | +4.8 / +2.5 / -1.2 / -2.5 / -4.4 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fqg70hw1) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7pkhw258) |
-| bonsai | 0.008 | 30.539 / 0.958 | 30.538 / 0.964 | 30.496 / 0.961 | 30.507 / 0.962 | — | -0.042 / -0.31% | — | -6.5 / +0.3 / -0.8 / -0.0 / +3.5 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rge2gkvm) · — |
+| bonsai | 0.008 | 30.539 / 0.958 | 30.538 / 0.964 | 30.496 / 0.961 | 30.507 / 0.962 | 30.542 / 0.960 | -0.042 / -0.31% | +0.035 / -0.29% | -6.5 / +0.3 / -0.8 / -0.0 / +3.5 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rge2gkvm) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mqihtzgt) |
 
 latentのチャネルと辞書の使われ方（記述。潰れたチャネル：1 KB未満。学ぶ段の6シーンとの重なり：その平均の注意とのBhattacharyya係数。共通の項目：6シーンのうち3シーン以上が使う項目）：
 
@@ -496,6 +504,6 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 | bonsai | 0.002 | 0 | 2 / 2 / 2 / 1 / 2 | 1.0 / 1.00 / 1.12 | 1.00 / 1.00 |
 | bonsai | 0.002 | 1 | 0 / 2 / 2 / 2 / 1 | 1.0 / 1.00 / 1.12 | 1.00 / 1.00 |
 | bonsai | 0.008 | 0 | 0 / 2 / 2 / 2 / 1 | 1.0 / 1.00 / 1.01 | 1.00 / 1.00 |
-| bonsai | 0.008 | 1 | 0 / 2 / 2 / 2 / — | 1.0 / 1.00 / 1.01 | 1.00 / 1.00 |
+| bonsai | 0.008 | 1 | 0 / 2 / 2 / 2 / 2 | 1.0 / 1.00 / 1.01 | 1.00 / 1.00 |
 
 <!-- results:end -->
