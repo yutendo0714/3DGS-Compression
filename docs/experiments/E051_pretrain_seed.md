@@ -251,6 +251,13 @@
     - 同じ点のGD・GDbは30.599・30.538 dB、O3は30.413 dB。
   - seed 0のGMb − GMは、ここまでの6点で、λ0.002がcounter −0.019・kitchen −0.034・bonsai +0.076 dB、λ0.008が+0.004・−0.036・−0.080 dB（記述）。
   - 7本目（counter λ0.0006・seed 0、7.8 GB）は、09:22:44に始まった（[mn3v3hzr](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mn3v3hzr)）。
+- 2026-12-10 10:36、part bの7本目（GMb・counter λ0.0006・seed 0）が10:33:01に終わった。
+  - 結果：29.843 dB、5,576,353 B、anchor 198,579、学習68.4分（[mn3v3hzr](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mn3v3hzr)）。
+  - 台帳の成分の合計は`scene.bin`と一致し、`decode_check`も通った（maskも一致）。急な落ちはない。最後の5,000回で+0.069 dB伸びた。
+  - 同じ点のGM（seed 0）との差は、−0.013 dB・サイズ+0.28%。
+    - 特徴のstreamが+28.9 KB、latentが−9.3 KB。終わりの特徴の量子化のスケールは4.736で、GM（4.668）より少し大きい。
+    - 同じ点のO3・GD・GDbは、29.834〜29.864 dB・5.575〜5.584 MBにある。
+  - 8本目（kitchen λ0.0006・seed 0、9.0 GB）は、10:35:42に始まった（[trvzoybv](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/trvzoybv)）。
 
 ## 結論
 
@@ -286,7 +293,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.pretrain_seed` が自動生成。開発用の3シーン × 3レート × 2 seed）
 
-判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：9/9、GDb seed 1：9/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：6/9、GMb seed 1：0/9）：
+判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：9/9、GDb seed 1：9/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：7/9、GMb seed 1：0/9）：
 
 | 比較 | 基準 | BD-rate seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | BD-PSNR（2 seed） | 対応のある比べ（18点） | 判定 |
 |---|---|---|---|---|---|---|---|
@@ -371,7 +378,7 @@
 
 | シーン | λ | O3 | GD | GDb | GM | GMb | ΔPSNR GDb − GD / サイズ比 − 1 | ΔPSNR GMb − GM / サイズ比 − 1 | streamの差 GDb − GD（特徴 / offset / Gaussのスケール / 位置のスケール / latent / 確率モデル、KB） | W&B（GDb · GMb） |
 |---|---|---|---|---|---|---|---|---|---|---|
-| counter | 0.0006 | 29.834 / 5.580 | 29.859 / 5.584 | 29.864 / 5.575 | 29.857 / 5.561 | — | +0.005 / -0.16% | — | -21.3 / +2.0 / -1.4 / +0.6 / +11.6 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/h16cl7td) · — |
+| counter | 0.0006 | 29.834 / 5.580 | 29.859 / 5.584 | 29.864 / 5.575 | 29.857 / 5.561 | 29.843 / 5.576 | +0.005 / -0.16% | -0.013 / +0.28% | -21.3 / +2.0 / -1.4 / +0.6 / +11.6 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/h16cl7td) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mn3v3hzr) |
 | counter | 0.002 | 29.412 / 3.110 | 29.471 / 3.086 | 29.485 / 3.088 | 29.463 / 3.089 | 29.444 / 3.082 | +0.014 / +0.05% | -0.019 / -0.22% | +19.2 / +4.1 / +0.7 / +1.1 / -23.0 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ug53g741) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/w9wkmwou) |
 | counter | 0.008 | 27.766 / 1.092 | 28.319 / 1.090 | 28.335 / 1.087 | 28.344 / 1.085 | 28.348 / 1.088 | +0.016 / -0.24% | +0.004 / +0.29% | -2.6 / +1.1 / -1.5 / +0.1 / +0.2 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/51m3zjhs) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/nk8zfuda) |
 | kitchen | 0.0006 | 31.788 / 5.985 | 31.761 / 5.974 | 31.325 / 5.929 | 31.765 / 5.963 | — | -0.436 / -0.76% | — | -12.9 / -16.8 / +8.3 / -0.4 / -23.4 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4h1clslk) · — |
@@ -399,7 +406,7 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 
 | シーン | λ | seed | 潰れたch O3 / GD / GDb / GM / GMb | GDbの辞書：実質の項目 / 最上位の割合 / 項のRMS比 | GD6bの6シーンとの重なり / 共通の項目への重み |
 |---|---|---|---|---|---|
-| counter | 0.0006 | 0 | 1 / 2 / 2 / 2 / — | 1.0 / 1.00 / 1.18 | 1.00 / 1.00 |
+| counter | 0.0006 | 0 | 1 / 2 / 2 / 2 / 2 | 1.0 / 1.00 / 1.18 | 1.00 / 1.00 |
 | counter | 0.0006 | 1 | 0 / 0 / 1 / 1 / — | 1.0 / 1.00 / 1.18 | 1.00 / 1.00 |
 | counter | 0.002 | 0 | 2 / 1 / 2 / 2 / 2 | 1.0 / 1.00 / 1.15 | 1.00 / 1.00 |
 | counter | 0.002 | 1 | 0 / 1 / 1 / 1 / — | 1.0 / 1.00 / 1.15 | 1.00 / 1.00 |
