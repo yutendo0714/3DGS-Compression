@@ -216,6 +216,18 @@
     - 同じ点のO3・GD・GDb・GMは、31.151〜31.180 dB・2.952〜2.967 MBにある。
   - 3本目（bonsai λ0.002・seed 0、9.6 GB）は、02:18:48に始まった（[mqv2jdmv](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mqv2jdmv)）。
     - このrunが続くあいだ、E042の段階Bの2本目（kitchen、9.0 GB）は入れない（4.0 + 9.6 + 9.0 = 22.6 > 21.5 GB）。
+- 2026-12-10 04:32、part bの3本目（GMb・bonsai λ0.002・seed 0）が終わった。02:18:49に始まり、04:29:41に終わった。
+  - 結果：32.316 dB、2,507,035 B、anchor 158,764、学習128.8分（[mqv2jdmv](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mqv2jdmv)）。
+  - 台帳の成分の合計は`scene.bin`と一致し、`decode_check`も通った（maskも一致）。
+  - 急な落ちはない。最後の5,000回で+0.229 dB伸びた。
+  - 同じ点のGM（seed 0）との差は、+0.076 dB・サイズ−0.33%。
+    - 特徴のstreamは+26.3 KB、latentは−33.6 KB。
+    - 同じ点のO3・GD・GDbは、32.349〜32.381 dB・2.505〜2.510 MBにある。GM（32.240 dB）は、この点で低いほうにある。
+  - 4本目（counter λ0.008・seed 0、7.8 GB）は、04:32:29に始まった（[nk8zfuda](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/nk8zfuda)）。
+  - E042の段階Bの9.0 GBのrunは、part bのキューが終わるまで入れない。
+    - gpuroomは、走っているキューの最大の取り分（part bはbonsaiの9.6 GB）を、runの合間も、小さいrunのあいだも、そのキューの分として取っておく。
+    - そのため、part bが7.8 GBのrunを回していても、4.0 + 9.6 + 9.0 = 22.6 > 21.5 GBになる。
+    - 決まりのとおりなので、変えない。
 
 ## 結論
 
@@ -251,7 +263,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.pretrain_seed` が自動生成。開発用の3シーン × 3レート × 2 seed）
 
-判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：9/9、GDb seed 1：9/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：2/9、GMb seed 1：0/9）：
+判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：9/9、GDb seed 1：9/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：3/9、GMb seed 1：0/9）：
 
 | 比較 | 基準 | BD-rate seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | BD-PSNR（2 seed） | 対応のある比べ（18点） | 判定 |
 |---|---|---|---|---|---|---|---|
@@ -343,7 +355,7 @@
 | kitchen | 0.002 | 31.180 / 2.955 | 31.159 / 2.952 | 31.156 / 2.954 | 31.151 / 2.967 | 31.117 / 2.957 | -0.002 / +0.05% | -0.034 / -0.35% | +30.6 / +0.1 / +4.9 / +1.3 / -34.4 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wuj8d3p4) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ruq4i7jh) |
 | kitchen | 0.008 | 29.370 / 0.978 | 29.455 / 0.963 | 29.495 / 0.966 | 29.497 / 0.964 | — | +0.040 / +0.38% | — | +6.7 / +0.4 / -0.6 / -1.5 / -1.3 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bm5ttb3n) · — |
 | bonsai | 0.0006 | 33.015 / 4.875 | 32.994 / 4.864 | 32.936 / 4.954 | 32.941 / 4.852 | — | -0.058 / +1.84% | — | +124.3 / -4.7 / -21.7 / -0.8 / -8.0 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fwnyp6j6) · — |
-| bonsai | 0.002 | 32.349 / 2.509 | 32.373 / 2.510 | 32.381 / 2.505 | 32.240 / 2.515 | — | +0.008 / -0.19% | — | -1.8 / -1.1 / -2.5 / +0.4 / +0.7 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hod4f9v5) · — |
+| bonsai | 0.002 | 32.349 / 2.509 | 32.373 / 2.510 | 32.381 / 2.505 | 32.240 / 2.515 | 32.316 / 2.507 | +0.008 / -0.19% | +0.076 / -0.33% | -1.8 / -1.1 / -2.5 / +0.4 / +0.7 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hod4f9v5) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mqv2jdmv) |
 | bonsai | 0.008 | 30.413 / 0.950 | 30.599 / 0.967 | 30.538 / 0.969 | 30.580 / 0.962 | — | -0.061 / +0.14% | — | -0.5 / -1.2 / +2.3 / +0.5 / -0.2 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/l12fr6z4) · — |
 
 同じ点の比べ（符号化のseed 1。PSNR / MB）：
@@ -378,7 +390,7 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 | kitchen | 0.008 | 1 | 0 / 2 / 2 / 2 / — | 1.0 / 1.00 / 1.13 | 1.00 / 1.00 |
 | bonsai | 0.0006 | 0 | 2 / 2 / 2 / 1 / — | 1.0 / 1.00 / 1.06 | 1.00 / 1.00 |
 | bonsai | 0.0006 | 1 | 0 / 1 / 1 / 1 / — | 1.0 / 1.00 / 1.06 | 1.00 / 1.00 |
-| bonsai | 0.002 | 0 | 2 / 2 / 2 / 1 / — | 1.0 / 1.00 / 1.12 | 1.00 / 1.00 |
+| bonsai | 0.002 | 0 | 2 / 2 / 2 / 1 / 2 | 1.0 / 1.00 / 1.12 | 1.00 / 1.00 |
 | bonsai | 0.002 | 1 | 0 / 2 / 2 / 2 / — | 1.0 / 1.00 / 1.12 | 1.00 / 1.00 |
 | bonsai | 0.008 | 0 | 0 / 2 / 2 / 2 / — | 1.0 / 1.00 / 1.01 | 1.00 / 1.00 |
 | bonsai | 0.008 | 1 | 0 / 2 / 2 / 2 / — | 1.0 / 1.00 / 1.01 | 1.00 / 1.00 |
