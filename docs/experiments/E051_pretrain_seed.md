@@ -241,6 +241,16 @@
     - 特徴のstreamが+16.8 KB大きい。終わりの特徴の量子化のスケールが1.863で、GM（1.763）・GDb（1.760）より大きい。量子化が細かい分、特徴のbyteが増えた（12-09のbonsai λ0.0006・seed 0のGDbと同じ形）。
     - Gaussのスケールの量子化のスケールは、最後の剪定の後の最大10.429から、終わりに9.243へ下がった（「最後の落ち」−0.121。GMは−0.010）。
   - 6本目（bonsai λ0.008・seed 0、9.6 GB）は、07:29:11に始まった（[96pbsvav](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/96pbsvav)）。
+- 2026-12-10 09:23、part bの6本目（GMb・bonsai λ0.008・seed 0）が09:20:05に終わった。
+  - 結果：30.500 dB、965,015 B、anchor 76,370、学習109.1分（[96pbsvav](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/96pbsvav)）。
+  - 台帳の成分の合計は`scene.bin`と一致し、`decode_check`も通った（maskも一致）。
+  - 最後の剪定の後（25,500回）に、anchor_latentのスケールが落ちて（logで−0.153）戻った。
+  - 同じ点のGM（seed 0）との差は、−0.080 dB・サイズ+0.27%。
+    - 25,000回のテストでは、GMとほぼ同じだった（30.252 vs 30.254 dB）。最後の5,000回の伸びが、GMより小さかった（+0.248 vs +0.326 dB）。
+    - 量子化のスケールに、目立つ違いはない（特徴1.793、GMは1.820）。
+    - 同じ点のGD・GDbは30.599・30.538 dB、O3は30.413 dB。
+  - seed 0のGMb − GMは、ここまでの6点で、λ0.002がcounter −0.019・kitchen −0.034・bonsai +0.076 dB、λ0.008が+0.004・−0.036・−0.080 dB（記述）。
+  - 7本目（counter λ0.0006・seed 0、7.8 GB）は、09:22:44に始まった（[mn3v3hzr](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mn3v3hzr)）。
 
 ## 結論
 
@@ -276,7 +286,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.pretrain_seed` が自動生成。開発用の3シーン × 3レート × 2 seed）
 
-判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：9/9、GDb seed 1：9/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：5/9、GMb seed 1：0/9）：
+判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：9/9、GDb seed 1：9/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：6/9、GMb seed 1：0/9）：
 
 | 比較 | 基準 | BD-rate seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | BD-PSNR（2 seed） | 対応のある比べ（18点） | 判定 |
 |---|---|---|---|---|---|---|---|
@@ -369,7 +379,7 @@
 | kitchen | 0.008 | 29.370 / 0.978 | 29.455 / 0.963 | 29.495 / 0.966 | 29.497 / 0.964 | 29.461 / 0.972 | +0.040 / +0.38% | -0.036 / +0.89% | +6.7 / +0.4 / -0.6 / -1.5 / -1.3 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bm5ttb3n) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/lq2v56or) |
 | bonsai | 0.0006 | 33.015 / 4.875 | 32.994 / 4.864 | 32.936 / 4.954 | 32.941 / 4.852 | — | -0.058 / +1.84% | — | +124.3 / -4.7 / -21.7 / -0.8 / -8.0 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fwnyp6j6) · — |
 | bonsai | 0.002 | 32.349 / 2.509 | 32.373 / 2.510 | 32.381 / 2.505 | 32.240 / 2.515 | 32.316 / 2.507 | +0.008 / -0.19% | +0.076 / -0.33% | -1.8 / -1.1 / -2.5 / +0.4 / +0.7 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hod4f9v5) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mqv2jdmv) |
-| bonsai | 0.008 | 30.413 / 0.950 | 30.599 / 0.967 | 30.538 / 0.969 | 30.580 / 0.962 | — | -0.061 / +0.14% | — | -0.5 / -1.2 / +2.3 / +0.5 / -0.2 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/l12fr6z4) · — |
+| bonsai | 0.008 | 30.413 / 0.950 | 30.599 / 0.967 | 30.538 / 0.969 | 30.580 / 0.962 | 30.500 / 0.965 | -0.061 / +0.14% | -0.080 / +0.27% | -0.5 / -1.2 / +2.3 / +0.5 / -0.2 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/l12fr6z4) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/96pbsvav) |
 
 同じ点の比べ（符号化のseed 1。PSNR / MB）：
 
@@ -405,7 +415,7 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 | bonsai | 0.0006 | 1 | 0 / 1 / 1 / 1 / — | 1.0 / 1.00 / 1.06 | 1.00 / 1.00 |
 | bonsai | 0.002 | 0 | 2 / 2 / 2 / 1 / 2 | 1.0 / 1.00 / 1.12 | 1.00 / 1.00 |
 | bonsai | 0.002 | 1 | 0 / 2 / 2 / 2 / — | 1.0 / 1.00 / 1.12 | 1.00 / 1.00 |
-| bonsai | 0.008 | 0 | 0 / 2 / 2 / 2 / — | 1.0 / 1.00 / 1.01 | 1.00 / 1.00 |
+| bonsai | 0.008 | 0 | 0 / 2 / 2 / 2 / 1 | 1.0 / 1.00 / 1.01 | 1.00 / 1.00 |
 | bonsai | 0.008 | 1 | 0 / 2 / 2 / 2 / — | 1.0 / 1.00 / 1.01 | 1.00 / 1.00 |
 
 <!-- results:end -->
