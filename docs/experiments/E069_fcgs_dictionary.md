@@ -242,6 +242,14 @@
     - 4つ目の成分を足すと、形（学ぶ辞書・MLP・乱数のままの表）によらず、ほぼ同じだけビットが減る。形どうしの差は0.07%以内である。
     - FRのF0に対する節約は1.91%（fea 6.58%、feq 1.87%、geo 0.60%）。
   - FD・λ4e-4・seed 1・80,000回が、22:56:19に始まった（[fmvigeju](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fmvigeju)）。
+- 12-10 07:48、FD・λ4e-4・seed 1・80,000回が07:47:08に終わった（[fmvigeju](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fmvigeju)、学習31,353秒＝8.7時間）。
+  - devの20シーンの理想のビットは、合わせて3,309,582,246（Gaussian 1個あたり88.26ビット。fea 467,832,358、feq 1,017,588,796、geo 1,824,161,092）。
+  - 以下は記述である（devだけ。判定には使わない）。同じ系のseedどうしの揺れの大きさを、形どうしの差と並べて見る。
+    - FDのseed 1は、seed 0より0.022%多い（fea −0.017%、feq +0.165%、geo −0.048%）。
+    - シーンごとでは平均+0.031%で、−0.237%〜+0.262%に広がる。20シーンのうち6シーンで、seed 1の方が少ない。
+    - 同じ形のseedどうしの差（合計で0.022%、シーンごとに±0.26%まで）は、seed 0の形どうしの差（0.07%以内）と同じくらいの大きさである。devのこの1組では、形の違いはseedの揺れから分けて見えない。
+    - FRのseed 0に対する節約は3.82%で、seed 0のFDの3.84%とほぼ同じ。
+  - FM・λ4e-4・seed 1・80,000回が、07:47:38に始まった（[ktstq9m8](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ktstq9m8)）。
 
 ## 結論
 
