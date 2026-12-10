@@ -339,6 +339,14 @@
     - 25,000回の差（−0.101 dB）は、ここまでの15点で最も大きい。13本目のときに書いた「25,000回の差は−0.025〜+0.067 dB」は、15点では−0.101〜+0.067 dBになる。
     - 同じ点のO3・GD・GDb（seed 1）は、30.539・30.538・30.496 dB、0.958〜0.964 MB。
   - 16本目（counter λ0.0006・seed 1、7.8 GB）は、22:13:39に始まった（[60reodhc](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/60reodhc)）。
+- 2026-12-10 23:20、part bの16本目（GMb・counter λ0.0006・seed 1）が23:14:55に終わった。
+  - 結果：29.838 dB、5,557,027 B、anchor 198,542、学習59.2分（[60reodhc](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/60reodhc)）。
+  - 台帳の成分の合計は`scene.bin`と一致し、`decode_check`も通った（maskも一致）。急な落ちはない。
+  - 同じ点のGM（seed 1）との差は、−0.092 dB・サイズ−0.02%。
+    - 25,000回のテストでは、GMと同じだった（29.784 vs 29.786 dB）。最後の5,000回の伸びが、GMより小さかった（+0.054 vs +0.144 dB）。
+    - streamの差（GMb − GM）：latent −25.5 KB、Gaussのスケール +12.5 KB、offset +7.2 KB、特徴 +3.8 KB。
+    - 同じ点のO3・GD・GDb（seed 1）は、29.859・29.856・29.931 dB、5.559〜5.577 MB。この点では、GMとGDbが高く（29.930・29.931 dB）、O3・GD・GMbが低い（29.838〜29.859 dB）。
+  - 17本目（kitchen λ0.0006・seed 1、9.0 GB）は、23:17:38に始まった（[g8hkl4k5](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/g8hkl4k5)）。
 
 ## 結論
 
@@ -374,7 +382,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.pretrain_seed` が自動生成。開発用の3シーン × 3レート × 2 seed）
 
-判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：9/9、GDb seed 1：9/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：9/9、GMb seed 1：6/9）：
+判定と比べ（runの数：O3 seed 0：9/9、O3 seed 1：9/9、GD seed 0：9/9、GD seed 1：9/9、GDb seed 0：9/9、GDb seed 1：9/9、GM seed 0：9/9、GM seed 1：9/9、GMb seed 0：9/9、GMb seed 1：7/9）：
 
 | 比較 | 基準 | BD-rate seed 0：PSNR / SSIM / LPIPS | seed 1 | 2 seedの平均曲線 | BD-PSNR（2 seed） | 対応のある比べ（18点） | 判定 |
 |---|---|---|---|---|---|---|---|
@@ -411,10 +419,10 @@
 | 比較 | counter | kitchen | bonsai |
 |---|---|---|---|
 | GDb vs O3 | -7.27% / +0.088 dB | -4.98% / +0.007 dB | -3.82% / +0.035 dB |
-| GDb vs GMb | — | — | — |
+| GDb vs GMb | -1.34% / +0.016 dB | — | — |
 | GDb vs GD | +0.58% / -0.008 dB | -3.37% / -0.010 dB | -1.15% / -0.002 dB |
-| GMb vs GM | — | — | — |
-| GMb vs O3 | — | — | — |
+| GMb vs GM | +0.06% / -0.018 dB | — | — |
+| GMb vs O3 | -6.04% / +0.072 dB | — | — |
 | GD vs O3 | -7.95% / +0.096 dB | -1.27% / +0.016 dB | -2.71% / +0.037 dB |
 | GD vs GM | -1.93% / +0.006 dB | +0.03% / -0.003 dB | -5.82% / +0.076 dB |
 | GM vs O3 | -6.07% / +0.091 dB | -1.28% / +0.019 dB | +3.19% / -0.039 dB |
@@ -473,7 +481,7 @@
 
 | シーン | λ | O3 | GD | GDb | GM | GMb | ΔPSNR GDb − GD / サイズ比 − 1 | ΔPSNR GMb − GM / サイズ比 − 1 | streamの差 GDb − GD（特徴 / offset / Gaussのスケール / 位置のスケール / latent / 確率モデル、KB） | W&B（GDb · GMb） |
 |---|---|---|---|---|---|---|---|---|---|---|
-| counter | 0.0006 | 29.859 / 5.577 | 29.856 / 5.559 | 29.931 / 5.561 | 29.930 / 5.558 | — | +0.075 / +0.05% | — | +6.7 / +3.9 / +13.8 / -0.1 / -22.1 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8vwtd5b3) · — |
+| counter | 0.0006 | 29.859 / 5.577 | 29.856 / 5.559 | 29.931 / 5.561 | 29.930 / 5.558 | 29.838 / 5.557 | +0.075 / +0.05% | -0.092 / -0.02% | +6.7 / +3.9 / +13.8 / -0.1 / -22.1 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8vwtd5b3) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/60reodhc) |
 | counter | 0.002 | 29.484 / 3.081 | 29.508 / 3.075 | 29.524 / 3.077 | 29.483 / 3.086 | 29.508 / 3.080 | +0.017 / +0.05% | +0.025 / -0.20% | +6.1 / +0.2 / -0.7 / -0.3 / -3.3 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6xhtaduq) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/139mqf3u) |
 | counter | 0.008 | 28.362 / 1.076 | 28.354 / 1.086 | 28.185 / 1.102 | 28.377 / 1.086 | 28.219 / 1.097 | -0.170 / +1.52% | -0.158 / +0.95% | +52.5 / -3.2 / -4.8 / -0.3 / -23.9 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/j1ak5u77) · [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/g84dmkr7) |
 | kitchen | 0.0006 | 31.647 / 5.993 | 31.624 / 5.997 | 31.625 / 5.988 | 31.643 / 5.987 | — | +0.002 / -0.16% | — | +22.4 / +3.8 / +1.0 / +1.6 / -37.5 / +0.0 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/z2n6dla8) · — |
@@ -488,7 +496,7 @@ latentのチャネルと辞書の使われ方（記述。潰れたチャネル�
 | シーン | λ | seed | 潰れたch O3 / GD / GDb / GM / GMb | GDbの辞書：実質の項目 / 最上位の割合 / 項のRMS比 | GD6bの6シーンとの重なり / 共通の項目への重み |
 |---|---|---|---|---|---|
 | counter | 0.0006 | 0 | 1 / 2 / 2 / 2 / 2 | 1.0 / 1.00 / 1.18 | 1.00 / 1.00 |
-| counter | 0.0006 | 1 | 0 / 0 / 1 / 1 / — | 1.0 / 1.00 / 1.18 | 1.00 / 1.00 |
+| counter | 0.0006 | 1 | 0 / 0 / 1 / 1 / 1 | 1.0 / 1.00 / 1.18 | 1.00 / 1.00 |
 | counter | 0.002 | 0 | 2 / 1 / 2 / 2 / 2 | 1.0 / 1.00 / 1.15 | 1.00 / 1.00 |
 | counter | 0.002 | 1 | 0 / 1 / 1 / 1 / 2 | 1.0 / 1.00 / 1.15 | 1.00 / 1.00 |
 | counter | 0.008 | 0 | 0 / 2 / 2 / 2 / 2 | 1.0 / 1.00 / 1.16 | 1.00 / 1.00 |
