@@ -147,6 +147,14 @@
 ## 経過
 
 - 2026-12-11 20:28、事前登録した。
+- 20:40、実装した（判定基準・分岐は変えていない）。
+  - [`gsclab.analysis.final_geo`](../../src/gsclab/analysis/final_geo.py)：ジョブの一覧と結果の欄。Nの3条件、Bのデータセットごとの向き、Cの確かめ（台帳を`len(scene.bin)`と照らす、runに残した`decode_check.txt`と`shared_check.txt`）を、自動で当てはめる。
+  - テスト：
+    - 120点が、それぞれ別の30,000回のrunとAの段に対応すること（新規は78本。GDはGD6とE047のフラグ）。
+    - Nの規則（1シーンだけが大きいとき、1点だけが大きいときは成り立たない）。
+    - jobの順（取り分の小さい順）。
+    - どれも通った。
+  - 試運転：[`trial_E071.sh`](../../scripts/train/trial_E071.sh)。キュー：[`queue_E071.sh`](../../scripts/train/queue_E071.sh)。GPUの順番の表に、E070の後として入れた。
 
 ## 結論
 

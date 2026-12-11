@@ -84,6 +84,7 @@ e051a
 e051b
 e042
 e070
+e071
 e068
 e046a
 e046b
@@ -107,3 +108,7 @@ e044
 # (GDb's were on 12-09 22:57 and its turn was missed then; GMb's 18th is running, and GMb's jobs are listed after
 # GDb's 18), and GDb vs GMb after the anneal is a dictionary pair under E053's branch. No trial: the module is
 # cosa_orbit_geo, which part a's trial covered and part a ran GD and GM on. e042 and e070 start about that much later.
+# 2026-12-11 20:34: e071 (E071, E051's branch: the final evaluation of the theme's line on COSA, GD + A vs O3 + A on the 10
+# held-out scenes; its trial, 42 short A stages, 78 new 30k runs and their A stages, about 300 h one job at a time)
+# after e070 and before e068 (paused) and e046a: E068's turn, for the same reason (a final evaluation before the
+# experiments that change a pretraining).

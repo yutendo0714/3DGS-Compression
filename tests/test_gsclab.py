@@ -4590,6 +4590,60 @@ def test_final_eval_maps_every_point_to_its_runs():
     assert sum(fe.source(*p).parts[-4] == "E068" for p in points) == 36
 
 
+def test_final_geo_maps_every_point_to_its_runs():
+    """gsclab.analysis.final_geo (E071): the 120 points (10 scenes x 3 lambdas x 2 seeds x GD, O3) map to distinct
+    30,000-iteration runs (GD all new under outputs/E071, named with gd6 and the seed; O3 as E068's table except the
+    six E023 scenes' seed 1, new under outputs/E071) and to distinct A stages under outputs/E071; the train list has
+    the 78 new runs and GD's runs carry E047's GD6 block and E047's GD flags."""
+    from gsclab.analysis import final_eval as fe
+    from gsclab.analysis import final_geo as fg
+    from gsclab.paths import OUTPUTS
+
+    assert fg.source("mipnerf360", "bicycle", "GD", "0.002", 1) == \
+        OUTPUTS / "E071/mipnerf360/bicycle/orbit_geo_lmb0.002_rotsteps_gd6_seed1"
+    assert fg.source("mipnerf360", "bicycle", "O3", "0.002", 1) == OUTPUTS / "E071/mipnerf360/bicycle/orbit_lmb0.002_rotsteps_seed1"
+    assert fg.source("mipnerf360", "bicycle", "O3", "0.002", 0) == fe.source("mipnerf360", "bicycle", "O3", "0.002", 0)
+    assert fg.source("deep_blending", "playroom", "O3", "0.001", 1) == \
+        OUTPUTS / "E012/deep_blending/playroom/orbit_lmb0.001_rotsteps_seed1"
+    assert fg.annealed("tandt", "train", "GD", "0.016", 0) == \
+        OUTPUTS / "E071/tandt/train/orbit_geo_lmb0.016_rotsteps_gd6_seed0_anneal"
+    points = [(d, s, a, lam, seed) for d, s, lams in fg.scenes() for lam in lams for seed in fg.SEEDS for a in fg.ARMS]
+    assert len(points) == 120
+    assert len({fg.source(*p) for p in points}) == 120 and len({fg.annealed(*p) for p in points}) == 120
+    assert all(fg.annealed(*p).parts[-4] == "E071" for p in points)
+    assert sum(fg.source(*p).parts[-4] == "E071" for p in points) == 78
+    assert f"model.shared_prior={OUTPUTS / 'E047/pretrain/gd6/shared_prior.pt'}" in fg.GD_OVERRIDES
+    assert {"model.geo_width=32", "model.geo_scales=5", "model.geo_dict_entries=128", "model.geo_dict_dim=32",
+            "model.geo_dict_hidden=64", "model.orbit_rotation=true", "model.orbit_channel_steps=true"} <= set(fg.GD_OVERRIDES)
+    assert all(fg.GD_GB[s] == fg.O3_GB[s] + 1.0 for s in fg.O3_GB) and len(fg.O3_GB) == 10
+
+
+def test_final_geo_scene_level_rule_and_job_order(monkeypatch):
+    """E071's N: the mean of the scene means > 2 SE of the 10 scene means, > 0 without any one scene, and the 60
+    points' mean > 0 without any one point; the job lists come smallest share first (stable)."""
+    from gsclab.analysis import final_geo as fg
+
+    def diffs(per_scene):
+        return [("d", f"s{i}", j, seed, v) for i, vals in enumerate(per_scene) for j, seed, v in vals]
+
+    even = [[(j, seed, 0.03 + 0.002 * i) for j in range(3) for seed in (0, 1)] for i in range(10)]
+    s = fg.scene_level(diffs(even))
+    assert len(s["scenes"]) == 10 and abs(s["mean"] - 0.039) < 1e-9 and fg.n_holds(s)
+    one_scene = [[(j, seed, 0.0) for j in range(3) for seed in (0, 1)] for _ in range(9)] + \
+                [[(j, seed, 0.5) for j in range(3) for seed in (0, 1)]]
+    s = fg.scene_level(diffs(one_scene))
+    assert s["mean"] > 0 and s["drop_scene_min"] == 0.0 and not fg.n_holds(s)
+    one_point = [[(j, seed, 0.001) for j in range(3) for seed in (0, 1)] for _ in range(10)]
+    one_point[3][0] = (0, 0, 2.0)
+    s = fg.scene_level(diffs(one_point))
+    assert s["drop_point_min"] > 0 and s["drop_scene_min"] > 0 and not fg.n_holds(s)      # 2 SE fails
+    jobs = [("mipnerf360", "bicycle", "GD", "0.002", 0, 16.5, "o"), ("tandt", "train", "O3", "0.001", 1, 5.0, "o"),
+            ("tandt", "train", "GD", "0.001", 0, 6.0, "o"), ("mipnerf360", "room", "GD", "0.002", 1, 8.0, "o")]
+    monkeypatch.setitem(fg.JOB_GB, "train", (lambda: iter(jobs), 5))
+    assert [(j[1], j[2]) for j in fg.smallest_first("train")] == [("train", "O3"), ("train", "GD"), ("room", "GD"),
+                                                                 ("bicycle", "GD")]
+
+
 def test_fcgs_headroom_geometry_features_and_channel_groups_are_causal():
     """gsclab.probes.fcgs_headroom: 24 standardised position features per Gaussian (finite); with channel groups
     (CC3, CC8) the prediction of a group does not change when that group's or a later group's symbols change (only
