@@ -8,7 +8,10 @@ Lists the queue's jobs and writes the note's results block (descriptive; no verd
 Matched size: dPSNR - k * ln(size ratio), k the local slope of the reference arm's curve at the same stage (its
 scene and seed; `two_seeds.slopes`); R1 and R3 use the arm's own 30,000-iteration curve and its seed-0 curve.
 Part b (the arms whose 18 runs finished after part a's queue was set: OS and OSD, E037 and E043 part c) is read the
-same way; OSD vs OS is a dictionary pair (queue scripts/train/queue_E053b.sh).
+same way; OSD vs OS is a dictionary pair (queue scripts/train/queue_E053b.sh). Part c (E051's GDb and GMb, the GD and
+GM forms with the shared block learned at seed 1) likewise: GDb vs GMb is a dictionary pair, and GDb vs GD and GMb vs
+GM (the two shared blocks of one form; E051's H51-P after the anneal) are descriptive pairs added with part c
+(queue scripts/train/queue_E053c.sh).
 
     python -m gsclab.analysis.anneal_all           # write the results block
     python -m gsclab.analysis.anneal_all --jobs    # the queue's jobs: arm scene lambda seed source output
@@ -30,11 +33,12 @@ EXP = "E053"
 SUFFIX = "_anneal"
 ARMS = ("O3", "P", "PD", "GM", "GD", "GDN", "G", "OD", "O0")          # the queue's order (part a)
 PART_B = ("OS", "OSD")                                                 # part b's queue order (queue_E053b.sh)
-ALL_ARMS = ARMS + PART_B
+PART_C = ("GDb", "GMb")                                                # part c's queue order (queue_E053c.sh)
+ALL_ARMS = ARMS + PART_B + PART_C
 LAMBDAS = ts.LAMBDAS[ts.DATASET]                                       # rate order of the curves
 QUEUE_LAMBDAS = ("0.002", "0.008", "0.0006")
-DICTIONARY_PAIRS = (("PD", "P"), ("GD", "GM"), ("GDN", "GM"), ("OD", "O3"), ("OSD", "OS"))
-OTHER_PAIRS = (("GM", "G"),)
+DICTIONARY_PAIRS = (("PD", "P"), ("GD", "GM"), ("GDN", "GM"), ("OD", "O3"), ("OSD", "OS"), ("GDb", "GMb"))
+OTHER_PAIRS = (("GM", "G"), ("GDb", "GD"), ("GMb", "GM"))
 STREAMS = ("feat", "offset", "gaussian_scaling", "position_scaling", "anchor_latent", "offset_mask", "geom",
            "entropy_model")
 E052_A = OUTPUTS / "E052" / ts.DATASET                                 # E052's A runs (O3, evaluated every 250)

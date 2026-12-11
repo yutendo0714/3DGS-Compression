@@ -74,6 +74,7 @@ e037
 e043c
 e053
 e053b
+e053c
 e058
 e055
 e069
@@ -101,3 +102,8 @@ e044
 # 2026-12-09 09:58: e069k (E069's 80,000-step runs: the budget check found FD's dev bits 0.646 % lower at 80,000 steps
 # than at 40,000, so every arm is trained again at 80,000 steps) right after e069, whose 40,000-step queue stops after
 # its FM run; e069k asks for no room while that queue still runs.
+# 2026-12-11 00:39: e053c (E053 part c: E051's GDb and GMb continued with the A stage; 36 short jobs, about 9 h alone)
+# right after e053b, before e058: E053's pre-registration runs an arm's A stage as soon as its 18 runs are complete
+# (GDb's were on 12-09 22:57 and its turn was missed then; GMb's 18th is running, and GMb's jobs are listed after
+# GDb's 18), and GDb vs GMb after the anneal is a dictionary pair under E053's branch. No trial: the module is
+# cosa_orbit_geo, which part a's trial covered and part a ran GD and GM on. e042 and e070 start about that much later.
