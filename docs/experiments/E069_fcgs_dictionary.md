@@ -284,6 +284,11 @@
     - もう一方のキューが学んでいるjob（生きているpidの`launch.lock`がある）は、そちらに任せる。
     - e069kの側では、e069pが学んでいるjobは「failed twice: skipped」と記録される。`gsclab.launch`がロックを見て、結果なしで戻るためである。そのrunは、e069pが最後まで学ぶ。
   - GPUの順番は、e069kのすぐ後に入れた。
+- 2026-12-11 22:51、e069pの1本目（FR・λ16e-4・seed 1・80,000回）が、22:48:40に始まった（[f4jzs55c](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/f4jzs55c)）。
+  - それまでは、E042のrun（9.0 GB）と、空き待ちのE053のpart c（9.0 GB、e069pより順番が上）で、4 GBが入らなかった。E042のrunが終わり、2つが同時に入った。
+  - e069kのFDr・seed 1（[kv1reenj](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/kv1reenj)）は、22:50に30,400回（学習9,028秒）。
+    - W&Bのサーバーが、途中から503（データベースの切り替え）を返している。クライアントが送り直しており、学習は止まっていない。
+    - 同じ時間帯のE042のrunは、W&Bの記録が最後まで揃った。このrunも、終わったときに確かめる。
 
 ## 結論
 
