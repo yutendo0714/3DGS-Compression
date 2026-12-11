@@ -79,6 +79,7 @@ e058
 e055
 e069
 e069k
+e069p
 e069t
 e051a
 e051b
@@ -112,3 +113,6 @@ e044
 # held-out scenes; its trial, 42 short A stages, 78 new 30k runs and their A stages, about 300 h one job at a time)
 # after e070 and before e068 (paused) and e046a: E068's turn, for the same reason (a final evaluation before the
 # experiments that change a pretraining).
+# 2026-12-11 20:58: e069p (a second E069 80,000-step queue: e069k's jobs from the other end, 4 GB each, so that the main
+# line's 18 remaining runs train two at a time; FCGS runs are bound by their Python thread and use little of the
+# GPU) right after e069k.

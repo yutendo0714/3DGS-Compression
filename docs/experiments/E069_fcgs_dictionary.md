@@ -271,6 +271,19 @@
   - checkpointがないので、続きからは回せない。止まったrunのmetrics.jsonl・stdout.log・launch.jsonを`logs/failed_runs/E069/FDr_seed1_80k_reboot_201653/`に写し、出力のディレクトリを消した。消さないと、やり直しのrunがmetrics.jsonlに書き足してしまうためである。
   - W&Bの[zpcf5ubs](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zpcf5ubs)は、途中で止まったrunとして残る。
   - キュー（tmux `e069k`）を20:17:52に入れ直した。同じrunが、20:18:24に最初から始まった（[kv1reenj](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/kv1reenj)）。設定は変えていない。
+- 2026-12-11 20:58、80,000回の2つ目のキュー（[`queue_E069p.sh`](../../scripts/train/queue_E069p.sh)、tmux `e069p`）を足した。e069kのjobを、一覧の反対の端から回す。
+  - 2つのキューは真ん中で出会い、残りのrunが2本ずつ並んで学ぶ。runの名前・設定・出力・4 GBの上限は、e069kと同じで、runの中身は何も変わらない。判定の量・基準も変えていない。
+  - 理由：
+    - FCGSの学習は、Pythonの主スレッドで決まる（CPUを約1.4コア使う。単独ではGPUを0〜3%しか使わない）。
+    - COSAのrunとGPUを分け合うと、2〜3倍遅くなる（FDrのseed 1では、0.35〜1.5秒/回）。
+    - FCGSのrunを2本並べても、GPUの取り分が4 GB増えるだけで、互いの速さはあまり落とさない。
+    - 残りの18本は、1本ずつでは7〜15時間ずつかかる。並べると、日数が約半分になる見込みである。
+  - 始めたときの計画「1本ずつ」（12-09）を、ここで改めた。
+  - 決まり：
+    - `results.json`のあるjobは飛ばす。
+    - もう一方のキューが学んでいるjob（生きているpidの`launch.lock`がある）は、そちらに任せる。
+    - e069kの側では、e069pが学んでいるjobは「failed twice: skipped」と記録される。`gsclab.launch`がロックを見て、結果なしで戻るためである。そのrunは、e069pが最後まで学ぶ。
+  - GPUの順番は、e069kのすぐ後に入れた。
 
 ## 結論
 
