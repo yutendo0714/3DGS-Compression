@@ -133,6 +133,9 @@
   - gpuroomは、走っているキューの最大の取り分を、runの合間も、小さいrunのあいだも、そのキューの分として取っておく。part bの最大の取り分は、bonsaiの9.6 GBである。
   - そのため、part bが7.8 GBのrunを回していても、E069の4.0 GBと合わせて4.0 + 9.6 + 9.0 = 22.6 > 21.5 GBになる。
   - GPUの順番（E051の後）と決まりのとおりなので、変えない。E070も、このキューの後ろで待つ。
+- 2026-12-11 20:20、2本目（kitchen・λ0.002、9.0 GB）は、E051のpart bが終わった後の01:55:35に始まった（[sytqw6fi](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/sytqw6fi)）。
+  - マシンが02:37ごろに止まり（20:11ごろに再起動）、このrunは12,086/30,000回で止まった。
+  - キュー（tmux `e042`）を20:17:58に入れ直した。キューの決まり（途中で止まったrunは、ログを`logs/failed_runs/E042/kitchen_lmb0.002_201821.log`に残して最初から回す）のとおり、20:18:53に最初から始まった（[9ktyye3e](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9ktyye3e)）。設定は変えていない。
 
 ## 結果
 

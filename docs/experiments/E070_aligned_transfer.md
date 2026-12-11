@@ -105,6 +105,10 @@
 ## 経過（判定に使わない）
 
 - 12-08 11:54:50、キューをtmux `e070`で始めた。GPUの取り分（E051の2本とE069で20.6 GB）が空くのを待っている。
+- 2026-12-11 01:55:35、最初のjob（A-S128Fを`train.seed=1`で学び直す段、counter、6.0 GB）が始まった（[0fwwavv9](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0fwwavv9)）。E051のpart bが終わり、空いた枠に入った。
+- 2026-12-11 20:20、マシンが02:37ごろに止まり、20:11ごろに再起動した。最初のjobは約2,800/15,000回で止まった。
+  - ログを`logs/failed_runs/E070/scaffold15k_s128f_seed1_counter_reboot_201653.log`に写し、途中の出力のディレクトリを消した。キューのこの段は、途中で止まったrunを片づけないためである。
+  - キュー（tmux `e070`）を20:18:27に入れ直した。いまはGPUの空きを待っている（E053のpart c・E069・E042が先）。設定は変えていない。
 
 ## 結論
 

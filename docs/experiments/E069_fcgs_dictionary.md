@@ -267,6 +267,10 @@
     - 判定は、testの100シーン・3λ・2 seedで、事前の基準1〜4をそのまま当てて行う。devの数字は判定に使わない。
   - FRのseed 0に対する節約は3.99%（FMのseed 0は3.91%、FDは3.84%・3.82%、FDrは3.87%）。
   - FDr・λ4e-4・seed 1・80,000回が、17:50:43に始まった（[zpcf5ubs](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zpcf5ubs)）。
+- 2026-12-11 20:20、マシンが12-11 02:37ごろに止まり、20:11ごろに再起動した。FDr・λ4e-4・seed 1・80,000回は、止まったときに39,500回まで進んでいた（最後の記録は02:29:57、学習30,893秒）。
+  - checkpointがないので、続きからは回せない。止まったrunのmetrics.jsonl・stdout.log・launch.jsonを`logs/failed_runs/E069/FDr_seed1_80k_reboot_201653/`に写し、出力のディレクトリを消した。消さないと、やり直しのrunがmetrics.jsonlに書き足してしまうためである。
+  - W&Bの[zpcf5ubs](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zpcf5ubs)は、途中で止まったrunとして残る。
+  - キュー（tmux `e069k`）を20:17:52に入れ直した。同じrunが、20:18:24に最初から始まった（[kv1reenj](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/kv1reenj)）。設定は変えていない。
 
 ## 結論
 
