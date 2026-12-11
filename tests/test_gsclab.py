@@ -4642,6 +4642,7 @@ def test_final_geo_scene_level_rule_and_job_order(monkeypatch):
     monkeypatch.setitem(fg.JOB_GB, "train", (lambda: iter(jobs), 5))
     assert [(j[1], j[2]) for j in fg.smallest_first("train")] == [("train", "O3"), ("train", "GD"), ("room", "GD"),
                                                                  ("bicycle", "GD")]
+    assert [(j[1], j[2]) for j in fg.smallest_first("train", 8.0)] == [("train", "O3"), ("train", "GD"), ("room", "GD")]
 
 
 def test_fcgs_headroom_geometry_features_and_channel_groups_are_causal():

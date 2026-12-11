@@ -19,7 +19,8 @@ Matched size: d = dPSNR - k ln(size ratio), k the local slope of the reference's
     python -m gsclab.analysis.final_geo                  # write the note's results block
     python -m gsclab.analysis.final_geo --jobs train     # new 30k runs: dataset scene arm lambda seed gb output
     python -m gsclab.analysis.final_geo --jobs anneal    # A stages whose source is done: dataset scene arm lambda seed gb source output
-The job lists come smallest GPU share first (ties in the note's order: dataset, scene, lambda, seed, arm).
+The job lists come smallest GPU share first (ties in the note's order: dataset, scene, lambda, seed, arm); --max-gb
+lists only the jobs up to a share (the queue runs its stages in passes of growing share).
 """
 import argparse
 import json
@@ -216,10 +217,11 @@ def anneal_jobs():
 JOB_GB = {"train": (train_jobs, 5), "anneal": (anneal_jobs, 5)}               # list, GB's position
 
 
-def smallest_first(kind: str) -> list[tuple]:
-    """A job list, smallest GPU share first; sorted() is stable, so equal shares keep the note's order."""
+def smallest_first(kind: str, max_gb: float | None = None) -> list[tuple]:
+    """A job list, smallest GPU share first (only shares up to `max_gb`, if given); sorted() is stable, so equal
+    shares keep the note's order."""
     jobs, at = JOB_GB[kind]
-    return sorted(jobs(), key=lambda job: float(job[at]))
+    return sorted((job for job in jobs() if max_gb is None or float(job[at]) <= max_gb), key=lambda job: float(job[at]))
 
 
 # ---------------------------------------------------------------- the results block
@@ -366,9 +368,10 @@ def block() -> str:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--jobs", choices=("train", "anneal"))
+    parser.add_argument("--max-gb", type=float, help="list only the jobs whose GPU share is at most this")
     args = parser.parse_args(argv)
     if args.jobs:
-        for job in smallest_first(args.jobs):
+        for job in smallest_first(args.jobs, args.max_gb):
             print(*job)
     else:
         replace_block(NOTE, block())

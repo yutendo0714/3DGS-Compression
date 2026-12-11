@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 # E071 (docs/experiments/E071_final_eval_geo.md): the final evaluation of the theme's line on COSA, in its turn of
-# configs/gpu_order.txt (after E070). The trial first (scripts/train/trial_E071.sh, unless it has passed); then
+# configs/gpu_order.txt (after E070). The trial first (scripts/train/trial_E071.sh, unless it has passed); then, in
+# passes of growing GPU share (up to 9.5 GB, up to 13.5 GB, then the rest), each pass:
 #   1. the A stage (gsclab.anneal_run: 2,500 iterations, every learning rate annealed to 1/100, Adam kept, the source's
-#      seed) of the existing O3 runs (gsclab.analysis.final_geo --jobs anneal);
-#   2. the new 30,000-iteration runs (gsclab.analysis.final_geo --jobs train): GD on every point (gsclab.jobs cosa
-#      --variant orbit_geo with E047's GD flags and block GD6, train.seed=<s>) and O3's seed 1 of bicycle, flowers,
-#      stump, treehill, train, truck (as E023 and E039: --variant orbit, train.seed=1);
+#      seed) of the finished 30k runs without one (gsclab.analysis.final_geo --jobs anneal --max-gb <pass>): the
+#      existing O3 runs, then the new ones;
+#   2. the new 30,000-iteration runs (gsclab.analysis.final_geo --jobs train --max-gb <pass>): GD on every point
+#      (gsclab.jobs cosa --variant orbit_geo with E047's GD flags and block GD6, train.seed=<s>) and O3's seed 1 of
+#      bicycle, flowers, stump, treehill, train, truck (as E023 and E039: --variant orbit, train.seed=1);
 #   3. the A stage of those new runs.
-# Each list comes smallest GPU share first. One job at a time beside the other queues (gsclab.gpuroom, checked twice
-# 30 s apart; reserved in logs/gpu_reservations/e071.json; capped with GSCLAB_GPU_FRACTION at the job's share); a job
-# that stops without results is tried once more with 1.5 GB more. Every finished run gets decode_check, kept in the
-# run as decode_check.txt, and every GD run (30k and A) the shared-parts check (GD6's values), kept as
-# shared_check.txt. Resumable.
+# Each list comes smallest GPU share first. The passes (12-11 21:00) let the queue go on with the smaller scenes
+# while E069's two queues hold 8 GB (a gap for bicycle's 16.5 GB opens only after them). One job at a time beside the
+# other queues (gsclab.gpuroom, checked twice 30 s apart; reserved in logs/gpu_reservations/e071.json; capped with
+# GSCLAB_GPU_FRACTION at the job's share); a job that stops without results is tried once more with 1.5 GB more.
+# Every finished run gets decode_check, kept in the run as decode_check.txt, and every GD run (30k and A) the
+# shared-parts check (GD6's values), kept as shared_check.txt. Resumable.
 #   scripts/train/tmux_run.sh e071 scripts/train/queue_E071.sh
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -56,9 +59,9 @@ keep_failed() {  # run dir: a run that stopped part way: keep its log, remove it
     rm -rf "$1"
 }
 
-anneal_all() {
+anneal_all() {  # max GB
     local job dataset scene arm lam seed gb src out
-    mapfile -t JOBLIST < <(.venv/bin/python -m gsclab.analysis.final_geo --jobs anneal)
+    mapfile -t JOBLIST < <(.venv/bin/python -m gsclab.analysis.final_geo --jobs anneal --max-gb "$1")
     for job in "${JOBLIST[@]}"; do
         read -r dataset scene arm lam seed gb src out <<< "${job}"
         for need in "${gb}" "$(plus "${gb}" 1.5)"; do
@@ -85,33 +88,42 @@ if [[ ! -f outputs/E071/_trial/checked ]]; then
 fi
 mapfile -t GD_FLAGS < <(.venv/bin/python -c "from gsclab.analysis import final_geo as fg; print('\n'.join(fg.GD_OVERRIDES))")
 [[ ${#GD_FLAGS[@]} -eq 8 ]] || { echo "[$(date -u +%FT%T)] E071: GD's overrides not read: stopping"; exit 1; }
-anneal_all
-mapfile -t TRAINLIST < <(.venv/bin/python -m gsclab.analysis.final_geo --jobs train)
-for job in "${TRAINLIST[@]}"; do
-    read -r dataset scene arm lam seed gb out <<< "${job}"
-    if [[ ${arm} == GD ]]; then
-        variant=(--variant orbit_geo --suffix "_rotsteps_gd6_seed${seed}" --overrides "${GD_FLAGS[@]}" "train.seed=${seed}")
-    else
-        variant=(--variant orbit --suffix "_rotsteps_seed${seed}" --overrides model.orbit_rotation=true \
-                 model.orbit_channel_steps=true "train.seed=${seed}")
-    fi
-    for need in "${gb}" "$(plus "${gb}" 1.5)"; do
-        [[ -f "${out}/results.json" ]] && break
-        [[ -d "${out}" ]] && keep_failed "${out}"
-        reserve "${need}"
-        echo "[$(date -u +%FT%T)] E071 30k ${arm} ${dataset}/${scene} lambda ${lam} seed ${seed} starts (reserved ${need} GB)"
-        GSCLAB_GPU_FRACTION=$(fraction "${need}") .venv/bin/python -m gsclab.jobs cosa --dataset "${dataset}" \
-            --scenes "${scene}" --exp E071 --lambdas "${lam}" "${variant[@]}" < /dev/null
-        release
+train_all() {  # max GB
+    local job dataset scene arm lam seed gb out need
+    local -a variant
+    mapfile -t TRAINLIST < <(.venv/bin/python -m gsclab.analysis.final_geo --jobs train --max-gb "$1")
+    for job in "${TRAINLIST[@]}"; do
+        read -r dataset scene arm lam seed gb out <<< "${job}"
+        if [[ ${arm} == GD ]]; then
+            variant=(--variant orbit_geo --suffix "_rotsteps_gd6_seed${seed}" --overrides "${GD_FLAGS[@]}" "train.seed=${seed}")
+        else
+            variant=(--variant orbit --suffix "_rotsteps_seed${seed}" --overrides model.orbit_rotation=true \
+                     model.orbit_channel_steps=true "train.seed=${seed}")
+        fi
+        for need in "${gb}" "$(plus "${gb}" 1.5)"; do
+            [[ -f "${out}/results.json" ]] && break
+            [[ -d "${out}" ]] && keep_failed "${out}"
+            reserve "${need}"
+            echo "[$(date -u +%FT%T)] E071 30k ${arm} ${dataset}/${scene} lambda ${lam} seed ${seed} starts (reserved ${need} GB)"
+            GSCLAB_GPU_FRACTION=$(fraction "${need}") .venv/bin/python -m gsclab.jobs cosa --dataset "${dataset}" \
+                --scenes "${scene}" --exp E071 --lambdas "${lam}" "${variant[@]}" < /dev/null
+            release
+        done
+        if [[ -f "${out}/results.json" ]]; then
+            checked "${out}" "${arm}"
+            echo "[$(date -u +%FT%T)] E071 30k ${arm} ${dataset}/${scene} lambda ${lam} seed ${seed} done"
+        else
+            echo "[$(date -u +%FT%T)] E071 30k ${arm} ${dataset}/${scene} lambda ${lam} seed ${seed} failed twice: skipped"
+        fi
+        analyse
     done
-    if [[ -f "${out}/results.json" ]]; then
-        checked "${out}" "${arm}"
-        echo "[$(date -u +%FT%T)] E071 30k ${arm} ${dataset}/${scene} lambda ${lam} seed ${seed} done"
-    else
-        echo "[$(date -u +%FT%T)] E071 30k ${arm} ${dataset}/${scene} lambda ${lam} seed ${seed} failed twice: skipped"
-    fi
-    analyse
+}
+
+for pass in 9.5 13.5 99; do
+    echo "[$(date -u +%FT%T)] E071 pass up to ${pass} GB starts"
+    anneal_all "${pass}"
+    train_all "${pass}"
+    anneal_all "${pass}"
 done
-anneal_all
 analyse
 echo "[$(date -u +%FT%T)] E071 queue done"

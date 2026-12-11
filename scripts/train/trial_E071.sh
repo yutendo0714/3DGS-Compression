@@ -2,14 +2,17 @@
 # E071's trial (docs/experiments/E071_final_eval_geo.md), not used for any verdict and its numbers not read: every
 # stage of GD's jobs at full size under the production caps (the 12-08 lesson: a capped job fails at its cap, so the
 # trial runs each stage at the real size). GD (gsclab.models.cosa_orbit_geo with E047's GD6, the production job's
-# config and overrides from gsclab.jobs.cosa_job) on bicycle lambda 0.0006 (the largest held-out scene), tandt/train and
-# deep_blending/playroom (highest lambda), seed 0, at the config's resolution for 600 iterations with the final
+# config and overrides from gsclab.jobs.cosa_job) on tandt/train and deep_blending/playroom (highest lambda, seed 0),
+# the two datasets the development never ran GD on, at the config's resolution for 600 iterations with the final
 # offset-mask prune at 400 (so training, the prune, encoding, decoding and the evaluation all run), each under GD's
-# 30k share; then the A stage's job (gsclab.anneal_run's command) for 20 iterations from the bicycle trial under GD's A
-# share. Each: the ledger, decode_check, the shared-parts check (GD6's values), the peak memory. Run directly without
-# W&B; the run directories are removed afterwards (logs kept in outputs/E071/_trial/logs);
+# 30k share; then the A stage's job (gsclab.anneal_run's command) for 20 iterations from the train trial under GD's
+# A share. Each: the ledger, decode_check, the shared-parts check (GD6's values), the peak memory. Run directly
+# without W&B; the run directories are removed afterwards (logs kept in outputs/E071/_trial/logs);
 # outputs/E071/_trial/checked is written when it passes. Run by the queue, or by hand as a short probe:
 #   scripts/train/trial_E071.sh
+# 12-11 21:00: bicycle (16.5 and 17.5 GB) was taken out. With E069's two queues holding 8 GB, a gap that large opens
+# only after E069's runs, and the trial gates every job; the larger scenes' shares rest on O3's peaks plus GD's margin
+# (the note), with the queue's retry at 1.5 GB more.
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 JOBS=scripts/train/E032.jobs.jsonl
@@ -103,8 +106,8 @@ PY
 }
 
 echo "[$(date -u +%FT%T)] E071 trial starts"
-declare -A GB30=([bicycle]=16.5 [train]=6.0 [playroom]=6.0)
-for spec in "mipnerf360 bicycle 0.0006" "tandt train 0.016" "deep_blending playroom 0.016"; do
+declare -A GB30=([train]=6.0 [playroom]=6.0)
+for spec in "tandt train 0.016" "deep_blending playroom 0.016"; do
     read -r dataset scene lam <<< "${spec}"
     out="${ROOT}/${TRIAL}/${scene}_gd"
     if [[ ! -f "${out}/results.json" ]]; then
@@ -119,27 +122,27 @@ for spec in "mipnerf360 bicycle 0.0006" "tandt train 0.016" "deep_blending playr
     [[ -f "${out}/results.json" ]] || { echo "[$(date -u +%FT%T)] E071 trial: ${scene} GD failed: stopping"; exit 1; }
     checks "${out}" || { echo "[$(date -u +%FT%T)] E071 trial: ${scene} GD checks failed: stopping"; exit 1; }
 done
-src="${ROOT}/${TRIAL}/bicycle_gd"
-out="${ROOT}/${TRIAL}/bicycle_gd_A20"
+src="${ROOT}/${TRIAL}/train_gd"
+out="${ROOT}/${TRIAL}/train_gd_A20"
 if [[ ! -f "${out}/results.json" ]]; then
     rm -rf "${out}"
     mapfile -d '' args < <(anneal_args "${src}" "${out}")
     [[ ${#args[@]} -gt 0 ]] || { echo "[$(date -u +%FT%T)] E071 trial: no A job: stopping"; exit 1; }
-    reserve 17.5
-    echo "[$(date -u +%FT%T)] E071 trial bicycle GD A stage (20 iterations, full size, 17.5 GB)"
-    run_capped 17.5 "${TRIAL}/logs/bicycle_gd_A20.log" "${args[@]}"
+    reserve 7.0
+    echo "[$(date -u +%FT%T)] E071 trial train GD A stage (20 iterations, full size, 7.0 GB)"
+    run_capped 7.0 "${TRIAL}/logs/train_gd_A20.log" "${args[@]}"
     release
 fi
 [[ -f "${out}/results.json" ]] || { echo "[$(date -u +%FT%T)] E071 trial: the A stage failed: stopping"; exit 1; }
-grep -aq "Adam: keep; learning rates x 0.01 over 20 iterations" "${TRIAL}/logs/bicycle_gd_A20.log" \
+grep -aq "Adam: keep; learning rates x 0.01 over 20 iterations" "${TRIAL}/logs/train_gd_A20.log" \
     || { echo "[$(date -u +%FT%T)] E071 trial: the A stage did not report its anneal: stopping"; exit 1; }
 checks "${out}" || { echo "[$(date -u +%FT%T)] E071 trial: A stage checks failed: stopping"; exit 1; }
-for run in bicycle_gd train_gd playroom_gd bicycle_gd_A20; do
+for run in train_gd playroom_gd train_gd_A20; do
     cp "${TRIAL}/${run}/stdout.log" "${TRIAL}/logs/${run}.stdout.log" 2>/dev/null
     grep -a -o '"peak_memory_gib": [0-9.]*' "${TRIAL}/${run}/metrics.jsonl" 2>/dev/null | sort -t: -k2 -n | tail -1 \
         | sed "s/^/${run} /" >> "${TRIAL}/logs/peaks.txt"
     rm -rf "${TRIAL:?}/${run}"
 done
 date -u +%FT%T > "${MARK}"
-echo "[$(date -u +%FT%T)] E071 trial passed (GD at full size on bicycle, tandt/train, deep_blending/playroom and the A stage: ledger, decode_check, shared parts; peaks in ${TRIAL}/logs/peaks.txt)"
+echo "[$(date -u +%FT%T)] E071 trial passed (GD at full size on tandt/train, deep_blending/playroom and the A stage: ledger, decode_check, shared parts; peaks in ${TRIAL}/logs/peaks.txt)"
 exit 0
