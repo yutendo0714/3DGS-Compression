@@ -183,6 +183,7 @@
     - 2シーンとも、maskの確定（25,000回）の後の伸びが、SBFのほうが小さい（counterでは+0.037 dBと+0.101 dB）。kitchenでは、確定の直前にはほぼ並んでいた（−0.011 dB）。
   - H42の判定は、9 runが揃ってから（事前規則）。
   - 3本目（bonsai・λ0.002、9.6 GB）は、GPUの空き待ち。E053のpart c（9.0〜9.6 GB、残りのAの段34本）とE069の2つのキュー（4.0 GBずつ）が動いているあいだは、9.6 GBが入らない（4.0 + 4.0 + 9.6 + 9.6 > 21.5 GB）。GPUの順番どおりなので、変えない。
+- 2026-12-12 09:30、段階Bの3本目（SBF・bonsai・λ0.002・seed 0、9.6 GB）が、E053のpart cが終わった後の09:26:43に始まった（[3jhlqzo2](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3jhlqzo2)）。E069の2つのキュー（4.0 GBずつ）と並んで回っている。
 
 ## 結果
 
