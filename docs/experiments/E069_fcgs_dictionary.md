@@ -391,6 +391,14 @@
     - FDrのseed 1に対する節約は0.144%（シーンごとの平均+0.168%、標準偏差0.128、−0.074%〜+0.369%、18/20シーンでFMが少ない）。おもにfea（+0.695%）から来ている。λ4e-4のseed 1では0.187%（20/20）だった。
   - e069pは、FD・λ16e-4・seed 1・80,000回を19:46:53に始めた（[anm9z7sj](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/anm9z7sj)）。
   - e069kは、FM・λ1e-4・seed 0・80,000回（[dpx65gl8](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/dpx65gl8)）を続けている。
+- 2026-12-12 23:27、FM・λ1e-4・seed 0・80,000回が23:25:54に終わった（[dpx65gl8](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/dpx65gl8)、学習28,461秒＝7.9時間）。
+  - devの20シーンの理想のビットは、合わせて4,455,853,577（Gaussian 1個あたり118.83ビット。fea 429,176,567、feq 1,966,370,880、geo 2,060,306,130）。
+  - W&Bの記録は最後まで揃っている（状態finished、履歴817行、metrics.jsonlは816行）。
+  - 以下は記述である（devだけ。判定には使わない）。
+    - F0に対する節約は6.415%（シーンごとの平均+6.415%、標準偏差0.497、+5.217%〜+7.385%、20/20シーンでFMが少ない）。fea +14.680%、feq +8.803%、geo +1.987%。
+    - FDのseed 0に対する節約は0.048%（シーンごとの平均+0.055%、標準偏差0.057、−0.062%〜+0.160%、17/20シーンでFMが少ない）。feaではFMのほうが1.537%多く、feq（+0.229%）とgeo（+0.199%）で少ない。λ4e-4のseed 0でも同じ向きだった（全体+0.067%、fea −0.559%、feq +0.186%、geo +0.161%）。
+  - e069kは、FDr・λ1e-4・seed 0・80,000回を23:26:24に始めた（[0whavok9](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0whavok9)）。
+  - e069pは、FD・λ16e-4・seed 1・80,000回（[anm9z7sj](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/anm9z7sj)）を続けている。
 
 ## 結論
 
