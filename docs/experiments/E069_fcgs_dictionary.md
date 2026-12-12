@@ -289,6 +289,11 @@
   - e069kのFDr・seed 1（[kv1reenj](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/kv1reenj)）は、22:50に30,400回（学習9,028秒）。
     - W&Bのサーバーが、途中から503（データベースの切り替え）を返している。クライアントが送り直しており、学習は止まっていない。
     - 同じ時間帯のE042のrunは、W&Bの記録が最後まで揃った。このrunも、終わったときに確かめる。
+- 2026-12-12 02:18、e069pの1本目（FR・λ16e-4・seed 1・80,000回）が02:16:38に終わった（[f4jzs55c](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/f4jzs55c)、学習12,062秒＝3.4時間）。
+  - devの20シーンの理想のビットは、合わせて2,411,143,906（Gaussian 1個あたり64.30ビット。fea 523,297,108、feq 332,931,288、geo 1,554,915,509）。
+  - λ16e-4では最初のrunで、同じλの比べる相手（F0やほかの形）はまだない。記述の比べは、相手がそろってから書く。
+  - W&Bの記録は最後まで揃っている（状態finished、履歴817行、metrics.jsonlは816行）。
+  - FDr・λ16e-4・seed 1・80,000回が、02:17:08に始まった（[uju14f6h](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/uju14f6h)）。
 
 ## 結論
 
