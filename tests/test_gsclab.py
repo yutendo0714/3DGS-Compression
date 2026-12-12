@@ -4526,6 +4526,60 @@ def test_fcgs_dictionary_applies_the_notes_rule(tmp_path):
     assert "H69-D" in fd.block(tmp_path)
 
 
+def test_fcgs_dictionary_desc_reads_entries_curves_and_seeds(tmp_path):
+    """E069's descriptive items: the entries' means over the first and last 1,000 steps (FD, FDr), the dev curve's
+    saving against FR at the same step and each arm's own fall over its last 20,000 steps, the seeds' per-scene
+    spread on the test scenes and FD's per-scene saving against FM and FDr at the same seed; unfinished runs are not
+    read."""
+    import json as _json
+
+    from gsclab.analysis import fcgs_dictionary as fd
+    from gsclab.analysis import fcgs_dictionary_desc as dd
+
+    lam = "0.0004"
+    factor = {"FR": 1.0, "FM": 0.985, "FD": 0.99, "FDr": 0.99}
+    for arm in fd.ARMS:
+        for seed in fd.SEEDS:
+            d = tmp_path / f"lmb{lam}" / f"{arm}_seed{seed}_80k"
+            d.mkdir(parents=True)
+            rec = []
+            for it in range(100, 80001, 100):
+                r = {"iteration": it, "bits_per_gaussian": 90.0}
+                if arm in dd.ENTRY_ARMS:
+                    e = 10.0 if it <= 1000 else (40.0 + seed if it > 79000 else 20.0)
+                    r.update({f"entries_{s}": e for s in fd.STREAMS})
+                rec.append(r)
+                if it % 5000 == 0:
+                    rec.append({"iteration": it, "test_dev_bits": (1000.0 - it / 1000) * factor[arm] * (1 + 0.001 * seed)})
+            (d / "metrics.jsonl").write_text("\n".join(_json.dumps(r) for r in rec) + "\n")
+            (d / "results.json").write_text(_json.dumps({"fcgs": {}}))
+    unfinished = tmp_path / "lmb0.0016" / "FD_seed0_80k"            # no results.json: not read
+    unfinished.mkdir(parents=True)
+    (unfinished / "metrics.jsonl").write_text(_json.dumps({"iteration": 100, "entries_fea": 1.0, "entries_feq": 1.0,
+                                                           "entries_geo": 1.0}) + "\n")
+    en = dd.entries(tmp_path)
+    assert set(en) == {(a, lam, s) for a in dd.ENTRY_ARMS for s in fd.SEEDS}
+    assert en[("FD", lam, 1)]["feq"] == pytest.approx((10.0, 41.0))
+    rows = {r["arm"]: r for r in dd.curve_rows(dd.curves(tmp_path))}
+    assert rows["FD"]["seeds"] == 2 and rows["FD"]["saving"][80000] == pytest.approx(1.0)
+    assert rows["FM"]["saving"][5000] == pytest.approx(1.5) and rows["FR"]["saving"] == {}
+    assert rows["FR"]["fall"] == pytest.approx(100 * (940 - 920) / 940)
+    # the test scenes: FD's seed 1 carries x1.002, FM's none
+    scenes = [f"s{i}" for i in range(4)]
+    for arm, mult in (("FD", 1.002), ("FM", 1.0)):
+        for seed in fd.SEEDS:
+            d = tmp_path / "test" / f"lmb{lam}" / f"{arm}_seed{seed}_80k"
+            d.mkdir(parents=True)
+            test = {sc: {s: {"ideal": 1e6 * (1 + i) * factor[arm] * (mult if seed else 1.0)} for s in fd.STREAMS}
+                    for i, sc in enumerate(scenes)}
+            (d / "results.json").write_text(_json.dumps({"fcgs": {"test": test}}))
+    runs = fd.test_runs(tmp_path, "_80k")
+    sd, fm = dd.seeds(runs), dd.forms(runs)
+    assert sd[("FD", lam)][0] == pytest.approx(0.2) and sd[("FM", lam)][1] == pytest.approx(0.0)
+    assert fm[("FM", lam, 0)][0] == pytest.approx(100 * (0.985 - 0.99) / 0.985) and ("FDr", lam, 0) not in fm
+    assert "表の実効の項目の数" in dd.markdown(tmp_path)
+
+
 def test_fcgs_bridge_keeps_the_decoder_positions_in_place_of_gpcc(tmp_path):
     """The G-PCC stub keeps the positions FCGS's encoder hands to G-PCC (float32, same order) beside the bitstream and
     reports no position bits; the report's part names follow FCGS's compress() return order."""
