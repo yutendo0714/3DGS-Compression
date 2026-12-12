@@ -368,6 +368,12 @@
     - 最後の20,000回の自分の減りは、FRが0.246%（FM 0.491%・FD 0.515%・FDr 0.481%）。
   - e069kは、λ1e-4のF0（学ばない、devの参照）を06:14:18に始めた（[b2ip9o2z](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/b2ip9o2z)）。次は、FD・λ1e-4・seed 0・80,000回。
   - e069pは、FDr・λ16e-4・seed 1・80,000回（[uju14f6h](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/uju14f6h)）を続けている。
+- 2026-12-12 10:25、FDr・λ16e-4・seed 1・80,000回が10:24:03に終わった（[uju14f6h](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/uju14f6h)、学習28,448秒＝7.9時間）。
+  - devの20シーンの理想のビットは、合わせて2,337,992,257（Gaussian 1個あたり62.35ビット。fea 494,553,767、feq 306,509,440、geo 1,536,929,050）。
+  - W&Bの記録は最後まで揃っている（状態finished、履歴817行、metrics.jsonlは816行）。
+  - 以下は記述である（devだけ。判定には使わない）。FRのseed 1に対する節約は3.034%（シーンごとの平均+3.237%、標準偏差0.576、+2.497%〜+4.912%、20/20シーンでFDrが少ない）。fea +5.493%、feq +7.936%、geo +1.157%。
+    - λ4e-4のseed 1（+4.070%）より小さい。λ16e-4では、geoの節約が小さい（λ4e-4では+1.527%）。
+  - FM・λ16e-4・seed 1・80,000回が、10:24:35に始まった（[pk5ut3ig](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pk5ut3ig)）。
 
 ## 結論
 
