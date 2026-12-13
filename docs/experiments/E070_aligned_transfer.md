@@ -120,6 +120,15 @@
 
   - PSNRは−0.125 dB、anchorの数はほぼ同じ（−0.5%）。FiLMの動きの大きさも、seedでほとんど変わらない。
   - 2本目（kitchen、6.0 GB）が09:38:31に始まった（[ws9gcyfh](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ws9gcyfh)）。
+- 2026-12-13 11:03、A-S128Fの段のseed 1（kitchen）が11:02:12に終わった（学習82分。W&Bの記録は揃っている）。記述（判定に使わない）：
+
+  | 段 | PSNR | SSIM | LPIPS | anchor | FiLMのRMS（γ − 1, β：opacity / 共分散 / 色） |
+  |---|---|---|---|---|---|
+  | seed 1（この実験） | 30.761 | 0.9259 | 0.1267 | 318,113 | 0.43, 0.23 / 0.39, 0.56 / 0.55, 0.65 |
+  | seed 0（E042） | 30.800 | 0.9264 | 0.1260 | 316,768 | 0.45, 0.23 / 0.45, 0.57 / 0.58, 0.63 |
+
+  - PSNRは−0.038 dB、anchorの数はほぼ同じ（+0.4%）。FiLMの動きの大きさは、counterと同じく、seedでほとんど変わらない。
+  - 3本目（bonsai、6.0 GB）が11:02:42に始まった（[eblsza4l](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/eblsza4l)）。
 
 ## 結論
 
