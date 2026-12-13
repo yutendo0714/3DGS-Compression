@@ -140,6 +140,18 @@
   - 3シーンの平均：seed 1は30.531 dB、seed 0（E042）は30.588 dB（−0.058 dB）。anchorの数の差は、どのシーンも±1%以内。FiLMの動きの大きさは、3シーンとも、seedでほとんど変わらない。
   - 次は手順2（段のseed 1からのSBF、λ0.002の3本。counter 7.8 GB）で、GPUの空きを待っている（12:21。E069の2本とE071が14.5 GBを使っている）。
 - 2026-12-13 12:33、手順2の1本目（SBF、counter、段のseed 1・codecのseed 0、λ0.002、7.8 GB）が12:32:27に始まった（[bg629pxb](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bg629pxb)）。E071のjobが終わって空いた枠に入った。
+- 2026-12-13 15:36、手順2の1本目（SBF、counter）が15:34:58に終わった（学習3.1時間。W&Bの記録は揃っている）。
+  - 台帳の合計 = `len(scene.bin)` = 3,826,380 B。`decode_check`はOK（すべて半ステップ以内、maskは一致）。
+  - 記述（判定に使わない）：
+
+    | codecのrun（λ0.002、codecのseed 0） | PSNR | SSIM | LPIPS | バイト | anchor（maskの後） | 生きているoffset |
+    |---|---|---|---|---|---|---|
+    | 段のseed 1（この実験） | 29.209 | 0.9084 | 0.1999 | 3,826,380 | 152,678 | 481,065（18.4%） |
+    | 段のseed 0（E042） | 29.180 | 0.9078 | 0.2006 | 3,836,625 | 152,695 | 477,866（18.2%） |
+
+  - 段ではseed 1が0.125 dB低かったが、codecの後は+0.029 dB、バイトは−0.27%である。anchorとoffsetの数もほぼ同じ。
+  - 成分で一番違うのは、anchorの潜在（+22,344 B、+12.7%）とfeat（−20,821 B、−1.2%）で、ほぼ打ち消し合う。
+  - 2本目（kitchen、9.0 GB）が15:35:29に始まった（[feuidw2w](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/feuidw2w)）。
 
 ## 結論
 
