@@ -370,7 +370,7 @@
     - 最後の5,000回の伸び（30,000 − 25,000）は、SBF +0.277 dB、O0 +0.308 dB。λ0.008の3本とも、差はmaskの確定までに開いた。確定の後の伸びのSBF − O0は、−0.031〜−0.002 dBだった。
   - H42の判定は、9 runが揃ってから（事前規則）。
   - 7本目（SBF・counter・λ0.0006・seed 0、7.8 GB）が、23:21:09に始まった（[j5vj5lhj](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/j5vj5lhj)）。E070とE071は、まだ空き待ち（E069の2本と合わせて15.8 GBで、6 GBが入らない）。
-- 2026-12-13 02:27、段階Bの7本目（SBF・counter・λ0.0006・seed 0、[j5vj5lhj](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/j5vj5lhj)）が02:21に終わった。学習は2時間58分（E069の2つのrunとGPUを分け合った）。
+- 2026-12-13 02:25、段階Bの7本目（SBF・counter・λ0.0006・seed 0、[j5vj5lhj](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/j5vj5lhj)）が02:21に終わった。学習は2時間58分（E069の2つのrunとGPUを分け合った）。
   - 結果（O0は`outputs/E023/mipnerf360/counter/float_lmb0.0006_seed0`）：
 
     | | PSNR | SSIM | LPIPS | MB |
