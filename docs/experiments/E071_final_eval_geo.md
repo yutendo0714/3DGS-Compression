@@ -219,7 +219,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.final_geo` が自動生成）
 
-runの数：新規の30,000回 0/78、Aの段 11/120
+runの数：新規の30,000回 0/78、Aの段 12/120
 
 | データセット | シーン | λ | seed | O3（30k）PSNR / B | GD（30k） | O3 ＋ A | GD ＋ A | d（GD ＋ A − O3 ＋ A） | 確認（O3 ＋ A / GD ＋ A） | W&B（O3 ＋ A / GD ＋ A） |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -234,6 +234,7 @@ runの数：新規の30,000回 0/78、Aの段 11/120
 | deep_blending | playroom | 0.016 | 1 | 30.118 / 543,522 | — | 30.415 / 549,648 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/xsyiv6ga) / — |
 | deep_blending | drjohnson | 0.001 | 0 | 29.978 / 3,546,916 | — | 30.242 / 3,612,016 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7dimx62k) / — |
 | deep_blending | drjohnson | 0.001 | 1 | 29.905 / 3,579,515 | — | 30.183 / 3,663,995 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2thl92gu) / — |
+| deep_blending | drjohnson | 0.004 | 0 | 29.715 / 1,637,920 | — | 29.898 / 1,661,631 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/tt95qe82) / — |
 
 - 判定：120本のAの段が揃ってから。
 <!-- results:end -->

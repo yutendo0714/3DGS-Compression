@@ -139,6 +139,7 @@
   - PSNRは−0.010 dB、anchorの数はほぼ同じ（+0.7%）。
   - 3シーンの平均：seed 1は30.531 dB、seed 0（E042）は30.588 dB（−0.058 dB）。anchorの数の差は、どのシーンも±1%以内。FiLMの動きの大きさは、3シーンとも、seedでほとんど変わらない。
   - 次は手順2（段のseed 1からのSBF、λ0.002の3本。counter 7.8 GB）で、GPUの空きを待っている（12:21。E069の2本とE071が14.5 GBを使っている）。
+- 2026-12-13 12:33、手順2の1本目（SBF、counter、段のseed 1・codecのseed 0、λ0.002、7.8 GB）が12:32:27に始まった（[bg629pxb](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bg629pxb)）。E071のjobが終わって空いた枠に入った。
 
 ## 結論
 
