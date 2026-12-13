@@ -3,8 +3,8 @@ where each arm's runs are, their two-seed mean curves and the hypotheses re-judg
 (rules: docs/experiments/E043_two_seeds.md).
 
 Seed 0 is each experiment's own run; seed 1 is E039 (O3), the experiment's own (SBP of E044, P of E045, G, GM and
-GD of E047, PD24 and P24 of E046, AD and A of E048, GDN of E049, GDb and GMb of E051: pre-registered with two seeds)
-or E043 (every other arm). The seed only changes the codec stage; the Scaffold-GS stage and the shared parts (E041,
+GD of E047, PD24 and P24 of E046, AD and A of E048, GDN of E049, GDb and GMb of E051, SBO of E072: pre-registered
+with two seeds) or E043 (every other arm). The seed only changes the codec stage; the Scaffold-GS stage and the shared parts (E041,
 E045, E046, E047, E049) are seed 0's, except E051's shared parts (GD6b, GM6b), learnt with seed 1.
 
 Besides the BD-rates: BD-PSNR of two arms' mean curves (`bd_psnr`) and the paired comparison of matched points
@@ -53,10 +53,11 @@ ARMS = {
     "GDN": ("E049", "orbit_geo_lmb{lam}_rotsteps_gdn6"),
     "GDb": ("E051", "orbit_geo_lmb{lam}_rotsteps_gd6b"),
     "GMb": ("E051", "orbit_geo_lmb{lam}_rotsteps_gm6b"),
+    "SBO": ("E072", "shared_film_own_lmb{lam}_s128fo"),
 }
 SEED1 = {"O3": "E039", "SBP": "E044", "P": "E045",       # every other arm's seed 1 is in E043
          "G": "E047", "GM": "E047", "GD": "E047", "PD24": "E046", "P24": "E046", "AD": "E048", "A": "E048",
-         "GDN": "E049", "GDb": "E051", "GMb": "E051"}
+         "GDN": "E049", "GDb": "E051", "GMb": "E051", "SBO": "E072"}
 QUEUE_LAMBDAS = ("0.002", "0.008", "0.0006")             # the order the queues run the rates in
 # hypothesis -> (test arm, reference arm, PSNR BD threshold in %, also require SSIM and LPIPS BD <= 0)
 HYPOTHESES = {

@@ -2872,6 +2872,120 @@ def test_cosa_shared_film_sends_only_the_film_and_the_decoder_reads_it(tmp_path)
     assert ((decoded.anchor_feat - model.anchor_feat).abs() <= 0.5 / s_feat + 1e-4).all()
 
 
+def test_scaffold_film_own_keeps_the_scenes_opacity_mlp_and_carries_it_to_the_codec(tmp_path):
+    import torch
+    from gsclab.bitstream import ensure_cosa_importable
+
+    ensure_cosa_importable()
+    from gsclab.models import (cosa_shared_film_own, film_render, partial_shared, scaffold_film_own, scaffold_shared,
+                               shared_render)
+
+    with pytest.raises(AssertionError):
+        partial_shared.parse_own("opacity,cov,color")                      # one MLP at least stays shared
+    with pytest.raises(AssertionError):
+        partial_shared.parse_own("alpha")
+    assert partial_shared.parse_own("color, opacity") == ("opacity", "color")
+    args = (32, 10, 0.001, 0.002, [16, 4, 1], [8, 2, 1], [1, 2, 4], False, 0, 1, True, True, False)
+    official = scaffold_shared.scaffold_model.GaussianModel(*args)
+    spec = shared_render.spec_of(official)
+    shared_render.save(tmp_path / "set.pt", shared_render.build(spec, 40, seed=5), spec)
+    cfg = scaffold_film_own.ExperimentConfig()
+    cfg.shared.mlp, cfg.shared.film, cfg.shared.own = str(tmp_path / "set.pt"), True, "opacity"
+    scaffold_shared._CONFIG[:] = [cfg]
+    try:
+        model = scaffold_film_own.OwnGaussianModel(*args)
+    finally:
+        scaffold_shared._CONFIG.clear()
+    # the opacity MLP is the official one (its structure, trained); covariance and colour are the set with a FiLM
+    assert not isinstance(model.mlp_opacity, film_render.FiLMed) and model.mlp_opacity[0].out_features == 32
+    assert all(p.requires_grad for p in model.mlp_opacity.parameters())
+    assert isinstance(model.mlp_cov, film_render.FiLMed) and isinstance(model.mlp_color, film_render.FiLMed)
+    assert model.mlp_cov.shared[0].out_features == 40 and partial_shared.frozen(model, ("cov", "color"))
+    d = model.shared_description
+    assert d["own"] == ["opacity"] and d["film"] and d["film_parameters"] == 2 * 2 * 40
+    assert d["own_parameters"] == sum(p.numel() for p in official.mlp_opacity.parameters())
+    stored = shared_render.load(tmp_path / "set.pt")[0]
+    assert d["parts_fingerprint"] == partial_shared.fingerprint({n: stored[n] for n in ("cov", "color")})
+    assert d["parts_fingerprint"] != partial_shared.fingerprint(stored)     # the opacity MLP is not part of it
+    x = torch.randn(64, model.mlp_color.shared[0].in_features, device="cuda")
+    assert torch.equal(model.mlp_color(x), model.mlp_color.shared(x))        # identity at the start
+    xo = torch.randn(64, model.mlp_opacity[0].in_features, device="cuda")
+    xc = torch.randn(64, model.mlp_cov.shared[0].in_features, device="cuda")
+    (model.mlp_opacity(xo).square().sum() + model.mlp_cov(xc).square().sum() + model.mlp_color(x).square().sum()).backward()
+    assert model.mlp_opacity[0].weight.grad.abs().sum() > 0                  # the scene's own MLP trains
+    assert model.mlp_cov.gamma.grad.abs().sum() > 0 and model.mlp_color.beta.grad.abs().sum() > 0
+    assert model.mlp_cov.shared[0].weight.grad is None and model.mlp_color.shared[2].weight.grad is None
+    with torch.no_grad():
+        for attr in ("mlp_cov", "mlp_color"):
+            getattr(model, attr).gamma.add_(0.2 * torch.randn_like(getattr(model, attr).gamma))
+            getattr(model, attr).beta.add_(0.2 * torch.randn_like(getattr(model, attr).beta))
+        model.mlp_opacity[2].weight.add_(0.1)
+    (tmp_path / "ckpt").mkdir()
+    model.save_mlp_checkpoints(tmp_path / "ckpt")                          # the official traced checkpoint
+    assert set(torch.jit.load(str(tmp_path / "ckpt" / "opacity_mlp.pt")).state_dict()) == {
+        "0.weight", "0.bias", "2.weight", "2.bias"}
+    assert {"gamma", "beta", "shared.0.weight"} <= set(torch.jit.load(str(tmp_path / "ckpt" / "cov_mlp.pt")).state_dict())
+    codec = cosa_shared_film_own.CompressedGaussianModel(cosa_shared_film_own.ModelConfig(   # the Scaffold model's flags
+        shared_mlp=str(tmp_path / "set.pt"), shared_film=True, shared_own="opacity", add_opacity_dist=True,
+        add_cov_dist=True, add_color_dist=False)).cuda()
+    assert not isinstance(codec.mlp_opacity, film_render.FiLMed) and codec.mlp_opacity[0].out_features == 32
+    with torch.no_grad():
+        for name in ("opacity", "cov", "color"):                           # as the codec's Scaffold-GS loader does
+            source = torch.jit.load(str(tmp_path / "ckpt" / f"{name}_mlp.pt"), map_location="cuda")
+            getattr(codec, shared_render.ATTRS[name]).load_state_dict(source.state_dict())
+        model.eval()
+        for attr in shared_render.ATTRS.values():
+            module = getattr(codec, attr)
+            width = (module.shared if isinstance(module, film_render.FiLMed) else module)[0].in_features
+            inputs = torch.randn(16, width, device="cuda")
+            assert torch.allclose(module(inputs), getattr(model, attr)(inputs), atol=1e-6)
+    assert codec.current_parts_fingerprint() == codec.parts_fingerprint == d["parts_fingerprint"]
+    assert partial_shared.frozen(codec, ("cov", "color"))
+
+
+def test_cosa_shared_film_own_sends_the_own_mlp_and_the_films_and_the_decoder_reads_them(tmp_path):
+    import torch
+    from gsclab.bitstream import components, ensure_cosa_importable, ledger
+
+    ensure_cosa_importable()
+    from gsclab.models import partial_shared, shared_render
+    from gsclab.models.cosa_shared_film_own import CompressedGaussianModel
+
+    official = _float_model_with_random_state("official")
+    spec = shared_render.spec_of(official)
+    shared_render.save(tmp_path / "set32.pt", shared_render.build(spec, 32, seed=1), spec)
+    full = _float_model_with_random_state("gsclab.models.cosa_shared_film", shared_mlp=str(tmp_path / "set32.pt"),
+                                          shared_film=True)
+    model = _float_model_with_random_state("gsclab.models.cosa_shared_film_own", shared_mlp=str(tmp_path / "set32.pt"),
+                                           shared_film=True, shared_own="opacity")
+    with torch.no_grad():
+        for attr in ("mlp_cov", "mlp_color"):
+            getattr(model, attr).gamma.add_(0.3 * torch.randn_like(getattr(model, attr).gamma))
+            getattr(model, attr).beta.add_(0.3 * torch.randn_like(getattr(model, attr).beta))
+    full.eval(), model.eval()
+    names = {n for n, _ in model.coded_model_parameters()}
+    assert {"mlp_opacity.0.weight", "mlp_opacity.2.bias", "mlp_cov.gamma", "mlp_color.beta"} <= names
+    assert not any(".shared." in n for n in names) and "mlp_opacity.gamma" not in names
+    with torch.no_grad():
+        stream, reference = model.compress(), full.compress()
+    parts = ledger(stream, model)
+    own = partial_shared.own_count(model, ("opacity",))
+    assert own == sum(p.numel() for p in official.mlp_opacity.parameters())
+    assert parts["render_mlp"] == 2 * (own + partial_shared.film_count(model, ("cov", "color"))) == 2 * (own + 4 * 32)
+    assert sum(components(parts).values()) == len(stream)
+    assert parts["entropy_model"] == ledger(reference, full)["entropy_model"]
+    decoded = CompressedGaussianModel(model.cfg).cuda()
+    decoded.decompress(stream)
+    assert decoded.parts_fingerprint == model.parts_fingerprint == decoded.current_parts_fingerprint()
+    for (name, sent), (name2, got) in zip(model.mlp_opacity.named_parameters(), decoded.mlp_opacity.named_parameters()):
+        assert name == name2 and torch.equal(got, sent.half().float()), name
+    for attr in ("mlp_cov", "mlp_color"):
+        for p in ("gamma", "beta"):
+            assert torch.equal(getattr(getattr(decoded, attr), p), getattr(getattr(model, attr), p).half().float())
+    s_feat = model.log_feat_coding_scale.exp() + 1e-8
+    assert ((decoded.anchor_feat - model.anchor_feat).abs() <= 0.5 / s_feat + 1e-4).all()
+
+
 def test_shape_tables_save_on_non_gaussian_symbols_and_not_on_gaussian_ones():
     import numpy as np
     from gsclab.bitstream import ensure_cosa_importable

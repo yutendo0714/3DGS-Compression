@@ -43,10 +43,11 @@ COSA_MODULES = {
     "orbit_geo": "gsclab.models.cosa_orbit_geo",        # Orbit-T + the decoded anchors' neighbourhood in the context (+ a dictionary)
     "shared_film": "gsclab.models.cosa_shared_film",    # a shared render MLP set (frozen, not sent) with the scene's FiLM (sent) (E042)
     "dict_prior": "gsclab.models.cosa_dict_prior",      # a pretrained dictionary shared, frozen, not sent; COSA's model trained and sent from a pretraining (E048)
+    "shared_film_own": "gsclab.models.cosa_shared_film_own",  # the scene's own MLPs for some (sent), the shared set + FiLM for the rest (E072)
 }
 FLOAT_CONTAINER = {"float", "orbit", "set", "reco", "orbit_reco", "orbit_klt", "orbit_gl", "reco_steps", "prefix", "orbit_rank",
                    "reco_steps2", "reco_regions", "orbit_dict", "shared", "orbit_slices", "warm", "shared_prior",
-                   "shared_film", "orbit_geo", "dict_prior"}
+                   "shared_film", "orbit_geo", "dict_prior", "shared_film_own"}
 # Scaffold-GS 15K stage: variant -> (training module, output folder below outputs/, fixed overrides)
 SCAFFOLD_MODULES = {"official": ("scaffold.train", "scaffold15k", ()),
                     "set": ("gsclab.models.scaffold_set", "scaffold15k_set", ()),                  # E014
@@ -64,7 +65,11 @@ SCAFFOLD_MODULES = {"official": ("scaffold.train", "scaffold15k", ()),
                     "s128f_sg1": ("gsclab.models.scaffold_film", "E070/scaffold15k_s128f_seed1",
                                   ("data.data_device=cpu", "shared.film=true",
                                    f"shared.mlp={OUTPUTS / 'E035' / 'shared' / 's128' / 'shared_mlp.pt'}",
-                                   "train.seed=1"))}
+                                   "train.seed=1")),
+                    # E072: the scene's own opacity MLP, S128 + FiLM for the covariance and colour MLPs
+                    "s128fo": ("gsclab.models.scaffold_film_own", "E072/scaffold15k_s128fo",
+                               ("data.data_device=cpu", "shared.film=true", "shared.own=opacity",
+                                f"shared.mlp={OUTPUTS / 'E035' / 'shared' / 's128' / 'shared_mlp.pt'}"))}
 
 
 def datasets() -> dict:

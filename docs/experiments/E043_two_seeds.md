@@ -236,6 +236,10 @@
 
   - OSDのseed 1が9本揃った。H37-Dを2 seedで判定した（下の「結果」）。
   - 空いたGPUの枠は、GPUの順番どおり、E058の最初のjob（23:21:16）に回った。
+- 2026-12-13 09:04、part bのGPUの順番を、E071のすぐ後に動かした（[`configs/gpu_order.txt`](../../configs/gpu_order.txt)）。判定の手順は変えない。
+  - 理由：SBFのseed 0（E042の段階B）が12-13 08:44にそろった。この実験の規則は、各部分のseed 1を、同じ組のseed 0の実験のすぐ後に回すことである。
+  - O0のseed 1（part bの最初の系）は、形3の2 seedの判定（この実験のH42、E044のH44、[E072](E072_shared_render_own_opacity.md)のH72）の参照でもある。
+  - part bのキュー（tmux `e043b`）は12-11 20:22から動いていて、O0のseed 1の1本目のGPUの空きを待っている。SBのseed 0（E038）はまだないので、O0の次はSBFのseed 1になる。
 
 ## 結果
 

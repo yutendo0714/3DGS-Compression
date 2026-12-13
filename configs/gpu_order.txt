@@ -86,13 +86,14 @@ e051b
 e042
 e070
 e071
+e043b
+e072
 e068
 e046a
 e046b
 e048a
 e048b
 e038
-e043b
 e044
 # 2026-12-08 06:48: e069 (the dictionary theme on FCGS, the theme's main line since 12-07) after e055, before
 # e051a; e068 is paused (12-07 17:38, outside the theme).
@@ -116,3 +117,9 @@ e044
 # 2026-12-11 20:58: e069p (a second E069 80,000-step queue: e069k's jobs from the other end, 4 GB each, so that the main
 # line's 18 remaining runs train two at a time; FCGS runs are bound by their Python thread and use little of the
 # GPU) right after e069k.
+# 2026-12-13 09:03: e043b and then e072 right after e071, before e068 (paused) and e046a. E042's seed 0 finished on
+# 12-13 08:44 (H42 failed), and E043's rule runs each part's seed 1 right after the seed-0 experiment of its group;
+# O0's seed 1 (e043b's first arm) is the reference of every two-seed verdict of form 3 (E043's H42, E044's H44,
+# E072's H72). E072 (the scene's own opacity MLP with S128 + FiLM for the covariance and colour MLPs: a direct test
+# of the mechanism E042's description found) needs O0's and SBF's seed 1, and its result is material for reading
+# E044 (whose design and criteria do not change). E071, the final evaluation, stays ahead for the 12-11 reason.
