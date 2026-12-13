@@ -417,6 +417,23 @@
       - 判定はtestのシーンについて、λとseedの平均で行うので、ここでは決めない。
   - e069pは、FR・λ16e-4・seed 0・80,000回を05:24:04に始めた（[r4j8izbz](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/r4j8izbz)）。
   - e069kは、FDr・λ1e-4・seed 0・80,000回（[0whavok9](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0whavok9)）を続けている。
+- 2026-12-13 08:00、FDr・λ1e-4・seed 0・80,000回が07:58:53に終わった（[0whavok9](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0whavok9)、学習30,132秒＝8.4時間）。これで、λ1e-4のseed 0の、4つ目の成分のある3つの形（FD・FM・FDr）がそろった。
+  - devの20シーンの理想のビットは、合わせて4,460,572,328（Gaussian 1個あたり118.96ビット。fea 428,412,583、feq 1,969,917,132、geo 2,062,242,613）。
+  - W&Bの記録は最後まで揃っている（状態finished、履歴817行、metrics.jsonlは816行）。
+  - 以下は記述である（devだけ。判定には使わない）。
+    - F0に対する節約は6.316%（シーンごとの平均+6.308%、標準偏差0.491、+5.125%〜+7.259%、20/20シーンでFDrが少ない）。fea +14.832%、feq +8.639%、geo +1.895%。
+    - 同じseed 0での、3つの形どうし（左の系の節約。シーンごとの平均（標準偏差）、左の系が少ないシーン）：
+
+      | 比べ | 全体 | シーンごと | fea / feq / geo |
+      |---|---|---|---|
+      | FD vs FDr | +0.058% | +0.059%（0.038）、19/20 | +1.338% / −0.049% / −0.105% |
+      | FM vs FDr | +0.106% | +0.115%（0.060）、19/20 | −0.178% / +0.180% / +0.094% |
+      | FD vs FM（12-12 23:27の記録） | −0.048% | −0.055%（0.057）、3/20 | +1.537% / −0.229% / −0.199% |
+
+      - λ1e-4でも、並びはFM、FD、FDrの順で、差は0.11%以内である。λ4e-4・λ16e-4のseed 1と同じ並びになった。
+      - FDがFDrより少ないのはおもにfeaで（+1.338%）、feqとgeoではFDrより少し多い。
+  - e069kは、FR・λ1e-4・seed 0・80,000回を07:59:25に始めた（[jd1zkpu1](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/jd1zkpu1)）。λ1e-4で、学び直しの分と4つ目の成分の分を分けられるようになる。
+  - e069pは、FR・λ16e-4・seed 0・80,000回（[r4j8izbz](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/r4j8izbz)）を続けている。
 
 ## 結論
 
