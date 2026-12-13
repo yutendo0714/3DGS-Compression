@@ -219,7 +219,7 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.final_geo` が自動生成）
 
-runの数：新規の30,000回 0/78、Aの段 6/120
+runの数：新規の30,000回 0/78、Aの段 11/120
 
 | データセット | シーン | λ | seed | O3（30k）PSNR / B | GD（30k） | O3 ＋ A | GD ＋ A | d（GD ＋ A − O3 ＋ A） | 確認（O3 ＋ A / GD ＋ A） | W&B（O3 ＋ A / GD ＋ A） |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -229,6 +229,11 @@ runの数：新規の30,000回 0/78、Aの段 6/120
 | deep_blending | playroom | 0.001 | 0 | 31.199 / 2,884,974 | — | 31.518 / 2,954,267 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ebkkrwx0) / — |
 | deep_blending | playroom | 0.001 | 1 | 31.212 / 2,886,647 | — | 31.523 / 2,957,534 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/cbwd1nc7) / — |
 | deep_blending | playroom | 0.004 | 0 | 31.075 / 1,326,160 | — | 31.322 / 1,345,928 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ddrf46m1) / — |
+| deep_blending | playroom | 0.004 | 1 | 30.943 / 1,319,697 | — | 31.254 / 1,334,683 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/n36vixe9) / — |
+| deep_blending | playroom | 0.016 | 0 | 30.156 / 556,411 | — | 30.429 / 558,591 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/a8s9hi05) / — |
+| deep_blending | playroom | 0.016 | 1 | 30.118 / 543,522 | — | 30.415 / 549,648 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/xsyiv6ga) / — |
+| deep_blending | drjohnson | 0.001 | 0 | 29.978 / 3,546,916 | — | 30.242 / 3,612,016 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7dimx62k) / — |
+| deep_blending | drjohnson | 0.001 | 1 | 29.905 / 3,579,515 | — | 30.183 / 3,663,995 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2thl92gu) / — |
 
 - 判定：120本のAの段が揃ってから。
 <!-- results:end -->
