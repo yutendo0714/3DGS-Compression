@@ -467,6 +467,13 @@
     - シーンが枠を消せるようにする（たとえば、不透明度のMLPだけをシーンごとに送る）。
     - 共有の組を、少なく濃いGaussianを使う描き方で学ぶ（たとえば、DL3DVでの共有の学習に、COSAのmaskとレートを入れる）。
   - 出力は`outputs/E042/slot_usage_20261213.jsonl`（20行）。
+- 2026-12-13 05:28、H42の判定の前（SBF 7/9 run）に、段階Bの記述のモジュール[`gsclab.analysis.shared_render_film_desc`](../../src/gsclab/analysis/shared_render_film_desc.py)を書いて、定義を固定した。判定には使わない。
+  - 不成立のときの規則（損の出どころを、画質か特徴のビットかで分ける）と、事前の記述（O3との比較）に使う。
+  - 中身は次の3つである。
+    - BD-rate（PSNR・SSIM・LPIPS）とBD-PSNR。SBF vs O0、SBF vs O3、O3 vs O0について、3シーンの平均曲線とシーンごとに出す。
+    - 同じλでのO0との対の比べ。d = ΔPSNR − k ln(サイズ比)（kはO0の曲線の局所の傾き）を、画質の分（ΔPSNR）とビットの分（−k ln(サイズ比)）に分ける。
+    - バイトの差のstreamごとの内訳。offsetと特徴は、数の分と1つあたりの分に分ける。
+  - 7本での値は、02:55の記述と同じになる（offsetの数の分+3,006.6 KB、特徴の数の分+816.9 KB）。
 
 ## 結果
 
