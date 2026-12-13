@@ -443,6 +443,27 @@
     - λ16e-4のseed 0の、4つ目の成分のある系（FDr・FM・FD）は、これから回る。
   - e069pは、FDr・λ16e-4・seed 0・80,000回を09:33:20に始めた（[rfwka2j1](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rfwka2j1)）。
   - e069kは、FR・λ1e-4・seed 0・80,000回（[jd1zkpu1](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/jd1zkpu1)）を続けている。
+- 2026-12-13 12:09、FR・λ1e-4・seed 0・80,000回が12:08:22に終わった（[jd1zkpu1](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/jd1zkpu1)、学習14,422秒＝4.0時間）。これで、λ1e-4のseed 0の5つの系（F0・FR・FDr・FM・FD）がそろった。
+  - devの20シーンの理想のビットは、合わせて4,651,165,023（Gaussian 1個あたり124.04ビット。fea 456,380,345、feq 2,104,371,869、geo 2,090,412,810）。
+  - W&Bの記録は最後まで揃っている（状態finished、履歴817行、metrics.jsonlは816行）。
+  - 以下は記述である（devだけ。判定には使わない）。
+    - FDのF0に対する節約を、学び直しの分（F0 → FR）と4つ目の成分の分（FR → FD）に分けた。seed 0、左の系の節約。シーンごとの平均（標準偏差）、左の系が少ないシーン：
+
+      | λ | 比べ | 全体 | シーンごと | fea / feq / geo |
+      |---|---|---|---|---|
+      | 1e-4 | FR vs F0（学び直し） | +2.313% | +2.222%（0.396）、20/20 | +9.272% / +2.403% / +0.555% |
+      | 1e-4 | FD vs FR（4つ目の成分） | +4.153% | +4.236%（0.365）、20/20 | +7.384% / +6.343% / +1.244% |
+      | 1e-4 | FM vs FR | +4.199% | +4.289%（0.386）、20/20 | +5.961% / +6.558% / +1.440% |
+      | 1e-4 | FDr vs FR | +4.098% | +4.179%（0.362）、20/20 | +6.128% / +6.389% / +1.348% |
+      | 1e-4 | FD vs F0（全体） | +6.370% | +6.363%（0.491）、20/20 | +15.971% / +8.594% / +1.791% |
+      | 4e-4 | FR vs F0（学び直し） | +1.913% | +1.838%（0.313）、20/20 | +6.581% / +1.869% / +0.604% |
+      | 4e-4 | FD vs FR（4つ目の成分） | +3.844% | +3.979%（0.452）、20/20 | +5.951% / +7.043% / +1.389% |
+      | 4e-4 | FD vs F0（全体） | +5.684% | +5.745%（0.366）、20/20 | +12.140% / +8.780% / +1.985% |
+
+      - どちらのλでも、F0に対する節約のおよそ3分の1が学び直しの分、3分の2が4つ目の成分の分である。2つの分は、どちらもλ1e-4の方が大きい。
+      - λ1e-4の4つ目の成分の分は、3つの形（FD：学んだ表、FDr：乱数の表、FM：MLP）で4.10〜4.20%とほぼ同じで、形どうしの差（0.11%以内）よりずっと大きい。devでは、4つ目の成分の分のほとんどは、成分の形によらない。
+  - e069kは、FD・λ1e-4・seed 1・80,000回を12:08:51に始めた（[esy6h86t](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/esy6h86t)）。
+  - e069pは、FDr・λ16e-4・seed 0・80,000回（[rfwka2j1](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rfwka2j1)）を続けている。
 
 ## 結論
 
