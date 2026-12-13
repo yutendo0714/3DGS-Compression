@@ -111,6 +111,15 @@
   - キュー（tmux `e070`）を20:18:27に入れ直した。いまはGPUの空きを待っている（E053のpart c・E069・E042が先）。設定は変えていない。
 - 2026-12-13 08:49、E042の段階Bが08:44に終わって空いた枠に、最初のjob（A-S128Fの段のseed 1、counter、6.0 GB）が08:46:49に入った（[dchutclr](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/dchutclr)）。
   - 前提のE042の段階Bのλ0.002の3本は、そろっている（12-11〜12-12）。
+- 2026-12-13 09:39、A-S128Fの段のseed 1（counter）が09:38:00に終わった（学習45分。W&Bの記録は揃っている）。記述（判定に使わない）：
+
+  | 段 | PSNR | SSIM | LPIPS | anchor | FiLMのRMS（γ − 1, β：opacity / 共分散 / 色） |
+  |---|---|---|---|---|---|
+  | seed 1（この実験） | 28.796 | 0.9095 | 0.1944 | 261,114 | 0.58, 0.24 / 0.33, 0.64 / 0.65, 0.67 |
+  | seed 0（E042） | 28.921 | 0.9101 | 0.1949 | 262,303 | 0.55, 0.24 / 0.36, 0.63 / 0.66, 0.70 |
+
+  - PSNRは−0.125 dB、anchorの数はほぼ同じ（−0.5%）。FiLMの動きの大きさも、seedでほとんど変わらない。
+  - 2本目（kitchen、6.0 GB）が09:38:31に始まった（[ws9gcyfh](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ws9gcyfh)）。
 
 ## 結論
 
