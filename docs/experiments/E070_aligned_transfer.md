@@ -164,6 +164,19 @@
   - +0.081 dB、バイトは−0.22%。anchorとoffsetの数はほぼ同じ。
   - counterと同じく、anchorの潜在が多く（+19,490 B、+7.7%）、featが少ない（−31,324 B、−2.0%）。2シーンとも同じ向きだが、まだ2本である。
   - 3本目（bonsai、9.6 GB）が19:12:58に始まった（[wn401vd0](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wn401vd0)）。
+- 2026-12-13 22:37、手順2の3本目（SBF、bonsai）が22:35:39に終わった（学習3.3時間。W&Bの記録は揃っている）。これで、段のseed 1からのSBFの3本（手順2）がそろった。
+  - 台帳の合計 = `len(scene.bin)` = 3,261,524 B。`decode_check`はOK（すべて半ステップ以内、maskは一致）。
+  - 記述（判定に使わない）：
+
+    | codecのrun（λ0.002、codecのseed 0） | PSNR | SSIM | LPIPS | バイト | anchor（maskの後） | 生きているoffset |
+    |---|---|---|---|---|---|---|
+    | 段のseed 1（この実験） | 32.361 | 0.9425 | 0.1917 | 3,261,524 | 166,354 | 485,922（11.8%） |
+    | 段のseed 0（E042） | 32.414 | 0.9424 | 0.1924 | 3,263,220 | 165,729 | 481,395（11.8%） |
+
+  - −0.053 dB、バイトは−0.05%。anchorとoffsetの数はほぼ同じ。
+  - counter・kitchenで見えた「anchorの潜在が多く、featが少ない」向きは、bonsaiにはない（anchorの潜在+0.03%、feat −0.69%）。
+  - 3本をまとめると（段のseed 1 − seed 0）：PSNRは+0.029、+0.081、−0.053 dB（平均+0.019 dB）、バイトは−0.27%、−0.22%、−0.05%。段のseedを変えても、SBFのcodecの結果はほとんど変わらない。
+  - 手順3の1本目（O0、counter、E055の段のseed 1から、λ0.002・codecのseed 0、7.8 GB）が22:36:10に始まった（[rc74a6qh](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rc74a6qh)）。
 
 ## 結論
 
