@@ -207,7 +207,28 @@
     | train_gd_A20 | train_gdから続けるAの段（20回） | 2.81 | 7.0 GB |
 
   - キューは、9.5 GB以下の組に進み、最初のjob（O3のAの段、tandtのtrain・λ0.001・seed 0、6.0 GB）を09:07:09に始めた。
+- 2026-12-13 11:04、O3のAの段が6本終わった（tandtのtrainの3本、deep_blendingのplayroomの3本。10:47までに）。判定には使わない。
+  - 1本15〜18分。止まったjobはない。
+  - 6本とも、台帳の合計 = `len(scene.bin)` と `decode_check` を通った（結果の欄の「確認」）。
+  - 7本目（playroom・λ0.004・seed 1）が10:47:45に始まった。
 
 ## 結論
 
 ## 結果
+
+<!-- results:start -->
+### 集計（`python -m gsclab.analysis.final_geo` が自動生成）
+
+runの数：新規の30,000回 0/78、Aの段 6/120
+
+| データセット | シーン | λ | seed | O3（30k）PSNR / B | GD（30k） | O3 ＋ A | GD ＋ A | d（GD ＋ A − O3 ＋ A） | 確認（O3 ＋ A / GD ＋ A） | W&B（O3 ＋ A / GD ＋ A） |
+|---|---|---|---|---|---|---|---|---|---|---|
+| tandt | train | 0.001 | 0 | 22.672 / 4,828,540 | — | 23.318 / 4,904,569 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ihhn5kao) / — |
+| tandt | train | 0.004 | 0 | 22.604 / 2,580,306 | — | 23.012 / 2,656,127 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/10lg7w8x) / — |
+| tandt | train | 0.016 | 0 | 22.133 / 1,019,488 | — | 22.514 / 1,036,344 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/brxmv3u0) / — |
+| deep_blending | playroom | 0.001 | 0 | 31.199 / 2,884,974 | — | 31.518 / 2,954,267 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ebkkrwx0) / — |
+| deep_blending | playroom | 0.001 | 1 | 31.212 / 2,886,647 | — | 31.523 / 2,957,534 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/cbwd1nc7) / — |
+| deep_blending | playroom | 0.004 | 0 | 31.075 / 1,326,160 | — | 31.322 / 1,345,928 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ddrf46m1) / — |
+
+- 判定：120本のAの段が揃ってから。
+<!-- results:end -->
