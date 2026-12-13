@@ -399,6 +399,24 @@
     - FDのseed 0に対する節約は0.048%（シーンごとの平均+0.055%、標準偏差0.057、−0.062%〜+0.160%、17/20シーンでFMが少ない）。feaではFMのほうが1.537%多く、feq（+0.229%）とgeo（+0.199%）で少ない。λ4e-4のseed 0でも同じ向きだった（全体+0.067%、fea −0.559%、feq +0.186%、geo +0.161%）。
   - e069kは、FDr・λ1e-4・seed 0・80,000回を23:26:24に始めた（[0whavok9](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0whavok9)）。
   - e069pは、FD・λ16e-4・seed 1・80,000回（[anm9z7sj](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/anm9z7sj)）を続けている。
+- 2026-12-13 05:24、FD・λ16e-4・seed 1・80,000回が05:23:33に終わった（[anm9z7sj](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/anm9z7sj)、学習33,934秒＝9.4時間）。これで、λ16e-4のseed 1の4つの系（FR・FDr・FM・FD）がそろった。
+  - devの20シーンの理想のビットは、合わせて2,337,574,366（Gaussian 1個あたり62.34ビット。fea 494,341,925、feq 306,526,731、geo 1,536,705,711）。
+  - W&Bの記録は最後まで揃っている（状態finished、履歴817行、metrics.jsonlは816行）。
+  - 以下は記述である（devだけ。判定には使わない）。
+    - FRのseed 1に対する節約は3.051%（シーンごとの平均+3.252%、標準偏差0.582、+2.494%〜+4.958%、20/20シーンでFDが少ない）。fea +5.533%、feq +7.931%、geo +1.171%。
+    - 同じseed 1での、3つの形どうし（左の系の節約。シーンごとの平均（標準偏差）、左の系が少ないシーン）：
+
+      | 比べ | λ16e-4 | λ4e-4（参考） |
+      |---|---|---|
+      | FD vs FM | −0.126%（−0.153%（0.124）、2/20） | −0.168%（−0.166%（0.049）、0/20） |
+      | FD vs FDr | +0.018%（+0.015%（0.038）、12/20） | +0.018%（+0.026%（0.064）、16/20） |
+
+      - λ16e-4のFD vs FMの内訳は、fea −0.657%、feq −0.230%、geo +0.064%。FD vs FDrは、fea +0.043%、feq −0.006%、geo +0.015%。
+    - FRに対する節約は、FM 3.173%・FD 3.051%・FDr 3.034%の順で、λ4e-4のseed 1（FM 4.249%・FD 4.088%・FDr 4.070%）と同じ並びである。
+      - devのseed 1では、どちらのλでも、学んだ表（FD）は乱数のままの表（FDr）とほぼ同じ（差0.02%）で、同じ大きさのMLP（FM）より少し多い。
+      - 判定はtestのシーンについて、λとseedの平均で行うので、ここでは決めない。
+  - e069pは、FR・λ16e-4・seed 0・80,000回を05:24:04に始めた（[r4j8izbz](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/r4j8izbz)）。
+  - e069kは、FDr・λ1e-4・seed 0・80,000回（[0whavok9](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0whavok9)）を続けている。
 
 ## 結論
 
