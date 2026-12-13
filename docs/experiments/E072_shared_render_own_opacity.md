@@ -97,6 +97,7 @@
   - 新しいモジュール：[`partial_shared`](../../src/gsclab/models/partial_shared.py)、[`scaffold_film_own`](../../src/gsclab/models/scaffold_film_own.py)、[`cosa_shared_film_own`](../../src/gsclab/models/cosa_shared_film_own.py)、集計の[`shared_render_own`](../../src/gsclab/analysis/shared_render_own.py)。
   - 既存のモジュールの挙動は変えていない（`gsclab.jobs`に`s128fo`と`shared_film_own`を、`two_seeds`にSBOの系を足しただけ）。
 - 2026-12-13 09:04、GPUの順番を、E071の後にE043のpart b、この実験の順で入れた（[`configs/gpu_order.txt`](../../configs/gpu_order.txt)）。
+- 2026-12-13 09:04:49、キュー（tmux `e072`）を始めた。最初は試運転で、GPUの空きを待っている（いまは、E069の2本、E070、E071の試運転で、取り分の20 GBが埋まっている）。
 
 ## 結論
 
