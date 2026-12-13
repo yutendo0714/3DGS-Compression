@@ -109,6 +109,8 @@
 - 2026-12-11 20:20、マシンが02:37ごろに止まり、20:11ごろに再起動した。最初のjobは約2,800/15,000回で止まった。
   - ログを`logs/failed_runs/E070/scaffold15k_s128f_seed1_counter_reboot_201653.log`に写し、途中の出力のディレクトリを消した。キューのこの段は、途中で止まったrunを片づけないためである。
   - キュー（tmux `e070`）を20:18:27に入れ直した。いまはGPUの空きを待っている（E053のpart c・E069・E042が先）。設定は変えていない。
+- 2026-12-13 08:49、E042の段階Bが08:44に終わって空いた枠に、最初のjob（A-S128Fの段のseed 1、counter、6.0 GB）が08:46:49に入った（[dchutclr](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/dchutclr)）。
+  - 前提のE042の段階Bのλ0.002の3本は、そろっている（12-11〜12-12）。
 
 ## 結論
 
