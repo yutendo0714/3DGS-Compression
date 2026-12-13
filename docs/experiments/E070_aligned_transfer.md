@@ -152,6 +152,18 @@
   - 段ではseed 1が0.125 dB低かったが、codecの後は+0.029 dB、バイトは−0.27%である。anchorとoffsetの数もほぼ同じ。
   - 成分で一番違うのは、anchorの潜在（+22,344 B、+12.7%）とfeat（−20,821 B、−1.2%）で、ほぼ打ち消し合う。
   - 2本目（kitchen、9.0 GB）が15:35:29に始まった（[feuidw2w](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/feuidw2w)）。
+- 2026-12-13 19:14、手順2の2本目（SBF、kitchen）が19:12:27に終わった（学習3.6時間。W&Bの記録は揃っている）。
+  - 台帳の合計 = `len(scene.bin)` = 3,871,261 B。`decode_check`はOK（すべて半ステップ以内、maskは一致）。
+  - 記述（判定に使わない）：
+
+    | codecのrun（λ0.002、codecのseed 0） | PSNR | SSIM | LPIPS | バイト | anchor（maskの後） | 生きているoffset |
+    |---|---|---|---|---|---|---|
+    | 段のseed 1（この実験） | 31.131 | 0.9211 | 0.1381 | 3,871,261 | 191,403 | 589,702（18.5%） |
+    | 段のseed 0（E042） | 31.050 | 0.9208 | 0.1379 | 3,879,620 | 191,438 | 588,925（18.6%） |
+
+  - +0.081 dB、バイトは−0.22%。anchorとoffsetの数はほぼ同じ。
+  - counterと同じく、anchorの潜在が多く（+19,490 B、+7.7%）、featが少ない（−31,324 B、−2.0%）。2シーンとも同じ向きだが、まだ2本である。
+  - 3本目（bonsai、9.6 GB）が19:12:58に始まった（[wn401vd0](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wn401vd0)）。
 
 ## 結論
 
