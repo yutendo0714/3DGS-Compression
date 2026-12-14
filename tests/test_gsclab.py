@@ -5021,3 +5021,69 @@ def test_transfer_pool_readings_follow_the_note_s_rules(tmp_path):
     out = tp.readings(write({**values, "S4S": 3.65}))                  # rho 0.5: H73 holds, near the boundary
     assert out["H73"] and out["near"] and not out["more_scenes"]
     assert "段階C" in tp.block(write({**values, "S4S": 3.65}), [])
+
+
+def test_fcgs_geo_extra_is_e069s_block_and_reads_only_decoded_groups():
+    """E074's geo block (gsclab.fcgs_geo.GeoExtra): with groups "none" and no geometry it is E069's geo block (the same
+    parameters for a seed and the same outputs, every form); with cc3 / cc8 a group's prediction does not move when
+    that group's or a later group's symbols change, and does move with an earlier group's; the geometry features
+    enter only when asked; the input widths."""
+    import torch
+
+    from gsclab import fcgs_dict as fd
+    from gsclab import fcgs_geo as fg
+
+    n, sizes = 9, {"width": 32, "entries": 8, "heads": 4}
+    torch.manual_seed(0)
+    r = {"ctx": torch.randn(n, 123), "hyper": torch.randn(n, 16), "x": torch.randn(n, 8), "g": torch.randn(n, 24)}
+    for form in ("mlp", "dict", "dict_frozen"):
+        ours, theirs = fg.GeoExtra(form, seed=34, **sizes), fd.Extra("geo", form, seed=34, **sizes)
+        a, b = ours.state_dict(), theirs.state_dict()
+        assert list(a) == list(b) and all(torch.equal(a[k], b[k]) for k in a)
+        assert all(torch.equal(t, u) for t, u in zip(ours(r), theirs(r)))
+    for groups in ("cc3", "cc8"):
+        for use_g in (False, True):
+            extra = fg.GeoExtra("mlp", groups, use_g, seed=1, **sizes)
+            for j, cols in enumerate(fg.GROUPS[groups]):
+                later = [c for grp in fg.GROUPS[groups][j:] for c in grp]
+                changed = dict(r, x=r["x"].clone())
+                changed["x"][:, later] += 10.0
+                assert all(torch.allclose(t[:, cols], u[:, cols]) for t, u in zip(extra(r), extra(changed))), (groups, j)
+            changed = dict(r, x=r["x"].clone())
+            changed["x"][:, fg.GROUPS[groups][0]] += 10.0
+            second = fg.GROUPS[groups][1]
+            assert not torch.allclose(extra(r)[0][:, second], extra(changed)[0][:, second])
+            assert torch.equal(extra(r)[0], extra(dict(r, g=r["g"] + 1.0))[0]) != use_g
+    width = lambda gr, ug: fg.GeoExtra("mlp", gr, ug, **sizes).inp.in_features          # noqa: E731
+    assert width("none", False) == 123 + 16 + 1 and width("cc3", True) == 123 + 16 + 8 + 3 + 24
+    assert width("cc8", False) == 123 + 16 + 8 + 8 and width("none", True) == 123 + 16 + 1 + 24
+
+
+def test_fcgs_geo_positions_and_features_are_the_decoders():
+    """E074's positions: the 16-bit grid coordinates and the devoxelised positions in prepare's row order (Morton
+    sort, then the permutation of torch seed 1 from a private generator, which is the global generator's); the 24
+    features are finite and standardised, the same again (the decoder's computation, any thread count), and two
+    Gaussians in one grid cell break nothing."""
+    import numpy as np
+    import torch
+
+    from gsclab import fcgs_geo as fg
+    from gsclab.fcgs_bridge import fcgs
+
+    fcgs()
+    from model.gpcc_utils import devoxelize, sorted_voxels, voxelize
+
+    torch.manual_seed(0)
+    xyz = torch.randn(500, 3) * torch.tensor([3.0, 1.0, 0.2])
+    xyz[1] = xyz[0]
+    grid, pos, lo, hi = fg.voxels(xyz)
+    ref, rlo, rhi = voxelize(means=xyz.numpy().astype(np.float32))
+    ref = sorted_voxels(voxelized_means=ref)
+    torch.manual_seed(1)
+    order = torch.randperm(500).numpy()
+    assert grid.dtype == np.int64 and np.array_equal(grid, ref[order].astype(np.int64))
+    assert grid.min() >= 0 and grid.max() <= 2 ** 16 - 1
+    assert np.array_equal(pos, devoxelize(voxelized_means=ref, means_min=rlo, means_max=rhi)[order])
+    g = fg.geometry(grid, pos, lo, hi, threads=1)
+    assert g.shape == (500, 24) and torch.isfinite(g).all() and g.mean(0).abs().max() < 1e-4
+    assert torch.equal(g, fg.geometry(grid.copy(), pos.copy(), lo, hi, threads=2))

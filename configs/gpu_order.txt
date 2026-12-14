@@ -81,6 +81,7 @@ e069
 e069k
 e069p
 e069t
+e074
 e051a
 e051b
 e042
@@ -129,3 +130,6 @@ e044
 # C70 held, H70 failed) makes it the next experiment of the shared-knowledge line; its 24 DL3DV jobs are short
 # (E055's DL3DV codec runs took 65-100 min), so E043 part b and E072 start about a day later. E071, the final
 # evaluation, stays ahead for the 12-11 reason.
+# 2026-12-14 10:15: e074 (E074 phase 1: FCGS's geo stream with channel groups and the decoded positions' geometry,
+# the external review's H-A, context-only first) right after e069t: the FCGS line is the theme's main line (the
+# review's allocation: half for E069 and the new contexts); E069's own queues stay ahead of it.

@@ -1,0 +1,21 @@
+# E074 (docs/experiments/E074_fcgs_geo_context.md): the values the note fixes before any run. arm, lam, seed (and
+# mode/checkpoint for the decode check) come from the queue's overrides. As E069 (configs/fcgs/e069.yaml) except that
+# only geo is trained, `threads` (the loader's neighbour search) and the dev curve's spacing.
+arm: G0
+lam: 0.0004
+seed: 0
+steps: 80000          # E069's budget (its budget check chose 80,000 for every arm)
+batch: 16384          # Gaussians per step (one geo row each)
+lr: 1.0e-4            # E069's Adam rate; cosine to 1/100
+clip: 1.0
+buffer_parts: 12
+keep: 0.125           # share of a part's rows kept in the buffer
+refresh_every: 50     # steps between new parts
+log_every: 100
+dev_every: 10000
+dev_scenes: 5         # dev scenes for the training curve (first part of each)
+final_eval: true      # every dev scene, every part, at the end (never a test scene)
+width: 256
+entries: 128
+heads: 8
+threads: 4            # the neighbour search's workers (the loader thread and the evaluation)
