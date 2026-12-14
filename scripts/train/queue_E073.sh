@@ -49,14 +49,16 @@ SCENES=(074b65972001df859504b51561de914b800856c49debd41ded904ed1b2e196bd   # E04
         2624272e8c77dbf4a7250c5969082f0825efdd03dabac581fd582c2306e1820d)
 gb_for_anchors() { awk -v n="$1" 'BEGIN { print (n <= 150000 ? 7.8 : (n <= 300000 ? 9.6 : 11.0)) }'; }
 anchors() { .venv/bin/python -c "import sys; from gsclab.dl3dv import anchors; print(anchors(sys.argv[1]))" "$1"; }
-ledger_check() {  # run dir
+ledger_check() {  # run dir: the trial's (unlogged) run; writes ledger.json as gsclab.launch does (the probe reads it)
     .venv/bin/python - "$1" <<'PY'
+import json
 import sys
 from pathlib import Path
 from gsclab.bitstream import components, ledger_for_run
 run = Path(sys.argv[1])
 parts = ledger_for_run(run, int_codec=False)
 assert sum(components(parts).values()) == len((run / "scene.bin").read_bytes())
+(run / "ledger.json").write_text(json.dumps(parts, indent=2))
 print(f"ledger OK: {run.name} {parts['total']} B (render MLP {parts['render_mlp']} B)")
 PY
 }

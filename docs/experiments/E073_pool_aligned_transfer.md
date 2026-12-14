@@ -105,6 +105,16 @@
   - テストは、新しい2つ（`test_transfer_pool_settings_draw_the_pools`、`test_transfer_pool_readings_follow_the_note_s_rules`）と、E070の2つが通った。
   - キュー（tmux `e073`）を09:20:34に始めた。gpuroomは09:20:35に、試運転の5 GBを認めた（E069の2本とE071で14.5 GB）。
   - GPUの順番の記録の時刻を、09:40と書き誤っていたので、09:19に直した。
+- 2026-12-14 09:30、試運転は09:21:05に始まり、probeの段で止まった（09:28:25）。直して、キューを09:29:23に入れ直した。
+  - 段A（1/4、600回）とSBF（1/4、600回）は通った。
+    - GPUのピーク：段Aは0.41 GiB、SBFは0.56 GiB。
+    - 台帳の合計 = `len(scene.bin)` = 1,818,312 B。`decode_check`はOK（すべて半ステップ以内、maskは一致）。
+  - probeは、移す元（試運転のSBF）の`ledger.json`がなくて止まった。
+    - 原因：試運転のrunは`gsclab.launch`を通さずに回すので、`ledger.json`が書かれない。本番のrunは`gsclab.launch`を通るので、書かれる。
+    - その手前まで（復号した量の取り出し、モデルの読み込み、描画応答）は、DL3DVのSBFのrunで通った。
+  - 直したこと：試運転の台帳の確認で、`gsclab.launch`と同じ形の`ledger.json`を書くようにした（キューの`ledger_check`）。
+    - 止まったキューが終わっているのを確かめてから直した。読み方・設定・本番のjobは変えていない。
+  - 入れ直したキューでは、段AとSBFは結果があるので飛ばす。台帳の確認、`decode_check`、probeをやり直す。
 
 ## 結論
 
