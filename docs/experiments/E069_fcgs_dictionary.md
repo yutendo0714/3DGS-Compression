@@ -543,7 +543,7 @@
     - λ16e-4のseed 0では、ビットの少なさの順がFDr、FD、FMになった（差は0.06%以内）。seed 1では、FM、FD、FDrの順だった。3つの形の順は、λとseedで入れ替わる。
   - e069pは、λ16e-4のF0（学ばない。devの基準）を12:49:24に始めた。
   - FD・FDrの12本がそろったので、記述のprobe（e069u）は、GPUの取り分が空きしだい回る。
-- 2026-12-14 12:59、λ16e-4のF0（学ばない。devの基準）が12:57:30に終わった（[ihhnh19k](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ihhnh19k)、8分。W&Bの記録は揃っている）。
+- 2026-12-14 12:58、λ16e-4のF0（学ばない。devの基準）が12:57:30に終わった（[ihhnh19k](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ihhnh19k)、8分。W&Bの記録は揃っている）。
   - devの20シーンの理想のビットは、合わせて2,453,783,580（Gaussian 1個あたり65.44ビット。fea 552,004,268、feq 336,202,130、geo 1,565,577,183）。geoが主な記号の63.8%を占める。
   - e069pは、FR・λ1e-4・seed 1をe069kに任せて（ログ「e069k trains it, left to it」。二重には始めていない）、12:57:31に一覧を終えた。学ぶrunは、e069kのFR・λ1e-4・seed 1だけが残る。
   - 以下は記述である（devだけ。判定には使わない）。F0に対する節約（λ16e-4）：
