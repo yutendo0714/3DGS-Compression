@@ -137,7 +137,7 @@ e044
 # 2026-12-14 10:36: e069u (E069's descriptive probe of its dictionary blocks: per-query entries, usage, knockouts,
 # the table swap; the external review's problem 5) right after e074: one 4 GB job of about an hour, idle until
 # E069's twelve FD / FDr runs at 80,000 steps are finished.
-# 2026-12-14 12:45: e073 moved ahead of e071. E073's second stage has waited since 10:05: e074 (4 GB) and e071
+# 2026-12-14 12:44: e073 moved ahead of e071. E073's second stage has waited since 10:05: e074 (4 GB) and e071
 # (8.5 GB) are ahead and E069's runs hold 8 GB, so its 6-11 GB jobs would wait through E069's test phase. E073 is
 # short (24 DL3DV jobs, about 28 GPU hours) and decides E072 and E043 part b (held if H73 fails); E071's 12-11
 # reason (a final evaluation before the experiments that change a pretraining) does not cover E073, which
