@@ -86,6 +86,7 @@ e074b
 e074c
 e074d
 e075
+e074e
 e069u
 e051a
 e051b
@@ -155,3 +156,5 @@ e044
 # 2026-12-14 16:33: e075 (E075: a descriptive probe of the room for per-scene adjustments on top of F0 and
 # E069's FM, dev scenes, one 4 GB run of about an hour) right after e074d: it informs the next line's design
 # (H-B / shared plus specific), and it is short.
+# 2026-12-14 16:35: e074e (E074 phase 1's per-channel description, gsclab.probes.fcgs_geo_channels, then phase 1's
+# results block; idle until the six arms are done, then one 4 GB run of about two hours) right after e075.
