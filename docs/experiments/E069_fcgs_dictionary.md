@@ -521,6 +521,17 @@
     - 表を乱数の表に替えたときのビットの差（FDだけ）。
   - E069のモジュールは変えていない。probeの中で成分の計算を写したので、その計算がE069の成分と同じ出力になることをテストで確かめた。
   - キュー（[`scripts/analysis/queue_E069u.sh`](../../scripts/analysis/queue_E069u.sh)、tmux `e069u`、GPU 4 GB）は、12本の80,000回が揃うまで待ってから、1回だけ回す。表は、このノートの結果の後ろに、別の印の間で書く（[`gsclab.analysis.fcgs_dict_usage`](../../src/gsclab/analysis/fcgs_dict_usage.py)）。
+- 2026-12-14 12:41、FDr・λ1e-4・seed 1・80,000回が12:39:39に終わった（[k560tby9](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/k560tby9)、学習28,428秒＝7.9時間）。これで、λ1e-4のseed 1の4つ目の成分の3つの形（FD・FM・FDr）がそろった。
+  - devの20シーンの理想のビットは、合わせて4,460,866,823（Gaussian 1個あたり118.96ビット。fea 425,439,772、feq 1,973,413,720、geo 2,062,013,332）。
+  - W&Bの記録は最後まで揃っている（状態finished、履歴817行、metrics.jsonlは816行）。
+  - 以下は記述である（devだけ。判定には使わない）。
+    - FDrのseedの差：seed 1は、seed 0より0.007%多い（シーンごとの平均−0.043%、標準偏差0.146、seed 1が少ないシーンは6/20）。
+    - FD vs FDr（seed 1）：+0.041%（シーンごとの平均+0.041%、標準偏差0.025、FDが少ないシーンは20/20）。
+    - FM vs FDr（seed 1）：+0.163%（シーンごとの平均+0.176%、標準偏差0.060、FMが少ないシーンは20/20）。
+    - λ1e-4のseed 1では、ビットの少なさの順がFM、FD、FDrになった（差は0.04〜0.16%）。
+    - F0に対する節約は6.309%（20/20）。streamごとにはfea +15.423%、feq +8.477%、geo +1.906%で、geoの節約がいちばん小さい。
+  - e069kは、FR・λ1e-4・seed 1・80,000回を12:40:13に始めた（[9ytvhm5e](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9ytvhm5e)）。これが80,000回の最後の学ぶrunで、その後にλ16e-4のF0（学ばない。devの基準）を測る。
+  - e069pは、FD・λ16e-4・seed 0・80,000回（[ofhzb2gu](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ofhzb2gu)）を続けている。
 
 ## 結論
 
