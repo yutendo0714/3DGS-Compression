@@ -5210,3 +5210,92 @@ def test_fcgs_geo_channels_lists_subjects_and_the_table_reads_groups(tmp_path, m
     lines = gc.channel_table({"G0": g0, "G1": g1})
     assert lines[0].startswith("| 対象 | 不透明度（G0の22.2%） | スケール（G0の33.3%） | 回転（G0の44.4%） |")
     assert lines[2] == "| G1 | +0.00% | +0.00% | +20.00% |"
+
+
+def test_fcgs_geo_heldout_arms_and_a_decoder_s_group_output(monkeypatch):
+    """E074 phase 2's arms: VM / VD / VR take V*'s channel groups and geometry with the MLP, learnt dictionary and
+    frozen table; G0 stays; V* must be a context arm; phase 1's arms are untouched. A decoder's one-group output
+    (group_output) is GeoExtra.forward's columns of that group, every form and grouping."""
+    import pytest
+    import torch
+
+    from gsclab import fcgs_geo as fg
+    from gsclab import fcgs_geo_heldout as fh
+    from gsclab import fcgs_geo_train as ft
+
+    monkeypatch.setattr(ft, "ARMS", dict(ft.ARMS))
+    phase1 = dict(ft.ARMS)
+    assert fh.arms("G3") == {"G0": ("mlp", "none", False), "VM": ("mlp", "cc3", True), "VD": ("dict", "cc3", True),
+                             "VR": ("dict_frozen", "cc3", True)}
+    with pytest.raises(ValueError):
+        fh.arms("G0")
+    fh.register({"v_star": "G1e"})
+    assert ft.ARMS["VD"] == ("dict", "cc8", False) and all(ft.ARMS[a] == v for a, v in phase1.items())
+    torch.manual_seed(0)
+    r = {"ctx": torch.randn(7, 123), "hyper": torch.randn(7, 16), "x": torch.randn(7, 8), "g": torch.randn(7, 24)}
+    for form in ("mlp", "dict", "dict_frozen"):
+        for groups in ("none", "cc3", "cc8"):
+            extra = fg.GeoExtra(form, groups, groups != "none", width=32, entries=8, heads=4, seed=3)
+            full = extra(r)
+            for j, cols in enumerate(fg.GROUPS[groups]):
+                one = fh.group_output(extra, r, j)
+                assert all(torch.equal(f[:, cols], o) for f, o in zip(full, one)), (form, groups, j)
+
+
+def test_fcgs_geo_heldout_analysis_applies_the_note_s_rule(tmp_path, monkeypatch):
+    """E074 phase 2's block: main symbols = FM's fea and feq + the arm's geo; E069's savings and 1-4; H74-C (VM vs
+    G0) and H74-D (VD vs VM and VD vs VR) only once all 24 runs and FM's 6 are in; the three branches; the speed
+    rule; a scene whose Gaussians differ from FM's is reported; phase 1's runs stand for G0 and VM at 4e-4, seed 0."""
+    from gsclab.analysis import fcgs_geo_heldout as gh
+
+    monkeypatch.setattr(gh, "PHASE2", tmp_path)
+    monkeypatch.setattr(gh, "EXPLORE", tmp_path / "explore")
+    scenes = [f"{i:064x}" for i in range(100)]
+
+    def write(arm, lam, seed, geo_factor, gaussians=1000):
+        out = tmp_path / "heldout" / f"lmb{lam}" / f"{arm}_seed{seed}"
+        out.mkdir(parents=True, exist_ok=True)
+        per = {}
+        for i, s in enumerate(scenes):
+            wobble = 1 + 0.002 * ((i * 7) % 5 - 2)
+            geo = {"ideal": 1000.0 * geo_factor * wobble, "coded": 1001.0 * geo_factor * wobble, "rows": gaussians}
+            per[s] = {"geo": geo, "gaussians": gaussians}
+            if arm == "FM":
+                per[s].update(fea={"ideal": 1500.0, "coded": 1502.0}, feq={"ideal": 500.0, "coded": 501.0})
+        (out / "results.json").write_text(json.dumps({"fcgs_geo": {"heldout": per}}))
+
+    def arms(factors):
+        for lam in gh.LAMBDAS:
+            for seed in gh.SEEDS:
+                for arm, f in factors.items():
+                    write(arm, lam, seed, f)
+
+    arms({"FM": 1.0, "G0": 1.0, "VM": 0.98, "VD": 0.97, "VR": 0.985})
+    runs, mismatches = gh.heldout_runs(tmp_path / "heldout")
+    assert not mismatches and set(runs[("VM", "0.0004", 1)][scenes[0]]) == {"fea", "feq", "geo", "gaussians"}
+    h = gh.hypotheses(runs)
+    vm = h[("VM", "G0")]
+    assert h["complete"] and vm["rule"]["met"] and abs(vm["rule"]["mean"] - 100 * 20 / 3000) < 0.01
+    assert h[("VD", "VM")]["rule"]["small"] and not h["H74-D"] and h["H74-C"]
+    assert "VMの問い合わせの上で" in gh.next_step(h)
+    arms({"VD": 0.95})
+    h = gh.hypotheses(gh.heldout_runs(tmp_path / "heldout")[0])
+    assert h["H74-C"] and h["H74-D"] and "項目の役割" in gh.next_step(h)
+    arms({"VM": 1.0})
+    h = gh.hypotheses(gh.heldout_runs(tmp_path / "heldout")[0])
+    assert not h["H74-C"] and "元の問い合わせの上で" in gh.next_step(h)
+    write("VR", "0.0016", 1, 0.985, gaussians=999)
+    assert gh.heldout_runs(tmp_path / "heldout")[1] == [f"VR lmb0.0016 seed1 {s[:12]}" for s in scenes]
+    (tmp_path / "heldout" / "lmb0.0016" / "VR_seed1" / "results.json").unlink()
+    h = gh.hypotheses(gh.heldout_runs(tmp_path / "heldout")[0])
+    assert not h["complete"] and not h["H74-C"] and not h["H74-D"] and gh.next_step(h) == "runが揃ってから読む。"
+    sp = {"arm": "VM", "reference_arm": "G0", "repeats": 3, "ratio": 1.5, "all_equal": True,
+          "subjects": {"VM": {"seconds": 3.0, "geometry_seconds": 1.0, "dev": {"a": {}}},
+                       "G0": {"seconds": 2.0, "geometry_seconds": 0.0, "dev": {"a": {}}}}}
+    assert "実用の範囲" in gh.speed_line({"H74-C": True}, sp)
+    assert "2倍を超える" in gh.speed_line({"H74-C": True}, dict(sp, ratio=3.0))
+    assert "実用" not in gh.speed_line({"H74-C": False}, sp)
+    assert gh.training_dir("VM", "0.0004", 0, "G3") == tmp_path / "explore" / "G3_seed0"
+    assert gh.training_dir("G0", "0.0004", 1, "G3") == tmp_path / "lmb0.0004" / "G0_seed1"
+    text = gh.block(tmp_path)
+    assert "VM vs G0" in text and "（runが揃っていない）" in text and "G0 vs FM" in text
