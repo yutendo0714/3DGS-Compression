@@ -511,6 +511,16 @@
     - F0に対する節約は6.462%（20/20）。
   - e069kは、FDr・λ1e-4・seed 1・80,000回を04:35:08に始めた（[k560tby9](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/k560tby9)）。
   - e069pは、FD・λ16e-4・seed 0・80,000回（[ofhzb2gu](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ofhzb2gu)）を続けている。
+- 2026-12-14 10:37、記述のprobeを1つ足した（判定に使わない。H69-D・H69-Eの基準と、testの段は変えない）。
+  - 理由：外部レビュー（12-14）の問題5。学習の記録の`entries_*`（平均の分布の項目の実質の数）からは、1つの問い合わせが少ない項目を読むのか多くを読むのかも、項目が効いているのかも分からない。
+  - 中身（[`gsclab.probes.fcgs_dict_usage`](../../src/gsclab/probes/fcgs_dict_usage.py)）：80,000回のFDとFDrの12本を測る。devの最初の5シーンの最初の部分から、行の5%を取る（λごとに同じ行）。streamごとに次を測る。
+    - 4つ目の成分の取り分（成分を外したときのビットの増え方）。
+    - 問い合わせ1つが読む項目の実質の数（問い合わせごとのentropyのexp）と、平均の分布の項目の実質の数。
+    - 項目の使われ方（1%以上の問い合わせで最上位になる項目の数、上位8項目の取り分）。
+    - よく使われる8項目を消したときと、乱数で選んだ8項目を消したときのビットの差。
+    - 表を乱数の表に替えたときのビットの差（FDだけ）。
+  - E069のモジュールは変えていない。probeの中で成分の計算を写したので、その計算がE069の成分と同じ出力になることをテストで確かめた。
+  - キュー（[`scripts/analysis/queue_E069u.sh`](../../scripts/analysis/queue_E069u.sh)、tmux `e069u`、GPU 4 GB）は、12本の80,000回が揃うまで待ってから、1回だけ回す。表は、このノートの結果の後ろに、別の印の間で書く（[`gsclab.analysis.fcgs_dict_usage`](../../src/gsclab/analysis/fcgs_dict_usage.py)）。
 
 ## 結論
 

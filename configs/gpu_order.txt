@@ -82,6 +82,7 @@ e069k
 e069p
 e069t
 e074
+e069u
 e051a
 e051b
 e042
@@ -133,3 +134,6 @@ e044
 # 2026-12-14 10:15: e074 (E074 phase 1: FCGS's geo stream with channel groups and the decoded positions' geometry,
 # the external review's H-A, context-only first) right after e069t: the FCGS line is the theme's main line (the
 # review's allocation: half for E069 and the new contexts); E069's own queues stay ahead of it.
+# 2026-12-14 10:36: e069u (E069's descriptive probe of its dictionary blocks: per-query entries, usage, knockouts,
+# the table swap; the external review's problem 5) right after e074: one 4 GB job of about an hour, idle until
+# E069's twelve FD / FDr runs at 80,000 steps are finished.

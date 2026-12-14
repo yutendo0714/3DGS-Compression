@@ -5137,3 +5137,56 @@ def test_dl3dv_gs_heldout_draws_outside_every_used_scene():
     assert picked == dh.draw(candidates) and len({p["scene_id"] for p in picked}) == dh.COUNT
     ids = {p["scene_id"] for p in picked}
     assert ids <= {c[0] for c in candidates} and not ids & used and not ids & test
+
+
+def test_fcgs_dict_usage_reads_the_block_as_e069_does():
+    """The descriptive probe of E069's dictionary blocks: its forward of the block (with no option) gives the block's
+    own outputs for each form and stream; with every entry kept it is unchanged; a knocked-out entry gets no weight
+    and the rest of each query's weights still sum to 1; a swapped table changes the outputs."""
+    import torch
+
+    from gsclab import fcgs_dict as fd
+    from gsclab.probes import fcgs_dict_usage as du
+
+    torch.manual_seed(0)
+    sizes = {"width": 32, "entries": 8, "heads": 4}
+    for stream in ("fea", "feq", "geo"):
+        ctx_dim, hyper_dim, channels = fd.SIZES[stream]
+        r = {"ctx": torch.randn(5, ctx_dim), "hyper": torch.randn(5, hyper_dim), "x": torch.randn(5, channels)}
+        for form in ("dict", "dict_frozen"):
+            extra = fd.Extra(stream, form, seed=3, **sizes).eval()
+            with torch.no_grad():
+                weights = []
+                ours = du.extra_with(extra, r, weights=weights)
+                assert all(torch.equal(t, u) for t, u in zip(ours, extra(r))), (stream, form)
+                assert len(weights) == len(extra.groups) and weights[0].shape == (4, 5, 8)
+                keep = torch.ones(8, dtype=torch.bool)
+                assert all(torch.equal(t, u) for t, u in zip(du.extra_with(extra, r, keep=keep), ours))
+                keep[[1, 5]] = False
+                weights = []
+                du.extra_with(extra, r, keep=keep, weights=weights)
+                assert all(float(a[..., [1, 5]].abs().max()) == 0.0 for a in weights)
+                assert all(torch.allclose(a.sum(-1), torch.ones(4, 5)) for a in weights)
+                other = du.extra_with(extra, r, table=torch.randn(8, 32))
+                assert not torch.allclose(other[0], ours[0])
+
+
+def test_fcgs_dict_usage_block_keeps_e069_s_results(tmp_path):
+    """The usage description goes between its own markers after E069's results block, which it leaves as it was;
+    writing it twice gives one block; FDr rows have no table swap."""
+    from gsclab.analysis import fcgs_dict_usage as du
+
+    note = tmp_path / "E069.md"
+    note.write_text("# E069\n\n<!-- results:start -->\nthe results\n<!-- results:end -->\n")
+    stream = {"extra_share_pct": 3.2, "per_query_entries": 11.5, "mean_dist_entries": 70.0, "entries_top_1pct": 30,
+              "top8_share": 0.4, "knock_top_pct": 0.8, "knock_random_pct": 0.05}
+    rs = [{"lam": 0.0004, "arm": arm, "seed": 0, "streams": {s: dict(stream, **({"table_swap_pct": 2.0} if arm == "FD"
+                                                                                else {})) for s in du.STREAMS}}
+          for arm in ("FD", "FDr")]
+    for _ in range(2):
+        du.replace(note, du.block(rs))
+    text = note.read_text()
+    assert text.count(du.START) == 1 and "<!-- results:start -->\nthe results\n<!-- results:end -->" in text
+    assert text.index("<!-- results:end -->") < text.index(du.START)
+    assert "| 0.0004 | FD | 0 | fea | 3.20% | 11.5 | 70.0 | 30 | 40.0% | +0.800% | +0.050% | +2.000% |" in text
+    assert "| 0.0004 | FDr | 0 | geo | 3.20% | 11.5 | 70.0 | 30 | 40.0% | +0.800% | +0.050% | — |" in text
