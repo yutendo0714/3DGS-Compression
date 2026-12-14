@@ -5299,3 +5299,82 @@ def test_fcgs_geo_heldout_analysis_applies_the_note_s_rule(tmp_path, monkeypatch
     assert gh.training_dir("G0", "0.0004", 1, "G3") == tmp_path / "lmb0.0004" / "G0_seed1"
     text = gh.block(tmp_path)
     assert "VM vs G0" in text and "（runが揃っていない）" in text and "G0 vs FM" in text
+
+
+def test_fcgs_scene_adapt_fits_each_adjustment_from_the_identity():
+    """E075's probe on synthetic geo rows whose symbols sit 2 steps above every component's mean: S starts at the
+    base (identity) and lowers the bits on the fitted rows and on the others; T and both C's exist only with an extra
+    component, with their numbers' counts; the bits are summed chunk by chunk as at once."""
+    import torch
+
+    from gsclab.fcgs_dict import Extra
+    from gsclab.fcgs_entropy import mixture_bits
+    from gsclab.probes import fcgs_scene_adapt as fa
+
+    torch.manual_seed(0)
+
+    def rows(n):
+        return {"ctx": torch.randn(n, 123), "hyper": torch.randn(n, 16),
+                "x": torch.round(torch.randn(n, 8) * 0.5) + 2.0, "q": torch.ones(n, 8)}
+
+    def comps(r):
+        n = r["x"].shape[0]
+        return [(torch.zeros(n, 8), torch.ones(n, 8), torch.zeros(n, 8)),
+                (torch.zeros(n, 8), 2 * torch.ones(n, 8), torch.zeros(n, 8))]
+
+    a, b = rows(3000), rows(3000)
+    ca, cb = comps(a), comps(b)
+    whole = mixture_bits(a["x"], *[[c[i] for c in ca] for i in range(3)], a["q"]).sum().item()
+    assert abs(fa.total_bits(a, ca) - whole) < 1e-3 * whole
+    out = fa.adjust_stream(a, b, ca, cb, None, steps=300)
+    assert set(out) == {"base", "S"} and out["S"]["params"] == 8 * (2 + 2)
+    assert out["S"]["curve"][0] * 3000 > 0.999 * out["base"]["A"]
+    assert out["S"]["A"] < 0.8 * out["base"]["A"] and out["S"]["B"] < 0.8 * out["base"]["B"]
+    extra = fa.frozen_copy(Extra("geo", "mlp", width=16, entries=4, heads=2, seed=1))
+    out = fa.adjust_stream(a, b, ca, cb, extra, steps=5)
+    assert set(out) == {"base", "S", "T", "C0.0001", "C0.001"}
+    assert out["S"]["params"] == 8 * (2 + 3) and out["T"]["params"] == 16
+    assert out["C0.001"]["params"] == sum(p.numel() for p in extra.parameters())
+    assert all(not p.requires_grad for p in extra.parameters())
+
+
+def test_fcgs_scene_adapt_block_reads_the_note_s_cases(tmp_path):
+    """E075's block: savings on A and B, the 8-bit share of the part's stream, net = A - share, the main symbols'
+    net; the reading on FM: S or T net >= 0.5 % in a stream -> small; else C's better rate on B >= 0.5 % -> upper
+    only; else little; nothing before FM's 20 scenes."""
+    from gsclab.analysis import fcgs_scene_adapt as sa
+
+    def report(base, scene, cut):
+        streams = {}
+        for s in sa.STREAMS:
+            st = {"base": {"A": 1000.0, "B": 1000.0, "params": 0}, "part_bits_estimate": 1e6,
+                  "rows": {"A": 10, "B": 10, "part": 1000}}
+            for adj in sa.ADJUSTMENTS[base]:
+                a = cut.get((adj, s), 0.0)
+                st[adj] = {"A": 1000.0 * (1 - a), "B": 1000.0 * (1 - a / 2), "params": 100}
+            streams[s] = st
+        return {"base": base, "scene": scene, "streams": streams}
+
+    def write(cut, n=20):
+        for p in tmp_path.glob("*.json"):
+            p.unlink()
+        for i in range(n):
+            for base in ("F0", "FM"):
+                (tmp_path / f"{base}_{i:012d}.json").write_text(json.dumps(report(base, f"{i:064d}", cut)))
+
+    write({("T", "geo"): 0.006})
+    sm = sa.summary(sa.reports(tmp_path))
+    v = sm[("FM", "T", "geo")]
+    assert abs(v["A"]["mean"] - 0.6) < 1e-9 and abs(v["B"]["mean"] - 0.3) < 1e-9
+    assert abs(v["share"]["mean"] - 0.08) < 1e-9 and abs(v["net"]["mean"] - 0.52) < 1e-9
+    assert abs(sm[("FM", "T", "main")]["net"]["mean"] - (0.6 * 1e4 - 3 * 800) / 3e6 * 100) < 1e-9
+    assert sa.reading(sm) == {"case": "small", "small": [("T", "geo")], "upper": [],
+                              "best_c": {s: "C0.0001" for s in sa.STREAMS}}
+    write({("C0.001", "feq"): 0.012})
+    out = sa.reading(sa.summary(sa.reports(tmp_path)))
+    assert out["case"] == "upper_only" and out["upper"] == ["feq"] and out["best_c"]["feq"] == "C0.001"
+    write({("S", "fea"): 0.004})
+    assert sa.reading(sa.summary(sa.reports(tmp_path)))["case"] == "little"
+    write({("S", "fea"): 0.004}, n=19)
+    assert sa.reading(sa.summary(sa.reports(tmp_path))) == {}
+    assert "FMの20シーンが揃ってから" in sa.block(sa.reports(tmp_path))

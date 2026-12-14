@@ -85,6 +85,7 @@ e074
 e074b
 e074c
 e074d
+e075
 e069u
 e051a
 e051b
@@ -151,3 +152,6 @@ e044
 # 2026-12-14 16:21: e074c and e074d (E074 phase 2's two lanes, scripts/train/lib_E074_phase2.sh; started only if
 # phase 1's rule sends V* to phase 2, after phase 1's queues are done) right after e074b: the same line and
 # the same 4 GB jobs.
+# 2026-12-14 16:33: e075 (E075: a descriptive probe of the room for per-scene adjustments on top of F0 and
+# E069's FM, dev scenes, one 4 GB run of about an hour) right after e074d: it informs the next line's design
+# (H-B / shared plus specific), and it is short.
