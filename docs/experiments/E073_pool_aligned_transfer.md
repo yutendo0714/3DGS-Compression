@@ -101,6 +101,11 @@
 
 ## 経過（判定に使わない）
 
+- 2026-12-14 09:21、事前登録・probe・集計・テスト・キューを、runを回す前にコミットした（a51c757）。
+  - テストは、新しい2つ（`test_transfer_pool_settings_draw_the_pools`、`test_transfer_pool_readings_follow_the_note_s_rules`）と、E070の2つが通った。
+  - キュー（tmux `e073`）を09:20:34に始めた。gpuroomは09:20:35に、試運転の5 GBを認めた（E069の2本とE071で14.5 GB）。
+  - GPUの順番の記録の時刻を、09:40と書き誤っていたので、09:19に直した。
+
 ## 結論
 
 ## 結果

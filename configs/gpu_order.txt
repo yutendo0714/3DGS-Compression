@@ -124,7 +124,7 @@ e044
 # E072's H72). E072 (the scene's own opacity MLP with S128 + FiLM for the covariance and colour MLPs: a direct test
 # of the mechanism E042's description found) needs O0's and SBF's seed 1, and its result is material for reading
 # E044 (whose design and criteria do not change). E071, the final evaluation, stays ahead for the 12-11 reason.
-# 2026-12-14 09:40: e073 (E073: the mask head learnt on twelve DL3DV scenes in the space S128 + FiLM aligns, moved
+# 2026-12-14 09:19: e073 (E073: the mask head learnt on twelve DL3DV scenes in the space S128 + FiLM aligns, moved
 # to E070's targets) right after e071, before e043b and e072. E070's pre-registered branch (read 12-14 09:05: G70 and
 # C70 held, H70 failed) makes it the next experiment of the shared-knowledge line; its 24 DL3DV jobs are short
 # (E055's DL3DV codec runs took 65-100 min), so E043 part b and E072 start about a day later. E071, the final
