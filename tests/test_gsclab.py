@@ -5500,3 +5500,95 @@ def test_fcgs_shape_room_hand_gradient_matches_autograd_with_wide_symbols():
         g.theta.requires_grad_(False)
     fitted, curve = sr.fit(split, cells, w, steps=50)
     assert curve[-1] < curve[0] and int(fitted.fitted.sum()) == 3 * 2              # 3 channels x the 2 bins used
+
+
+def test_fcgs_token_extra_starts_as_e069_s_and_a_fitted_token_lowers_the_bits():
+    """E077's pieces on synthetic geo rows: a TokenExtra of a seed starts with E069's Extra of that seed (and a zero
+    token's shift is the projection's bias only); FixedToken gives E069's extra interface; quantise sends 8 bits a
+    number of the token's own scale (plus the scale's 16 bits); fitting the token alone (the networks frozen) lowers
+    the rows' bits."""
+    import torch
+
+    from gsclab.fcgs_dict import Extra
+    from gsclab.fcgs_token import FixedToken, TokenExtra, fit_token, quantise, token_bits
+
+    plain = Extra("geo", "mlp", width=16, entries=4, heads=2, seed=3)
+    tok = TokenExtra("geo", "mlp", width=16, entries=4, heads=2, seed=3, token_dim=5)
+    for name, prm in plain.state_dict().items():
+        assert torch.equal(prm, tok.state_dict()[name])
+    assert set(tok.state_dict()) - set(plain.state_dict()) == {"token_in.weight", "token_in.bias"}
+    torch.manual_seed(0)
+    n = 512
+    r = {"ctx": torch.randn(n, 123), "hyper": torch.randn(n, 16), "x": torch.round(torch.randn(n, 8) * 2.0) + 3.0,
+         "q": torch.ones(n, 8)}
+    with torch.no_grad():
+        assert torch.all(tok.token_in.bias == 0)
+        a = tok(dict(r, token=torch.zeros(n, 5)))                       # a zero token: E069's Extra exactly
+        assert all(torch.allclose(x, y) for x, y in zip(a, plain(r)))
+        tok.token_in.weight.zero_()
+        b = FixedToken(tok, torch.ones(5))(r)
+        assert all(torch.allclose(x, y) for x, y in zip(a, b))        # a zero projection: the token changes nothing
+    ints, values = quantise(torch.tensor([-0.09, -0.04, 0.0, 0.003, 0.04, 0.06]))
+    assert ints.tolist()[0] == 0 and ints.tolist()[2] == 127 and max(ints.tolist()) <= 254
+    assert torch.allclose(values, torch.tensor([-0.09, -0.04, 0.0, 0.003, 0.04, 0.06]), atol=0.09 / 254 + 1e-4)
+    assert token_bits(32) == 32 * 8 + 16
+    tok = TokenExtra("geo", "mlp", width=16, entries=4, heads=2, seed=3, token_dim=5)
+    for prm in tok.parameters():
+        prm.requires_grad_(False)
+
+    class Model:                                     # FCGS's geo components: one wide Gaussian, as a stand-in
+        pass
+
+    import gsclab.fcgs_token as ft
+    real = ft.fcgs_components
+    ft.fcgs_components = lambda model, stream, rr: [(torch.zeros_like(rr["x"]), 10 * torch.ones_like(rr["x"]),
+                                                     torch.zeros_like(rr["x"]))]
+    try:
+        z, curve = fit_token(Model(), "geo", tok, r, steps=60, lr=5e-2)
+    finally:
+        ft.fcgs_components = real
+    assert z.shape == (5,) and curve[-1] < curve[0]
+
+
+def test_fcgs_token_analysis_reads_phase_one(tmp_path):
+    """E077's phase-1 block: B = main ideal + token bits; savings per scene; A (FMt vs FM >= 0.5 % and > 2 SE), B
+    (FMt vs FMpT >= 0.25 %), P (FMpT vs FM, mean over seeds, >= 0.5 % and > 2 SE) choose phase 2: trained, posthoc
+    or none; nothing before the seven runs are in."""
+    import json
+
+    from gsclab.analysis import fcgs_token as at
+
+    def write(path, cut, token=0, key="fcgs_token", field="scenes", n=20, noise=0.0):
+        path.mkdir(parents=True, exist_ok=True)
+        scenes = {}
+        for i in range(n):
+            c = cut * (1 + (noise if i % 2 else -noise))
+            scenes[f"s{i:02d}"] = {s: {"ideal": 1000.0 * (1 - c / 100), "rows": 10, "token_bits": token}
+                                   for s in at.STREAMS}
+        (path / "results.json").write_text(json.dumps({key: {field: scenes}}))
+
+    def setup(fmt, fmpt, extra=None):
+        for arm in at.PLAIN:
+            for seed in (0, 1):
+                write(tmp_path / "e069" / f"{arm}_seed{seed}_80k", 0.0, key="fcgs", field="dev")
+        for arm in at.POSTHOC:
+            for seed in (0, 1):
+                write(tmp_path / "e077" / f"{arm}_seed{seed}", fmpt)
+        if fmt is not None:
+            write(tmp_path / "e077" / "FMt_seed0", fmt, field="dev", **(extra or {}))
+        else:
+            (tmp_path / "e077" / "FMt_seed0" / "results.json").unlink(missing_ok=True)
+        return at.runs(tmp_path / "e077", tmp_path / "e069")
+
+    rs = setup(1.0, 0.6)
+    out = at.reading(rs)
+    assert out["phase2"] == "trained" and abs(out["A"]["mean"] - 1.0) < 1e-9
+    assert abs(out["B"]["mean"] - 100 * (0.994 - 0.99) / 0.994) < 1e-9
+    text = at.block(rs)
+    assert "学ぶToken" in text and "| FMt vs FM（seed 0） |" in text
+    assert at.reading(setup(0.7, 0.6))["phase2"] == "posthoc"                 # B fails (0.1 %), P holds
+    assert at.reading(setup(0.3, 0.2))["phase2"] == "none"
+    assert at.reading(setup(1.0, 0.6, {"noise": 30.0}))["phase2"] == "posthoc"  # A within 2 SE
+    rs = setup(1.0, 0.6, {"token": 1.0})
+    assert abs(at.savings(rs[("FM", 0)], rs[("FMt", 0)])["s00"] - 100 * (3000 - 2970 - 3) / 3000) < 1e-9
+    assert at.reading(setup(None, 0.6)) == {} and "揃ってから" in at.block(setup(None, 0.6))

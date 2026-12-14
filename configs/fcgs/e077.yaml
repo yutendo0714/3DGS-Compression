@@ -1,0 +1,23 @@
+# E077 (docs/experiments/E077_fcgs_part_token.md): E069's training values (configs/fcgs/e069.yaml) and the token's.
+# arm, lam, seed (and mode/checkpoint/scene_set for the evaluations) come from the queue's overrides.
+arm: FMt
+lam: 0.0004
+seed: 0
+steps: 80000          # E069's budget (its 12-08 budget check)
+batch: 16384          # Gaussians per step (rows drawn in proportion over the buffer)
+lr: 1.0e-4            # DCAE's Adam rate; cosine to 1/100
+clip: 1.0             # DCAE's gradient clipping (the networks; not the tokens)
+buffer_parts: 12
+keep: 0.125           # share of a part's rows kept in the buffer
+refresh_every: 50     # steps between new parts
+log_every: 100
+dev_every: 10000
+dev_scenes: 5         # dev scenes for the training curve (first part of each, tokens fitted)
+final_eval: true      # every dev scene, every part, at the end (tokens fitted)
+width: 256
+entries: 128
+heads: 8
+token_dim: 32         # numbers per token (one token per part and stream; 8 bits each when sent)
+token_lr: 1.0e-2      # SparseAdam on the training parts' tokens, constant
+fit_steps: 100        # the encoder's search for a part's token (Adam from zero, gsclab.fcgs_token.fit_token)
+fit_rows: 8192        # rows per stream the search sees

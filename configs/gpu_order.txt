@@ -94,6 +94,7 @@ e051b
 e042
 e070
 e073
+e077
 e071
 e043b
 e072
@@ -163,3 +164,6 @@ e044
 # distribution's shape on F0 and E069's FM, dev scenes; one 4 GB run of about an hour) right after e074e: it informs
 # the design of H-C (E069's likely branch), and it is short. It starts when E075's 4 GB frees, ahead of E073's
 # waiting 6 GB stage (E073 waits about an hour more).
+# 2026-12-14 23:03: e077 (E077: per-part tokens for E069's extra component, phase 1 on dev: a trial, six post-hoc
+# evaluations of E069's checkpoints and one 80,000-step training run, 4 GB each) right after e073: E073 has waited
+# since 18:06 and goes first; E077 starts when room frees (E074 phase 1's queues end around 06:30).
