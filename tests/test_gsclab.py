@@ -5122,3 +5122,18 @@ def test_fcgs_geo_context_applies_the_note_s_rule(tmp_path):
     assert not out["phase2"] and not out["longer_pair"]
     text = gc.block(gc.runs(tmp_path), {"F0": None, "FM": None})
     assert "第2段には進まない" in text and "V* = G3e" in text
+
+
+def test_dl3dv_gs_heldout_draws_outside_every_used_scene():
+    """The FCGS line's held-out set: the pool is FCGS's training list minus E069's 500 (sorted by scene id), the draw
+    of 100 is fixed by its seed, unique, from the pool, and touches neither E069's scenes nor the official test list."""
+    from gsclab import dl3dv_gs, dl3dv_gs_heldout as dh
+
+    candidates = dh.pool()
+    used = {r["scene_id"] for r in json.loads(dh.E069_MANIFEST.read_text())["train"]}
+    test = {scene for _, scene in dl3dv_gs.official("test")}
+    assert len(candidates) == len(dl3dv_gs.official("train")) - len(used) and candidates == sorted(candidates)
+    picked = dh.draw(candidates)
+    assert picked == dh.draw(candidates) and len({p["scene_id"] for p in picked}) == dh.COUNT
+    ids = {p["scene_id"] for p in picked}
+    assert ids <= {c[0] for c in candidates} and not ids & used and not ids & test
