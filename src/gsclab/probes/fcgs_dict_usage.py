@@ -84,9 +84,10 @@ def entropy(a: torch.Tensor) -> torch.Tensor:
 
 
 def chunks(r: dict, size: int = CHUNK):
+    """The rows in pieces of `size`, each moved to the GPU (the rows themselves stay where they are)."""
     n = r["x"].shape[0]
     for i in range(0, n, size):
-        yield {k: v[i: i + size] for k, v in r.items()}
+        yield {k: v[i: i + size].cuda() for k, v in r.items()}
 
 
 @torch.no_grad()
@@ -167,7 +168,8 @@ def main(argv=None) -> int:
         for ply in scenes:
             xyz, fea, _ = parts_of(ply, device="cpu")
             p = prepare(model, xyz[: fb.STEP].cuda(), fea[: fb.STEP].cuda())
-            drawn = rows_of(model, p, KEEP, torch.Generator().manual_seed(0))
+            drawn = rows_of(model, p, KEEP, torch.Generator().manual_seed(0), device="cpu")   # GPU: one chunk at
+            # a time (12-14 13:05: five scenes' rows kept on the GPU with the next part's preparation passed 4 GB)
             for s in STREAMS:
                 rows[s].append(drawn[s])
             del p
