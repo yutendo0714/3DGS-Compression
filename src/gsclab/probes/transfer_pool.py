@@ -133,7 +133,8 @@ def main(argv=None):
             pooled[run] = tr.pooled(tr.representation(run), PER_SOURCE)
         return first_rows(pooled[run], rows)
 
-    for name, target, sources, rows in settings(names, trial):
+    jobs = sorted(settings(names, trial), key=lambda job: str(job[1]))   # by target (stable): each target's
+    for name, target, sources, rows in jobs:                              # representation is computed once
         if args.only and args.only not in str(target):
             continue
         path = report_path(target, folder)
