@@ -27,6 +27,8 @@ DESCRIPTION = {"G0": "E069のFMのgeo", "G1": "CC3", "G1e": "CC8", "G2": "位置
                "G3e": "CC8＋位置の特徴"}
 MIN_TOTAL = 0.5
 CURVE_STEPS = (40000, 80000)
+CHANNEL_REPORTS = OUTPUTS / "E074" / "explore" / "channels"   # gsclab.probes.fcgs_geo_channels (description)
+CHANNEL_GROUPS = {"不透明度": [0], "スケール": [1, 2, 3], "回転": [4, 5, 6, 7]}
 
 
 def dev_geo(path: Path, key: str = "fcgs_geo") -> dict[str, tuple[float, int]] | None:
@@ -147,7 +149,32 @@ def readings_lines(rs: dict) -> list[str]:
     return lines
 
 
-def block(rs: dict, refs: dict) -> str:
+def channel_reports(folder: Path = CHANNEL_REPORTS) -> dict[str, dict]:
+    out = {}
+    for path in sorted(folder.glob("*.json")):
+        r = json.loads(path.read_text())
+        out[r["name"]] = r
+    return out
+
+
+def channel_table(cr: dict) -> list[str]:
+    """Description: per channel group, the share of G0's geo bits and each subject's reduction against G0 (%)."""
+    if "G0" not in cr:
+        return []
+    group = lambda r, cols: sum(sum(v[c] for c in cols) for v in r["dev"].values())       # noqa: E731
+    g0 = {name: group(cr["G0"], cols) for name, cols in CHANNEL_GROUPS.items()}
+    total = sum(g0.values())
+    lines = ["| 対象 | " + " | ".join(f"{name}（G0の{100 * g0[name] / total:.1f}%）" for name in CHANNEL_GROUPS) + " |",
+             "|---|" + "---|" * len(CHANNEL_GROUPS)]
+    for name in ("F0", "E069_FM") + ARMS:
+        if name in cr and name != "G0":
+            lines.append(f"| {name} | " + " | ".join(
+                f"{num(100 * (g0[g] - group(cr[name], cols)) / g0[g], 2, sign=True)}%"
+                for g, cols in CHANNEL_GROUPS.items()) + " |")
+    return lines
+
+
+def block(rs: dict, refs: dict, cr: dict | None = None) -> str:
     lines = ["### 集計（`python -m gsclab.analysis.fcgs_geo_context` が自動生成。devの20シーン、全部分、geoの理想のビット）", ""]
     if not rs:
         return "\n".join(lines + ["runがまだない。", ""]) + "\n"
@@ -155,6 +182,9 @@ def block(rs: dict, refs: dict) -> str:
     ct = curve_table(rs)
     if ct:
         lines += ["", "学習の曲線（devの5シーンの最初の部分、geoのビット、百万）：", ""] + ct
+    chan = channel_table(cr or {})
+    if chan:
+        lines += ["", "記述：チャネルの群ごとの、G0に対する減り（devの20シーン、全部分。gsclab.probes.fcgs_geo_channels）：", ""] + chan
     lines += [""] + readings_lines(rs) + [""]
     return "\n".join(lines) + "\n"
 
@@ -163,7 +193,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.parse_args(argv)
     refs = {"F0": dev_geo(E069 / "F0", "fcgs"), "FM": dev_geo(E069 / "FM_seed0_80k", "fcgs")}
-    replace_block(NOTE, block(runs(), refs))
+    replace_block(NOTE, block(runs(), refs, channel_reports()))
     return 0
 
 

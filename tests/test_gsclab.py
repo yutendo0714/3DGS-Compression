@@ -5190,3 +5190,23 @@ def test_fcgs_dict_usage_block_keeps_e069_s_results(tmp_path):
     assert text.index("<!-- results:end -->") < text.index(du.START)
     assert "| 0.0004 | FD | 0 | fea | 3.20% | 11.5 | 70.0 | 30 | 40.0% | +0.800% | +0.050% | +2.000% |" in text
     assert "| 0.0004 | FDr | 0 | geo | 3.20% | 11.5 | 70.0 | 30 | 40.0% | +0.800% | +0.050% | — |" in text
+
+
+def test_fcgs_geo_channels_lists_subjects_and_the_table_reads_groups(tmp_path, monkeypatch):
+    """E074's per-channel description: the probe measures F0, E069's FM and the finished phase-1 arms (results and
+    checkpoint); the table gives each channel group's share of G0's bits and each subject's reduction against G0."""
+    from gsclab.analysis import fcgs_geo_context as gc
+    from gsclab.probes import fcgs_geo_channels as fc
+
+    monkeypatch.setattr(fc, "RUNS", tmp_path)
+    for arm, done in (("G0", True), ("G1", True), ("G2", False)):
+        (tmp_path / f"{arm}_seed0").mkdir()
+        (tmp_path / f"{arm}_seed0" / "checkpoint.pt").write_text("x")
+        if done:
+            (tmp_path / f"{arm}_seed0" / "results.json").write_text("{}")
+    assert [n for n, _ in fc.subjects()] == ["F0", "E069_FM", "G0", "G1"] and len(fc.CHANNELS) == 8
+    g0 = {"name": "G0", "dev": {"a": [10.0, 5, 5, 5, 5, 5, 5, 5], "b": [10.0, 5, 5, 5, 5, 5, 5, 5]}}
+    g1 = {"name": "G1", "dev": {"a": [10.0, 5, 5, 5, 4, 4, 4, 4], "b": [10.0, 5, 5, 5, 4, 4, 4, 4]}}
+    lines = gc.channel_table({"G0": g0, "G1": g1})
+    assert lines[0].startswith("| 対象 | 不透明度（G0の22.2%） | スケール（G0の33.3%） | 回転（G0の44.4%） |")
+    assert lines[2] == "| G1 | +0.00% | +0.00% | +20.00% |"
