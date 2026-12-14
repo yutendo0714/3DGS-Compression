@@ -211,6 +211,10 @@
   - 1本15〜18分。止まったjobはない。
   - 6本とも、台帳の合計 = `len(scene.bin)` と `decode_check` を通った（結果の欄の「確認」）。
   - 7本目（playroom・λ0.004・seed 1）が10:47:45に始まった。
+- 2026-12-14 16:01、9.5 GB以下の組のAの段（既存のO3のrun 24本：tandtのtrain 3、truck 3、playroom 6、drjohnson 6、roomの6）が12:45:20までに終わった。新規の30,000回の1本目（O3、tandtのtrain・λ0.001・seed 1、5.0 GB）も、13:07:27から15:23:12まで回って終わった（2時間16分）。判定には使わない。
+  - Aの段は1本11〜21分。止まったjobはない。24本とも、台帳の合計 = `len(scene.bin)` と `decode_check` を通った（結果の欄の「確認」）。
+  - 2026-12-13 12:31から12-14 09:02まで、jobは入らなかった。順番が前のキューが、取り分を埋めていた。
+  - いまは、新規の30,000回の2本目（5.0 GB）が空きを待っている。順番が前のE069（4 GB）、E074の2本（4 GBずつ）、E073（6.0 GB）で18 GBが埋まっているので、21.5 GBの取り分に入らない。
 
 ## 結論
 
@@ -219,13 +223,22 @@
 <!-- results:start -->
 ### 集計（`python -m gsclab.analysis.final_geo` が自動生成）
 
-runの数：新規の30,000回 0/78、Aの段 13/120
+runの数：新規の30,000回 1/78、Aの段 24/120
 
 | データセット | シーン | λ | seed | O3（30k）PSNR / B | GD（30k） | O3 ＋ A | GD ＋ A | d（GD ＋ A − O3 ＋ A） | 確認（O3 ＋ A / GD ＋ A） | W&B（O3 ＋ A / GD ＋ A） |
 |---|---|---|---|---|---|---|---|---|---|---|
+| mipnerf360 | room | 0.0006 | 0 | 32.210 / 3,956,703 | — | 32.600 / 4,033,067 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/f4vok9c5) / — |
+| mipnerf360 | room | 0.0006 | 1 | 32.217 / 3,964,255 | — | 32.615 / 4,026,866 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/uy3ngerb) / — |
+| mipnerf360 | room | 0.002 | 0 | 31.858 / 2,006,756 | — | 32.212 / 2,037,587 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/b5gifz9y) / — |
+| mipnerf360 | room | 0.002 | 1 | 31.812 / 2,013,967 | — | 32.232 / 2,038,407 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/dc52ai25) / — |
+| mipnerf360 | room | 0.008 | 0 | 30.885 / 744,081 | — | 31.150 / 750,040 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1ufwuzk0) / — |
+| mipnerf360 | room | 0.008 | 1 | 30.887 / 737,784 | — | 31.193 / 747,840 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/kr5j2djv) / — |
 | tandt | train | 0.001 | 0 | 22.672 / 4,828,540 | — | 23.318 / 4,904,569 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ihhn5kao) / — |
 | tandt | train | 0.004 | 0 | 22.604 / 2,580,306 | — | 23.012 / 2,656,127 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/10lg7w8x) / — |
 | tandt | train | 0.016 | 0 | 22.133 / 1,019,488 | — | 22.514 / 1,036,344 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/brxmv3u0) / — |
+| tandt | truck | 0.001 | 0 | 26.172 / 5,201,195 | — | 26.417 / 5,332,419 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qivtm1wz) / — |
+| tandt | truck | 0.004 | 0 | 25.803 / 2,344,836 | — | 26.065 / 2,389,713 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/v5h8sren) / — |
+| tandt | truck | 0.016 | 0 | 24.916 / 858,235 | — | 25.129 / 865,507 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/k6ql4boo) / — |
 | deep_blending | playroom | 0.001 | 0 | 31.199 / 2,884,974 | — | 31.518 / 2,954,267 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ebkkrwx0) / — |
 | deep_blending | playroom | 0.001 | 1 | 31.212 / 2,886,647 | — | 31.523 / 2,957,534 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/cbwd1nc7) / — |
 | deep_blending | playroom | 0.004 | 0 | 31.075 / 1,326,160 | — | 31.322 / 1,345,928 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ddrf46m1) / — |
@@ -236,6 +249,8 @@ runの数：新規の30,000回 0/78、Aの段 13/120
 | deep_blending | drjohnson | 0.001 | 1 | 29.905 / 3,579,515 | — | 30.183 / 3,663,995 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2thl92gu) / — |
 | deep_blending | drjohnson | 0.004 | 0 | 29.715 / 1,637,920 | — | 29.898 / 1,661,631 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/tt95qe82) / — |
 | deep_blending | drjohnson | 0.004 | 1 | 29.607 / 1,604,561 | — | 29.848 / 1,639,649 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5uthshk4) / — |
+| deep_blending | drjohnson | 0.016 | 0 | 28.948 / 653,721 | — | 29.109 / 658,419 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/h0iv14fu) / — |
+| deep_blending | drjohnson | 0.016 | 1 | 28.931 / 657,472 | — | 29.166 / 663,017 | — | — | OK / — | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/l7jajtr4) / — |
 
 - 判定：120本のAの段が揃ってから。
 <!-- results:end -->
