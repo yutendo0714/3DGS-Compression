@@ -4908,3 +4908,116 @@ def test_transfer_aligned_readings_follow_the_note_s_rules(tmp_path):
     text = ta.block(rs)
     assert "G70（S2Sが小さい：共有のセットで座標がそろう）：成り立つ" in text and "学ぶシーンを増やす形" in text
     assert "R3（記述）：S3のMSの形" in text and ta.summary(rs, "S3S", "ms", form="ms_dict")["rho"] == pytest.approx(0.4)
+
+
+def test_transfer_pool_settings_draw_the_pools(tmp_path, monkeypatch):
+    """E073's probe: S4S draws 40,000 anchors from each of the twelve DL3DV sources (E055's S4); S4Sin / S4Sout split
+    them by whether E035 learnt S128 on the scene; the curve keeps 160,000 rows in all (three fixed draws of 4 and of 8
+    scenes, and all twelve). Targets are E070's six S runs, listed only with their E070 report and every source; the
+    trial puts its one run in every setting's place; a source's first rows are its draw."""
+    import torch
+
+    from gsclab import dl3dv
+    from gsclab.analysis import transfer_pool as analysis
+    from gsclab.probes import transfer_aligned as ta
+    from gsclab.probes import transfer_pool as tp
+
+    monkeypatch.setattr(tp, "OUTPUTS", tmp_path)
+    monkeypatch.setattr(ta, "OUTPUTS", tmp_path)
+
+    def finish(path):
+        path.mkdir(parents=True, exist_ok=True)
+        (path / "results.json").write_text("{}")
+
+    e035 = {s[:16] for s in dl3dv.E035_SCENES}
+    assert tp.SETTINGS == analysis.SETTINGS and tp.INSIDE == analysis.INSIDE
+    assert set(tp.INSIDE) == {s[:16] for s in dl3dv.E035_SCENES[:6]} and not set(tp.OUTSIDE) & e035
+    pools = tp.pools()
+    assert pools["S4S"] == (tp.DL3DV_SCENES, 40000) and len(set(tp.DL3DV_SCENES)) == 12
+    assert pools["S4Sin"] == (tp.INSIDE, 40000) and pools["S4Sout"] == (tp.OUTSIDE, 40000)
+    for name, (scenes, rows) in pools.items():
+        if name.startswith("N"):
+            assert len(set(scenes)) == int(name[1:].rstrip("abc")) and 159990 < rows * len(scenes) <= 160000
+    assert tp.curve() == tp.curve() and len({pools[f"N4{c}"][0] for c in "abc"}) == 3
+    assert len({pools[f"N8{c}"][0] for c in "abc"}) == 3 and pools["N12"][0] == tp.DL3DV_SCENES
+    for target in tp.targets():
+        finish(target)
+    for scene in tp.DL3DV_SCENES:
+        finish(tp.source_run(scene))
+    assert not tp.settings(["S4S"])                                    # no E070 reports yet
+    for target in tp.targets():
+        path = ta.report_path(target)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"run": str(target.relative_to(tmp_path)), "ledger_mask": 3.9, "self": {"ms": 3.4}}))
+    jobs = tp.settings(list(tp.SETTINGS))
+    assert len(jobs) == 6 * len(tp.SETTINGS)
+    s4s = [(t, s, n) for name, t, s, n in jobs if name == "S4S"]
+    assert len(s4s) == 6 and all(len(s) == 12 and n == 40000 for _, s, n in s4s)
+    assert sorted(t.relative_to(tmp_path).as_posix() for t, _, _ in s4s) == sorted(
+        [f"E042/mipnerf360/{s}/shared_film_lmb0.002_s128f_seed0" for s in ta.SCENES]
+        + [f"E070/mipnerf360/{s}/shared_film_lmb0.002_s128f_sg1_seed0" for s in ta.SCENES])
+    report = tp.new_report(s4s[0][0])
+    assert report["self"] == {"ms": 3.4} and report["ledger_mask"] == 3.9 and report["self_from"] == "E070"
+    (tp.source_run(tp.INSIDE[0]) / "results.json").unlink()
+    assert not tp.settings(["S4S", "S4Sin"]) and len(tp.settings(["S4Sout"])) == 6
+    trial = tmp_path / "E073" / "_trial" / "codec"
+    finish(trial)
+    trial_jobs = tp.settings(["S4S", "N4a"], trial)
+    assert len(trial_jobs) == 12 and all(s == [trial] for _, _, s, _ in trial_jobs)
+    rep = {key: torch.arange(10).float()[:, None].repeat(1, 2) for key in ("m", "ms", "me", "mc", "gs", "ps", "fe")}
+    rep["streams"] = {"feat": {"target": torch.arange(10)}}
+    first = tp.first_rows(rep, 3)
+    assert first["ms"][:, 0].tolist() == [0, 1, 2] and first["streams"]["feat"]["target"].tolist() == [0, 1, 2]
+
+
+def test_transfer_pool_readings_follow_the_note_s_rules(tmp_path):
+    """E073's block: rho over the six targets (calibrated MS, ratio of means, SELF and the ledger from E070); H73 =
+    rho(S4S) >= 1/2; when it fails, the 36-scene pool only if delta = rho(N12) - mean rho(N4a-c) >= 0.2, delta exceeds
+    the N4 draws' range and rho(S4S) + delta >= 1/2; nothing is read before every setting has its six targets."""
+    from gsclab.analysis import transfer_pool as tp
+
+    patterns = ["E042/mipnerf360/{}/shared_film_lmb0.002_s128f_seed0", "E070/mipnerf360/{}/shared_film_lmb0.002_s128f_sg1_seed0"]
+    own = {"ms": 3.4, "me": 3.6, "mc": 3.3, "gs": 7.0, "gs_b0": 7.1, "ps": 3.0, "ps_b0": 3.01, "fe": 41.5, "fe_b0": 41.51}
+
+    def write(values, skip=""):
+        for path in tmp_path.glob("*.json"):
+            path.unlink()
+        for scene in ("counter", "kitchen", "bonsai"):
+            for pattern in patterns:
+                run = pattern.format(scene)
+                report = {"run": run, "ledger_mask": 3.9, "self": own, "self_from": "E070"}
+                for setting, v in values.items():
+                    if f"{setting} {run}" == skip:
+                        continue
+                    report[setting] = {"sources": ["E073/dl3dv/074b65972001df85/shared_film_lmb0.002_s128f_seed0"],
+                                       "rows_per_source": 40000, "ms": v + 0.1, "ms_calibrated": v}
+                    if setting == "S4S":
+                        for block in ("residual", "dict", "dict_frozen"):
+                            report[setting].update({f"ms_{block}": v + 0.1, f"ms_{block}_calibrated": v + 0.05})
+                        for head in ("me", "gs", "ps", "fe"):
+                            report[setting].update({head: own[head] + 0.06, head + "_calibrated": own[head] + 0.05})
+                (tmp_path / (run.replace("/", "__") + ".json")).write_text(json.dumps(report))
+        return tp.reports(tmp_path)
+
+    # SELF saves 0.5 of the file (3.9 -> 3.4): rho = (3.9 - v) / 0.5
+    values = {"S4S": 3.75, "S4Sin": 3.7, "S4Sout": 3.8, "N4a": 3.85, "N4b": 3.8, "N4c": 3.8,
+              "N8a": 3.75, "N8b": 3.78, "N8c": 3.76, "N12": 3.7}
+    rs = write(values, skip="N12 E070/mipnerf360/bonsai/shared_film_lmb0.002_s128f_sg1_seed0")
+    assert [r["scene"] for r in rs] == ["counter", "counter", "kitchen", "kitchen", "bonsai", "bonsai"]
+    assert tp.readings(rs) == {} and "すべての設定が揃ってから読む" in tp.block(rs, [])
+    rs = write(values)                     # rho: S4S 0.3; N4 0.1, 0.2, 0.2 (mean 0.167, range 0.1); N12 0.4
+    out = tp.readings(rs)
+    assert out["rho"]["S4S"] == pytest.approx(0.3) and not out["H73"] and not out["near"]
+    assert out["delta"] == pytest.approx(0.4 - 0.5 / 3) and out["spread4"] == pytest.approx(0.1) and out["more_scenes"]
+    text = tp.block(rs, [])
+    assert "H73（学ぶシーンを増やすと、そろった空間で別のシーンへ移る）：成り立たない" in text and "36シーン" in text
+    assert "R3（記述）：S4SのMSの形" in text and tp.summary(rs, "S4S", "ms", form="ms_dict")["rho"] == pytest.approx(0.2)
+    assert tp.summary(rs, "S4S", "gs")["rho"] == pytest.approx(0.5)      # (7.1 - 7.05) / (7.1 - 7.0)
+    out = tp.readings(write({**values, "N12": 3.75}))                  # delta 0.133 < 0.2: the line closes
+    assert not out["H73"] and not out["more_scenes"]
+    assert "この形で閉じる" in tp.block(write({**values, "N12": 3.75}), [])
+    out = tp.readings(write({**values, "N4a": 3.9, "N4b": 3.75}))      # N4 0, 0.3, 0.2: range 0.3 > delta 0.233
+    assert not out["more_scenes"]
+    out = tp.readings(write({**values, "S4S": 3.65}))                  # rho 0.5: H73 holds, near the boundary
+    assert out["H73"] and out["near"] and not out["more_scenes"]
+    assert "段階C" in tp.block(write({**values, "S4S": 3.65}), [])
