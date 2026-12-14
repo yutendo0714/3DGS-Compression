@@ -575,6 +575,12 @@
   - 学ぶ段の時間：FRは4.6時間。4つ目の成分を持つ系は7.6〜8.7時間だった。
   - 予算の確かめは、12-08に書いたとおり（80,000回）。集計の欄は、testのrunがまだないので変わらない（`fcgs_dictionary --tag _80k`）。
   - testの段（`queue_E069t.sh 80k`、tmux `e069t`）を始める：復号の確かめ12本（8 GB）と、testのrun 27本（4 GB）。
+- 2026-12-14 21:00、復号の確かめ12本（3λ × 4つの系、seed 0、80,000回のcheckpoint。devの3シーン）が18:06:13〜20:58:47に終わった。どれも一致した（記号・文脈・色がすべて同じ。all_equal）。1本12〜16分、合わせて2.9時間。W&Bの記録は12本とも揃っている（finished、all_equal＝1）。
+  - λ4e-4：FD [1jhqh4n6](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1jhqh4n6)、FM [wxmbh4n6](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wxmbh4n6)、FDr [rbk9sd40](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rbk9sd40)、FR [x1zvcto9](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/x1zvcto9)。
+  - λ1e-4：FD [mg6msubm](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mg6msubm)、FM [4aigkzea](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4aigkzea)、FDr [9uhtztqx](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9uhtztqx)、FR [ihqfk3vg](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ihqfk3vg)。
+  - λ16e-4：FD [qd7zuk48](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qd7zuk48)、FM [q691grci](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/q691grci)、FDr [b7fyr34o](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/b7fyr34o)、FR [k0hp254p](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/k0hp254p)。
+  - 3シーンの実バイト（fea＋feq＋geo）は、λ1e-4・4e-4・16e-4の順に、FR 48,953,133・36,119,127・24,879,233。FRに対して、FDは−3.86%・−3.72%・−2.92%、FMは−3.90%・−3.76%・−2.89%、FDrは−3.80%・−3.73%・−2.92%（記述。判定には使わない）。
+  - testのrun 27本は、20:59:18にλ4e-4のF0から始まった（4 GB）。
 
 ## 結論
 
