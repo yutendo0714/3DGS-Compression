@@ -177,6 +177,19 @@
   - counter・kitchenで見えた「anchorの潜在が多く、featが少ない」向きは、bonsaiにはない（anchorの潜在+0.03%、feat −0.69%）。
   - 3本をまとめると（段のseed 1 − seed 0）：PSNRは+0.029、+0.081、−0.053 dB（平均+0.019 dB）、バイトは−0.27%、−0.22%、−0.05%。段のseedを変えても、SBFのcodecの結果はほとんど変わらない。
   - 手順3の1本目（O0、counter、E055の段のseed 1から、λ0.002・codecのseed 0、7.8 GB）が22:36:10に始まった（[rc74a6qh](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rc74a6qh)）。
+- 2026-12-14 01:11、手順3の1本目（O0、counter）が01:09:47に終わった（学習2.5時間。W&Bの記録は揃っている）。
+  - 台帳の合計 = `len(scene.bin)` = 3,433,951 B。`decode_check`はOK（すべて半ステップ以内、maskは一致）。
+  - 記述（判定に使わない）：
+
+    | codecのrun（λ0.002、codecのseed 0） | PSNR | SSIM | LPIPS | バイト | anchor（maskの前 → 後） | 生きているoffset |
+    |---|---|---|---|---|---|---|
+    | 段のseed 1（E055の段から、この実験） | 29.551 | 0.9066 | 0.2085 | 3,433,951 | 296,626 → 141,817 | 321,667（10.8%） |
+    | 段のseed 0（E023） | 29.459 | 0.9023 | 0.2180 | 3,199,910 | 302,688 → 135,745 | 272,353（9.0%） |
+
+  - +0.092 dB、バイトは+7.31%。offsetの数は+18%（成分ではoffset +100,146 B、feat +89,450 B）。
+  - O0では、段のseedでレートの点が大きく動いた。ただし、サイズをそろえた差（d = ΔPSNR − k·ln(バイトの比)、kは段のseed 0の曲線のλ0.002での傾き。[`two_seeds`](../../src/gsclab/analysis/two_seeds.py)と同じ）は+0.031 dBで、同じ曲線の近くにいる。
+  - SBFの3本のd（同じ式、kはE042のSBFの曲線から）：counter +0.031、kitchen +0.083、bonsai −0.052 dB。counterでは、O0とSBFのdが同じ（+0.031 dB）。
+  - 2本目（O0、kitchen、9.0 GB）が01:10:18に始まった（[0rtpdyma](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0rtpdyma)）。
 
 ## 結論
 
