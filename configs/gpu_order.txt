@@ -87,6 +87,7 @@ e074c
 e074d
 e075
 e074e
+e076
 e069u
 e051a
 e051b
@@ -158,3 +159,7 @@ e044
 # (H-B / shared plus specific), and it is short.
 # 2026-12-14 16:35: e074e (E074 phase 1's per-channel description, gsclab.probes.fcgs_geo_channels, then phase 1's
 # results block; idle until the six arms are done, then one 4 GB run of about two hours) right after e075.
+# 2026-12-14 21:31: e076 (E076: a descriptive probe of the room for a shared correction of the predicted
+# distribution's shape on F0 and E069's FM, dev scenes; one 4 GB run of about an hour) right after e074e: it informs
+# the design of H-C (E069's likely branch), and it is short. It starts when E075's 4 GB frees, ahead of E073's
+# waiting 6 GB stage (E073 waits about an hour more).

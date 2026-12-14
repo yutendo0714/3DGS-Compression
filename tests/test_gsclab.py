@@ -5378,3 +5378,125 @@ def test_fcgs_scene_adapt_block_reads_the_note_s_cases(tmp_path):
     write({("S", "fea"): 0.004}, n=19)
     assert sa.reading(sa.summary(sa.reports(tmp_path))) == {}
     assert "FMの20シーンが揃ってから" in sa.block(sa.reports(tmp_path))
+
+
+def test_fcgs_shape_room_correction_starts_at_the_base_and_recovers_a_laplace_shape():
+    """E076's probe on synthetic symbols drawn from a discretised Laplace (std 3) but predicted by a Gaussian of the
+    same std: the identity correction gives the base bits exactly; R0 fitted on one set saves most of the ideal gain
+    (about 0.099 bits a symbol) on another set; the cells and their counts per family; FCGS's float32 bits agree."""
+    import math
+
+    import torch
+
+    from gsclab.fcgs_entropy import mixture_bits
+    from gsclab.probes import fcgs_shape_room as sr
+
+    torch.manual_seed(0)
+
+    def data(n, c=4, sigma=3.0):
+        x = torch.round(torch.distributions.Laplace(0.0, sigma / math.sqrt(2)).sample((n, c)))
+        q = torch.ones(n, c)
+        comps = [(torch.zeros(n, c), sigma * torch.ones(n, c), torch.zeros(n, c))] * 2
+        ends = sr.symbol_ends(comps, x, q, rows=1000)
+        ends["components"] = 2
+        fcgs = mixture_bits(x, *[[cc[i] for cc in comps] for i in range(3)], q).double().sum().item()
+        return ends, fcgs
+
+    a, fcgs_a = data(8000)
+    b, _ = data(8000)
+    base_a = sr.base_bits(a["u_lo"], a["u_hi"]).sum().item()
+    base_b = sr.base_bits(b["u_lo"], b["u_hi"]).sum().item()
+    assert abs(fcgs_a - base_a) < 1e-3 * base_a
+    assert set(a["bin"].unique().tolist()) == {4}                      # std 3 over q 1: the bin (2, 4], index 4
+    for family, n_cells in (("R0", 4), ("R1", 4 * sr.BINS), ("R2", 4 * sr.BINS * 2)):
+        chunks, n, _ = sr.chunks_of([a], family, "cpu")
+        assert n == n_cells
+        assert abs(sr.corrected_bits(sr.Correction(n, "cpu"), chunks) - base_a) < 1e-9 * base_a
+    chunks, n, wide = sr.chunks_of([a], "R1", "cpu", split_wide=True)
+    g, curve = sr.fit(chunks, n, wide, steps=200)
+    assert int(g.fitted.sum()) == 4 and curve[-1] < curve[0]
+    gain = (base_b - sr.scene_bits(g, b, "R1", "cpu")) / b["u_lo"].numel()
+    assert 0.07 < gain < 0.11 and sr.deviation(g) > 0.05
+    unfitted = sr.Correction(n, "cpu")
+    assert torch.allclose(torch.softmax(g.theta[~g.fitted], -1), torch.softmax(unfitted.theta[~g.fitted], -1))
+
+
+def test_fcgs_shape_room_block_reads_the_note_s_cases(tmp_path):
+    """E076's block: held-out savings per family and stream, the main symbols' saving with each stream scaled to its
+    part; the reading on FM with the larger of R1 and R2: >= 0.5 % and > 2 SE -> room; >= 0.1 % -> small (also
+    >= 0.5 % within 2 SE); else none; nothing before FM's 20 scenes."""
+    import json
+
+    from gsclab.analysis import fcgs_shape_room as sr
+
+    def report(base, cut, noise=0.0, scenes=20):
+        out = {"base": base, "scenes": {}, "fits": {}}
+        for i in range(scenes):
+            streams = {}
+            for s in sr.STREAMS:
+                c = cut * (1 + (noise if i % 2 else -noise))
+                streams[s] = {"rows": 100, "channels": 8, "part_rows": 1000, "fcgs_bits": 1000.0, "base_bits": 1000.0,
+                              "spread_share": [0.125] * 8, "heaviest_share": [0.5, 0.5],
+                              "held_out": {"R0": 1000.0, "R1": 1000.0 * (1 - c / 100), "R2": 1000.0 * (1 - c / 200)},
+                              "in_sample": {"R0": 1000.0, "R1": 1000.0 * (1 - c / 100), "R2": 1000.0}}
+            out["scenes"][f"s{i:02d}"] = {"gaussians": 1000, "fold": int(i >= scenes // 2), "streams": streams}
+        for s in sr.STREAMS:
+            for f in sr.FAMILIES:
+                for k in (0, 1):
+                    out["fits"][f"{s}/{f}/fold{k}"] = {"deviation_bits": 0.01}
+        return out
+
+    def run(fm, f0=None):
+        for b in sr.BASES:
+            (tmp_path / f"{b}.json").unlink(missing_ok=True)
+        (tmp_path / "FM.json").write_text(json.dumps(fm))
+        if f0 is not None:
+            (tmp_path / "F0.json").write_text(json.dumps(f0))
+        rs = sr.reports(tmp_path)
+        return sr.reading(sr.summary(rs)), sr.block(rs)
+
+    out, text = run(report("FM", 0.8), report("F0", 0.3))
+    assert out["case"] == "room" and out["family"] == "R1" and abs(out["mean"] - 0.8) < 1e-9
+    assert "| FM | R1 |" in text and "| F0 | R2 |" in text and "20/20" in text and "余地がある" in text
+    assert run(report("FM", 0.3))[0]["case"] == "small"
+    assert run(report("FM", 0.6, noise=8.0))[0]["case"] == "small"          # >= 0.5 % but within 2 SE
+    assert run(report("FM", 0.05))[0]["case"] == "none"
+    assert run(report("FM", 0.8, scenes=12))[0] == {}
+    assert "probeの報告がまだない" in sr.block({})
+
+
+def test_fcgs_shape_room_hand_gradient_matches_autograd_with_wide_symbols():
+    """E076's fit: the hand gradient (scatter sums; near-certain symbols summed per cell to first order) equals
+    autograd's gradient of the exact bits, at the identity and after some steps; the wide symbols are kept out of
+    the chunks but counted for the cells' minimum."""
+    import torch
+
+    from gsclab.probes import fcgs_shape_room as sr
+
+    torch.manual_seed(1)
+    n, c = 10000, 3
+    lo = torch.rand(n, c, dtype=torch.float64) * 0.9
+    hi = lo + torch.rand(n, c, dtype=torch.float64) * 0.1
+    wide = torch.rand(n, c) < 0.3                                   # near-certain symbols: span every interval
+    lo[wide] = torch.rand(int(wide.sum()), dtype=torch.float64) * 1e-5
+    hi[wide] = 1 - torch.rand(int(wide.sum()), dtype=torch.float64) * 1e-5
+    d = {"u_lo": lo, "u_hi": hi, "bin": torch.randint(0, 2, (n, c), dtype=torch.uint8),
+         "heaviest": torch.zeros(n, c, dtype=torch.uint8), "components": 2}
+    every, cells, _ = sr.chunks_of([d], "R1", "cpu")
+    split, _, w = sr.chunks_of([d], "R1", "cpu", split_wide=True)
+    assert sum(ch[0].numel() for ch in split) + int(w["count"].sum()) == n * c == sum(ch[0].numel() for ch in every)
+    assert int(w["count"].sum()) == int(wide.sum())
+    g = sr.Correction(cells, "cpu")
+    for shift in (0.0, 0.3):
+        with torch.no_grad():
+            g.theta += shift * torch.randn_like(g.theta)
+        g.theta.requires_grad_(True)
+        g.theta.grad = None
+        loss = sum(-torch.log(torch.clamp(g.mass(ch), min=sr.FLOOR)).sum() for ch in every)
+        loss.backward()
+        hand, bits = sr.gradient(g, split, w)
+        assert torch.allclose(hand, g.theta.grad, rtol=1e-4, atol=1e-6 * float(g.theta.grad.abs().max()))
+        assert abs(bits - sr.corrected_bits(g, every)) < 1e-4 * bits
+        g.theta.requires_grad_(False)
+    fitted, curve = sr.fit(split, cells, w, steps=50)
+    assert curve[-1] < curve[0] and int(fitted.fitted.sum()) == 3 * 2              # 3 channels x the 2 bins used
