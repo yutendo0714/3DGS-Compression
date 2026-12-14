@@ -5087,3 +5087,38 @@ def test_fcgs_geo_positions_and_features_are_the_decoders():
     g = fg.geometry(grid, pos, lo, hi, threads=1)
     assert g.shape == (500, 24) and torch.isfinite(g).all() and g.mean(0).abs().max() < 1e-4
     assert torch.equal(g, fg.geometry(grid.copy(), pos.copy(), lo, hi, threads=2))
+
+
+def test_fcgs_geo_context_applies_the_note_s_rule(tmp_path):
+    """E074 phase 1: reductions against G0 on the dev scenes (total and scene-wise mean, SE over scenes); V* is the
+    context arm with the largest total reduction; phase 2 when it is >= 0.5 % and its scene-wise mean > 2 SE; else a
+    4x longer pair when the curve's gap grew from 40,000 to 80,000 steps; else stop; nothing before the six arms."""
+    from gsclab.analysis import fcgs_geo_context as gc
+
+    scenes = [f"s{i}" for i in range(20)]
+
+    def write(arm, factor, jitter=0.0, curve=(1.0, 1.0)):
+        out = tmp_path / f"{arm}_seed0"
+        out.mkdir(exist_ok=True)
+        dev = {s: {"geo": {"ideal": 1000.0 * (1 + i / 10) * (factor + (jitter if i % 2 else -jitter)), "rows": 10},
+                   "gaussians": 10} for i, s in enumerate(scenes)}
+        (out / "results.json").write_text(json.dumps({"fcgs_geo": {"dev": dev}}))
+        (out / "metrics.jsonl").write_text("\n".join(json.dumps({"iteration": st, "test_dev_geo_bits": 1e6 * c})
+                                                     for st, c in zip((40000, 80000), curve)) + "\n")
+
+    for arm in ("G0", "G1", "G1e", "G2", "G3"):
+        write(arm, 1.0)
+    assert gc.readings(gc.runs(tmp_path)) == {}
+    write("G1", 0.990)                                         # 1 % fewer in every scene
+    write("G3e", 0.995, jitter=0.03, curve=(0.999, 0.990))     # 0.42 % fewer in total, scene-wise noisy
+    out = gc.readings(gc.runs(tmp_path))
+    assert out["best"] == "G1" and out["phase2"] and out["reductions"]["G1"]["total"] > 0.99
+    write("G1", 1.0)
+    out = gc.readings(gc.runs(tmp_path))
+    assert out["best"] == "G3e" and not out["phase2"] and out["reductions"]["G3e"]["mean"] < 2 * out["reductions"]["G3e"]["se"]
+    assert out["longer_pair"] and out["gaps"][80000] > out["gaps"][40000]
+    write("G3e", 0.995, jitter=0.03, curve=(0.990, 0.995))
+    out = gc.readings(gc.runs(tmp_path))
+    assert not out["phase2"] and not out["longer_pair"]
+    text = gc.block(gc.runs(tmp_path), {"F0": None, "FM": None})
+    assert "第2段には進まない" in text and "V* = G3e" in text
