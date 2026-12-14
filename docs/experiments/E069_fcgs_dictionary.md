@@ -530,7 +530,7 @@
     - FM vs FDr（seed 1）：+0.163%（シーンごとの平均+0.176%、標準偏差0.060、FMが少ないシーンは20/20）。
     - λ1e-4のseed 1では、ビットの少なさの順がFM、FD、FDrになった（差は0.04〜0.16%）。
     - F0に対する節約は6.309%（20/20）。streamごとにはfea +15.423%、feq +8.477%、geo +1.906%で、geoの節約がいちばん小さい。
-  - e069kは、FR・λ1e-4・seed 1・80,000回を12:40:13に始めた（[9ytvhm5e](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9ytvhm5e)）。これが80,000回の最後の学ぶrunで、その後にλ16e-4のF0（学ばない。devの基準）を測る。
+  - e069kは、FR・λ1e-4・seed 1・80,000回を12:40:13に始めた（[9ytvhm5e](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9ytvhm5e)）。これで、80,000回の学ぶrunは、走っている2本（これと、e069pのFD・λ16e-4・seed 0）だけになった。λ16e-4のF0（学ばない。devの基準）は、e069pがFDの後に測る。
   - e069pは、FD・λ16e-4・seed 0・80,000回（[ofhzb2gu](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ofhzb2gu)）を続けている。
 
 ## 結論
