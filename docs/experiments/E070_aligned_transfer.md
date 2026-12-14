@@ -190,6 +190,29 @@
   - O0では、段のseedでレートの点が大きく動いた。ただし、サイズをそろえた差（d = ΔPSNR − k·ln(バイトの比)、kは段のseed 0の曲線のλ0.002での傾き。[`two_seeds`](../../src/gsclab/analysis/two_seeds.py)と同じ）は+0.031 dBで、同じ曲線の近くにいる。
   - SBFの3本のd（同じ式、kはE042のSBFの曲線から）：counter +0.031、kitchen +0.083、bonsai −0.052 dB。counterでは、O0とSBFのdが同じ（+0.031 dB）。
   - 2本目（O0、kitchen、9.0 GB）が01:10:18に始まった（[0rtpdyma](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0rtpdyma)）。
+- 2026-12-14 04:15、手順3の2本目（O0、kitchen）が04:12:14に終わった（学習2.9時間。W&Bの記録は揃っている）。
+  - 台帳の合計 = `len(scene.bin)` = 3,556,118 B。`decode_check`はOK（すべて半ステップ以内、maskは一致）。
+  - 記述（判定に使わない）：
+
+    | codecのrun（λ0.002、codecのseed 0） | PSNR | SSIM | LPIPS | バイト | anchor（maskの前 → 後） | 生きているoffset |
+    |---|---|---|---|---|---|---|
+    | 段のseed 1（E055の段から、この実験） | 31.287 | 0.9215 | 0.1395 | 3,556,118 | 338,097 → 185,537 | 468,329（13.9%） |
+    | 段のseed 0（E023） | 31.166 | 0.9172 | 0.1493 | 3,033,881 | 347,723 → 164,626 | 286,376（8.2%） |
+
+  - +0.121 dB、バイトは+17.21%、生きているoffsetは+63.5%。サイズをそろえた差dは−0.073 dB（k = 1.223）。
+  - 段のseedの効き方を、2つの系で並べる（段のseed 1 − seed 0。λ0.002・codecのseed 0。O3はE055のS2のrun）：
+
+    | シーン | 段のanchor：U / S | O0：PSNR、バイト、offset | O3：PSNR、バイト、offset | SBF：PSNR、バイト |
+    |---|---|---|---|---|
+    | counter | −2.0% / −0.5% | +0.092 dB、+7.3%、+18% | +0.116 dB、+8.7%、+18% | +0.029 dB、−0.27% |
+    | kitchen | −2.8% / +0.4% | +0.121 dB、+17.2%、+64% | +0.084 dB、+16.9%、+62% | +0.081 dB、−0.22% |
+    | bonsai | −11.5% / +0.7% | （回っている） | +0.284 dB、+15.1%、+61% | −0.053 dB、−0.05% |
+
+    - 公式の描画MLP（U）では、段のseedを変えると、codecの点が大きく動く（バイト+7〜+17%、生きているoffset +18〜+64%）。動き方は、O0とO3でほぼ同じ。
+    - 共有のセット＋FiLM（S）では、段のanchorの数も、codecのバイトも、ほとんど動かない（anchor ±1%以内、バイト0.3%以内）。
+    - 2つの段（`outputs/scaffold15k`とE055の段）は、設定・モジュール（`scaffold.train`）・COSAのコミットが同じで、違うのは`train.seed`だけである（config.yamlで確かめた）。
+    - これはG70（probeで読む「座標がそろうか」）の判定ではない。表現の点の動きの記述である。
+  - 3本目（O0、bonsai、9.6 GB）が04:12:45に始まった（[tzdpx923](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/tzdpx923)）。
 
 ## 結論
 
