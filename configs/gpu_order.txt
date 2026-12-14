@@ -82,6 +82,7 @@ e069k
 e069p
 e069t
 e074
+e074b
 e069u
 e051a
 e051b
@@ -142,3 +143,6 @@ e044
 # short (24 DL3DV jobs, about 28 GPU hours) and decides E072 and E043 part b (held if H73 fails); E071's 12-11
 # reason (a final evaluation before the experiments that change a pretraining) does not cover E073, which
 # changes none. E071 (about 300 h) waits between its jobs when E073 asks.
+# 2026-12-14 13:42: e074b (E074 phase 1's second queue: G3e and G3, the two longest arms, beside e074, which goes
+# G1, G1e, G2 and skips arms already done) right after e074: the main line's six arms in about a day instead of
+# a day and a half.
