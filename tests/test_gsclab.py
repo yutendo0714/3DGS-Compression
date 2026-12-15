@@ -5728,3 +5728,58 @@ def test_fcgs_scaling_analysis_pairs_seeds_and_applies_the_readings(tmp_path):
     assert fs.reading("W128", fs.increase(rs, "W128")) == "弱い"
     text = fs.block(rs)
     assert "| W128 |" in text and "| FM（E069） | 0 |" in text
+
+
+def test_fcgs_joint_passes_give_the_gradients_of_one_autograd_graph(monkeypatch):
+    import torch
+
+    from gsclab import dl3dv_imgs as di
+    from gsclab import fcgs_bridge as fb
+    from gsclab import fcgs_joint as fj
+    from gsclab import fcgs_render as fr
+    from gsclab.fcgs_dict import Extra
+
+    if not torch.cuda.is_available() or not di.E069_MANIFEST.exists():
+        pytest.skip("needs the GPU and the E069 scenes")
+    subset, scene = next((s, c) for s, c in di.e069_scenes() if c.startswith("23a1c8101358"))
+    if not di.complete(subset, scene):
+        pytest.skip("the scene's images are not fetched")
+    monkeypatch.setattr(fj, "CHUNK", 700)                          # several chunks per part in passes A and D
+    fm = fb.fcgs()                                                  # FCGS's network with small grids (same levels)
+    model = fm.FCGS(Q=1, resolutions_list=[30, 40, 50], resolutions_list_3D=[7, 8, 9], norm_radius=3).cuda()
+    model.load_state_dict(torch.load(fb.FCGS_ROOT / "checkpoints" / "checkpoint_0.0004.pkl", map_location="cuda",
+                                     weights_only=True), strict=True)
+    ply = di.DATA / "3DGS" / subset / scene / "point_cloud" / "iteration_30000" / "point_cloud.ply"
+    xyz, fea = fb.read_gaussians(ply)
+    parts = [fj.fixed_part(model, xyz[:2000], fea[:2000]), fj.fixed_part(model, xyz[2000:3000], fea[2000:3000])]
+    extras = {"fea": Extra("fea", "mlp", 32, 16, 2, seed=0).cuda(), "feq": Extra("feq", "mlp", 32, 16, 2, seed=1).cuda()}
+    for e in extras.values():                                       # give the extra component some weight
+        torch.nn.init.normal_(e.heads_out["logit"][-1].weight, std=0.05)
+        torch.nn.init.constant_(e.heads_out["logit"][-1].bias, 0.0)
+    params = fj.trainable(model, extras)
+    v = fr.views(di.scene_dir(subset, scene), "train")[3]
+    view = fr.View(v.name, v.path, v.R, v.T, v.fovx, v.fovy, 98, 54)
+    target = torch.rand(3, 54, 98, device="cuda", generator=torch.Generator(device="cuda").manual_seed(5))
+    gen = torch.Generator().manual_seed(9)
+    p = parts[0]
+    rows_fea = fj.sample_rows(p["x56"].shape[0], 300, gen, "cuda")
+    rows_feq = fj.sample_rows(p["n"] - p["x56"].shape[0], 200, gen, "cuda")
+    args = (model, extras, parts, [view], [target], 0.05, 0.2, 0, rows_fea, rows_feq, 11)
+
+    for prm in params:
+        prm.grad = None
+    out = fj.step_loss_and_gradients(*args)
+    got = [prm.grad.clone() if prm.grad is not None else torch.zeros_like(prm) for prm in params]
+    for prm in params:
+        prm.grad = None
+    loss = fj.reference_loss(*args)
+    loss.backward()
+    want = [prm.grad.clone() if prm.grad is not None else torch.zeros_like(prm) for prm in params]
+    assert abs(out["loss"] - loss.item()) <= 1e-5 * abs(loss.item())
+    total = sum(float(w.norm()) ** 2 for w in want) ** 0.5
+    assert total > 0
+    for g, w in zip(got, want):
+        assert float((g - w).norm()) <= 2e-3 * float(w.norm()) + 1e-6 * total
+    names = {id(prm): n for n, prm in model.named_parameters()}
+    moved = {names[id(prm)].split(".")[0] for prm, w in zip(params, want) if id(prm) in names and float(w.norm()) > 0}
+    assert set(fj.TRANSFORM + fj.FEA_MODEL) <= moved                # every trained module gets a gradient
