@@ -106,6 +106,25 @@
   - E069のFM・seed 0に対する節約（Tokenのビットを引いた正味、devの20シーン）：+0.759 ± 0.041%（20/20）。
   - streamごとには、fea +1.195%、feq +1.050%、geo +0.472%（どれも20/20）。
   - E075のT（FMの上の余地、+0.844%）の約9割を、送るTokenで取っている。手の確かめ（100回・8,192行で、300回・32,768行の約9割）と合う。
+- 2026-12-15 07:34、学ばずに足すTokenの測りが、さらに4本終わった（記述である。読み方は、FDrpT・seed 1とFMt・seed 0がそろってから、集計のモジュールが当てる）。
+  - FDpT・seed 0：[btud1olu](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/btud1olu)、06:06:28に終わった（約33分）。
+  - FDrpT・seed 0：[4ivnu8r8](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4ivnu8r8)、06:31:40（約25分）。
+  - FMpT・seed 1：[oqcdekvw](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/oqcdekvw)、06:54:53（約23分）。
+  - FDpT・seed 1：[zzlob8f5](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zzlob8f5)、07:18:26（約23分）。
+  - 同じ形・同じseedのTokenなし（E069のrun）に対する、Tokenのビットを引いた正味の節約（devの20シーン。どれも20/20）：
+
+    | 比べ | seed 0 | seed 1 | fea / feq / geo（seed 0） | fea / feq / geo（seed 1） |
+    |---|---|---|---|---|
+    | FMpT vs FM | +0.759 ± 0.041% | +0.764 ± 0.043% | +1.195 / +1.050 / +0.472% | +1.307 / +1.132 / +0.387% |
+    | FDpT vs FD | +0.735 ± 0.041% | +0.807 ± 0.049% | +1.398 / +1.058 / +0.374% | +1.312 / +1.173 / +0.443% |
+    | FDrpT vs FDr | +0.750 ± 0.041% | — | +1.420 / +1.075 / +0.382% | — |
+
+  - Tokenは、3つの形のどれにも、ほぼ同じだけ効いている（0.74〜0.81%）。
+  - 辞書の形の比べ（記述）：
+    - FDpT vs FMpTは、seed 0で−0.092 ± 0.007%（0/20）、seed 1で−0.122 ± 0.010%（0/20）である。Tokenなし（E069のFD vs FM）は−0.068%と−0.166%だった。Tokenを足しても、学んだ辞書はMLPより少し多いままである。
+    - FDpT vs FDrpT（seed 0）は−0.041 ± 0.005%（0/20）。Tokenなしでは−0.027%だった。
+  - 読み方Pの量（FMpT vs FM、seed 0と1の平均）は、+0.761 ± 0.041%（20/20）になった。PはFMtを使わないので、集計でもこの値になる。0.5%以上で、2 SEより大きい。
+  - 残りは、FDrpT・seed 1（07:18:56に始まった）と、FMt・seed 0の学び（80,000回、約8時間）である。
 
 ## 結論
 

@@ -581,6 +581,12 @@
   - λ16e-4：FD [qd7zuk48](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qd7zuk48)、FM [q691grci](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/q691grci)、FDr [b7fyr34o](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/b7fyr34o)、FR [k0hp254p](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/k0hp254p)。
   - 3シーンの実バイト（fea＋feq＋geo）は、λ1e-4・4e-4・16e-4の順に、FR 48,953,133・36,119,127・24,879,233。FRに対して、FDは−3.86%・−3.72%・−2.92%、FMは−3.90%・−3.76%・−2.89%、FDrは−3.80%・−3.73%・−2.92%（記述。判定には使わない）。
   - testのrun 27本は、20:59:18にλ4e-4のF0から始まった（4 GB）。
+- 2026-12-15 07:34、testの段の進み（判定は、27本がそろってから集計のモジュールが当てる）：λ4e-4の4本が終わった。
+  - F0：[f7xuceid](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/f7xuceid)、20:59:18〜23:52:45（2.9時間）。
+  - FD・seed 0：[mkznpftm](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mkznpftm)、〜02:07:15（2.2時間）。
+  - FM・seed 0：[2yi4r2s0](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2yi4r2s0)、〜04:27:49（2.3時間）。
+  - FDr・seed 0：[776r03r9](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/776r03r9)、〜07:12:24（2.7時間）。
+  - 5本目のFR・seed 0は、07:12:24に始まった。1本2.2〜2.9時間なので、残りの23本は、1本ずつで約2.4日（12-17の夕方ごろ）の見込みである。
 
 ## 結論
 
