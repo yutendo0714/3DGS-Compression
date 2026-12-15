@@ -10,11 +10,16 @@
 #                 of the 100 held-out scenes (outputs/E074/phase2/heldout/lmb<l>/<arm>_seed<s>);
 #   decode time   VM against G0, lambda 4e-4, seed 0, the first parts of dev's first 3 scenes, 3 rounds
 #                 (outputs/E074/phase2/decode_time).
-# One job at a time per lane beside the other queues (gsclab.gpuroom, 4 GB, checked twice 30 s apart; capped with
-# GSCLAB_GPU_FRACTION); a job that stops without results is tried once more.
+# One job at a time per lane beside the other queues (gsclab.gpuroom, 4 GB, VD and VR training 5 GB; checked twice
+# 30 s apart; capped with GSCLAB_GPU_FRACTION); a job that stops without results is tried once more.
 JOBS=scripts/train/E032.jobs.jsonl
 CONFIG=${ROOT}/configs/fcgs/e074.yaml
 NEED=4
+# VD and VR training (2026-12-15): the dictionary's attention runs once per channel group, eight times on V* = G3e's
+# query. The first trial ran out of its 4 GB in VD's first step; a step's peak, measured at 4,096, 8,192 and 12,288
+# rows, grows linearly with the batch: about 4.2 GiB at 16,384 rows (VM: 3.4 GiB, as phase 1's G3e). Every other
+# job (G0 and VM training, the evaluations) keeps phase 1's 4 GB.
+DICT_NEED=5
 CARD_GB=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits -i 0 | awk '{print $1 / 1024}')
 LAMBDAS=(0.0004 0.0001 0.0016)
 room() { .venv/bin/python -m gsclab.gpuroom --jobs "${JOBS}" --need "$1" > /dev/null; }
@@ -44,22 +49,22 @@ trained_dir() {  # arm lam seed -> the training run's output, relative to ROOT
 }
 
 RAN=0
-job() {  # name, tag, needed file ('' for none), overrides... -> 0 done, 1 failed twice, 2 not now
-    local name=$1 tag=$2 needs=$3
+job() {  # name, tag, needed file ('' for none), overrides... -> 0 done, 1 failed twice, 2 not now (GB: JOB_NEED or NEED)
+    local name=$1 tag=$2 needs=$3 need=${JOB_NEED:-${NEED}}
     shift 3
     local out="outputs/E074/${name}"
     [[ -f "${out}/results.json" ]] && return 0
     [[ -n ${needs} && ! -f ${needs} ]] && return 2
     held "${out}" && return 2
     for attempt in 1 2; do
-        reserve "${NEED}"
+        reserve "${need}"
         if held "${out}" || [[ -f "${out}/results.json" ]]; then
             release
             break
         fi
-        echo "[$(date -u +%FT%T)] E074 ${name} starts (reserved ${NEED} GB, attempt ${attempt}, queue e074${LANE})"
+        echo "[$(date -u +%FT%T)] E074 ${name} starts (reserved ${need} GB, attempt ${attempt}, queue e074${LANE})"
         RAN=1
-        GSCLAB_GPU_FRACTION=$(fraction "${NEED}") OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 \
+        GSCLAB_GPU_FRACTION=$(fraction "${need}") OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 \
             PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True .venv/bin/python -m gsclab.launch --exp E074 \
             --name "${name}" --module gsclab.fcgs_geo_heldout --config "${CONFIG}" --output "${out}" --no-ledger \
             --tags "fcgs,geo-context,phase2,${tag}" -- "v_star=${VSTAR}" "$@" < /dev/null
@@ -82,8 +87,10 @@ phase2() {  # passes over every job until all are done; 1 when a job failed twic
         RAN=0
         for seed in 0 1; do for lam in "${LAMBDAS[@]}"; do for arm in VD VR G0 VM; do
             phase1_run "${arm}" "${lam}" "${seed}" && continue
+            JOB_NEED=$([[ ${arm} == VD || ${arm} == VR ]] && echo "${DICT_NEED}" || echo "${NEED}")
             job "phase2/lmb${lam}/${arm}_seed${seed}" train "" arm=${arm} lam=${lam} seed=${seed}
-            rc=$?; [[ ${rc} == 1 ]] && return 1; [[ ${rc} == 2 ]] && pending=$((pending + 1))
+            rc=$?; JOB_NEED=""
+            [[ ${rc} == 1 ]] && return 1; [[ ${rc} == 2 ]] && pending=$((pending + 1))
         done; done; done
         for seed in 0 1; do for lam in "${LAMBDAS[@]}"; do
             job "phase2/heldout/lmb${lam}/FM_seed${seed}" heldout "" mode=heldout_fm arm=FM lam=${lam} seed=${seed} \

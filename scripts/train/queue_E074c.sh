@@ -9,7 +9,9 @@
 #   2. phase 2's jobs (scripts/train/lib_E074_phase2.sh), shared with lane d (queue_E074d.sh, which starts them
 #      once this trial has passed);
 #   3. the analysis (python -m gsclab.analysis.fcgs_geo_heldout).
-# Reserved in logs/gpu_reservations/e074c.json.
+# Reserved in logs/gpu_reservations/e074c.json. The trial reserves 5 GB: VD's training is capped at 5 GB (the
+# dictionary's attention on V*'s eight groups; see DICT_NEED in lib_E074_phase2.sh), its other steps at 4 GB, the
+# share their jobs keep.
 #   scripts/train/tmux_run.sh e074c scripts/train/queue_E074c.sh G3
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -27,12 +29,12 @@ PY
 source scripts/train/lib_E074_phase2.sh
 echo "[$(date -u +%FT%T)] E074 phase 2 starts (V* = ${VSTAR}, queue e074c)"
 
-direct() {  # out, overrides...: the module itself (unlogged, the trial), capped, with its peak
-    local out=$1; shift
+direct() {  # GB, out, overrides...: the module itself (unlogged, the trial), capped at GB, with its peak
+    local gb=$1 out=$2; shift 2
     mkdir -p "${out}"
-    GSCLAB_GPU_FRACTION=$(fraction "${NEED}") OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 WANDB_MODE=disabled \
+    GSCLAB_GPU_FRACTION=$(fraction "${gb}") OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 WANDB_MODE=disabled \
         PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True .venv/bin/python -m gsclab.capped \
-        --gpu-fraction "$(fraction "${NEED}")" --threads 4 --report-peak gsclab.fcgs_geo_heldout "${CONFIG}" \
+        --gpu-fraction "$(fraction "${gb}")" --threads 4 --report-peak gsclab.fcgs_geo_heldout "${CONFIG}" \
         "data.model_path=${out}" "v_star=${VSTAR}" "$@" < /dev/null
 }
 
@@ -41,20 +43,20 @@ TRIAL=${ROOT}/outputs/E074/_trial2
 G0=${ROOT}/outputs/E074/explore/lmb0.0004/G0_seed0/checkpoint.pt
 FM=${ROOT}/outputs/E069/lmb0.0004/FM_seed0_80k/checkpoint.pt
 if [[ ! -f "${TRIAL}/checked" ]]; then
-    reserve "${NEED}"
+    reserve "${DICT_NEED}"
     echo "[$(date -u +%FT%T)] E074 phase 2 trial starts"
-    [[ -f "${TRIAL}/train/results.json" ]] || direct "${TRIAL}/train" arm=VD lam=0.0004 seed=0 steps=300 \
+    [[ -f "${TRIAL}/train/results.json" ]] || direct "${DICT_NEED}" "${TRIAL}/train" arm=VD lam=0.0004 seed=0 steps=300 \
         dev_every=300 dev_scenes=1 log_every=50 final_eval=false
     if [[ ! -f "${TRIAL}/train/results.json" ]]; then
         echo "[$(date -u +%FT%T)] E074 phase 2 trial: training failed: stopping"; release; exit 1
     fi
-    [[ -f "${TRIAL}/decode/results.json" ]] || direct "${TRIAL}/decode" arm=VD lam=0.0004 seed=0 mode=decode_check \
+    [[ -f "${TRIAL}/decode/results.json" ]] || direct "${NEED}" "${TRIAL}/decode" arm=VD lam=0.0004 seed=0 mode=decode_check \
         "checkpoint=${TRIAL}/train/checkpoint.pt" dev_scenes=1
-    [[ -f "${TRIAL}/heldout/results.json" ]] || direct "${TRIAL}/heldout" arm=VD lam=0.0004 seed=0 mode=heldout \
+    [[ -f "${TRIAL}/heldout/results.json" ]] || direct "${NEED}" "${TRIAL}/heldout" arm=VD lam=0.0004 seed=0 mode=heldout \
         "checkpoint=${TRIAL}/train/checkpoint.pt" scene_set=dev limit=1
-    [[ -f "${TRIAL}/fm/results.json" ]] || direct "${TRIAL}/fm" arm=FM lam=0.0004 seed=0 mode=heldout_fm \
+    [[ -f "${TRIAL}/fm/results.json" ]] || direct "${NEED}" "${TRIAL}/fm" arm=FM lam=0.0004 seed=0 mode=heldout_fm \
         "checkpoint=${FM}" scene_set=dev limit=1
-    [[ -f "${TRIAL}/time/results.json" ]] || direct "${TRIAL}/time" arm=VD lam=0.0004 seed=0 mode=decode_time \
+    [[ -f "${TRIAL}/time/results.json" ]] || direct "${NEED}" "${TRIAL}/time" arm=VD lam=0.0004 seed=0 mode=decode_time \
         "checkpoint=${TRIAL}/train/checkpoint.pt" "reference_checkpoint=${G0}" dev_scenes=1 repeats=1
     release
     .venv/bin/python - "${TRIAL}" <<'PY' || { echo "[$(date -u +%FT%T)] E074 phase 2 trial: a check failed: stopping"; exit 1; }

@@ -83,7 +83,9 @@ e069p
 e069t
 e074
 e074b
+e079
 e074c
+e073
 e074d
 e075
 e074e
@@ -93,9 +95,7 @@ e051a
 e051b
 e042
 e070
-e073
 e077
-e079
 e078
 e080
 e071
@@ -179,3 +179,12 @@ e044
 # 2026-12-15 05:27: e080 (E080: H-E, FCGS's fea transform learnt jointly with E069's extra component; phase 1 on dev: a trial,
 # four measurements of E069's runs and four 20,000-step runs, 8 GB each, about 40 hours) right after e078. It waits,
 # claiming nothing, until E079's probe has written its objective.json (the fidelity comes from E079's reading).
+# 2026-12-15 07:44: e079 and e073 moved right after e074c (ahead of e074d). E073's third SBF scene (6fbb0354e2b9,
+# 208,744 anchors) asks 9.6 GB; with e069t, e074c and e074d at 4 GB each (12 GB held) only 9.5 GB is ever free, so
+# behind e074d E073 would wait for days and its claim would hold back every queue behind it (e077, e079, e078).
+# Ahead of e074d it runs its last ten SBF runs and its probe (about 13 h) beside e069t and e074c; e074d starts when
+# E073 ends. E079 (6 GB, about an hour) goes first: until the channel probe (e074e) ends, E073 cannot start anyway.
+# 2026-12-15 07:57: e079 moved ahead of e074c. E074 phase 2's trial ran out of its 4 GB at 07:42 (VD's dictionary
+# attention on G3e's eight groups); VD and VR training now take 5 GB and the trial restarts. When the channel probe
+# (e074e) frees its 4 GB (about 08:10), E079 (6 GB, about an hour) goes first and e074c (5 GB) and E073's next scene
+# (7.8 GB) both fit when it ends; with e074c first, E079 would take the room E073 needs at its next scene instead.
