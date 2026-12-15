@@ -70,6 +70,11 @@
 
 ## 経過（判定に使わない）
 
+- 2026-12-15 02:12、キュー（tmux `e078`）を02:12:04に始めた。順番が前のキュー（E069のtest、E074、E073、E077）がGPUを使っている間は、枠を待つ。
+  - テストは2つ通った。
+    - `test_fcgs_scale_train_cuts_only_the_training_list`：学ぶシーンのリストだけを切り、上書きはrunの設定に残ること。
+    - `test_fcgs_scaling_analysis_pairs_seeds_and_applies_the_readings`：seedで組にした増えと、読み方の規則。
+
 ## 結論
 
 ## 結果
