@@ -17,4 +17,6 @@ dev_scenes: 5           # dev scenes (whole) for the curve: bits, quality, objec
 final_eval: true        # every dev scene at the end
 loaders: 2
 prefetch: 3
-gpu_scene_limit: 4000000  # scenes with more Gaussians keep their fixed parts on the CPU
+gpu_scene_limit: 1000000  # scenes with more Gaussians (more than one part) keep their fixed parts on the CPU
+                          # (12-15 08:31: was 4,000,000; E079's probe ran out of 6 GB with a 2.0M scene's parts all
+                          # on the GPU, and the trial's scene, the largest, takes the CPU path; the same numbers)

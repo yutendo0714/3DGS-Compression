@@ -5792,6 +5792,64 @@ def test_fcgs_joint_passes_give_the_gradients_of_one_autograd_graph(monkeypatch)
         assert float((g - w).norm()) <= 2e-3 * float(w.norm()) + 1e-6 * total
 
 
+def test_fcgs_joint_term_gradients_are_each_term_s_graph_with_parts_on_either_device(monkeypatch):
+    """E079's per-term gradients over the transform (gsclab.fcgs_joint.term_gradients) equal one autograd graph per
+    term (reference_loss with that term alone), with the parts on the GPU and on the CPU (the probe's way since
+    2026-12-15)."""
+    import torch
+
+    from gsclab import dl3dv_imgs as di
+    from gsclab import fcgs_bridge as fb
+    from gsclab import fcgs_joint as fj
+    from gsclab import fcgs_render as fr
+
+    if not torch.cuda.is_available() or not di.E069_MANIFEST.exists():
+        pytest.skip("needs the GPU and the E069 scenes")
+    subset, scene = next((s, c) for s, c in di.e069_scenes() if c.startswith("23a1c8101358"))
+    if not di.complete(subset, scene):
+        pytest.skip("the scene's images are not fetched")
+    monkeypatch.setattr(fj, "CHUNK", 700)
+    fm = fb.fcgs()
+    model = fm.FCGS(Q=1, resolutions_list=[30, 40, 50], resolutions_list_3D=[7, 8, 9], norm_radius=3).cuda()
+    model.load_state_dict(torch.load(fb.FCGS_ROOT / "checkpoints" / "checkpoint_0.0004.pkl", map_location="cuda",
+                                     weights_only=True), strict=True)
+    ply = di.DATA / "3DGS" / subset / scene / "point_cloud" / "iteration_30000" / "point_cloud.ply"
+    xyz, fea = fb.read_gaussians(ply)
+    parts = [fj.fixed_part(model, xyz[:2000], fea[:2000]), fj.fixed_part(model, xyz[2000:3000], fea[2000:3000])]
+    for prm in model.parameters():                                  # the transform only, as the probe
+        prm.requires_grad_(False)
+    params = [prm for name in fj.TRANSFORM for prm in getattr(model, name).parameters()]
+    for prm in params:
+        prm.requires_grad_(True)
+    v = fr.views(di.scene_dir(subset, scene), "train")[3]
+    view = fr.View(v.name, v.path, v.R, v.T, v.fovx, v.fovy, 98, 54)
+    target = torch.rand(3, 54, 98, device="cuda", generator=torch.Generator(device="cuda").manual_seed(5))
+    gen = torch.Generator().manual_seed(9)
+    rate_part = 1                                                   # not the first part: the index must carry over
+    p = parts[rate_part]
+    rows_fea = fj.sample_rows(p["x56"].shape[0], 300, gen, "cuda")
+    rows_feq = fj.sample_rows(p["n"] - p["x56"].shape[0], 200, gen, "cuda")
+    lam = 0.05
+
+    def reference(term):
+        for prm in params:
+            prm.grad = None
+        weights, lam_t = ({}, lam) if term == "rate" else ({term: 1.0}, 0.0)
+        fj.reference_loss(model, {}, parts, [view], [target], lam_t, weights, rate_part, rows_fea, rows_feq,
+                          11).backward()
+        return torch.cat([(prm.grad if prm.grad is not None else torch.zeros_like(prm)).flatten()
+                          for prm in params]).cpu()
+
+    want = {t: reference(t) for t in fj.TERMS}
+    assert all(float(w.norm()) > 0 for w in want.values())
+    for where in (parts, [fj.to(q, "cpu") for q in parts]):
+        r = fj.term_gradients(model, {}, where, [view], [target], lam, rate_part, rows_fea, rows_feq, 11, params)
+        for t in fj.TERMS:
+            g, w = r["gradients"][t], want[t]
+            assert float((g - w).norm()) <= 2e-3 * float(w.norm()), (t, float((g - w).norm()), float(w.norm()))
+        assert set(r["values"]) == {"rate", "bits_per_gaussian", "mse", "ssim", "l1"}
+
+
 def test_fcgs_objective_analysis_recovers_known_weights_from_grams():
     import numpy as np
 

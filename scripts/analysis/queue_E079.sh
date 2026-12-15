@@ -2,16 +2,19 @@
 # E079's descriptive probe (docs/experiments/E079_fcgs_objective_from_weights.md; E069's first 64 training scenes):
 # the gradients of each term of FCGS's objective over the colour transform at the released weights (lambda 1e-4,
 # 4e-4, 16e-4; gsclab.probes.fcgs_objective, outputs/E079/objective.json), then the note's results block
-# (gsclab.analysis.fcgs_objective). One 6 GB reservation (logs/gpu_reservations/e079.json): first the trial (the
+# (gsclab.analysis.fcgs_objective). One 10 GB reservation (logs/gpu_reservations/e079.json): first the trial (the
 # first scene, then the scene with the most Gaussians of the 64, a692506c58be with 3,654,679 in 4 parts, at full
 # size; nothing written), then the run. A run that stops is tried once more.
+# 2026-12-15: 10 GB instead of 6. The first trial ran out of 6 GB on the first scene (2,028,106 Gaussians, three
+# parts, all on the GPU then; peak 5.82 GiB and a 746 MiB allocation refused in the rate's backward). The probe
+# now keeps the parts on the CPU (the passes move what they need, as E080's trainer); the trial reports the peaks.
 #   scripts/train/tmux_run.sh e079 scripts/analysis/queue_E079.sh
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 ROOT=$(pwd)
 JOBS=scripts/train/E032.jobs.jsonl
 RESERVATION=${ROOT}/logs/gpu_reservations/e079.json
-NEED=6
+NEED=10
 CARD_GB=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits -i 0 | awk '{print $1 / 1024}')
 trap 'rm -f "${RESERVATION}"' EXIT
 room() { .venv/bin/python -m gsclab.gpuroom --jobs "${JOBS}" --need "$1" > /dev/null; }

@@ -52,14 +52,17 @@ def ply_of(subset: str, scene: str) -> Path:
 
 
 def one_scene(models: dict, subset: str, scene: str, index: int, views: int, rows: int) -> dict:
-    xyz, fea = fb.read_gaussians_cpu(ply_of(subset, scene))         # parts go to the GPU one lambda at a time
+    xyz, fea = fb.read_gaussians_cpu(ply_of(subset, scene))
     train = fr.views(di.scene_dir(subset, scene), "train")
     out = {"scene": scene, "gaussians": int(xyz.shape[0]), "lambdas": {}}
     for j, (lam, (model, params)) in enumerate(models.items()):
         seed = 79_000 + 100 * index + j
         gen = torch.Generator().manual_seed(seed)
-        parts = [fj.fixed_part(model, xyz[s * fb.STEP: (s + 1) * fb.STEP].cuda(),
-                               fea[s * fb.STEP: (s + 1) * fb.STEP].cuda())
+        # each part's fixed steps on the GPU, then kept on the CPU: the passes move what they need (the rate's part
+        # whole, the others by chunks), as E080's trainer does for big scenes (2026-12-15: with every part on the GPU,
+        # the trial ran out of its 6 GB on a 2.0M-Gaussian scene)
+        parts = [fj.to(fj.fixed_part(model, xyz[s * fb.STEP: (s + 1) * fb.STEP].cuda(),
+                                     fea[s * fb.STEP: (s + 1) * fb.STEP].cuda()), "cpu")
                  for s in range(math.ceil(xyz.shape[0] / fb.STEP))]
         chosen = [train[int(i)] for i in torch.randperm(len(train), generator=gen)[:views]]
         targets = [fr.image(v) for v in chosen]

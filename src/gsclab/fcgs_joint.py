@@ -357,15 +357,19 @@ def term_gradients(model, extras: dict, parts: list[dict], views: list, targets:
     step_loss_and_gradients); passes A-D, with the views rendered again per term (one colour gradient in memory)
     and one pass D per term. Also the terms' values."""
     n_scene = sum(p["n"] for p in parts)
-    lats, cols = zip(*(forward_rows(model, p, i, seed, keep=i == rate_part) for i, p in enumerate(parts)))
+    device = rows_fea.device
+    lats, cols = zip(*(forward_rows(model, p, i, seed, keep=i == rate_part, device=device)
+                       for i, p in enumerate(parts)))
     lat_leaf = lats[rate_part].detach().clone().requires_grad_(True)
     col_leaf = cols[rate_part].detach().clone().requires_grad_(True)
     scales = rate_scales(parts, rate_part, rows_fea, rows_feq)
     for prm in params:
         prm.grad = None
     rate = 0.0
-    for stream, bits in rate_pieces(model, extras, parts[rate_part], lat_leaf, col_leaf, rows_fea, rows_feq,
-                                    z_seed=seed * 7 + 3):
+    # the rate's part on the device, as in step_loss_and_gradients (the parts may stay on the CPU: 2026-12-15, E079's
+    # trial ran out of its 6 GB with a 2.0M-Gaussian scene's three parts all on the GPU)
+    for stream, bits in rate_pieces(model, extras, to(parts[rate_part], device), lat_leaf, col_leaf, rows_fea,
+                                    rows_feq, z_seed=seed * 7 + 3):
         if bits.requires_grad:
             (lam * scales[stream] * bits / (n_scene * 56)).backward()
         rate += scales[stream] * bits.item()

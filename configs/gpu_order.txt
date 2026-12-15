@@ -83,9 +83,9 @@ e069p
 e069t
 e074
 e074b
-e079
 e074c
 e073
+e079
 e074d
 e075
 e074e
@@ -188,3 +188,7 @@ e044
 # attention on G3e's eight groups); VD and VR training now take 5 GB and the trial restarts. When the channel probe
 # (e074e) frees its 4 GB (about 08:10), E079 (6 GB, about an hour) goes first and e074c (5 GB) and E073's next scene
 # (7.8 GB) both fit when it ends; with e074c first, E079 would take the room E073 needs at its next scene instead.
+# 2026-12-15 08:30: e079 moved right after e073. E079's trial ran out of its 6 GB at 08:26 (all of a 2.0M-Gaussian
+# scene's parts on the GPU); the probe now keeps parts on the CPU and the queue reserves 10 GB (its trial reports
+# the peaks). A waiting 10 GB claim ahead of e073 would keep E073 from its next scene (7.8-11 GB beside
+# e069t and e074c); behind it, E079 runs when E073 ends (about 22:00), before e074d.
