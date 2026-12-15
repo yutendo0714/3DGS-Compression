@@ -1,0 +1,589 @@
+"""Training and evaluation of one arm of the learnt memory of the part's earlier-stage rows (gsclab.fcgs_memory) on
+E069's FM (lambda 4e-4, its seed's 80,000-step checkpoint, frozen: FCGS's retrained modules and the fourth
+component); only the memory head learns. E084 (docs/experiments/E084_fcgs_memory_form.md; the values in
+configs/fcgs/e084.yaml). Runs under gsclab.launch (W&B, docs/experiments/runs.jsonl):
+
+    python -m gsclab.launch --exp E084 --name lmb0.0004/M_seed0 --module gsclab.fcgs_memory_train \\
+        --config <abs path>/configs/fcgs/e084.yaml --output outputs/E084/lmb0.0004/M_seed0 --no-ledger \\
+        -- arm=M seed=0
+
+Arms: M (the memory head over the 64 nearest earlier-stage rows in 3D), MC (M's head whose keys also read the
+candidates' FM representation: E083's comparison form), R (M's head over 64 earlier-stage rows drawn at random: the
+RS-type control; the draws fixed per part, stage piece and stream, the same at the decoder), L (the control of the
+same parameter count without a memory: the components from FM's representation alone). Every arm codes the same symbols (FCGS's transform and quantisation as released),
+so only the bits differ; each evaluation also gives FM's own bits on the same rows (the paired base).
+Scenes: E069's split (train 480, dev 20, test 100). Parts as FCGS's encoder script cuts a scene (<= 1M Gaussians).
+Outputs (mode=train): metrics.jsonl, results.json (dev: every part, ideal bits with and without the memory),
+checkpoint.pt (the head). mode=test: the test scenes, ideal and coded bits. mode=decode_check: the arm's mixture
+coded and decoded on dev's first parts, the decoder rebuilding every candidate from what it has decoded.
+"""
+import json
+import math
+import queue
+import random
+import sys
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+import yaml
+
+from . import fcgs_bridge as fb
+from .fcgs_dict import CODER_CHUNK, STREAMS, _rows, _stream_tensors, channel_groups, fcgs_components
+from .fcgs_entropy import Grids, prepare
+from .fcgs_memory import (NEAR, MemoryHead, Positions, candidate_features, content_projection, extra_with_y,
+                          group_bits)
+from .fcgs_train import parts_of, scene_id, splits, trained
+
+ARMS = {"M": ("memory", "near", False), "MC": ("memory", "near", True), "R": ("memory", "random", False),
+        "L": ("mlp", None, False)}           # (the head's form, its candidates, whether it reads their content)
+E069 = Path(__file__).resolve().parents[2] / "outputs" / "E069" / "lmb0.0004"
+E069_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "fcgs" / "e069.yaml"
+EVAL_CHUNK = 2048                       # rows per piece in the evaluation (64 candidates x 256 channels each)
+CONTENT_DIM = 64
+
+
+# ---------------------------------------------------------------- the frozen base and the heads
+
+def base(seed: int):
+    """E069's FM at lambda 4e-4 (the seed's 80,000-step checkpoint): (model, extras), frozen."""
+    cfg = yaml.safe_load(E069_CONFIG.read_text())
+    cfg.update(arm="FM", lam=0.0004, seed=seed, checkpoint=str(E069 / f"FM_seed{seed}_80k" / "checkpoint.pt"))
+    return trained(cfg)
+
+
+def heads_of(arm: str, seed: int, cfg: dict) -> dict:
+    form, _, content = ARMS[arm]
+    return {s: MemoryHead(s, form, k=cfg["candidates"], components=cfg["components"], width=cfg["width"],
+                          key_dim=cfg["key_dim"], heads=cfg["heads"], seed=seed * 1000 + 17 * i, content=content).cuda()
+            for i, s in enumerate(STREAMS)}
+
+
+def project(stream: str, ys: list) -> torch.Tensor:
+    """[n, groups, CONTENT] the content form's fixed projections of FM's representations ys (rounded to fp16, as
+    the store keeps them)."""
+    out = [y @ content_projection(stream, j).to(y.device) for j, y in enumerate(ys)]
+    return torch.stack(out, 1).half()
+
+
+@torch.no_grad()
+def all_projections(model, extra, p: dict, stream: str, grids: Grids) -> torch.Tensor:
+    """[n, groups, CONTENT] fp16 on the CPU: the projections of every coded row's FM representations, stage by stage
+    in pieces (each stage's grids built once)."""
+    out = None
+    for g in range(4):
+        lo, hi = grids.cum[g], grids.cum[g + 1]
+        if hi <= lo:
+            continue
+        built = grids.build(g) if g > 0 else None
+        for i in range(lo, hi, 32768):
+            rows = torch.arange(i, min(i + 32768, hi), device=grids.xyz.device)
+            ctx = (grids.read(built, grids.xyz[rows]) if built is not None
+                   else grids.xyz.new_zeros(len(rows), 12 * grids.width))
+            r = _rows(p, stream, grids, rows, torch.cat([ctx, grids.freq[rows]], -1))
+            _, ys = extra_with_y(extra, r)
+            pr = project(stream, ys).cpu()
+            if out is None:
+                out = torch.empty(grids.n, pr.shape[1], pr.shape[2], dtype=torch.float16)
+            out[i: i + len(rows)] = pr
+        del built
+    return out
+
+
+def candidates_rng(seed: int, part_key: str, stream: str) -> np.random.Generator:
+    """The R arm's draws for one part and stream: the same on both sides of the codec."""
+    import hashlib
+
+    h = int(hashlib.sha256(f"{seed}/{part_key}/{stream}".encode()).hexdigest()[:16], 16)
+    return np.random.default_rng(h)
+
+
+def find(pos: Positions, rows: np.ndarray, arm: str, k: int, rng: np.random.Generator | None) -> dict | None:
+    if ARMS[arm][1] is None:
+        return None
+    return pos.near(rows, k) if ARMS[arm][1] == "near" else pos.random(rows, rng, k)
+
+
+def content_of(arm: str) -> bool:
+    return ARMS[arm][2]
+
+
+# ---------------------------------------------------------------- the training buffer
+
+@torch.no_grad()
+def kept_part(model, extras: dict, xyz, fea, part: int, keep: float, generator: torch.Generator, arm: str, k: int,
+              rng: np.random.Generator) -> dict:
+    """A random share `keep` of a part's coded rows per stream (spatial context, hyperprior symbols, symbols on the
+    CPU in fp32), their coded indices and candidates; the stream's symbols of every row (int16, in steps), its steps
+    and positions (float32), for the candidates' features."""
+    rows = slice(part * fb.STEP, (part + 1) * fb.STEP)
+    p = prepare(model, xyz[rows].cuda(), fea[rows].cuda())
+    out = {"gaussians": 0}
+    for s in STREAMS:
+        grids = Grids(model, p, s)
+        n = grids.n
+        idx = torch.randperm(n, generator=generator)[: int(round(keep * n))]
+        idx_dev = idx.to(grids.xyz.device)
+        r = _rows(p, s, grids, idx_dev, grids.context(idx_dev))
+        _, x_all, q_all = _stream_tensors(p, s)
+        q = torch.ones(x_all.shape[1]) if q_all is None else q_all[0].float().cpu()
+        d = {"ctx": r["ctx"].cpu(), "hyper": r["hyper"].cpu(), "x": r["x"].float().cpu(), "q": q}
+        found = find(Positions(grids.xyz, grids.cum), idx.numpy(), arm, k, rng)
+        if found is not None:
+            d.update(idx=idx, symbols=torch.round(x_all.float().cpu() / q).to(torch.int16),
+                     xyz=grids.xyz.float().cpu(), cand=torch.from_numpy(found["i"].astype(np.int32)),
+                     d2=torch.from_numpy(found["d2"].astype(np.float32)), valid=torch.from_numpy(found["valid"]),
+                     stage=torch.from_numpy(found["stage"].astype(np.int8)),
+                     gap=torch.from_numpy(found["gap"].astype(np.int8)))
+            if content_of(arm):
+                d["content"] = all_projections(model, extras[s], p, s, grids)
+        out[s] = d
+        del grids, r
+    out["gaussians"] = int(round(keep * p["n"]))
+    del p
+    return out
+
+
+def gather(d: dict, sel: torch.Tensor) -> dict:
+    """The rows `sel` of one buffered part's stream, with their candidates' features (on the CPU)."""
+    out = {k: d[k][sel] for k in ("ctx", "hyper", "x")}
+    if "cand" in d:
+        ci = d["cand"][sel].long()
+        ci0 = ci.clamp_min(0)
+        d2 = d["d2"][sel]
+        d2_1 = d2[:, :1].clamp_min(1e-12)
+        off = (d["xyz"][ci0] - d["xyz"][d["idx"][sel]][:, None, :]) / d2_1.sqrt()[..., None]
+        valid = d["valid"][sel]
+        off[~valid] = 0.0
+        out.update(csteps=d["symbols"][ci0], offsets=off, logd=torch.log((d2 + 1e-12) / (d2_1 + 1e-12)),
+                   log_d2_1=torch.log(d2_1[:, 0] + 1e-12), gap=(d["gap"][sel].long() - 1), valid=valid,
+                   stage=d["stage"][sel].long())
+        if "content" in d:
+            out["ccontent"] = d["content"][ci0]                        # [take, k, groups, CONTENT] fp16
+    return out
+
+
+class MemoryBuffer:
+    """Prepared parts of training scenes on the CPU (a reader thread loads the next scenes' Gaussians); batches are
+    assembled by a second thread while the GPU trains on the last one."""
+
+    def __init__(self, scenes: list[Path], size: int, seed: int, keep: float, arm: str, k: int):
+        self.scenes, self.size, self.rng, self.keep, self.arm, self.k = scenes, size, random.Random(seed), keep, arm, k
+        self.generator = torch.Generator().manual_seed(seed + 1)
+        self.np_rng = np.random.default_rng(seed + 2)
+        self.parts: list[dict] = []
+        self.lock = threading.Lock()
+        self.loaded: queue.Queue = queue.Queue(maxsize=2)
+        self.reader = threading.Thread(target=self.read, daemon=True)
+        self.reader.start()
+        self.batches: queue.Queue = queue.Queue(maxsize=2)
+        self.batcher = None
+
+    def read(self):
+        while True:
+            ply = self.rng.choice(self.scenes)
+            xyz, fea, count = parts_of(ply, device="cpu")
+            self.loaded.put((ply, xyz, fea, self.rng.randrange(count)))
+
+    def refresh(self, model, extras: dict):
+        ply, xyz, fea, part = self.loaded.get()
+        new = kept_part(model, extras, xyz, fea, part, self.keep, self.generator, self.arm, self.k, self.np_rng)
+        torch.cuda.empty_cache()
+        with self.lock:
+            self.parts.append(new)
+            if len(self.parts) > self.size:
+                self.parts.pop(0)
+
+    def batch(self, gaussians: int, generator: torch.Generator) -> tuple[dict, int]:
+        """Rows of `gaussians` Gaussians drawn uniformly over the buffer (each stream in proportion to its rows),
+        with their candidates' features, on the CPU."""
+        with self.lock:
+            total = sum(p["gaussians"] for p in self.parts)
+            out = {}
+            for s in STREAMS:
+                pieces = []
+                for p in self.parts:
+                    n = p[s]["x"].shape[0]
+                    take = int(round(gaussians * n / total))
+                    if take and n:
+                        pieces.append(gather(p[s], torch.randint(n, (take,), generator=generator)))
+                out[s] = {k: torch.cat([pc[k] for pc in pieces]) for k in pieces[0]}
+                out[s]["q"] = self.parts[0][s]["q"]
+        return out, gaussians
+
+    def start(self, gaussians: int, generator: torch.Generator):
+        def work():
+            while True:
+                self.batches.put(self.batch(gaussians, generator))
+
+        self.batcher = threading.Thread(target=work, daemon=True)
+        self.batcher.start()
+
+    def next(self) -> tuple[dict, int]:
+        rows, gaussians = self.batches.get()
+        return {s: {k: v.cuda(non_blocking=True) for k, v in r.items()} for s, r in rows.items()}, gaussians
+
+
+# ---------------------------------------------------------------- bits of rows
+
+def base_components(model, extra, stream: str, r: dict) -> tuple[list, list]:
+    """FCGS's components and FM's fourth (frozen) for rows r, and FM's representations y_j."""
+    with torch.no_grad():
+        comps = [tuple(c) for c in fcgs_components(model, stream, r)]
+        fm, ys = extra_with_y(extra, r)
+    return comps + [fm], ys
+
+
+def rows_bits(model, extra, head, stream: str, r: dict, feats: dict | None, memory: bool = True) -> torch.Tensor:
+    """[n] bits of rows r (summed over their symbols) under FM's mixture plus the head's components (if `memory`)."""
+    comps, ys = base_components(model, extra, stream, r)
+    mem = head(ys, feats, r["q"][0]) if memory else None
+    total = 0
+    for j, cols in enumerate(channel_groups(stream)):
+        b = group_bits(r["x"][:, cols], r["q"][:, cols], [(m[:, cols], s[:, cols], l[:, cols]) for m, s, l in comps],
+                       mem[j] if mem is not None else None)
+        total = total + b.sum(-1)
+    return total
+
+
+def feats_of(rows: dict, sl: slice) -> dict | None:
+    """One piece's candidate features (the candidates' symbols in steps arrive as int16: floats piece by piece)."""
+    if "csteps" not in rows:
+        return None
+    out = {k: rows[k][sl] for k in ("offsets", "logd", "log_d2_1", "gap", "valid", "stage")}
+    out["steps"] = rows["csteps"][sl].float()
+    out["values"] = out["steps"] * rows["q"]
+    if "ccontent" in rows:
+        out["content"] = rows["ccontent"][sl].float()
+    return out
+
+
+# ---------------------------------------------------------------- evaluation of whole parts
+
+@torch.no_grad()
+def part_bits(model, extras: dict, heads: dict, xyz, fea, part: int, arm: str, cfg: dict, part_key: str,
+              coded: bool = False) -> dict:
+    """Per stream of one part: ideal bits with the head's components ("ideal") and FM's own ("fm"), stage by stage
+    in pieces (each stage's grids built once; every row's candidates among the earlier stages' rows); with `coded`,
+    the bits FCGS's arithmetic coder writes for the arm's mixture."""
+    rows = slice(part * fb.STEP, (part + 1) * fb.STEP)
+    p = prepare(model, xyz[rows].cuda(), fea[rows].cuda())
+    out = {"gaussians": p["n"]}
+    for s in STREAMS:
+        grids = Grids(model, p, s)
+        pos = Positions(grids.xyz, grids.cum)
+        _, x_all, q_all = _stream_tensors(p, s)
+        store = (torch.zeros(grids.n, len(channel_groups(s)), CONTENT_DIM, dtype=torch.float16, device=x_all.device)
+                 if content_of(arm) else None)
+        ideal = fm = 0.0
+        written = 0
+        for g in range(4):
+            lo, hi = grids.cum[g], grids.cum[g + 1]
+            if hi <= lo:
+                continue
+            built = grids.build(g) if g > 0 else None
+            for i in range(lo, hi, cfg["eval_chunk"]):
+                idx = torch.arange(i, min(i + cfg["eval_chunk"], hi), device=grids.xyz.device)
+                ctx = (grids.read(built, grids.xyz[idx]) if built is not None
+                       else grids.xyz.new_zeros(len(idx), 12 * grids.width))
+                r = _rows(p, s, grids, idx, torch.cat([ctx, grids.freq[idx]], -1))
+                found = find(pos, idx.cpu().numpy(), arm, cfg["candidates"],
+                             candidates_rng(int(cfg["seed"]), f"{part_key}/{g}/{i}", s))
+                feats = None
+                if found is not None:
+                    feats = candidate_features(x_all, r["q"][0], found, pos.offsets(idx.cpu().numpy(), found),
+                                               x_all.device, store)
+                comps, ys = base_components(model, extras[s], s, r)
+                if store is not None:
+                    store[idx] = project(s, ys)
+                mem = heads[s](ys, feats, r["q"][0])
+                for j, cols in enumerate(channel_groups(s)):
+                    sub = [(m[:, cols], sc[:, cols], lg[:, cols]) for m, sc, lg in comps]
+                    ideal += group_bits(r["x"][:, cols], r["q"][:, cols], sub, mem[j]).double().sum().item()
+                    fm += group_bits(r["x"][:, cols], r["q"][:, cols], sub, None).double().sum().item()
+                    if coded:
+                        written += code_group(r["x"][:, cols], r["q"][:, cols], sub, mem[j], s, g, i, j)
+        del built
+        out[s] = {"ideal": ideal, "fm": fm, "rows": grids.n, **({"coded": written} if coded else {})}
+        del grids, pos
+    del p
+    torch.cuda.empty_cache()
+    return out
+
+
+def mixture_lists(sub: list, mem: tuple | None) -> tuple[list, list, list]:
+    """The coder's lists (means, scales, probabilities; each flattened) of one group's mixture: the base components
+    and the memory's (the same weights as group_bits)."""
+    logits = torch.stack([c[2] for c in sub], -1)
+    means = [c[0] for c in sub]
+    scales = [c[1] for c in sub]
+    if mem is not None:
+        m_means, width, logit, logw = mem
+        logits = torch.cat([logits, logit[..., None] + logw[:, None, :]], -1)
+        means += [m_means[:, k] for k in range(m_means.shape[1])]
+        scales += [width] * m_means.shape[1]
+    probs = torch.softmax(logits, -1)
+    return ([m.contiguous().view(-1) for m in means], [s.contiguous().view(-1) for s in scales],
+            [probs[..., k].contiguous().view(-1) for k in range(probs.shape[-1])])
+
+
+def code_group(x, q, sub: list, mem: tuple | None, stream: str, g: int, i: int, j: int) -> int:
+    """Bits FCGS's arithmetic coder writes for one group's symbols of a piece of rows (one file per piece)."""
+    import tempfile
+
+    from model.encodings_cuda import encoder_gaussian_mixed_chunk
+
+    means, scales, probs = mixture_lists(sub, mem)
+    with tempfile.TemporaryDirectory() as folder:
+        return encoder_gaussian_mixed_chunk(x=x.contiguous().view(-1), mean_list=means, scale_list=scales,
+                                            prob_list=probs, Q=q.contiguous().view(-1),
+                                            file_name=str(Path(folder) / f"{stream}_{g}_{i}_{j}.b"),
+                                            chunk_size=CODER_CHUNK)
+
+
+def evaluate(model, extras: dict, heads: dict, scenes: list[Path], arm: str, cfg: dict, coded: bool = False,
+             first_part_only: bool = False) -> dict:
+    out = {}
+    for ply in scenes:
+        xyz, fea, count = parts_of(ply, device="cpu")
+        parts = [part_bits(model, extras, heads, xyz, fea, k, arm, cfg, f"{scene_id(ply)}/{k}", coded)
+                 for k in range(1 if first_part_only else count)]
+        out[scene_id(ply)] = {s: {key: sum(p[s][key] for p in parts) for key in parts[0][s]} for s in STREAMS}
+        out[scene_id(ply)]["gaussians"] = sum(p["gaussians"] for p in parts)
+        del xyz, fea
+        torch.cuda.empty_cache()
+    return out
+
+
+@torch.no_grad()
+def decode_check(model, extras: dict, heads: dict, p: dict, arm: str, cfg: dict, part_key: str) -> dict:
+    """Code every stream of one prepared part with the arm's mixture and decode it as a decoder can (gsclab.fcgs_dict.
+    decode_check's order: fea, feq, geo; stages; pieces of rows; channel groups), the decoder rebuilding every
+    context from what it has decoded: the grids, the channel prefix, FM's query and the memory's candidates (their
+    positions are known before the attributes; their symbols are the decoded ones of the earlier stages). Per
+    stream: whether the decoded symbols equal the coded ones, whether the decoder's memory features equalled the
+    encoder's, and the bytes written."""
+    import tempfile
+
+    from model.encodings_cuda import decoder_gaussian_mixed_chunk, encoder_gaussian_mixed_chunk
+
+    from .fcgs_dict import _decode_fea_colours
+
+    dec = dict(p)
+    dec["lat_q"], dec["fe_q"], dec["geo_q"] = (torch.zeros_like(p[k]) for k in ("lat_q", "fe_q", "geo_q"))
+    dec["fe_final"] = torch.zeros_like(p["fe_final"])
+    feq_rows = p["mask_feq"].nonzero()[:, 0]
+    out = {}
+    with tempfile.TemporaryDirectory() as folder:
+        for s in STREAMS:
+            hyper, x, q = _stream_tensors(p, s)
+            q = torch.ones_like(x) if q is None else q
+            xdec = torch.zeros_like(x)
+            dec[{"fea": "lat_q", "feq": "fe_q", "geo": "geo_q"}[s]] = xdec
+            enc_grids, dec_grids = Grids(model, p, s), Grids(model, dec, s)
+            pos = Positions(enc_grids.xyz, enc_grids.cum)
+            groups = channel_groups(s)
+            stores = [torch.zeros(enc_grids.n, len(groups), CONTENT_DIM, dtype=torch.float16, device=x.device)
+                      for _ in range(2)] if content_of(arm) else [None, None]
+            written, ctx_equal, feats_equal, n_files = 0, True, True, 0
+            for g in range(4):
+                lo, hi = enc_grids.cum[g], enc_grids.cum[g + 1]
+                if hi <= lo:
+                    continue
+                built = (enc_grids.build(g), dec_grids.build(g)) if g > 0 else (None, None)
+                for i in range(lo, hi, cfg["eval_chunk"]):
+                    rows = torch.arange(i, min(i + cfg["eval_chunk"], hi), device=x.device)
+                    ctx = []
+                    for grids, b in zip((enc_grids, dec_grids), built):
+                        part = grids.read(b, grids.xyz[rows]) if b is not None else \
+                            grids.xyz.new_zeros(len(rows), 12 * grids.width)
+                        ctx.append(torch.cat([part, grids.freq[rows]], -1))
+                    ctx_equal &= torch.equal(ctx[0], ctx[1])
+                    rng = candidates_rng(int(cfg["seed"]), f"{part_key}/{g}/{i}", s)
+                    found = find(pos, rows.cpu().numpy(), arm, cfg["candidates"], rng)
+                    feats = [None, None]
+                    if found is not None:
+                        offsets = pos.offsets(rows.cpu().numpy(), found)
+                        feats = [candidate_features(v, q[0], found, offsets, x.device, st)
+                                 for v, st in zip((x, xdec), stores)]
+                        feats_equal &= all(torch.equal(feats[0][k], feats[1][k]) for k in feats[0])
+                    for j, cols in enumerate(groups):
+                        cols_t = torch.tensor(cols, device=x.device)
+                        views = ({"ctx": ctx[0], "hyper": hyper[rows], "x": x[rows], "q": q[rows]},
+                                 {"ctx": ctx[1], "hyper": hyper[rows], "x": xdec[rows], "q": q[rows]})
+                        lists = []
+                        for view, (r, f) in enumerate(zip(views, feats)):
+                            comps, ys = base_components(model, extras[s], s, r)
+                            if stores[view] is not None:         # group j's projection, from this view's prefix
+                                stores[view][rows, j] = (ys[j] @ content_projection(s, j).to(ys[j].device)).half()
+                            mem = heads[s](ys, f, r["q"][0])[j]
+                            sub = [(m[:, cols_t], sc[:, cols_t], lg[:, cols_t]) for m, sc, lg in comps]
+                            lists.append(mixture_lists(sub, mem))
+                        name = str(Path(folder) / f"{s}_{g}_{i}_{j}.b")
+                        qc = q[rows][:, cols_t].contiguous().view(-1)
+                        written += encoder_gaussian_mixed_chunk(x=x[rows][:, cols_t].contiguous().view(-1),
+                                                                mean_list=lists[0][0], scale_list=lists[0][1],
+                                                                prob_list=lists[0][2], Q=qc, file_name=name,
+                                                                chunk_size=CODER_CHUNK)
+                        values = decoder_gaussian_mixed_chunk(mean_list=lists[1][0], scale_list=lists[1][1],
+                                                              prob_list=lists[1][2], Q=qc, file_name=name,
+                                                              chunk_size=CODER_CHUNK)
+                        xdec[rows[:, None], cols_t[None, :]] = values.view(len(rows), len(cols))
+                        n_files += 1
+                    if s == "feq":
+                        dec["fe_final"][feq_rows[rows]] = xdec[rows]
+                del built
+            if s == "fea":
+                dec["fe_final"][p["mask_fea"]] = _decode_fea_colours(model, xdec)
+            elif s == "feq":
+                dec["fe_final"][p["mask_feq"]] = xdec
+            out[s] = {"symbols_equal": bool(torch.equal(xdec, x)), "context_equal": bool(ctx_equal),
+                      "memory_equal": bool(feats_equal), "bytes": written / 8, "files": n_files}
+    out["colours_equal"] = bool(torch.equal(dec["fe_final"], p["fe_final"]))
+    return out
+
+
+# ---------------------------------------------------------------- one run
+
+def load_config(path: str, overrides: list[str]) -> dict:
+    cfg = yaml.safe_load(Path(path).read_text())
+    for item in overrides:
+        key, value = item.split("=", 1)
+        cfg[key] = yaml.safe_load(value)
+    return cfg
+
+
+def run(cfg: dict) -> dict:
+    arm, seed, out = cfg["arm"], int(cfg["seed"]), Path(cfg["data.model_path"])
+    torch.manual_seed(seed)
+    model, extras = base(seed)
+    heads = heads_of(arm, seed, cfg)
+    scenes = splits()
+    metrics = (out / "metrics.jsonl").open("a")
+
+    def log(record):
+        metrics.write(json.dumps(record) + "\n")
+        metrics.flush()
+
+    trainable = [p for h in heads.values() for p in h.parameters()]
+    info = {"arm": arm, "lam": 0.0004, "seed": seed,
+            "head_parameters": {s: sum(p.numel() for p in h.parameters()) for s, h in heads.items()}}
+    optimiser = torch.optim.Adam(trainable, lr=cfg["lr"])
+    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimiser, cfg["steps"], eta_min=cfg["lr"] * 0.01)
+    buffer = MemoryBuffer(scenes["train"], cfg["buffer_parts"], seed, cfg["keep"], arm, cfg["candidates"])
+    generator = torch.Generator().manual_seed(seed)
+    while len(buffer.parts) < cfg["buffer_parts"]:
+        buffer.refresh(model, extras)
+    buffer.start(cfg["batch"], generator)
+    t0 = time.time()
+    for step in range(1, cfg["steps"] + 1):
+        if step % cfg["refresh_every"] == 0:
+            buffer.refresh(model, extras)
+        rows, gaussians = buffer.next()
+        optimiser.zero_grad(set_to_none=True)
+        bits, fm_bits = {}, {}
+        for s in STREAMS:                       # one piece's graph at a time; the gradients add up to the total's
+            rb = rows[s]
+            n = rb["x"].shape[0]
+            bits[s] = fm_bits[s] = 0.0
+            for a in range(0, n, cfg["train_chunk"]):
+                sl = slice(a, min(a + cfg["train_chunk"], n))
+                r = {"ctx": rb["ctx"][sl], "hyper": rb["hyper"][sl], "x": rb["x"][sl],
+                     "q": rb["q"].expand(sl.stop - sl.start, -1)}
+                b = rows_bits(model, extras[s], heads[s], s, r, feats_of(rb, sl)).sum() / gaussians
+                b.backward()
+                bits[s] += b.item() * gaussians
+                if step % cfg["log_every"] == 0:
+                    with torch.no_grad():
+                        fm_bits[s] += rows_bits(model, extras[s], heads[s], s, r, None, memory=False).sum().item()
+        torch.nn.utils.clip_grad_norm_(trainable, cfg["clip"])
+        optimiser.step()
+        schedule.step()
+        if step % cfg["log_every"] == 0:
+            record = {"iteration": step, "bits_per_gaussian": sum(bits.values()) / gaussians,
+                      "fm_bits_per_gaussian": sum(fm_bits.values()) / gaussians, "lr": schedule.get_last_lr()[0],
+                      "seconds": round(time.time() - t0)}
+            record.update({f"bits_{s}": bits[s] / gaussians for s in STREAMS})
+            record.update({f"saving_{s}": 100.0 * (1 - bits[s] / fm_bits[s]) for s in STREAMS if fm_bits[s] > 0})
+            log(record)
+        if step % cfg["dev_every"] == 0 or step == cfg["steps"]:
+            dev = evaluate(model, extras, heads, scenes["dev"][: cfg["dev_scenes"]], arm, cfg, first_part_only=True)
+            ideal = sum(v[s]["ideal"] for v in dev.values() for s in STREAMS)
+            fm = sum(v[s]["fm"] for v in dev.values() for s in STREAMS)
+            log({"iteration": step, "test_dev_bits": ideal, "test_dev_fm_bits": fm,
+                 "test_dev_saving": 100.0 * (1 - ideal / fm)})
+    info["train_seconds"] = round(time.time() - t0)
+    torch.save({"heads": {s: h.state_dict() for s, h in heads.items()}, "cfg": cfg}, out / "checkpoint.pt")
+    del optimiser, schedule, buffer, rows
+    for prm in trainable:
+        prm.grad = None
+    torch.cuda.empty_cache()
+    for h in heads.values():
+        h.eval()
+    if cfg["final_eval"]:                       # every dev scene, every part (ideal bits); never a test scene here
+        info["dev"] = evaluate(model, extras, heads, scenes["dev"], arm, cfg)
+    metrics.close()
+    return info
+
+
+def trained_heads(cfg: dict) -> tuple:
+    """(model, extras, heads) of a finished run (checkpoint=<its checkpoint.pt>), frozen."""
+    model, extras = base(int(cfg["seed"]))
+    heads = heads_of(cfg["arm"], int(cfg["seed"]), cfg)
+    state = torch.load(cfg["checkpoint"], map_location="cuda", weights_only=False)
+    for s, h in heads.items():
+        h.load_state_dict(state["heads"][s])
+        h.eval()
+        for prm in h.parameters():
+            prm.requires_grad_(False)
+    return model, extras, heads
+
+
+def test(cfg: dict) -> dict:
+    """mode=test: the trained arm on the 100 test scenes, every part, ideal bits (with the memory and FM's own) and
+    the bits FCGS's arithmetic coder writes for the arm's mixture."""
+    model, extras, heads = trained_heads(cfg)
+    scenes = splits()["test"]
+    missing = [str(p) for p in scenes if not p.exists()]
+    assert not missing, f"test scenes missing: {missing}"
+    return {"arm": cfg["arm"], "lam": 0.0004, "seed": int(cfg["seed"]), "checkpoint": cfg["checkpoint"],
+            "test": evaluate(model, extras, heads, scenes, cfg["arm"], cfg, coded=True)}
+
+
+def decode_checks(cfg: dict) -> dict:
+    """mode=decode_check: the arm's mixture coded and decoded on the first part of the first `dev_scenes` dev
+    scenes; before the test runs."""
+    model, extras, heads = trained_heads(cfg)
+    out = {}
+    for ply in splits()["dev"][: cfg["dev_scenes"]]:
+        xyz, fea, _ = parts_of(ply, device="cpu")
+        p = prepare(model, xyz[: fb.STEP].cuda(), fea[: fb.STEP].cuda())
+        out[scene_id(ply)] = decode_check(model, extras, heads, p, cfg["arm"], cfg, f"{scene_id(ply)}/0")
+        del p
+        torch.cuda.empty_cache()
+    ok = all(v[s]["symbols_equal"] and v[s]["context_equal"] and v[s]["memory_equal"]
+             for v in out.values() for s in STREAMS) and all(v["colours_equal"] for v in out.values())
+    return {"arm": cfg["arm"], "lam": 0.0004, "seed": int(cfg["seed"]), "all_equal": ok, "dev": out}
+
+
+def main(argv=None) -> int:
+    """GSCLAB_GPU_FRACTION caps the process's GPU memory (beside the other queues)."""
+    import os
+
+    argv = sys.argv[1:] if argv is None else argv
+    fraction = os.environ.get("GSCLAB_GPU_FRACTION")
+    if fraction:
+        torch.cuda.set_per_process_memory_fraction(float(fraction))
+    cfg = load_config(argv[0], argv[1:])
+    out = Path(cfg["data.model_path"])
+    mode = cfg.get("mode", "train")
+    info = {"train": run, "test": test, "decode_check": decode_checks}[mode](cfg)
+    (out / "results.json").write_text(json.dumps({"fcgs": info}, indent=1))
+    (out / "per_view.json").write_text(json.dumps({"fcgs": {}}))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

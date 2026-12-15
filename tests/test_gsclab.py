@@ -6357,3 +6357,200 @@ def test_fcgs_memory_locality_block_reads_the_note_s_cases():
     assert "| S − SN（近い候補に限ると失うもの、読み方A） |" in text and "離れた行が足す" in text
     assert "鍵で選ぶことが効く" in text and "段3" in text and "C64に入る数の平均 8.00" in text
     assert "まだない" in la.block({}, {})
+
+
+def test_fcgs_memory_candidates_are_the_nearest_earlier_rows_and_the_draws_stay_earlier():
+    """gsclab.fcgs_memory.Positions: for a coded row of stage g >= 1, `near` gives the k nearest rows in 3D among the
+    rows of stages 0 .. g-1 (a brute force agrees), nearest first, with the stage gaps; `random` draws only among
+    those rows (the same draws from the same generator); stage-0 rows, and rows with fewer than k earlier rows, have
+    none; the training buffer's features equal the evaluation's."""
+    import numpy as np
+    import torch
+
+    from gsclab.fcgs_memory import Positions, candidate_features
+    from gsclab.fcgs_memory_train import feats_of, gather
+
+    g = torch.Generator().manual_seed(0)
+    n, k = 700, 16
+    cum = [0, 100, 250, 450, n]
+    xyz = torch.rand(n, 3, generator=g)
+    pos = Positions(xyz, cum)
+    rows = torch.randperm(n, generator=g)[:150].numpy()
+    near = pos.near(rows, k)
+    st = np.searchsorted(np.asarray(cum[1:4]), rows, side="right")
+    assert np.array_equal(near["stage"], st) and np.array_equal(near["valid"], st > 0)
+    x = xyz.double().numpy()
+    for t in range(len(rows)):
+        if st[t] == 0:
+            assert (near["i"][t] == -1).all()
+            continue
+        d = ((x[: cum[st[t]]] - x[rows[t]]) ** 2).sum(1)
+        ref = np.argsort(d, kind="stable")[:k]
+        assert np.array_equal(near["i"][t], ref) and np.allclose(near["d2"][t], d[ref])
+        cand_stage = np.searchsorted(np.asarray(cum[1:4]), near["i"][t], side="right")
+        assert np.array_equal(near["gap"][t], st[t] - cand_stage)
+    draws = pos.random(rows, np.random.default_rng(5), k)
+    again = pos.random(rows, np.random.default_rng(5), k)
+    assert np.array_equal(draws["i"], again["i"])
+    for t in range(len(rows)):
+        if st[t] > 0:
+            assert draws["i"][t].max() < cum[st[t]] and draws["i"][t].min() >= 0
+    few = pos.near(rows, 120)
+    assert not few["valid"][st == 1].any() and few["valid"][st == 2].all()
+    q = torch.tensor([0.5, 0.25, 1.0])
+    steps = torch.randint(-40, 40, (n, 3), generator=g)
+    ref = candidate_features(steps.float() * q, q, near, pos.offsets(rows, near), "cpu")
+    buffered = {"ctx": torch.zeros(len(rows), 2), "hyper": torch.zeros(len(rows), 2), "x": torch.zeros(len(rows), 3),
+                "q": q, "idx": torch.from_numpy(rows), "symbols": steps.to(torch.int16), "xyz": xyz.float(),
+                "cand": torch.from_numpy(near["i"].astype(np.int32)), "d2": torch.from_numpy(near["d2"].astype(np.float32)),
+                "valid": torch.from_numpy(near["valid"]), "stage": torch.from_numpy(near["stage"].astype(np.int8)),
+                "gap": torch.from_numpy(near["gap"].astype(np.int8))}
+    got = gather(buffered, torch.arange(len(rows)))
+    got["q"] = q
+    f = feats_of(got, slice(0, len(rows)))
+    for key in ("values", "offsets", "logd", "log_d2_1"):
+        assert torch.allclose(f[key], ref[key], atol=1e-5), key
+    for key in ("gap", "valid", "stage"):
+        assert torch.equal(f[key].long(), ref[key].long()), key
+
+
+def test_fcgs_memory_head_starts_at_fm_and_a_copying_memory_saves_bits():
+    """gsclab.fcgs_memory: extra_with_y returns E069's Extra.forward exactly; group_bits without a memory is
+    fcgs_entropy.mixture_bits, and with the head's starting logit (-8) or a masked row (-1e9) it stays at (or next
+    to) FM's bits; a memory whose candidates hold the row's symbol, given weight, saves bits; the memory head and its
+    control (mlp) have about the same number of parameters; the coder's lists carry the same weights as group_bits."""
+    import numpy as np
+    import torch
+
+    from gsclab.fcgs_dict import SIZES, Extra
+    from gsclab.fcgs_entropy import mixture_bits
+    from gsclab.fcgs_memory import MemoryHead, Positions, candidate_features, extra_with_y, group_bits
+    from gsclab.fcgs_memory_train import mixture_lists
+
+    g = torch.Generator().manual_seed(0)
+    e = Extra("feq", "mlp").eval()
+    ctx_dim, hyp, c_all = SIZES["feq"]
+    n = 64
+    r = {"ctx": torch.randn(n, ctx_dim, generator=g), "hyper": torch.randn(n, hyp, generator=g),
+         "x": torch.randn(n, c_all, generator=g)}
+    with torch.no_grad():
+        ref = e(r)
+        got, ys = extra_with_y(e, r)
+    assert all(torch.equal(a, b) for a, b in zip(ref, got)) and len(ys) == 3 and ys[0].shape == (n, 512)
+    for s in ("fea", "feq", "geo"):
+        a = sum(p.numel() for p in MemoryHead(s, "memory").parameters())
+        b = sum(p.numel() for p in MemoryHead(s, "mlp").parameters())
+        assert abs(b - a) / a < 0.01
+    c = 8
+    q = torch.full((n, c), 0.1)
+    x = torch.randint(-20, 20, (n, c), generator=g).float() * 0.1
+    base = [(torch.randn(n, c, generator=g), torch.rand(n, c, generator=g) + 0.2, torch.randn(n, c, generator=g))
+            for _ in range(2)]
+    fm = mixture_bits(x, [b[0] for b in base], [b[1] for b in base], [b[2] for b in base], q)
+    assert torch.equal(group_bits(x, q, base, None), fm)
+    m = 16
+    copy = x[:, None, :].expand(n, m, c).clone()
+    logw = torch.log_softmax(torch.zeros(n, m), -1)
+    masked = (copy, torch.full((n, c), 0.01), torch.full((n, c), -1e9), logw)
+    assert torch.allclose(group_bits(x, q, base, masked), fm, atol=1e-6)
+    start = (copy, torch.full((n, c), 0.05), torch.full((n, c), -8.0), logw)
+    assert (group_bits(x, q, base, start) <= fm + 1e-4).all()
+    strong = (copy, torch.full((n, c), 0.05), torch.full((n, c), 3.0), logw)
+    assert group_bits(x, q, base, strong).sum() < 0.5 * fm.sum()
+    means, scales, probs = mixture_lists(base, strong)
+    assert len(means) == len(scales) == len(probs) == 2 + m
+    assert torch.allclose(torch.stack(probs, -1).sum(-1), torch.ones(n * c), atol=1e-5)
+    xyz = torch.rand(300, 3, generator=g)
+    pos = Positions(xyz, [0, 50, 100, 200, 300])
+    rows = np.arange(300)
+    near = pos.near(rows, 64)
+    sym = torch.randint(-5, 5, (300, 8), generator=g).float() * 0.1
+    feats = candidate_features(sym, torch.full((8,), 0.1), near, pos.offsets(rows, near), "cpu")
+    head = MemoryHead("geo", "memory")
+    out = head([torch.randn(300, 512, generator=g)], feats, torch.full((8,), 0.1))[0]
+    assert out[0].shape == (300, 16, 8) and out[3].shape == (300, 16)
+    assert torch.allclose(out[3].exp().sum(-1), torch.ones(300), atol=1e-5)
+    assert (out[2][~torch.as_tensor(near["valid"])] == -1e9).all() and (out[2][torch.as_tensor(near["valid"])] == -8.0).all()
+
+
+def test_fcgs_memory_content_form_reads_each_group_s_projection():
+    """E084's MC: the fixed projection is orthonormal and the same every time; candidate_features gathers the
+    candidates' projected representations [n, k, groups, 64]; the head's keys differ by group only through them;
+    the buffer's fp16 content reaches the head as the store holds it."""
+    import numpy as np
+    import torch
+
+    from gsclab.fcgs_memory import CONTENT, MemoryHead, Positions, candidate_features, content_projection
+    from gsclab.fcgs_memory_train import feats_of, gather
+
+    p1, p2 = content_projection("feq", 2), content_projection("feq", 2)
+    assert torch.equal(p1, p2) and torch.allclose(p1.T @ p1, torch.eye(CONTENT), atol=1e-5)
+    assert not torch.equal(p1, content_projection("feq", 1))
+    g = torch.Generator().manual_seed(0)
+    n = 300
+    xyz = torch.rand(n, 3, generator=g)
+    pos = Positions(xyz, [0, 50, 100, 200, n])
+    rows = np.arange(n)
+    near = pos.near(rows, 64)
+    store = torch.randn(n, 3, CONTENT, generator=g).half()
+    sym = torch.randint(-5, 5, (n, 48), generator=g).float()
+    feats = candidate_features(sym, torch.ones(48), near, pos.offsets(rows, near), "cpu", store)
+    i = np.where(near["i"] >= 0, near["i"], 0)
+    assert torch.equal(feats["content"], store[torch.as_tensor(i)].float())
+    head = MemoryHead("feq", "memory", content=True)
+    k0, k1 = head.keys(feats, 0), head.keys(feats, 1)
+    assert k0.shape == (n, 64, head.heads, head.key_dim) and not torch.allclose(k0, k1)
+    same = dict(feats, content=feats["content"][:, :, :1].expand(-1, -1, 3, -1))
+    assert torch.allclose(head.keys(same, 0), head.keys(same, 2))
+    buffered = {"ctx": torch.zeros(n, 2), "hyper": torch.zeros(n, 2), "x": torch.zeros(n, 48), "q": torch.ones(48),
+                "idx": torch.from_numpy(rows), "symbols": sym.to(torch.int16), "xyz": xyz.float(),
+                "cand": torch.from_numpy(near["i"].astype(np.int32)), "d2": torch.from_numpy(near["d2"].astype(np.float32)),
+                "valid": torch.from_numpy(near["valid"]), "stage": torch.from_numpy(near["stage"].astype(np.int8)),
+                "gap": torch.from_numpy(near["gap"].astype(np.int8)), "content": store}
+    got = gather(buffered, torch.arange(n))
+    got["q"] = torch.ones(48)
+    assert torch.equal(feats_of(got, slice(0, n))["content"], feats["content"])
+
+
+def test_fcgs_memory_form_budget_and_phase1_rules(tmp_path):
+    """E084's analysis: the budget check (M seed 0 at 40,000 steps >= 0.1 % fewer dev bits -> 40,000); phase 1's rule
+    (the form F = MC if MC vs M >= 0.2 % and > 2 SE, else M; phase 2 if F vs L >= 0.2 % and > 2 SE), the savings per
+    scene averaged over the seeds; nothing until every run is in."""
+    import json
+
+    from gsclab.analysis import fcgs_memory_form as mf
+
+    def write(name, cut, seed=0, scenes=20):
+        dev = {}
+        for i in range(scenes):
+            noise = 0.0002 * (2 * ((i + seed) % 2) - 1)
+            dev[f"{i:012d}"] = {s: {"ideal": 1000.0 * (1 - cut - noise), "fm": 1000.0, "rows": 10} for s in mf.STREAMS}
+        folder = tmp_path / name
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "results.json").write_text(json.dumps({"fcgs": {"dev": dev, "train_seconds": 100,
+                                                                    "head_parameters": {"fea": 1, "feq": 1, "geo": 1}}}))
+
+    write("M_seed0", 0.010)
+    assert mf.budget(tmp_path) is None and "揃っていない" in mf.block(tmp_path)
+    write("M_seed0_40k", 0.0105)
+    assert mf.budget(tmp_path) == 20000
+    write("M_seed0_40k", 0.0125)
+    assert mf.budget(tmp_path) == 40000
+    write("M_seed0_40k", 0.0105)
+    for arm, cut in (("MC", 0.011), ("R", 0.002), ("L", 0.001)):
+        write(f"{arm}_seed0", cut)
+    assert mf.reading(mf.runs(tmp_path)) == {}
+    for arm, cut in (("M", 0.010), ("MC", 0.011), ("R", 0.002), ("L", 0.001)):
+        write(f"{arm}_seed1", cut, seed=1)
+    out = mf.reading(mf.runs(tmp_path))
+    assert out["form"] == "M" and out["phase2"] and abs(out["f_l"]["mean"] - 0.9 * 100 / 99.9) < 0.05
+    for seed in (0, 1):
+        write(f"MC_seed{seed}", 0.014, seed=seed)
+    out = mf.reading(mf.runs(tmp_path))
+    assert out["form"] == "MC" and out["phase2"]
+    for seed in (0, 1):
+        write(f"L_seed{seed}", 0.0135, seed=seed)
+    out = mf.reading(mf.runs(tmp_path))
+    assert out["form"] == "MC" and not out["phase2"]
+    text = mf.block(tmp_path)
+    assert "20,000回で読む" in text and "第2段は回さない" in text and "| M vs L |" in text

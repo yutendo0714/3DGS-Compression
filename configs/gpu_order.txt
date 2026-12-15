@@ -87,6 +87,7 @@ e074c
 e081
 e082
 e083
+e084
 e073
 e079
 e074d
@@ -222,3 +223,8 @@ e044
 # E073's eighth run (a06d, 11.0 GB) waits for it when 4309 ends (about 16:35) until E083 ends (about 18:00); the
 # other order (E083 after a06d) would give E083's result about 3.5 hours later. E083's result decides the
 # candidates of the learnt form E082's reading 1 asked for.
+# 2026-12-15 17:58: e084 (E084, phase 1: the learnt memory form E082's reading 1 and E083's readings asked for, on E069's FM;
+# 4 GB training runs of a few hours each, about 2 days in all) after e083, ahead of e073. Its queue starts while
+# E073's a06d (11.0 GB, started 17:51) runs, so it waits until a06d ends and then takes 4 GB beside E073's next
+# 7.8 GB runs (4 + 5 + 4 + 7.8 = 20.8 GB): E073 is not delayed. (Started experiments first: E083's place
+# ahead of a06d at 15:50 delayed E073 by 87 minutes for a sooner result, which the GPU order should not do.)

@@ -1,0 +1,22 @@
+# E084 (docs/experiments/E084_fcgs_memory_form.md): the values the note fixes before any run. arm and seed (steps
+# for the budget check, mode/checkpoint for the evaluation runs) come from the queue's overrides.
+arm: M
+seed: 0
+steps: 20000
+batch: 16384          # Gaussians per step (rows drawn in proportion over the buffer), as E069
+lr: 1.0e-4            # Adam, cosine to 1/100, as E069
+clip: 1.0
+buffer_parts: 12
+keep: 0.125           # share of a part's rows kept in the buffer (the candidates come from all its rows)
+refresh_every: 50     # steps between new parts
+log_every: 100
+dev_every: 5000
+dev_scenes: 5         # dev scenes for the training curve (first part of each)
+final_eval: true      # every dev scene, every part, at the end (never a held-out scene in mode=train)
+candidates: 64        # E083's C64: the 64 nearest earlier-stage rows in 3D (M, MC); R draws 64 at random
+components: 16        # mixture components the head adds per symbol (the candidates of largest weight)
+width: 256
+key_dim: 64
+heads: 4
+train_chunk: 2048     # rows per piece of a step's graph (the gradients add up)
+eval_chunk: 2048      # rows per piece in the evaluation
