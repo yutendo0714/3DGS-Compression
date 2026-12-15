@@ -180,12 +180,23 @@ class MemoryBuffer:
         self.reader.start()
         self.batches: queue.Queue = queue.Queue(maxsize=2)
         self.batcher = None
+        self.stopped = threading.Event()
+
+    def _put(self, q: queue.Queue, item) -> bool:
+        while not self.stopped.is_set():
+            try:
+                q.put(item, timeout=1.0)
+                return True
+            except queue.Full:
+                continue
+        return False
 
     def read(self):
-        while True:
+        while not self.stopped.is_set():
             ply = self.rng.choice(self.scenes)
             xyz, fea, count = parts_of(ply, device="cpu")
-            self.loaded.put((ply, xyz, fea, self.rng.randrange(count)))
+            if not self._put(self.loaded, (ply, xyz, fea, self.rng.randrange(count))):
+                return
 
     def refresh(self, model, extras: dict):
         ply, xyz, fea, part = self.loaded.get()
@@ -215,11 +226,23 @@ class MemoryBuffer:
 
     def start(self, gaussians: int, generator: torch.Generator):
         def work():
-            while True:
-                self.batches.put(self.batch(gaussians, generator))
+            while not self.stopped.is_set():
+                if not self._put(self.batches, self.batch(gaussians, generator)):
+                    return
 
         self.batcher = threading.Thread(target=work, daemon=True)
         self.batcher.start()
+
+    def close(self):
+        """Stops both threads and lets the buffered parts go (before the final evaluation)."""
+        self.stopped.set()
+        for q in (self.loaded, self.batches):
+            while not q.empty():
+                q.get_nowait()
+        for th in (self.reader, self.batcher):
+            if th is not None:
+                th.join(timeout=60)
+        self.parts.clear()
 
     def next(self) -> tuple[dict, int]:
         rows, gaussians = self.batches.get()
@@ -516,6 +539,7 @@ def run(cfg: dict) -> dict:
                  "test_dev_saving": 100.0 * (1 - ideal / fm)})
     info["train_seconds"] = round(time.time() - t0)
     torch.save({"heads": {s: h.state_dict() for s, h in heads.items()}, "cfg": cfg}, out / "checkpoint.pt")
+    buffer.close()
     del optimiser, schedule, buffer, rows
     for prm in trainable:
         prm.grad = None
