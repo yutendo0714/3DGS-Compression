@@ -64,8 +64,10 @@ if [[ ! -f "${TRIAL}/checked" ]]; then
             dev_every=300 dev_scenes=1 log_every=50 final_eval=false
         [[ -f "${TRIAL}/${arm}/results.json" ]] || { echo "[$(date -u +%FT%T)] E084 trial: ${arm} failed: stopping"; release; exit 1; }
     done
+    # the note's "small part": the first 200,000 Gaussians of dev's first part (a whole part's check needs ~6 GB:
+    # E069's took 5.26 GiB; phase 2's checks reserve 8 GB)
     [[ -f "${TRIAL}/decode_M/results.json" ]] || direct "${TRIAL}/decode_M" arm=M seed=0 mode=decode_check \
-        dev_scenes=1 "checkpoint=${TRIAL}/M/checkpoint.pt"
+        dev_scenes=1 decode_rows=200000 "checkpoint=${TRIAL}/M/checkpoint.pt"
     for arm in R L; do
         [[ -f "${TRIAL}/${arm}/results.json" ]] || direct "${TRIAL}/${arm}" arm=${arm} seed=0 steps=50 \
             dev_every=50 dev_scenes=1 log_every=25 final_eval=false

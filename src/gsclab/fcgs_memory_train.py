@@ -655,18 +655,21 @@ def test(cfg: dict) -> dict:
 
 def decode_checks(cfg: dict) -> dict:
     """mode=decode_check: the arm's mixture coded and decoded on the first part of the first `dev_scenes` dev
-    scenes; before the test runs."""
+    scenes; before the test runs. `decode_rows` (default a whole part) takes the part's first rows only: the trial's
+    small part (a whole 1M-Gaussian part holds the encoder's and the decoder's arrays and grids at once: E069's took
+    5.26 GiB, so the phase-2 checks reserve 8 GB as E069's did)."""
     model, extras, heads = trained_heads(cfg)
+    rows = min(int(cfg.get("decode_rows", fb.STEP)), fb.STEP)
     out = {}
     for ply in splits()["dev"][: cfg["dev_scenes"]]:
         xyz, fea, _ = parts_of(ply, device="cpu")
-        p = prepare(model, xyz[: fb.STEP].cuda(), fea[: fb.STEP].cuda())
+        p = prepare(model, xyz[:rows].cuda(), fea[:rows].cuda())
         out[scene_id(ply)] = decode_check(model, extras, heads, p, cfg["arm"], cfg, f"{scene_id(ply)}/0")
         del p
         torch.cuda.empty_cache()
     ok = all(v[s]["symbols_equal"] and v[s]["context_equal"] and v[s]["memory_equal"]
              for v in out.values() for s in STREAMS) and all(v["colours_equal"] for v in out.values())
-    return {"arm": cfg["arm"], "lam": 0.0004, "seed": int(cfg["seed"]), "all_equal": ok, "dev": out}
+    return {"arm": cfg["arm"], "lam": 0.0004, "seed": int(cfg["seed"]), "all_equal": ok, "rows": rows, "dev": out}
 
 
 def main(argv=None) -> int:
