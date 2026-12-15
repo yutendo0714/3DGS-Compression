@@ -6073,3 +6073,133 @@ def test_fcgs_knn_room_block_reads_the_note_s_cases(tmp_path):
     text = ka.block(report({"X": 0.003, "R": 0.001, "X24": 0.001}))
     assert "| X − R（記憶そのもの） |" in text and "小さい" in text and "記憶を大きくすると増える" in text
     assert "まだない" in ka.block({})
+
+
+def test_fcgs_self_memory_room_neighbours_come_from_the_earlier_stages():
+    """E082's memory of a drawn row: S's k nearest rows (as a brute-force search finds them) and RS's draws come only
+    from the rows of the stages before the row's (each row's symbols name the row); stage-0 rows, and rows whose
+    earlier stages hold fewer than k rows, have no memory; the stages are Grids.group_of's."""
+    import torch
+
+    from gsclab.probes import fcgs_self_memory_room as sm
+
+    g = torch.Generator().manual_seed(0)
+    n, k = 600, sm.K
+    cum = [0, 100, 200, 400, n]
+    keys = torch.randn(n, 12, generator=g) * 3 + 5
+    x = torch.arange(n, dtype=torch.float32)[:, None].repeat(1, 3)      # a row's symbols are its index
+    idx = torch.randperm(n, generator=g)[:150]
+    stage = sm.stages_of(idx, cum)
+    ref = torch.bucketize(idx, torch.tensor(cum[1:4]), right=True)
+    assert torch.equal(stage, ref) and set(stage.tolist()) == {0, 1, 2, 3}
+    out = sm.self_neighbours(keys, x, idx, stage, cum, [0, 2], torch.Generator().manual_seed(1), "cpu")
+    assert torch.equal(out["has"], stage > 0)
+    for i in range(len(idx)):
+        st = int(stage[i])
+        if st == 0:
+            assert out["S_v"][i].abs().sum() == 0 and out["RS_v"][i].abs().sum() == 0
+            continue
+        d = ((keys[: cum[st]].double() - keys[idx[i]].double()) ** 2).sum(1)
+        ref_d, ref_i = torch.topk(d, k, largest=False)
+        assert torch.allclose(out["S_d"][i].double(), ref_d, rtol=1e-4, atol=1e-3)
+        assert torch.equal(out["S_v"][i][:, 0].long(), ref_i) and torch.equal(out["S_v"][i][:, 1].long(), ref_i)
+        assert out["RS_v"][i].max() < cum[st] and out["RS_v"][i].min() >= 0
+    few = sm.self_neighbours(keys, x, idx, stage, [0, 10, 200, 400, n], [0], torch.Generator().manual_seed(1), "cpu")
+    assert not few["has"][stage == 1].any() and few["has"][stage == 2].all()
+
+
+def test_fcgs_self_memory_room_fit_uses_a_memory_that_holds_the_symbol_and_keeps_stage_0_at_fm():
+    """E082's fit on a toy memory: the nearest neighbour of each row with a memory holds its symbols (the other 15
+    random, farther); FM gives every symbol 1/21; stage-0 rows keep FM's bits under any fit. Fitted on one scene,
+    S saves most of the other scene's bits of the rows with a memory; RS (random symbols, equal weights) saves
+    almost nothing; the stage sums add up to the scene's."""
+    import math
+
+    import torch
+
+    from gsclab.probes import fcgs_self_memory_room as sm
+
+    g = torch.Generator().manual_seed(0)
+    n, c, k = 200, 2, sm.K
+    dev = []
+    for _ in range(2):
+        x = torch.randint(-10, 11, (n, c), generator=g).float()
+        stage = torch.randint(0, 4, (n,), generator=g).to(torch.int8)
+        has = stage > 0
+        s_v = torch.randint(-10, 11, (n, k, c), generator=g).float()
+        s_v[:, 0] = x
+        s_d = 1.0 + torch.rand(n, k, generator=g)
+        s_d[:, 0] = 0.1
+        s_v[~has], s_d[~has] = 0.0, 0.0
+        rs_v = torch.randint(-10, 11, (n, k, c), generator=g).float()
+        rs_v[~has] = 0.0
+        p_fm = torch.full((n, c), 1 / 21, dtype=torch.float64)
+        dev.append({"x": x, "p_fm": p_fm, "c_fm": 1 - p_fm, "q": torch.ones(c), "stage": stage,
+                    "groups": {0: {"has": has, "S_d": s_d, "S_v": s_v, "RS_v": rs_v}}})
+    rows0, rows1 = torch.arange(n), torch.arange(n, 2 * n)
+    scene_of = torch.repeat_interleave(torch.arange(2), n)
+    gs = sm.SelfGroup(dev, 0, [0, 1], "S", "cpu")
+    base = sm.stage_sums(gs, torch.arange(2 * n), scene_of, 2, None, None)
+    per_symbol = math.log2(21)
+    assert abs(base[1].sum().item() - n * c * per_symbol) < 1e-3
+    fs = sm.fit_group(gs, rows0, 300, 0.05)
+    held = sm.stage_sums(gs, rows1, scene_of, 2, "S", fs)
+    assert held[0].abs().sum().item() == 0.0
+    zero = int((dev[1]["stage"] == 0).sum())
+    assert abs(held[1, 0].item() - zero * c * per_symbol) < 1e-3                  # stage 0: FM's bits
+    assert held[1, 1:].sum().item() < 0.5 * base[1, 1:].sum().item()
+    assert torch.sigmoid(fs["a"]).min().item() > 0.3 and fs["curve"][-1] < fs["curve"][0]
+    gr = sm.SelfGroup(dev, 0, [0, 1], "RS", "cpu")
+    fr = sm.fit_group(gr, rows0, 300, 0.05)
+    held_r = sm.stage_sums(gr, rows1, scene_of, 2, "RS", fr)
+    assert held_r[1].sum().item() > 0.9 * base[1].sum().item()
+    assert abs(held_r[1, 0].item() - zero * c * per_symbol) < 1e-3
+
+
+def test_fcgs_self_memory_room_block_reads_the_note_s_cases():
+    """E082's block: the held-out savings per form, S - RS paired by scene (reading 1: >= 0.5 % and > 2 SE -> room;
+    >= 0.1 % -> small; otherwise none), RS's own saving (reading 2: >= 0.5 % and > 2 SE), S - X against E081's
+    report on the same scenes, the savings by stage; nothing before 20 scenes."""
+    from gsclab.analysis import fcgs_self_memory_room as sa
+
+    def report(cut, scenes=20):
+        out = {}
+        for i in range(scenes):
+            streams = {}
+            for s in sa.STREAMS:
+                noise = 0.0001 * (2 * (i % 2) - 1)
+                held = {f: 1000.0 * (1 - cut.get(f, 0.0) - noise) for f in sa.FORMS}
+                streams[s] = {"rows": 10, "part_rows": 1000, "cum": [0, 1, 2, 4, 6], "stage_rows": [2, 2, 3, 3],
+                              "memory_rows": 8, "key_check": 1e-7, "fcgs_bits": 1000.01, "base_bits": 1000.0,
+                              "base_by_stage": [200.0, 200.0, 300.0, 300.0],
+                              "held_out": held,
+                              "held_out_by_stage": {f: [200.0, 200.0 - (1000.0 - held[f]) / 4,
+                                                        300.0 - 3 * (1000.0 - held[f]) / 8,
+                                                        300.0 - 3 * (1000.0 - held[f]) / 8] for f in sa.FORMS},
+                              "in_sample": {f: 1000.0 * (1 - cut.get(f, 0.0)) for f in sa.FORMS}}
+            out[f"{i:012d}"] = {"fold": int(i >= scenes // 2), "gaussians": 1000, "streams": streams}
+        fits = {f"{s}/{f}/fold{k}/group0": {"alpha_mean": 0.01, "h_over_q_median": 1.0,
+                                            **({"tau_over_dbar": 1.0, "dbar": 2.0, "effective_neighbours": 3.0}
+                                               if f == "S" else {})}
+                for s in sa.STREAMS for f in sa.FORMS for k in (0, 1)}
+        return {"scenes": out, "fits": fits, "pairing_with_e081": {"pairs": 60, "max_relative_difference": 0.0}}
+
+    def e081(x_cut, scenes=20):
+        return {"scenes": {f"{i:012d}": {"streams": {s: {"rows": 10, "part_rows": 1000, "base_bits": 1000.0,
+                                                          "held_out": {"X": 1000.0 * (1 - x_cut)}}
+                                                      for s in sa.STREAMS}} for i in range(scenes)}}
+
+    sm = sa.summary(report({"S": 0.009, "RS": 0.002}), e081(0.001))
+    assert abs(sm[("S", "main")]["mean"] - 0.9) < 1e-9 and abs(sm[("S-RS", "main")]["mean"] - 0.7) < 1e-9
+    assert abs(sm[("S-X", "main")]["mean"] - 0.8) < 1e-9
+    assert abs(sm[("stage", "S", 0)]["mean"]) < 1e-9 and sm[("stage", "S", 3)]["mean"] > sm[("S", "main")]["mean"]
+    out = sa.reading(sm)
+    assert out["case"] == "room" and not out["statistics"]
+    out = sa.reading(sa.summary(report({"S": 0.009, "RS": 0.006})))
+    assert out["case"] == "small" and out["statistics"]
+    assert sa.reading(sa.summary(report({"S": 0.0005, "RS": 0.0}))) ["case"] == "none"
+    assert sa.reading(sa.summary(report({"S": 0.009}, scenes=10))) == {}
+    text = sa.block(report({"S": 0.009, "RS": 0.006}), e081(0.001))
+    assert "| S − RS（鍵で選ぶこと） |" in text and "小さい" in text and "統計に、余地がある" in text
+    assert "S − X" in text and "段3" in text
+    assert "まだない" in sa.block({})

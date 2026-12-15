@@ -85,6 +85,7 @@ e074
 e074b
 e074c
 e081
+e082
 e073
 e079
 e074d
@@ -203,3 +204,7 @@ e044
 # 7.8 GB reservation). Ahead of e073, E081 (4 GB, about 3 hours) runs in that room now. The cost: E073's
 # eighth run (a06d, 11.0 GB) may wait until E081 ends (up to about 40 minutes), and E079 starts that much later.
 # The gain: E081 ends about 10 hours sooner, and e077's FMt no longer waits behind it when E079 ends.
+# 2026-12-15 12:53: e082 (E082: a descriptive probe of the dictionary theme, a memory of the scene's own rows of the earlier
+# coding stages mixed into E069's FM on E081's dev rows; one 4 GB run of about 1.5 hours) after e081 and ahead of
+# e073, for the same room as E081 (behind e073, E073's claim refuses it). Its queue starts only once E073's a06d run
+# (11.0 GB) has started, so that run does not wait for it; it then starts when a06d ends, beside E073's next run.
