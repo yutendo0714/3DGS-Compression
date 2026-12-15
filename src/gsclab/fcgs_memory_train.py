@@ -426,7 +426,6 @@ def evaluate(model, extras: dict, heads: dict, scenes: list[Path], arm: str, cfg
     return out
 
 
-@torch.no_grad()
 def _lazy_features(symbols, q, found: dict, offsets, device, store):
     """(a, b) -> candidate_features of rows a:b of a piece (for MemoryHead's passes)."""
     def make(a: int, b: int) -> dict:
@@ -434,6 +433,7 @@ def _lazy_features(symbols, q, found: dict, offsets, device, store):
     return make
 
 
+@torch.no_grad()
 def decode_check(model, extras: dict, heads: dict, p: dict, arm: str, cfg: dict, part_key: str) -> dict:
     """Code every stream of one prepared part with the arm's mixture and decode it as a decoder can (gsclab.fcgs_dict.
     decode_check's order: fea, feq, geo; stages; pieces of rows; channel groups), the decoder rebuilding every
