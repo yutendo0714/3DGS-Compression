@@ -43,6 +43,14 @@ E069 = Path(__file__).resolve().parents[2] / "outputs" / "E069" / "lmb0.0004"
 E069_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "fcgs" / "e069.yaml"
 EVAL_CHUNK = 2048                       # rows per piece in the evaluation (64 candidates x 256 channels each)
 CONTENT_DIM = 64
+PROJECTION_CHUNK = 8192                 # rows per piece of all_projections (32,768 did not fit in 4 GB: 2026-12-15)
+
+
+def candidate_rows(cum: list[int]) -> int:
+    """How many rows of a part's stream can be a candidate: those of stages 0-2 (a row of stage g >= 1 draws its
+    candidates from stages 0 .. g-1, so the last stage's rows never are). The stores of the candidates' symbols and
+    content keep only these rows (at least 1, for the index 0 that rows without candidates point to)."""
+    return max(int(cum[3]), 1)
 
 
 # ---------------------------------------------------------------- the frozen base and the heads
@@ -70,24 +78,22 @@ def project(stream: str, ys: list) -> torch.Tensor:
 
 @torch.no_grad()
 def all_projections(model, extra, p: dict, stream: str, grids: Grids) -> torch.Tensor:
-    """[n, groups, CONTENT] fp16 on the CPU: the projections of every coded row's FM representations, stage by stage
-    in pieces (each stage's grids built once)."""
-    out = None
-    for g in range(4):
+    """[candidate_rows, groups, CONTENT] fp16 on the CPU: the projections of the FM representations of every row
+    that can be a candidate (stages 0-2), stage by stage in pieces (each stage's grids built once)."""
+    out = torch.zeros(candidate_rows(grids.cum), len(channel_groups(stream)), CONTENT_DIM, dtype=torch.float16)
+    for g in range(3):
         lo, hi = grids.cum[g], grids.cum[g + 1]
         if hi <= lo:
             continue
         built = grids.build(g) if g > 0 else None
-        for i in range(lo, hi, 32768):
-            rows = torch.arange(i, min(i + 32768, hi), device=grids.xyz.device)
+        for i in range(lo, hi, PROJECTION_CHUNK):
+            rows = torch.arange(i, min(i + PROJECTION_CHUNK, hi), device=grids.xyz.device)
             ctx = (grids.read(built, grids.xyz[rows]) if built is not None
                    else grids.xyz.new_zeros(len(rows), 12 * grids.width))
             r = _rows(p, stream, grids, rows, torch.cat([ctx, grids.freq[rows]], -1))
             _, ys = extra_with_y(extra, r)
-            pr = project(stream, ys).cpu()
-            if out is None:
-                out = torch.empty(grids.n, pr.shape[1], pr.shape[2], dtype=torch.float16)
-            out[i: i + len(rows)] = pr
+            out[i: i + len(rows)] = project(stream, ys).cpu()
+            del ctx, r, ys
         del built
     return out
 
@@ -116,8 +122,9 @@ def content_of(arm: str) -> bool:
 def kept_part(model, extras: dict, xyz, fea, part: int, keep: float, generator: torch.Generator, arm: str, k: int,
               rng: np.random.Generator) -> dict:
     """A random share `keep` of a part's coded rows per stream (spatial context, hyperprior symbols, symbols on the
-    CPU in fp32), their coded indices and candidates; the stream's symbols of every row (int16, in steps), its steps
-    and positions (float32), for the candidates' features."""
+    CPU in fp32), their coded indices and candidates; the stream's symbols of every row that can be a candidate
+    (int16, in steps; stages 0-2), its steps and the positions of every row (float32), for the candidates'
+    features."""
     rows = slice(part * fb.STEP, (part + 1) * fb.STEP)
     p = prepare(model, xyz[rows].cuda(), fea[rows].cuda())
     out = {"gaussians": 0}
@@ -132,7 +139,8 @@ def kept_part(model, extras: dict, xyz, fea, part: int, keep: float, generator: 
         d = {"ctx": r["ctx"].cpu(), "hyper": r["hyper"].cpu(), "x": r["x"].float().cpu(), "q": q}
         found = find(Positions(grids.xyz, grids.cum), idx.numpy(), arm, k, rng)
         if found is not None:
-            d.update(idx=idx, symbols=torch.round(x_all.float().cpu() / q).to(torch.int16),
+            cand_x = x_all[: candidate_rows(grids.cum)].float().cpu()
+            d.update(idx=idx, symbols=torch.round(cand_x / q).to(torch.int16),
                      xyz=grids.xyz.float().cpu(), cand=torch.from_numpy(found["i"].astype(np.int32)),
                      d2=torch.from_numpy(found["d2"].astype(np.float32)), valid=torch.from_numpy(found["valid"]),
                      stage=torch.from_numpy(found["stage"].astype(np.int8)),
@@ -176,11 +184,32 @@ class MemoryBuffer:
         self.parts: list[dict] = []
         self.lock = threading.Lock()
         self.stopped = threading.Event()          # before the reader starts: its loop reads it at once
+        self.error: BaseException | None = None   # a thread's exception, raised in the main thread by _get
         self.loaded: queue.Queue = queue.Queue(maxsize=2)
         self.batches: queue.Queue = queue.Queue(maxsize=2)
         self.batcher = None
-        self.reader = threading.Thread(target=self.read, daemon=True)
+        self.reader = threading.Thread(target=self._guarded(self.read), daemon=True)
         self.reader.start()
+
+    def _guarded(self, fn):
+        """fn for a thread: an exception stops both threads and is kept for the main thread (which would otherwise
+        wait for the next part or batch for ever)."""
+        def run():
+            try:
+                fn()
+            except BaseException as e:            # noqa: BLE001 - handed over, raised by _get
+                self.error = e
+                self.stopped.set()
+        return run
+
+    def _get(self, q: queue.Queue):
+        while True:
+            if self.error is not None:
+                raise RuntimeError(f"a MemoryBuffer thread failed: {self.error!r}") from self.error
+            try:
+                return q.get(timeout=1.0)
+            except queue.Empty:
+                continue
 
     def _put(self, q: queue.Queue, item) -> bool:
         while not self.stopped.is_set():
@@ -199,7 +228,7 @@ class MemoryBuffer:
                 return
 
     def refresh(self, model, extras: dict):
-        ply, xyz, fea, part = self.loaded.get()
+        ply, xyz, fea, part = self._get(self.loaded)
         new = kept_part(model, extras, xyz, fea, part, self.keep, self.generator, self.arm, self.k, self.np_rng)
         torch.cuda.empty_cache()
         with self.lock:
@@ -224,13 +253,18 @@ class MemoryBuffer:
                 out[s]["q"] = self.parts[0][s]["q"]
         return out, gaussians
 
-    def start(self, gaussians: int, generator: torch.Generator):
+    def start(self, gaussians: int, generator: torch.Generator, pin: bool = False):
+        """The batcher thread; with `pin`, each batch is put in pinned memory (its pieces then move to the GPU
+        asynchronously, one piece at a time: the whole batch of the content form is more than 1.6 GB)."""
         def work():
             while not self.stopped.is_set():
-                if not self._put(self.batches, self.batch(gaussians, generator)):
+                rows, n = self.batch(gaussians, generator)
+                if pin:
+                    rows = {s: {k: v.pin_memory() for k, v in r.items()} for s, r in rows.items()}
+                if not self._put(self.batches, (rows, n)):
                     return
 
-        self.batcher = threading.Thread(target=work, daemon=True)
+        self.batcher = threading.Thread(target=self._guarded(work), daemon=True)
         self.batcher.start()
 
     def close(self):
@@ -245,8 +279,8 @@ class MemoryBuffer:
         self.parts.clear()
 
     def next(self) -> tuple[dict, int]:
-        rows, gaussians = self.batches.get()
-        return {s: {k: v.cuda(non_blocking=True) for k, v in r.items()} for s, r in rows.items()}, gaussians
+        """The next batch, on the CPU (pinned if started so): feats_of and rows_of move one piece at a time."""
+        return self._get(self.batches)
 
 
 # ---------------------------------------------------------------- bits of rows
@@ -271,15 +305,27 @@ def rows_bits(model, extra, head, stream: str, r: dict, feats: dict | None, memo
     return total
 
 
-def feats_of(rows: dict, sl: slice) -> dict | None:
-    """One piece's candidate features (the candidates' symbols in steps arrive as int16: floats piece by piece)."""
+def _to(t: torch.Tensor, device) -> torch.Tensor:
+    return t if device is None else t.to(device, non_blocking=True)
+
+
+def rows_of(rows: dict, sl: slice, device=None) -> dict:
+    """One piece's rows (spatial context, hyperprior, symbols, steps), on `device` (None: where they are)."""
+    out = {k: _to(rows[k][sl], device) for k in ("ctx", "hyper", "x")}
+    out["q"] = _to(rows["q"], device).expand(sl.stop - sl.start, -1)
+    return out
+
+
+def feats_of(rows: dict, sl: slice, device=None) -> dict | None:
+    """One piece's candidate features (the candidates' symbols in steps arrive as int16: floats piece by piece), on
+    `device` (None: where they are)."""
     if "csteps" not in rows:
         return None
-    out = {k: rows[k][sl] for k in ("offsets", "logd", "log_d2_1", "gap", "valid", "stage")}
-    out["steps"] = rows["csteps"][sl].float()
-    out["values"] = out["steps"] * rows["q"]
+    out = {k: _to(rows[k][sl], device) for k in ("offsets", "logd", "log_d2_1", "gap", "valid", "stage")}
+    out["steps"] = _to(rows["csteps"][sl], device).float()
+    out["values"] = out["steps"] * _to(rows["q"], device)
     if "ccontent" in rows:
-        out["content"] = rows["ccontent"][sl].float()
+        out["content"] = _to(rows["ccontent"][sl], device).float()
     return out
 
 
@@ -298,8 +344,8 @@ def part_bits(model, extras: dict, heads: dict, xyz, fea, part: int, arm: str, c
         grids = Grids(model, p, s)
         pos = Positions(grids.xyz, grids.cum)
         _, x_all, q_all = _stream_tensors(p, s)
-        store = (torch.zeros(grids.n, len(channel_groups(s)), CONTENT_DIM, dtype=torch.float16, device=x_all.device)
-                 if content_of(arm) else None)
+        store = (torch.zeros(candidate_rows(grids.cum), len(channel_groups(s)), CONTENT_DIM, dtype=torch.float16,
+                             device=x_all.device) if content_of(arm) else None)
         ideal = fm = 0.0
         written = 0
         for g in range(4):
@@ -319,7 +365,7 @@ def part_bits(model, extras: dict, heads: dict, xyz, fea, part: int, arm: str, c
                     feats = candidate_features(x_all, r["q"][0], found, pos.offsets(idx.cpu().numpy(), found),
                                                x_all.device, store)
                 comps, ys = base_components(model, extras[s], s, r)
-                if store is not None:
+                if store is not None and g < 3:        # the last stage's rows are nobody's candidates
                     store[idx] = project(s, ys)
                 mem = heads[s](ys, feats, r["q"][0])
                 for j, cols in enumerate(channel_groups(s)):
@@ -408,8 +454,8 @@ def decode_check(model, extras: dict, heads: dict, p: dict, arm: str, cfg: dict,
             enc_grids, dec_grids = Grids(model, p, s), Grids(model, dec, s)
             pos = Positions(enc_grids.xyz, enc_grids.cum)
             groups = channel_groups(s)
-            stores = [torch.zeros(enc_grids.n, len(groups), CONTENT_DIM, dtype=torch.float16, device=x.device)
-                      for _ in range(2)] if content_of(arm) else [None, None]
+            stores = [torch.zeros(candidate_rows(enc_grids.cum), len(groups), CONTENT_DIM, dtype=torch.float16,
+                                  device=x.device) for _ in range(2)] if content_of(arm) else [None, None]
             written, ctx_equal, feats_equal, n_files = 0, True, True, 0
             for g in range(4):
                 lo, hi = enc_grids.cum[g], enc_grids.cum[g + 1]
@@ -439,7 +485,7 @@ def decode_check(model, extras: dict, heads: dict, p: dict, arm: str, cfg: dict,
                         lists = []
                         for view, (r, f) in enumerate(zip(views, feats)):
                             comps, ys = base_components(model, extras[s], s, r)
-                            if stores[view] is not None:         # group j's projection, from this view's prefix
+                            if stores[view] is not None and g < 3:      # group j's projection (this view's prefix)
                                 stores[view][rows, j] = (ys[j] @ content_projection(s, j).to(ys[j].device)).half()
                             mem = heads[s](ys, f, r["q"][0])[j]
                             sub = [(m[:, cols_t], sc[:, cols_t], lg[:, cols_t]) for m, sc, lg in comps]
@@ -499,7 +545,11 @@ def run(cfg: dict) -> dict:
     generator = torch.Generator().manual_seed(seed)
     while len(buffer.parts) < cfg["buffer_parts"]:
         buffer.refresh(model, extras)
-    buffer.start(cfg["batch"], generator)
+    buffer.start(cfg["batch"], generator, pin=True)
+    # rows per piece of the backward: the content form keeps a key MLP's activations per channel group (4 for fea),
+    # so it takes smaller pieces; the gradients add up to the same total either way
+    chunk = cfg.get("train_chunk_content", cfg["train_chunk"]) if content_of(arm) else cfg["train_chunk"]
+    info["train_chunk"] = chunk
     t0 = time.time()
     for step in range(1, cfg["steps"] + 1):
         if step % cfg["refresh_every"] == 0:
@@ -511,11 +561,10 @@ def run(cfg: dict) -> dict:
             rb = rows[s]
             n = rb["x"].shape[0]
             bits[s] = fm_bits[s] = 0.0
-            for a in range(0, n, cfg["train_chunk"]):
-                sl = slice(a, min(a + cfg["train_chunk"], n))
-                r = {"ctx": rb["ctx"][sl], "hyper": rb["hyper"][sl], "x": rb["x"][sl],
-                     "q": rb["q"].expand(sl.stop - sl.start, -1)}
-                b = rows_bits(model, extras[s], heads[s], s, r, feats_of(rb, sl)).sum() / gaussians
+            for a in range(0, n, chunk):
+                sl = slice(a, min(a + chunk, n))
+                r = rows_of(rb, sl, "cuda")
+                b = rows_bits(model, extras[s], heads[s], s, r, feats_of(rb, sl, "cuda")).sum() / gaussians
                 b.backward()
                 bits[s] += b.item() * gaussians
                 if step % cfg["log_every"] == 0:
@@ -527,7 +576,8 @@ def run(cfg: dict) -> dict:
         if step % cfg["log_every"] == 0:
             record = {"iteration": step, "bits_per_gaussian": sum(bits.values()) / gaussians,
                       "fm_bits_per_gaussian": sum(fm_bits.values()) / gaussians, "lr": schedule.get_last_lr()[0],
-                      "seconds": round(time.time() - t0)}
+                      "seconds": round(time.time() - t0),
+                      "peak_gib": round(torch.cuda.max_memory_allocated() / 2 ** 30, 3)}     # since the start
             record.update({f"bits_{s}": bits[s] / gaussians for s in STREAMS})
             record.update({f"saving_{s}": 100.0 * (1 - bits[s] / fm_bits[s]) for s in STREAMS if fm_bits[s] > 0})
             log(record)

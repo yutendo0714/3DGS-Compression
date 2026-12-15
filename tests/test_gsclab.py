@@ -6368,7 +6368,7 @@ def test_fcgs_memory_candidates_are_the_nearest_earlier_rows_and_the_draws_stay_
     import torch
 
     from gsclab.fcgs_memory import Positions, candidate_features
-    from gsclab.fcgs_memory_train import feats_of, gather
+    from gsclab.fcgs_memory_train import candidate_rows, feats_of, gather, rows_of
 
     g = torch.Generator().manual_seed(0)
     n, k = 700, 16
@@ -6412,6 +6412,21 @@ def test_fcgs_memory_candidates_are_the_nearest_earlier_rows_and_the_draws_stay_
         assert torch.allclose(f[key], ref[key], atol=1e-5), key
     for key in ("gap", "valid", "stage"):
         assert torch.equal(f[key].long(), ref[key].long()), key
+    # the buffer keeps only the rows that can be candidates (stages 0-2): the same features
+    assert candidate_rows(cum) == cum[3] and candidate_rows([0, 0, 0, 0, 1]) == 1
+    assert int(near["i"].max()) < cum[3] and int(draws["i"].max()) < cum[3]
+    trimmed = gather({**buffered, "symbols": steps[: candidate_rows(cum)].to(torch.int16)}, torch.arange(len(rows)))
+    trimmed["q"] = q
+    ft = feats_of(trimmed, slice(0, len(rows)))
+    assert all(torch.equal(ft[key], f[key]) for key in f)
+    # a piece moved to a device by rows_of / feats_of is the same piece
+    piece = slice(10, 70)
+    moved = feats_of(got, piece, "cpu")
+    assert all(torch.equal(moved[key], feats_of(got, piece)[key]) for key in moved)
+    got.update(ctx=torch.randn(len(rows), 5, generator=g), hyper=torch.randn(len(rows), 2, generator=g),
+               x=torch.randn(len(rows), 3, generator=g))
+    r = rows_of(got, piece, "cpu")
+    assert torch.equal(r["ctx"], got["ctx"][10:70]) and r["q"].shape == (60, 3) and torch.equal(r["q"][7], q)
 
 
 def test_fcgs_memory_head_starts_at_fm_and_a_copying_memory_saves_bits():
@@ -6596,3 +6611,17 @@ def test_fcgs_memory_buffer_threads_start_hand_over_and_stop(monkeypatch):
     buf.close()
     assert not buf.reader.is_alive() and not buf.batcher.is_alive() and buf.parts == []
     assert not errors, [str(e.exc_value) for e in errors]
+    # a thread that fails stops the buffer and its exception reaches the main thread (no wait for ever)
+
+    def broken_parts_of(ply, device="cpu"):
+        raise OSError("unreadable scene")
+
+    monkeypatch.setattr(mt, "parts_of", broken_parts_of)
+    bad = mt.MemoryBuffer(scenes, size=2, seed=0, keep=0.5, arm="L", k=4)
+    try:
+        bad.refresh(None, {})
+        raise AssertionError("refresh returned")
+    except RuntimeError as e:
+        assert isinstance(e.__cause__, OSError) and bad.stopped.is_set()
+    bad.close()
+    assert not bad.reader.is_alive()
