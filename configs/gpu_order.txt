@@ -86,6 +86,7 @@ e074b
 e074c
 e073
 e079
+e081
 e074d
 e075
 e074e
@@ -192,3 +193,7 @@ e044
 # scene's parts on the GPU); the probe now keeps parts on the CPU and the queue reserves 10 GB (its trial reports
 # the peaks). A waiting 10 GB claim ahead of e073 would keep E073 from its next scene (7.8-11 GB beside
 # e069t and e074c); behind it, E079 runs when E073 ends (about 22:00), before e074d.
+# 2026-12-15 10:54: e081 (E081: a descriptive probe of the dictionary theme, kNN-LM's datastore: 96 training scenes'
+# rows as a memory mixed into E069's FM on dev, against a memory read at random; one 4 GB run of about 3 hours)
+# right after e079 and ahead of e074d. When E079 ends, e081 and e074d (5 GB) both fit beside e069t and e074c;
+# e077's FMt (4 GB) then starts when the first of them ends (about 3 hours later than without E081).

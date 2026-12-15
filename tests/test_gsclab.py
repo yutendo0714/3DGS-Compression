@@ -5918,3 +5918,158 @@ def test_fcgs_joint_analysis_reads_phase_one(tmp_path):
     assert "| FDj vs FMj |" in text and "第2段は回さない" in text and "交互作用" in text
     (tmp_path / "FMj_seed0" / "results.json").unlink()
     assert fa.readings(fa.runs(tmp_path)) == {} and "そろってから" in fa.block(fa.runs(tmp_path), tmp_path)
+
+
+def test_fcgs_knn_room_keys_feed_the_extra_component_s_heads():
+    """E081's keys: per channel group, the extra component's heads applied to the group's key give the component's
+    own mean, scale and logit (fea's four groups and geo's one)."""
+    import torch
+    from torch import nn
+
+    from gsclab.fcgs_dict import SIZES, Extra
+    from gsclab.probes import fcgs_knn_room as kr
+
+    torch.manual_seed(0)
+    for stream in ("fea", "geo"):
+        ctx, hyper, channels = SIZES[stream]
+        extra = Extra(stream, "mlp", width=16, entries=4, heads=2, seed=1).eval()
+        with torch.no_grad():
+            for p in extra.heads_out["logit"].parameters():
+                p.normal_()                                   # not the start's constant logits
+        n = 50
+        r = {"ctx": torch.randn(n, ctx), "hyper": torch.randn(n, hyper), "x": torch.randn(n, channels)}
+        keys = kr.group_keys(extra, r)
+        assert keys.shape == (n, len(extra.groups), 32)
+        with torch.no_grad():
+            mean, scale, logit = extra(r)
+            for j, cols in enumerate(extra.groups):
+                y, k = keys[:, j], len(cols)
+                assert torch.allclose(extra.heads_out["mean"](y)[:, :k], mean[:, cols], atol=1e-6)
+                assert torch.allclose(nn.functional.softplus(extra.heads_out["scale"](y)[:, :k]) + 1e-6,
+                                      scale[:, cols], atol=1e-6)
+                assert torch.allclose(extra.heads_out["logit"](y)[:, :k], logit[:, cols], atol=1e-6)
+
+
+def test_fcgs_knn_room_nearest_matches_brute_force():
+    """E081's search in chunks smaller than the memory and the queries (one chunk straddles the small memory's end):
+    the k nearest rows of the whole memory and of its first rows, as a brute-force search over the (half-precision)
+    memory finds them, nearest first."""
+    import torch
+
+    from gsclab.probes import fcgs_knn_room as kr
+
+    g = torch.Generator().manual_seed(0)
+    memory = (torch.randn(230, 12, generator=g) * 3 + 5).half()
+    queries = (torch.randn(37, 12, generator=g) * 3 + 5).half()
+    out = kr.nearest(memory, queries, 4, 90, "cpu", key_chunk=40, query_chunk=9)
+    full = torch.cdist(queries.double(), memory.double()) ** 2
+    for name, limit in (("all", 230), ("small", 90)):
+        idx, dist = out[name]
+        ref_d, ref_i = torch.topk(full[:, :limit], 4, dim=1, largest=False)
+        assert idx.dtype == torch.int32 and torch.equal(idx.long(), ref_i)
+        assert torch.allclose(dist.double(), ref_d, rtol=1e-4, atol=1e-3)
+
+
+def test_fcgs_knn_room_mixed_bits_match_the_mixture_and_keep_near_certain_symbols():
+    """E081's bits against a float64 evaluation of -log2((1 - alpha) p_FM + alpha p_X); alpha = 0 gives FM's own
+    bits; a near-certain symbol (1 - p_FM = 1e-12, p_FM rounded to 1 in float32) keeps its bits through the
+    complement."""
+    import math
+
+    import torch
+
+    from gsclab.probes import fcgs_knn_room as kr
+
+    g = torch.Generator().manual_seed(0)
+    n, k = 40, 5
+    x = torch.randint(-3, 4, (n, 3), generator=g).double()
+    q = torch.tensor([1.0, 0.5, 2.0], dtype=torch.float64)
+    p_fm = torch.rand(n, 3, generator=g, dtype=torch.float64) * 0.9 + 0.05
+    c_fm = 1 - p_fm
+    v = torch.randint(-3, 4, (n, k, 3), generator=g).double()
+    w = torch.softmax(torch.randn(n, k, generator=g, dtype=torch.float64), -1)
+    alpha = torch.tensor([0.1, 0.3, 0.02], dtype=torch.float64)
+    h = torch.tensor([0.7, 1.3, 2.0], dtype=torch.float64)
+
+    def phi(z):
+        return 0.5 * (1 + torch.erf(z / math.sqrt(2)))
+
+    p_x = (w[:, :, None] * (phi((x[:, None] + q / 2 - v) / h) - phi((x[:, None] - q / 2 - v) / h))).sum(1)
+    ref = -torch.log2((1 - alpha) * p_fm + alpha * p_x)
+    assert torch.allclose(kr.mixed_bits(x, q, p_fm, c_fm, v, w, alpha, h), ref, atol=1e-9)
+    zero = torch.zeros(3, dtype=torch.float64)
+    assert torch.allclose(kr.mixed_bits(x, q, p_fm, c_fm, v, w, zero, h), kr.base_bits(p_fm, c_fm), atol=1e-12)
+    assert torch.allclose(kr.base_bits(p_fm, c_fm), -torch.log2(p_fm), atol=1e-12)
+    pf, cf = torch.tensor([[1 - 1e-12]]), torch.tensor([[1e-12]])
+    assert pf.item() == 1.0
+    assert abs(kr.base_bits(pf, cf).item() - 1e-12 / math.log(2)) < 1e-18
+
+
+def test_fcgs_knn_room_fit_uses_a_memory_that_holds_the_symbol_and_not_a_random_one():
+    """E081's fit on a toy memory: each dev row's nearest entry holds its symbols (the other 15 hold random ones,
+    farther), FM gives every symbol 1/21: fitted on one scene, X saves most bits on the other; R (random entries,
+    equal weights) saves almost nothing; the fitted parameters are reported."""
+    import torch
+
+    from gsclab.probes import fcgs_knn_room as kr
+
+    g = torch.Generator().manual_seed(0)
+    m, n, c, k = 1000, 400, 2, kr.K
+    values = torch.randint(-10, 11, (m, c), generator=g).float()
+    holder = torch.randint(0, m, (n,), generator=g)
+    idx = torch.randint(0, m, (n, k), generator=g)
+    idx[:, 0] = holder
+    dist = 1.0 + torch.rand(n, k, generator=g)
+    dist[:, 0] = 0.1
+    x = values[holder]
+    p_fm = torch.full((n, c), 1 / 21, dtype=torch.float64)
+    dev = [{"x": x[i * 200:(i + 1) * 200], "p_fm": p_fm[i * 200:(i + 1) * 200],
+            "c_fm": 1 - p_fm[i * 200:(i + 1) * 200], "q": torch.ones(c)} for i in range(2)]
+    drawn = torch.randint(0, m, (n, k), generator=g).int()
+    grp = kr.Group(dev, values, [0, 1], {"X": (idx.int(), dist), "X24": (idx.int(), dist)}, drawn, "cpu")
+    rows0, rows1 = torch.arange(200), torch.arange(200, 400)
+    scene_of = torch.repeat_interleave(torch.arange(2), 200)
+    base = kr.scene_sums(grp, torch.arange(n), scene_of, 2, None, None)
+    assert abs(base[1].item() - 200 * c * torch.log2(torch.tensor(21.0)).item()) < 1e-3
+    fx = kr.fit_group(grp, rows0, "X", 300, 0.05)
+    held = kr.scene_sums(grp, rows1, scene_of, 2, "X", fx)
+    assert held[0].item() == 0.0 and held[1].item() < 0.5 * base[1].item()
+    assert torch.sigmoid(fx["a"]).min().item() > 0.3 and fx["curve"][-1] < fx["curve"][0]
+    fr = kr.fit_group(grp, rows0, "R", 300, 0.05)
+    assert kr.scene_sums(grp, rows1, scene_of, 2, "R", fr)[1].item() > 0.9 * base[1].item()
+
+
+def test_fcgs_knn_room_block_reads_the_note_s_cases(tmp_path):
+    """E081's block: the held-out savings per form and the main symbols' (scaled to the part), X - R and X - X24
+    paired by scene; the reading on X - R: >= 0.5 % and > 2 SE -> room; >= 0.1 % -> small (with X - X24's
+    direction); otherwise none; nothing before 20 scenes."""
+    from gsclab.analysis import fcgs_knn_room as ka
+
+    def report(cut, scenes=20):
+        out = {}
+        for i in range(scenes):
+            streams = {}
+            for s in ka.STREAMS:
+                noise = 0.0001 * (2 * (i % 2) - 1)                  # zero mean over an even count
+                streams[s] = {"rows": 10, "part_rows": 1000, "fcgs_bits": 1000.01, "base_bits": 1000.0,
+                              "held_out": {f: 1000.0 * (1 - cut.get(f, 0.0) - noise) for f in ka.FORMS},
+                              "in_sample": {f: 1000.0 * (1 - cut.get(f, 0.0)) for f in ka.FORMS}}
+            out[f"{i:012d}"] = {"fold": int(i >= scenes // 2), "gaussians": 1000, "streams": streams}
+        memory = {s: {"entries": 100, "entries_small": 25, "key_bytes": 1e9, "value_bytes": 1e8} for s in ka.STREAMS}
+        fits = {f"{s}/{f}/fold{k}/group0": {"alpha_mean": 0.01, "h_over_q_median": 1.0,
+                                            **({"tau_over_dbar": 1.0, "dbar": 2.0, "effective_neighbours": 3.0}
+                                               if f != "R" else {})}
+                for s in ka.STREAMS for f in ka.FORMS for k in (0, 1)}
+        return {"scenes": out, "memory": memory, "fits": fits}
+
+    sm = ka.summary(report({"X": 0.008, "R": 0.002, "X24": 0.007}))
+    assert abs(sm[("X", "main")]["mean"] - 0.8) < 1e-9 and abs(sm[("X-R", "main")]["mean"] - 0.6) < 1e-9
+    assert abs(sm[("X-X24", "geo")]["mean"] - 0.1) < 1e-9
+    assert ka.reading(sm)["case"] == "room"
+    out = ka.reading(ka.summary(report({"X": 0.003, "R": 0.001, "X24": 0.001})))
+    assert out["case"] == "small" and out["grows"]
+    assert ka.reading(ka.summary(report({"X": 0.001, "R": 0.001, "X24": 0.001})))["case"] == "none"
+    assert ka.reading(ka.summary(report({"X": 0.008}, scenes=10))) == {}
+    text = ka.block(report({"X": 0.003, "R": 0.001, "X24": 0.001}))
+    assert "| X − R（記憶そのもの） |" in text and "小さい" in text and "記憶を大きくすると増える" in text
+    assert "まだない" in ka.block({})
