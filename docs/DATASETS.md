@@ -9,7 +9,20 @@
 | `tandt` | `/datasets/hacpp_data/tandt` | train, truck | COLMAP | `*_tandt` |
 | `dl3dv` | `/datasets/DL3DV` | 223シーン（hash名、`images/`, `sparse/0`, `undistorted/`） | `images/`は歪み補正済み（`sparse/0`はPINHOLE、約960×540、1シーン300〜400枚。2026-11-22に6シーンで確認） | 未使用（シーンをまたいで学ぶ部品の学習用の候補、新テーマ） |
 
-その他（未使用・参考）：`/datasets/DL3DV-GS-960P`（公式3DGSモデル、FCGS分割manifest付き）、`/datasets/AnyPcc`（点群コーデック）、`/datasets/_dl3dv_staging`。
+その他（未使用・参考）：`/datasets/AnyPcc`（点群コーデック）、`/datasets/_dl3dv_staging`。
+
+## DL3DV-GS-960P（FCGSの線、2026-12-08〜）
+
+- 実体：`/datasets/DL3DV-GS-960P`（Hugging Face `DL3DV/DL3DV-GS-960P`、gated。取得の記録は`manifests/`）。
+- 3DGS：`3DGS/<subset>/<scene>/point_cloud/iteration_30000/point_cloud.ply`。
+  - E069の500シーン（学び480・dev 20）。
+  - 公式のtestの100シーン（`gsclab.dl3dv_gs`）。
+  - E074の取っておく100シーン（`configs/fcgs/heldout100.json`）。
+- 画像と姿勢：`imgs_undist/<subset>/<scene>/{images, sparse/0}`。
+  - E069の500シーンを、2026-12-15に`gsclab.dl3dv_imgs`で取得した。171,705枚、143.4 GB。記録は`manifests/imgs_undist_e069.json`。
+  - 3DGSが学んだ画像（978 × 544、PNG）である。`sparse/0`の`cameras.bin`は原寸（3912 × 2175）の内部パラメータを持つ。
+  - `/datasets/DL3DV`の同じシーンの画像とは、姿勢（`images.bin`）は同じだが、高さが1画素違う（978 × 543）。
+- testの視点：名前順で8枚ごと（FCGSの検証スクリプトと同じ。`gsclab.fcgs_render`）。
 
 ## 評価規約（COSA-GS公式に一致）
 
