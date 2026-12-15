@@ -1,0 +1,252 @@
+"""Rendering FCGS's scenes (DL3DV-GS-960P) at the dataset's own views, for rendering distortion and image quality.
+
+The views are the ones the pre-trained 3DGS were fitted to (gsclab.dl3dv_imgs: imgs_undist/<subset>/<scene>/
+{images, sparse/0}). The conventions are FCGS's validation script's (third_party/FCGS/decode_single_scene_validate.py,
+which follows 3DGS), re-implemented here so that a view loads one image at a time:
+
+- views sorted by image name; every 8th view (index % 8 == 0) is a test view, the others train views (llffhold 8);
+- PINHOLE or SIMPLE_PINHOLE cameras; field of view from the camera's intrinsics; the image's own size (978 x 544:
+  under 1,600 pixels wide, so FCGS keeps the full size); znear 0.01, zfar 100;
+- the standard rasteriser (diff_gaussian_rasterization), spherical harmonics of degree 3, black background;
+- metrics on the rendering rounded to 8 bits (as the validation script): PSNR, SSIM (FCGS's utils.loss_utils.ssim) and
+  LPIPS (VGG; the [0, 1] images passed as they are, as FCGS does), each averaged over views.
+
+Attributes are FCGS's 56 columns (gsclab.fcgs_bridge.read_gaussians): DC 3, rest 45 (rest[:, 3 k + c], k the
+coefficient, c the colour), opacity 1, scale 3, rotation 4, before activation.
+"""
+import math
+import struct
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import torch
+
+LLFFHOLD = 8
+ZNEAR, ZFAR = 0.01, 100.0
+MODELS = {0: ("SIMPLE_PINHOLE", 3), 1: ("PINHOLE", 4)}
+
+
+# ---------------------------------------------------------------- COLMAP binaries
+
+def read_cameras(path: Path) -> dict[int, tuple[str, int, int, tuple[float, ...]]]:
+    """camera id -> (model, width, height, params) of a COLMAP cameras.bin (pinhole models only)."""
+    out = {}
+    with open(path, "rb") as f:
+        n = struct.unpack("<Q", f.read(8))[0]
+        for _ in range(n):
+            cid, model, w, h = struct.unpack("<iiQQ", f.read(24))
+            assert model in MODELS, f"{path}: camera model {model} is not a pinhole model"
+            name, count = MODELS[model]
+            out[cid] = (name, w, h, struct.unpack(f"<{count}d", f.read(8 * count)))
+    return out
+
+
+def read_images(path: Path) -> list[tuple[str, np.ndarray, np.ndarray, int]]:
+    """(name, qvec [4], tvec [3], camera id) of a COLMAP images.bin, in file order."""
+    out = []
+    with open(path, "rb") as f:
+        n = struct.unpack("<Q", f.read(8))[0]
+        for _ in range(n):
+            _, qw, qx, qy, qz, tx, ty, tz, cid = struct.unpack("<idddddddi", f.read(64))
+            name = bytearray()
+            while (c := f.read(1)) != b"\0":
+                name += c
+            points = struct.unpack("<Q", f.read(8))[0]
+            f.seek(24 * points, 1)
+            out.append((name.decode(), np.array([qw, qx, qy, qz]), np.array([tx, ty, tz]), cid))
+    return out
+
+
+def qvec2rotmat(q: np.ndarray) -> np.ndarray:
+    w, x, y, z = q
+    return np.array([
+        [1 - 2 * y * y - 2 * z * z, 2 * x * y - 2 * w * z, 2 * z * x + 2 * w * y],
+        [2 * x * y + 2 * w * z, 1 - 2 * x * x - 2 * z * z, 2 * y * z - 2 * w * x],
+        [2 * z * x - 2 * w * y, 2 * y * z + 2 * w * x, 1 - 2 * x * x - 2 * y * y]])
+
+
+def focal2fov(focal: float, pixels: float) -> float:
+    return 2 * math.atan(pixels / (2 * focal))
+
+
+# ---------------------------------------------------------------- views
+
+@dataclass
+class View:
+    name: str
+    path: Path
+    R: np.ndarray          # 3DGS's R: the transpose of the world-to-camera rotation
+    T: np.ndarray
+    fovx: float
+    fovy: float
+    width: int
+    height: int
+
+
+def views(scene_dir: Path, split: str = "test") -> list[View]:
+    """The scene's views ("test": every 8th by name, "train": the others, "all"), with the image size read from
+    the first image's header (all images of a scene have one size)."""
+    from PIL import Image
+
+    scene_dir = Path(scene_dir)
+    cams = read_cameras(scene_dir / "sparse" / "0" / "cameras.bin")
+    rows = sorted(read_images(scene_dir / "sparse" / "0" / "images.bin"), key=lambda r: Path(r[0]).stem)
+    out = []
+    size = None
+    for i, (name, q, t, cid) in enumerate(rows):
+        if split == "test" and i % LLFFHOLD != 0 or split == "train" and i % LLFFHOLD == 0:
+            continue
+        model, w, h, params = cams[cid]
+        fx, fy = (params[0], params[0]) if model == "SIMPLE_PINHOLE" else (params[0], params[1])
+        path = scene_dir / "images" / Path(name).name
+        if size is None:
+            with Image.open(path) as im:
+                size = im.size
+        out.append(View(Path(name).stem, path, np.transpose(qvec2rotmat(q)), t, focal2fov(fx, w), focal2fov(fy, h),
+                        size[0], size[1]))
+    return out
+
+
+def image(view: View, device="cuda") -> torch.Tensor:
+    """[3, H, W] in [0, 1]."""
+    from PIL import Image
+
+    with Image.open(view.path) as im:
+        a = np.asarray(im.convert("RGB"), dtype=np.float32) / 255.0
+    assert a.shape[:2] == (view.height, view.width), f"{view.path}: size {a.shape[:2]}"
+    return torch.from_numpy(a).permute(2, 0, 1).contiguous().to(device)
+
+
+def world_to_view(R: np.ndarray, t: np.ndarray) -> np.ndarray:
+    rt = np.zeros((4, 4))
+    rt[:3, :3] = R.transpose()
+    rt[:3, 3] = t
+    rt[3, 3] = 1.0
+    return np.float32(rt)
+
+
+def projection(fovx: float, fovy: float) -> torch.Tensor:
+    top, right = math.tan(fovy / 2) * ZNEAR, math.tan(fovx / 2) * ZNEAR
+    p = torch.zeros(4, 4)
+    p[0, 0] = 2.0 * ZNEAR / (2 * right)
+    p[1, 1] = 2.0 * ZNEAR / (2 * top)
+    p[3, 2] = 1.0
+    p[2, 2] = ZFAR / (ZFAR - ZNEAR)
+    p[2, 3] = -(ZFAR * ZNEAR) / (ZFAR - ZNEAR)
+    return p
+
+
+def matrices(view: View, device="cuda") -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """(world-view transform, full projection, camera centre) as FCGS's Camera computes them."""
+    wv = torch.tensor(world_to_view(view.R, view.T)).transpose(0, 1).to(device)
+    proj = projection(view.fovx, view.fovy).transpose(0, 1).to(device)
+    full = wv.unsqueeze(0).bmm(proj.unsqueeze(0)).squeeze(0)
+    return wv, full, wv.inverse()[3, :3]
+
+
+# ---------------------------------------------------------------- FCGS's decoded scene without the entropy coder
+
+@torch.no_grad()
+def reconstruct(model, xyz: torch.Tensor, fea: torch.Tensor, chunk: int = 131072) -> tuple[torch.Tensor, ...]:
+    """(positions, attributes [N, 56], fea-path mask [N]) that FCGS's compress() returns for one part (the scene
+    its decoder reproduces), computed in row chunks: compress() also runs the context models over all rows at once
+    (309,030 rows did not fit in 3 GiB). The steps are compress()'s own (FCGS_model.py, lines 342-381): positions
+    voxelised and Morton-sorted, the rows shuffled by torch.manual_seed(1), the mask, the colour autoencoder for the
+    mask's rows (the latent rounded with Q = 1 and clamped over all its rows), the other rows' colours and every
+    row's opacity, scale and rotation quantised with the learnt steps. A test checks equality with compress()."""
+    from model.encodings_cuda import STE_multistep
+    from model.gpcc_utils import sorted_orig_voxels
+
+    def clamp(x, q):                                   # FCGS.clamp: around the mean of the whole tensor
+        m = x.mean()
+        return torch.clamp(x, min=m - 15_000 * q, max=m + 15_000 * q)
+
+    xyz, fea = sorted_orig_voxels(xyz, fea)
+    torch.manual_seed(1)
+    order = torch.randperm(xyz.size(0))
+    xyz, fea = xyz[order], fea[order]
+    n = xyz.shape[0]
+    rows = lambda f, x: torch.cat([f(x[i:i + chunk]) for i in range(0, x.shape[0], chunk)])   # noqa: E731
+    mask = (rows(model.Encoder_mask, fea) > 0.01)[:, 0]
+    latent = rows(model.Encoder_fea, fea[mask])
+    latent = clamp(STE_multistep.apply(latent, model.Q), model.Q)
+    out = rows(model.Decoder_fea, latent)
+    fe_dec = torch.cat([model.head_f_dc(out), model.head_f_rst(out)], dim=-1)
+    del out, latent
+    steps = {}
+    for name, base in (("fe", model.Q_fe), ("op", model.Q_op), ("sc", model.Q_sc), ("ro", model.Q_ro)):
+        ad = getattr(model, f"ad_{name}")
+        steps[name] = (base * ad[:, 0:1] + ad[:, 1:2]) * (1 + torch.tanh(ad[:, 2:3]))      # [1, 1]
+    fe, op, sc, ro = torch.split(fea, [48, 1, 3, 4], dim=-1)
+    q = lambda x, s, width: clamp(STE_multistep.apply(x, s.repeat(x.shape[0], width)), s.repeat(x.shape[0], width))  # noqa: E731
+    colours = torch.zeros([n, 48], dtype=torch.float32, device=fea.device)
+    colours[mask] = fe_dec
+    colours[~mask] = q(fe[~mask], steps["fe"], 48)
+    geo = torch.cat([q(op, steps["op"], 1), q(sc, steps["sc"], 3), q(ro, steps["ro"], 4)], dim=-1)
+    return xyz, torch.cat([colours, geo], dim=-1), mask
+
+
+# ---------------------------------------------------------------- rendering
+
+def render(xyz: torch.Tensor, fea: torch.Tensor, view: View, colours: torch.Tensor | None = None,
+           background: torch.Tensor | None = None) -> torch.Tensor:
+    """[3, H, W] rendering of Gaussians (xyz [N, 3], fea [N, 56] before activation). With `colours` ([N, 48], the
+    DC and rest columns), those replace fea's (a tensor that may carry gradients)."""
+    from diff_gaussian_rasterization import GaussianRasterizationSettings, GaussianRasterizer
+
+    device = xyz.device
+    n = xyz.shape[0]
+    wv, full, centre = matrices(view, device)
+    settings = GaussianRasterizationSettings(
+        image_height=view.height, image_width=view.width, tanfovx=math.tan(view.fovx * 0.5),
+        tanfovy=math.tan(view.fovy * 0.5),
+        bg=background if background is not None else torch.zeros(3, device=device), scale_modifier=1.0,
+        viewmatrix=wv, projmatrix=full, sh_degree=3, campos=centre, prefiltered=False, debug=False)
+    col = fea[:, :48] if colours is None else colours
+    shs = torch.cat([col[:, :3].reshape(n, 1, 3), col[:, 3:48].reshape(n, 15, 3)], dim=1)
+    means2d = torch.zeros_like(xyz, requires_grad=False)
+    out = GaussianRasterizer(raster_settings=settings)(
+        means3D=xyz, means2D=means2d, shs=shs, colors_precomp=None, opacities=torch.sigmoid(fea[:, 48:49]),
+        scales=torch.exp(fea[:, 49:52]), rotations=torch.nn.functional.normalize(fea[:, 52:56]), cov3D_precomp=None)
+    return out[0] if isinstance(out, tuple) else out
+
+
+# ---------------------------------------------------------------- metrics
+
+_LPIPS = {}
+
+
+def lpips_vgg(device="cuda"):
+    if device not in _LPIPS:
+        import lpips
+        _LPIPS[device] = lpips.LPIPS(net="vgg", verbose=False).to(device).eval()
+    return _LPIPS[device]
+
+
+def psnr(a: torch.Tensor, b: torch.Tensor) -> float:
+    mse = ((a - b) ** 2).mean().double().item()
+    return 10 * math.log10(1.0 / mse) if mse > 0 else float("inf")
+
+
+@torch.no_grad()
+def quality(xyz: torch.Tensor, fea: torch.Tensor, vs: list[View], with_lpips: bool = True) -> dict:
+    """Mean PSNR, SSIM and LPIPS over views of the rendering rounded to 8 bits, and per view PSNR."""
+    from .fcgs_bridge import fcgs
+
+    fcgs()
+    from utils.loss_utils import ssim
+
+    out = {"views": len(vs), "psnr": 0.0, "ssim": 0.0, "lpips": 0.0 if with_lpips else None, "per_view": {}}
+    for v in vs:
+        r = torch.round(render(xyz, fea, v).clamp(0, 1).mul(255)) / 255.0
+        gt = image(v, xyz.device)
+        p = psnr(r, gt)
+        out["per_view"][v.name] = p
+        out["psnr"] += p / len(vs)
+        out["ssim"] += ssim(r, gt).mean().double().item() / len(vs)
+        if with_lpips:
+            # as FCGS's validation script: the [0, 1] images go in as they are (LPIPS expects [-1, 1]; kept so that
+            # the values compare with FCGS's)
+            out["lpips"] += lpips_vgg(xyz.device)(r, gt).mean().double().item() / len(vs)
+    return out

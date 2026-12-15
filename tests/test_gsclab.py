@@ -5592,3 +5592,89 @@ def test_fcgs_token_analysis_reads_phase_one(tmp_path):
     rs = setup(1.0, 0.6, {"token": 1.0})
     assert abs(at.savings(rs[("FM", 0)], rs[("FMt", 0)])["s00"] - 100 * (3000 - 2970 - 3) / 3000) < 1e-9
     assert at.reading(setup(None, 0.6)) == {} and "揃ってから" in at.block(setup(None, 0.6))
+
+
+def test_dl3dv_imgs_lists_e069_s_scenes_in_order_and_keeps_only_the_expected_members():
+    from gsclab import dl3dv_imgs as di
+
+    if not di.E069_MANIFEST.exists():
+        pytest.skip("no E069 manifest on this machine")
+    from gsclab.fcgs_train import splits
+
+    s = splits()
+    want = [(p.parents[3].name, p.parents[2].name) for p in s["dev"] + s["train"]]
+    assert di.e069_scenes() == want and len(want) == 500
+    scene = "abc"
+    names = [f"{scene}/", f"{scene}/images/", f"{scene}/images/frame_00001.png", f"{scene}/sparse/0/cameras.bin",
+             f"{scene}/sparse/0/images.bin", f"{scene}/sparse/0/points3D.bin", f"{scene}/sparse/0/points3D.ply"]
+    keep = di.members(names, scene)
+    assert keep == {f"{scene}/images/frame_00001.png": "images/frame_00001.png",
+                    f"{scene}/sparse/0/cameras.bin": "sparse/0/cameras.bin",
+                    f"{scene}/sparse/0/images.bin": "sparse/0/images.bin",
+                    f"{scene}/sparse/0/points3D.bin": "sparse/0/points3D.bin"}
+    for bad in (f"{scene}/../x.png", "/etc/passwd", f"{scene}/run.sh", "other/images/frame_00001.png",
+                f"{scene}/images/frame_1.png"):
+        with pytest.raises(AssertionError):
+            di.members(names + [bad], scene)
+
+
+def test_fcgs_render_views_match_fcgs_s_colmap_reader_and_camera():
+    import numpy as np
+    import torch
+
+    from gsclab import dl3dv_imgs as di
+    from gsclab import fcgs_render as fr
+    from gsclab.fcgs_bridge import fcgs
+
+    if not di.E069_MANIFEST.exists():
+        pytest.skip("no E069 manifest on this machine")
+    subset, scene = di.e069_scenes()[0]
+    folder = di.scene_dir(subset, scene)
+    if not di.complete(subset, scene):
+        pytest.skip("the first dev scene's images are not fetched")
+    fcgs()
+    from scene.colmap_loader import read_extrinsics_binary, read_intrinsics_binary
+    from scene.dataset_readers import readColmapCameras
+    from utils.graphics_utils import getProjectionMatrix, getWorld2View2
+
+    infos = readColmapCameras(read_extrinsics_binary(str(folder / "sparse/0/images.bin")),
+                              read_intrinsics_binary(str(folder / "sparse/0/cameras.bin")), str(folder / "images"))
+    infos = sorted(infos, key=lambda x: x.image_name)              # readColmapSceneInfo's order and split
+    want = {"train": [c for i, c in enumerate(infos) if i % 8 != 0], "test": [c for i, c in enumerate(infos) if i % 8 == 0]}
+    for split in ("train", "test"):
+        got = fr.views(folder, split)
+        assert [v.name for v in got] == [c.image_name for c in want[split]]
+        for v, c in list(zip(got, want[split]))[:: max(1, len(got) // 7)]:
+            assert np.allclose(v.R, c.R) and np.allclose(v.T, c.T) and abs(v.fovx - c.FovX) < 1e-12
+            assert abs(v.fovy - c.FovY) < 1e-12 and (v.width, v.height) == c.image.size
+            wv, full, centre = fr.matrices(v, "cpu")
+            wv0 = torch.tensor(getWorld2View2(c.R, c.T)).transpose(0, 1)
+            proj0 = getProjectionMatrix(znear=0.01, zfar=100.0, fovX=c.FovX, fovY=c.FovY).transpose(0, 1)
+            full0 = wv0.unsqueeze(0).bmm(proj0.unsqueeze(0)).squeeze(0)
+            assert torch.equal(wv, wv0) and torch.allclose(full, full0, rtol=0, atol=1e-6)
+            assert torch.allclose(centre, wv0.inverse()[3, :3])
+
+
+def test_fcgs_render_reconstruct_matches_compress_s_decoded_scene(tmp_path):
+    import torch
+
+    from gsclab import dl3dv_imgs as di
+    from gsclab import fcgs_bridge as fb
+    from gsclab import fcgs_render as fr
+
+    if not torch.cuda.is_available() or not di.E069_MANIFEST.exists():
+        pytest.skip("needs the GPU and the E069 scenes")
+    subset, scene = next((s, c) for s, c in di.e069_scenes() if c.startswith("23a1c8101358"))
+    ply = di.DATA / "3DGS" / subset / scene / "point_cloud" / "iteration_30000" / "point_cloud.ply"
+    xyz, fea = fb.read_gaussians(ply)
+    xyz, fea = xyz[:60000].clone(), fea[:60000].clone()
+    model = fb.codec(0.0004)
+    with torch.no_grad():
+        want = model.compress(xyz, fea, root_path=str(tmp_path), chunk_size_list=list(fb.CHUNKS), determ_codec=True)
+    got = fr.reconstruct(model, xyz, fea, chunk=7000)              # chunks that do not divide the rows
+    assert torch.equal(got[0], want[0]) and torch.equal(got[2], want[2][:, 0].bool())
+    mask = got[2]
+    assert torch.equal(got[1][~mask], want[1][~mask])               # quantised colours and every row's geometry
+    assert torch.equal(got[1][:, 48:], want[1][:, 48:])
+    err = (got[1][mask, :48] - want[1][mask, :48]).abs()            # the autoencoder's colours: chunked GEMMs
+    assert err.max().item() < 1e-3 and (err > 1e-5).float().mean().item() < 1e-3
