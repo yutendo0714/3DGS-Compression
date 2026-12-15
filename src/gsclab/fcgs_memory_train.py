@@ -34,7 +34,7 @@ from . import fcgs_bridge as fb
 from .fcgs_dict import CODER_CHUNK, STREAMS, _rows, _stream_tensors, channel_groups, fcgs_components
 from .fcgs_entropy import Grids, prepare
 from .fcgs_memory import (NEAR, MemoryHead, Positions, candidate_features, content_projection, content_value,
-                          distance_features, extra_with_y, group_bits)
+                          distance_features, extra_with_y, group_bits, group_slices)
 from .fcgs_train import parts_of, scene_id, splits, trained
 
 ARMS = {"M": ("memory", "near", False), "MC": ("memory", "near", True), "R": ("memory", "random", False),
@@ -289,13 +289,15 @@ def base_components(model, extra, stream: str, r: dict) -> tuple[list, list]:
     return comps + [fm], ys
 
 
-def rows_bits(model, extra, head, stream: str, r: dict, feats: dict | None, memory: bool = True) -> torch.Tensor:
-    """[n] bits of rows r (summed over their symbols) under FM's mixture plus the head's components (if `memory`)."""
-    comps, ys = base_components(model, extra, stream, r)
+def rows_bits(model, extra, head, stream: str, r: dict, feats: dict | None, memory: bool = True,
+              base: tuple | None = None) -> torch.Tensor:
+    """[n] bits of rows r (summed over their symbols) under FM's mixture plus the head's components (if `memory`);
+    `base` = base_components of these rows if already computed (the trainer computes them once per batch)."""
+    comps, ys = base if base is not None else base_components(model, extra, stream, r)
     mem = head(ys, feats, r["q"][0]) if memory else None
     total = 0
-    for j, cols in enumerate(channel_groups(stream)):
-        b = group_bits(r["x"][:, cols], r["q"][:, cols], [(m[:, cols], s[:, cols], l[:, cols]) for m, s, l in comps],
+    for j, sl in enumerate(group_slices(stream)):
+        b = group_bits(r["x"][:, sl], r["q"][:, sl], [(m[:, sl], s[:, sl], l[:, sl]) for m, s, l in comps],
                        mem[j] if mem is not None else None)
         total = total + b.sum(-1)
     return total
@@ -340,9 +342,11 @@ def part_bits(model, extras: dict, heads: dict, xyz, fea, part: int, arm: str, c
         grids = Grids(model, p, s)
         pos = Positions(grids.xyz, grids.cum)
         _, x_all, q_all = _stream_tensors(p, s)
-        store = (torch.zeros(candidate_rows(grids.cum), len(channel_groups(s)), CONTENT_DIM, dtype=torch.float16,
-                             device=x_all.device) if content_of(arm) else None)
-        ideal = fm = 0.0
+        # MC's store of the candidates' content, on the CPU (on the GPU it took MC's evaluation to 3.8 of 4 GiB)
+        store = (torch.zeros(candidate_rows(grids.cum), len(channel_groups(s)), CONTENT_DIM, dtype=torch.float16)
+                 if content_of(arm) else None)
+        ideal = torch.zeros((), dtype=torch.float64, device=x_all.device)   # summed on the GPU: no wait per piece
+        fm = torch.zeros_like(ideal)
         written = 0
         for g in range(4):
             lo, hi = grids.cum[g], grids.cum[g + 1]
@@ -362,16 +366,16 @@ def part_bits(model, extras: dict, heads: dict, xyz, fea, part: int, arm: str, c
                                                x_all.device, store)
                 comps, ys = base_components(model, extras[s], s, r)
                 if store is not None and g < 3:        # the last stage's rows are nobody's candidates
-                    store[idx] = project(s, ys)
+                    store[idx.cpu()] = project(s, ys).cpu()
                 mem = heads[s](ys, feats, r["q"][0])
-                for j, cols in enumerate(channel_groups(s)):
-                    sub = [(m[:, cols], sc[:, cols], lg[:, cols]) for m, sc, lg in comps]
-                    ideal += group_bits(r["x"][:, cols], r["q"][:, cols], sub, mem[j]).double().sum().item()
-                    fm += group_bits(r["x"][:, cols], r["q"][:, cols], sub, None).double().sum().item()
+                for j, sl in enumerate(group_slices(s)):
+                    sub = [(m[:, sl], sc[:, sl], lg[:, sl]) for m, sc, lg in comps]
+                    ideal += group_bits(r["x"][:, sl], r["q"][:, sl], sub, mem[j]).double().sum()
+                    fm += group_bits(r["x"][:, sl], r["q"][:, sl], sub, None).double().sum()
                     if coded:
-                        written += code_group(r["x"][:, cols], r["q"][:, cols], sub, mem[j], s, g, i, j)
+                        written += code_group(r["x"][:, sl], r["q"][:, sl], sub, mem[j], s, g, i, j)
         del built
-        out[s] = {"ideal": ideal, "fm": fm, "rows": grids.n, **({"coded": written} if coded else {})}
+        out[s] = {"ideal": ideal.item(), "fm": fm.item(), "rows": grids.n, **({"coded": written} if coded else {})}
         del grids, pos
     del p
     torch.cuda.empty_cache()
@@ -450,8 +454,8 @@ def decode_check(model, extras: dict, heads: dict, p: dict, arm: str, cfg: dict,
             enc_grids, dec_grids = Grids(model, p, s), Grids(model, dec, s)
             pos = Positions(enc_grids.xyz, enc_grids.cum)
             groups = channel_groups(s)
-            stores = [torch.zeros(candidate_rows(enc_grids.cum), len(groups), CONTENT_DIM, dtype=torch.float16,
-                                  device=x.device) for _ in range(2)] if content_of(arm) else [None, None]
+            stores = [torch.zeros(candidate_rows(enc_grids.cum), len(groups), CONTENT_DIM, dtype=torch.float16)
+                      for _ in range(2)] if content_of(arm) else [None, None]           # on the CPU, as part_bits
             written, ctx_equal, feats_equal, n_files = 0, True, True, 0
             for g in range(4):
                 lo, hi = enc_grids.cum[g], enc_grids.cum[g + 1]
@@ -483,7 +487,7 @@ def decode_check(model, extras: dict, heads: dict, p: dict, arm: str, cfg: dict,
                             comps, ys = base_components(model, extras[s], s, r)
                             if stores[view] is not None and g < 3:      # group j's projection (this view's prefix)
                                 proj = ys[j] @ content_projection(s, j).to(ys[j].device)
-                                stores[view][rows, j] = content_value(proj)
+                                stores[view][rows.cpu(), j] = content_value(proj).cpu()
                             mem = heads[s](ys, f, r["q"][0])[j]
                             sub = [(m[:, cols_t], sc[:, cols_t], lg[:, cols_t]) for m, sc, lg in comps]
                             lists.append(mixture_lists(sub, mem))
@@ -553,21 +557,35 @@ def run(cfg: dict) -> dict:
             buffer.refresh(model, extras)
         rows, gaussians = buffer.next()
         optimiser.zero_grad(set_to_none=True)
-        bits, fm_bits = {}, {}
-        for s in STREAMS:                       # one piece's graph at a time; the gradients add up to the total's
+        sums = torch.zeros(2, len(STREAMS), dtype=torch.float64, device="cuda")     # bits, FM's bits (on the GPU)
+        for si, s in enumerate(STREAMS):        # one piece's graph at a time; the gradients add up to the total's
             rb = rows[s]
             n = rb["x"].shape[0]
-            bits[s] = fm_bits[s] = 0.0
+            if n == 0:
+                continue
+            # the stream's rows on the GPU, and FM's frozen components and representations of them, once for the
+            # batch (the pieces slice them)
+            r_all = rows_of(rb, slice(0, n), "cuda")
+            comps_all, ys_all = base_components(model, extras[s], s, r_all)
             for a in range(0, n, chunk):
                 sl = slice(a, min(a + chunk, n))
-                r = rows_of(rb, sl, "cuda")
-                b = rows_bits(model, extras[s], heads[s], s, r, feats_of(rb, sl, "cuda")).sum() / gaussians
+                r = {k: v[sl] for k, v in r_all.items()}
+                fm_part = ([tuple(t[sl] for t in c) for c in comps_all], [y[sl] for y in ys_all])
+                f = feats_of(rb, sl, "cuda")
+                b = rows_bits(model, extras[s], heads[s], s, r, f, base=fm_part).sum() / gaussians
                 b.backward()
-                bits[s] += b.item() * gaussians
+                sums[0, si] += b.detach().double() * gaussians
                 if step % cfg["log_every"] == 0:
                     with torch.no_grad():
-                        fm_bits[s] += rows_bits(model, extras[s], heads[s], s, r, None, memory=False).sum().item()
-        torch.nn.utils.clip_grad_norm_(trainable, cfg["clip"])
+                        sums[1, si] += rows_bits(model, extras[s], heads[s], s, r, None, memory=False,
+                                                 base=fm_part).double().sum()
+            del r_all, comps_all, ys_all
+        step_sums = sums.cpu()                  # the step's one wait for the GPU (and its check)
+        if not torch.isfinite(step_sums[0]).all():
+            raise FloatingPointError(f"step {step}: non-finite bits {step_sums[0].tolist()}")
+        bits = {s: float(step_sums[0, si]) for si, s in enumerate(STREAMS)}
+        fm_bits = {s: float(step_sums[1, si]) for si, s in enumerate(STREAMS)}
+        torch.nn.utils.clip_grad_norm_(trainable, cfg["clip"], error_if_nonfinite=True)
         optimiser.step()
         schedule.step()
         if step % cfg["log_every"] == 0:

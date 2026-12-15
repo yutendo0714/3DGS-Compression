@@ -6675,3 +6675,63 @@ def test_fcgs_memory_buffer_threads_start_hand_over_and_stop(monkeypatch):
         assert isinstance(e.__cause__, OSError) and bad.stopped.is_set()
     bad.close()
     assert not bad.reader.is_alive()
+
+
+def test_fcgs_memory_group_slices_pick_the_group_columns():
+    """E084's channel groups as slices (a view: indexing by a list copies it to the GPU and waits): the same columns
+    as gsclab.fcgs_dict.channel_groups for every stream (fea 64 in a row, feq every third, geo all), and the same
+    elements, written or read."""
+    import pytest
+    import torch
+
+    from gsclab.fcgs_dict import STREAMS, channel_groups
+    from gsclab.fcgs_memory import as_slice, group_slices
+
+    g = torch.Generator().manual_seed(0)
+    for s in STREAMS:
+        groups, slices = channel_groups(s), group_slices(s)
+        assert len(groups) == len(slices)
+        width = max(c for cols in groups for c in cols) + 1
+        t = torch.randn(7, width, generator=g)
+        for cols, sl in zip(groups, slices):
+            assert list(range(width))[sl] == cols
+            assert torch.equal(t[:, sl], t[:, cols])
+            a, b = torch.zeros_like(t), torch.zeros_like(t)
+            a[:, sl], b[:, cols] = t[:, cols], t[:, cols]
+            assert torch.equal(a, b)
+    with pytest.raises(ValueError):
+        as_slice([0, 1, 3])
+
+
+def test_fcgs_memory_head_passes_without_gradients_give_the_same_outputs():
+    """E084's head without gradients (the evaluation, the decoder) takes the rows in passes of EVAL_ROWS: the same
+    outputs as one pass, for the memory form (with and without content) and the MLP form."""
+    import numpy as np
+    import torch
+
+    from gsclab import fcgs_memory as fm
+    from gsclab.fcgs_memory import CONTENT, MemoryHead, Positions, candidate_features
+
+    g = torch.Generator().manual_seed(1)
+    n = 1300
+    assert n > fm.EVAL_ROWS
+    xyz = torch.rand(n, 3, generator=g)
+    pos = Positions(xyz, [0, 200, 400, 800, n])
+    rows = np.arange(n)
+    near = pos.near(rows, 64)
+    sym = torch.randint(-5, 5, (n, 48), generator=g).float()
+    store = torch.randn(n, 3, CONTENT, generator=g).half()
+    feats = candidate_features(sym, torch.ones(48), near, pos.offsets(rows, near), "cpu", store)
+    ys = [torch.randn(n, 512, generator=g) for _ in range(3)]
+    q = torch.ones(48)
+    for form, content in (("memory", False), ("memory", True), ("mlp", False)):
+        head = MemoryHead("feq", form, content=content, seed=5)
+        for prm in head.parameters():                 # leave the zero start: the outputs then depend on the inputs
+            torch.nn.init.normal_(prm, std=0.05, generator=g)
+        f = feats if form == "memory" else None
+        one = head(ys, f, q)                          # gradients on: one pass
+        with torch.no_grad():
+            passes = head(ys, f, q)
+        for a, b in zip(one, passes):
+            for x, y in zip(a, b):
+                assert x.shape == y.shape and torch.allclose(x.detach(), y, rtol=1e-5, atol=1e-5), (form, content)

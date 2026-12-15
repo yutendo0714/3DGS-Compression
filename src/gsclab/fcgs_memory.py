@@ -39,6 +39,7 @@ EPS = 1e-12
 RATIO = 1e-2                           # the reference distance is at least RATIO x the farthest candidate's
 STATS = 6                              # attention entropy, largest weight, log d2 of the nearest, stage one-hot
 CONTENT = 64                           # the content form: FM's representation of a candidate, projected (fixed)
+EVAL_ROWS = 512                        # rows per pass of the head without gradients (the same outputs, less memory)
 
 
 def content_projection(stream: str, j: int, rep: int = 512, dim: int = CONTENT) -> torch.Tensor:
@@ -47,6 +48,22 @@ def content_projection(stream: str, j: int, rep: int = 512, dim: int = CONTENT) 
     g = torch.Generator().manual_seed(84000 + 10 * ("fea", "feq", "geo").index(stream) + j)
     q, _ = torch.linalg.qr(torch.randn(rep, dim, generator=g, dtype=torch.float64))
     return q.float()
+
+
+def as_slice(cols: list[int]) -> slice:
+    """A channel group's columns (an arithmetic progression: fea 64 in a row, feq every third) as a slice. Indexing by
+    it is a view of the same elements; indexing a GPU tensor by a list copies the list to the GPU and waits, each time
+    (about 3,300 waits a training step of MC in the trial of 2026-12-15)."""
+    cols = list(cols)
+    step = cols[1] - cols[0] if len(cols) > 1 else 1
+    out = slice(cols[0], cols[-1] + 1, step)
+    if list(range(out.start, out.stop, out.step)) != cols:
+        raise ValueError(f"not an arithmetic progression: {cols}")
+    return out
+
+
+def group_slices(stream: str) -> list[slice]:
+    return [as_slice(cols) for cols in channel_groups(stream)]
 
 
 def content_value(v: torch.Tensor) -> torch.Tensor:
@@ -79,9 +96,10 @@ def extra_with_y(extra: nn.Module, r: dict) -> tuple[tuple, list]:
         x = extra.post(extra.read(extra.pre(extra.inp(q))))
         y = torch.cat([extra.skip(q), x], -1)
         k = len(cols)
-        mean[:, cols] = extra.heads_out["mean"](y)[:, :k]
-        scale[:, cols] = nn.functional.softplus(extra.heads_out["scale"](y)[:, :k]) + 1e-6
-        logit[:, cols] = extra.heads_out["logit"](y)[:, :k]
+        sl = as_slice(cols)
+        mean[:, sl] = extra.heads_out["mean"](y)[:, :k]
+        scale[:, sl] = nn.functional.softplus(extra.heads_out["scale"](y)[:, :k]) + 1e-6
+        logit[:, sl] = extra.heads_out["logit"](y)[:, :k]
         ys.append(y)
     return (mean, scale, logit), ys
 
@@ -164,7 +182,8 @@ def candidate_features(symbols: torch.Tensor, q: torch.Tensor, found: dict, offs
     candidates' symbols [n, k, C] (actual values: the means) and in steps, scale-free offsets (in units of the
     nearest candidate's distance) and log squared distances relative to the nearest, stage gaps, the row's stage,
     `valid` [n]. `symbols` is the stream's [rows, C] tensor the candidate indices point into; q [C] its steps."""
-    i = torch.as_tensor(np.where(found["i"] >= 0, found["i"], 0), device=symbols.device)
+    i_cpu = torch.as_tensor(np.where(found["i"] >= 0, found["i"], 0))
+    i = i_cpu.to(symbols.device)
     vals = symbols[i].to(device).float()                                # [n, k, C]
     d2 = torch.as_tensor(found["d2"], dtype=torch.float32, device=device)
     valid = torch.as_tensor(found["valid"], device=device)
@@ -173,7 +192,8 @@ def candidate_features(symbols: torch.Tensor, q: torch.Tensor, found: dict, offs
            "gap": torch.as_tensor(found["gap"] - 1, device=device), "valid": valid,
            "stage": torch.as_tensor(found["stage"], device=device)}
     if content is not None:                     # [rows, groups, CONTENT] of the stream's rows: the candidates'
-        out["content"] = content[i.to(content.device)].to(device).float()
+        # (the evaluation keeps the store on the CPU: gathered there, only the piece's candidates move)
+        out["content"] = content[i_cpu if content.device.type == "cpu" else i].to(device).float()
     return out
 
 
@@ -199,6 +219,7 @@ class MemoryHead(nn.Module):
         self.content = content and form == "memory"
         channels = SIZES[stream][2]
         self.groups = channel_groups(stream)
+        self.slices = [as_slice(cols) for cols in self.groups]
         gw = max(len(g) for g in self.groups)
         self.group_width = gw
         n_groups = len(self.groups)
@@ -242,19 +263,33 @@ class MemoryHead(nn.Module):
     def forward(self, ys: list, feats: dict | None, q: torch.Tensor) -> list:
         """Per channel group j: (means [n, m, c_j], width [n, c_j], logit [n, c_j], log w [n, m]) with m the
         components (the m candidates of largest weight, their weights renormalised); q [C] the stream's steps. Rows
-        without candidates get the memory logit -1e9 (their bits are FM's)."""
+        without candidates get the memory logit -1e9 (their bits are FM's). Every row is computed on its own, so
+        without gradients (the evaluation, the decoder) the rows go through in passes of EVAL_ROWS: the same
+        outputs, a quarter of the activations of the evaluation's pieces (MC's reached the 4 GB cap: 2026-12-15)."""
+        n = ys[0].shape[0]
+        if torch.is_grad_enabled() or n <= EVAL_ROWS:
+            return self._forward(ys, feats, q)
+        passes = []
+        for a in range(0, n, EVAL_ROWS):
+            sl = slice(a, min(a + EVAL_ROWS, n))
+            passes.append(self._forward([y[sl] for y in ys],
+                                        None if feats is None else {k: v[sl] for k, v in feats.items()}, q))
+        return [tuple(torch.cat([p[j][t] for p in passes]) for t in range(4)) for j in range(len(self.groups))]
+
+    def _forward(self, ys: list, feats: dict | None, q: torch.Tensor) -> list:
         out = []
         keys = self.keys(feats) if self.form == "memory" and not self.content else None
         for j, cols in enumerate(self.groups):
             y = ys[j]
             c = len(cols)
             n = y.shape[0]
-            qj = q[cols]
+            sl = self.slices[j]
+            qj = q[sl]
             if self.form == "memory":
                 w_all = self.attention(y, keys if keys is not None else self.keys(feats, j), feats["logd"])
                 w, top = torch.topk(w_all, self.components, dim=1)
                 w = w / w.sum(-1, keepdim=True)
-                means = torch.gather(feats["values"][:, :, cols], 1, top[..., None].expand(n, self.components, c))
+                means = torch.gather(feats["values"][:, :, sl], 1, top[..., None].expand(n, self.components, c))
                 valid = feats["valid"]
                 ent = -(w_all * torch.log(w_all.clamp_min(1e-30))).sum(-1, keepdim=True)
                 stage = nn.functional.one_hot((feats["stage"].long() - 1).clamp(0, 2), 3).float()
@@ -274,8 +309,10 @@ class MemoryHead(nn.Module):
 # ---------------------------------------------------------------- bits
 
 def _normal_mass(x, m, s, q):
-    """FCGS's bin mass of one Gaussian (as fcgs_entropy.mixture_bits computes it)."""
-    normal = torch.distributions.normal.Normal(m, torch.clamp(s, min=1e-9))
+    """FCGS's bin mass of one Gaussian (as fcgs_entropy.mixture_bits computes it; the same values). Without the
+    distribution's argument checks: each check waits for the GPU (4 per Gaussian, about 5,000 waits per training step
+    of MC on the shared GPU, 9 s a step in the trial of 2026-12-15); the trainer checks the step's bits instead."""
+    normal = torch.distributions.normal.Normal(m, torch.clamp(s, min=1e-9), validate_args=False)
     return torch.abs(normal.cdf(x + 0.5 * q) - normal.cdf(x - 0.5 * q))
 
 

@@ -19,5 +19,6 @@ width: 256
 key_dim: 64
 heads: 4
 train_chunk: 2048     # rows per piece of a step's graph (the gradients add up)
-train_chunk_content: 512   # MC's pieces (its key MLP runs per channel group: 4 x the activations; 2026-12-15, before any run)
+train_chunk_content: 1024  # MC's pieces (its key MLP runs per group: 4 x the activations). 2026-12-15, before
+                           # any run: 1,024 rows peaked at 3.55 GiB, 1.1 s a step (512: 3.4 s; one try each)
 eval_chunk: 2048      # rows per piece in the evaluation
