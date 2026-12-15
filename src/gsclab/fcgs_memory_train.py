@@ -33,8 +33,8 @@ import yaml
 from . import fcgs_bridge as fb
 from .fcgs_dict import CODER_CHUNK, STREAMS, _rows, _stream_tensors, channel_groups, fcgs_components
 from .fcgs_entropy import Grids, prepare
-from .fcgs_memory import (NEAR, MemoryHead, Positions, candidate_features, content_projection, extra_with_y,
-                          group_bits)
+from .fcgs_memory import (NEAR, MemoryHead, Positions, candidate_features, content_projection, content_value,
+                          distance_features, extra_with_y, group_bits)
 from .fcgs_train import parts_of, scene_id, splits, trained
 
 ARMS = {"M": ("memory", "near", False), "MC": ("memory", "near", True), "R": ("memory", "random", False),
@@ -73,7 +73,7 @@ def project(stream: str, ys: list) -> torch.Tensor:
     """[n, groups, CONTENT] the content form's fixed projections of FM's representations ys (rounded to fp16, as
     the store keeps them)."""
     out = [y @ content_projection(stream, j).to(y.device) for j, y in enumerate(ys)]
-    return torch.stack(out, 1).half()
+    return content_value(torch.stack(out, 1))
 
 
 @torch.no_grad()
@@ -160,14 +160,10 @@ def gather(d: dict, sel: torch.Tensor) -> dict:
     if "cand" in d:
         ci = d["cand"][sel].long()
         ci0 = ci.clamp_min(0)
-        d2 = d["d2"][sel]
-        d2_1 = d2[:, :1].clamp_min(1e-12)
-        off = (d["xyz"][ci0] - d["xyz"][d["idx"][sel]][:, None, :]) / d2_1.sqrt()[..., None]
         valid = d["valid"][sel]
-        off[~valid] = 0.0
-        out.update(csteps=d["symbols"][ci0], offsets=off, logd=torch.log((d2 + 1e-12) / (d2_1 + 1e-12)),
-                   log_d2_1=torch.log(d2_1[:, 0] + 1e-12), gap=(d["gap"][sel].long() - 1), valid=valid,
-                   stage=d["stage"][sel].long())
+        diff = d["xyz"][ci0] - d["xyz"][d["idx"][sel]][:, None, :]
+        out.update(csteps=d["symbols"][ci0], **distance_features(d["d2"][sel], diff, valid),
+                   gap=(d["gap"][sel].long() - 1), valid=valid, stage=d["stage"][sel].long())
         if "content" in d:
             out["ccontent"] = d["content"][ci0]                        # [take, k, groups, CONTENT] fp16
     return out
@@ -486,7 +482,8 @@ def decode_check(model, extras: dict, heads: dict, p: dict, arm: str, cfg: dict,
                         for view, (r, f) in enumerate(zip(views, feats)):
                             comps, ys = base_components(model, extras[s], s, r)
                             if stores[view] is not None and g < 3:      # group j's projection (this view's prefix)
-                                stores[view][rows, j] = (ys[j] @ content_projection(s, j).to(ys[j].device)).half()
+                                proj = ys[j] @ content_projection(s, j).to(ys[j].device)
+                                stores[view][rows, j] = content_value(proj)
                             mem = heads[s](ys, f, r["q"][0])[j]
                             sub = [(m[:, cols_t], sc[:, cols_t], lg[:, cols_t]) for m, sc, lg in comps]
                             lists.append(mixture_lists(sub, mem))

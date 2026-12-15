@@ -17,7 +17,13 @@ For a row of coding stage g >= 1 (FCGS's four stages of a part) and one channel 
 Like E082's p_S, the memory part is a Gaussian mixture, so FCGS's arithmetic coder codes it unchanged (more
 components in its lists). The "mlp" form (the control of the same parameter count) makes the components' means,
 widths and logits from y_j alone. With `content`, each group's keys also read the candidates' FM representation of
-that group, through a fixed orthonormal projection to 64 numbers (content_projection; stored as fp16).
+that group, through a fixed orthonormal projection to 64 numbers (content_projection), compressed by
+sign(v) log(1 + |v|) and stored as fp16 (content_value).
+
+Amended 2026-12-15 before any recorded run (the note's 経過, after the trial's NaN): the reference distance of the
+scale-free features is the nearest candidate's, floored at RATIO x the farthest candidate's (exact duplicates and
+near-duplicates of a row's position made the offsets ~1e5); the R form's reference is its nearest candidate too
+(it was the first one drawn); the content is compressed as above (FM's geo representations overflowed fp16).
 """
 import math
 
@@ -30,6 +36,7 @@ from .fcgs_dict import LOGIT_START, SIZES, channel_groups
 NEAR = 64
 COMPONENTS = 16                        # mixture components per symbol: the candidates of largest weight
 EPS = 1e-12
+RATIO = 1e-2                           # the reference distance is at least RATIO x the farthest candidate's
 STATS = 6                              # attention entropy, largest weight, log d2 of the nearest, stage one-hot
 CONTENT = 64                           # the content form: FM's representation of a candidate, projected (fixed)
 
@@ -40,6 +47,25 @@ def content_projection(stream: str, j: int, rep: int = 512, dim: int = CONTENT) 
     g = torch.Generator().manual_seed(84000 + 10 * ("fea", "feq", "geo").index(stream) + j)
     q, _ = torch.linalg.qr(torch.randn(rep, dim, generator=g, dtype=torch.float64))
     return q.float()
+
+
+def content_value(v: torch.Tensor) -> torch.Tensor:
+    """The content form's stored value of a projection v: sign(v) log(1 + |v|) in fp16 (FM's representations reach
+    beyond fp16's range: geo's did in the trial of 2026-12-15)."""
+    return (torch.sign(v) * torch.log1p(v.abs())).half()
+
+
+def distance_features(d2: torch.Tensor, diff: torch.Tensor, valid: torch.Tensor) -> dict:
+    """The scale-free features of a row's candidates from their squared distances d2 [n, k] and positions relative
+    to the row diff [n, k, 3]: the reference r = max(nearest d2, RATIO^2 x farthest d2, EPS); "offsets" diff / sqrt(r)
+    (0 for rows without memory; |offsets| <= 1 / RATIO), "logd" log(max(d2, r) / r) (0 .. log 1 / RATIO^2), and
+    "log_d2_1" log(nearest d2 + EPS) (the absolute scale, a statistic of the logit head)."""
+    d2_min = d2.min(1).values
+    ref = torch.maximum(d2_min, RATIO ** 2 * d2.max(1).values).clamp_min(EPS)
+    offsets = diff / ref.sqrt()[:, None, None]
+    offsets = torch.where(valid[:, None, None], offsets, torch.zeros_like(offsets))
+    logd = torch.log(torch.maximum(d2, ref[:, None]) / ref[:, None])
+    return {"offsets": offsets, "logd": logd, "log_d2_1": torch.log(d2_min + EPS)}
 
 
 # ---------------------------------------------------------------- FM's representation
@@ -141,12 +167,10 @@ def candidate_features(symbols: torch.Tensor, q: torch.Tensor, found: dict, offs
     i = torch.as_tensor(np.where(found["i"] >= 0, found["i"], 0), device=symbols.device)
     vals = symbols[i].to(device).float()                                # [n, k, C]
     d2 = torch.as_tensor(found["d2"], dtype=torch.float32, device=device)
-    d2_1 = d2[:, :1].clamp_min(EPS)
-    offs = torch.as_tensor(offsets, dtype=torch.float32, device=device) / d2_1.sqrt()[..., None]
-    out = {"values": vals, "steps": vals / q.to(device), "offsets": offs,
-           "logd": torch.log((d2 + EPS) / (d2_1 + EPS)), "log_d2_1": torch.log(d2_1[:, 0] + EPS),
-           "gap": torch.as_tensor(found["gap"] - 1, device=device),
-           "valid": torch.as_tensor(found["valid"], device=device),
+    valid = torch.as_tensor(found["valid"], device=device)
+    out = {"values": vals, "steps": vals / q.to(device),
+           **distance_features(d2, torch.as_tensor(offsets, dtype=torch.float32, device=device), valid),
+           "gap": torch.as_tensor(found["gap"] - 1, device=device), "valid": valid,
            "stage": torch.as_tensor(found["stage"], device=device)}
     if content is not None:                     # [rows, groups, CONTENT] of the stream's rows: the candidates'
         out["content"] = content[i.to(content.device)].to(device).float()

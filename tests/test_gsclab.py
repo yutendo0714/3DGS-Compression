@@ -6525,6 +6525,56 @@ def test_fcgs_memory_content_form_reads_each_group_s_projection():
     got = gather(buffered, torch.arange(n))
     got["q"] = torch.ones(48)
     assert torch.equal(feats_of(got, slice(0, n))["content"], feats["content"])
+    # the stored value: sign(v) log(1 + |v|) in fp16, finite where v is beyond fp16's range (FM's geo y was)
+    from gsclab.fcgs_memory import content_value
+    v = torch.tensor([[-1.0e6, -2.0, 0.0, 0.5, 7.0e4, 3.0e38]])
+    cv = content_value(v)
+    assert cv.dtype == torch.float16 and torch.isfinite(cv).all()
+    assert torch.allclose(cv.float(), torch.sign(v) * torch.log1p(v.abs()), rtol=1e-3)
+
+
+def test_fcgs_memory_distance_features_are_bounded_and_registered_where_regular():
+    """E084's scale-free features (the 2026-12-15 amendment before any recorded run): where the nearest candidate is
+    at least RATIO x the farthest's distance they are the registered ones (offsets in units of the nearest distance,
+    log d2 / d2_nearest); a row whose position repeats an earlier row's (d2 = 0) gets bounded, finite features; the
+    reference is the nearest candidate even when the candidates are not sorted (the R form's draws)."""
+    import math
+
+    import torch
+
+    from gsclab.fcgs_memory import EPS, RATIO, distance_features
+
+    g = torch.Generator().manual_seed(3)
+    n, k = 50, 16
+    diff = torch.randn(n, k, 3, generator=g)
+    d2 = (diff ** 2).sum(-1)
+    d2, order = d2.sort(1)
+    diff = torch.gather(diff, 1, order[..., None].expand(n, k, 3))
+    valid = torch.ones(n, dtype=torch.bool)
+    regular = d2[:, 0] >= RATIO ** 2 * d2[:, -1]
+    f = distance_features(d2, diff, valid)
+    ref = d2[:, :1]
+    assert regular.sum() > 40
+    assert torch.allclose(f["offsets"][regular], (diff / ref.sqrt()[..., None])[regular], rtol=1e-5, atol=1e-6)
+    assert torch.allclose(f["logd"][regular], torch.log(d2 / ref)[regular], rtol=1e-5, atol=1e-6)
+    assert torch.allclose(f["log_d2_1"], torch.log(d2[:, 0] + EPS))
+    # a repeated position (the nearest candidate at distance 0) and a near-repeat: bounded
+    d2r, diffr = d2.clone(), diff.clone()
+    d2r[:5, 0], diffr[:5, 0] = 0.0, 0.0
+    d2r[5:10, 0], diffr[5:10, 0] = 1e-14, 1e-7
+    fr = distance_features(d2r, diffr, valid)
+    for key in ("offsets", "logd", "log_d2_1"):
+        assert torch.isfinite(fr[key]).all(), key
+    assert fr["offsets"].abs().max() <= 1 / RATIO * (1 + 1e-5) and fr["logd"].min() >= 0
+    assert fr["logd"].max() <= 2 * math.log(1 / RATIO) + 1e-5
+    # unsorted candidates (R): the same features as sorted, permuted alike
+    perm = torch.randperm(k, generator=g)
+    fu = distance_features(d2[:, perm], diff[:, perm], valid)
+    assert torch.allclose(fu["offsets"], f["offsets"][:, perm], atol=1e-6)
+    assert torch.allclose(fu["logd"], f["logd"][:, perm], atol=1e-6)
+    # rows without memory (d2 = 0 everywhere, invalid): zeros
+    f0 = distance_features(torch.zeros(2, k), torch.zeros(2, k, 3), torch.zeros(2, dtype=torch.bool))
+    assert torch.equal(f0["offsets"], torch.zeros(2, k, 3)) and torch.equal(f0["logd"], torch.zeros(2, k))
 
 
 def test_fcgs_memory_form_budget_and_phase1_rules(tmp_path):
