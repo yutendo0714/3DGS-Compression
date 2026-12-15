@@ -265,15 +265,20 @@ class MemoryHead(nn.Module):
         components (the m candidates of largest weight, their weights renormalised); q [C] the stream's steps. Rows
         without candidates get the memory logit -1e9 (their bits are FM's). Every row is computed on its own, so
         without gradients (the evaluation, the decoder) the rows go through in passes of EVAL_ROWS: the same
-        outputs, a quarter of the activations of the evaluation's pieces (MC's reached the 4 GB cap: 2026-12-15)."""
+        outputs, a quarter of the activations of the evaluation's pieces (MC's reached the 4 GB cap: 2026-12-15).
+        `feats` may also be a function (a, b) -> the features of rows a:b (made pass by pass: the decode check
+        keeps two views of a piece's features, which did not fit in 4 GB at once; only without gradients)."""
         n = ys[0].shape[0]
-        if torch.is_grad_enabled() or n <= EVAL_ROWS:
+        lazy = callable(feats)
+        if lazy and torch.is_grad_enabled():
+            raise ValueError("features made pass by pass only without gradients")
+        if not lazy and (torch.is_grad_enabled() or n <= EVAL_ROWS):
             return self._forward(ys, feats, q)
         passes = []
         for a in range(0, n, EVAL_ROWS):
             sl = slice(a, min(a + EVAL_ROWS, n))
-            passes.append(self._forward([y[sl] for y in ys],
-                                        None if feats is None else {k: v[sl] for k, v in feats.items()}, q))
+            f = feats(sl.start, sl.stop) if lazy else (None if feats is None else {k: v[sl] for k, v in feats.items()})
+            passes.append(self._forward([y[sl] for y in ys], f, q))
         return [tuple(torch.cat([p[j][t] for p in passes]) for t in range(4)) for j in range(len(self.groups))]
 
     def _forward(self, ys: list, feats: dict | None, q: torch.Tensor) -> list:

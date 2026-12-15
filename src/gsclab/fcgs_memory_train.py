@@ -33,8 +33,8 @@ import yaml
 from . import fcgs_bridge as fb
 from .fcgs_dict import CODER_CHUNK, STREAMS, _rows, _stream_tensors, channel_groups, fcgs_components
 from .fcgs_entropy import Grids, prepare
-from .fcgs_memory import (NEAR, MemoryHead, Positions, candidate_features, content_projection, content_value,
-                          distance_features, extra_with_y, group_bits, group_slices)
+from .fcgs_memory import (EVAL_ROWS, NEAR, MemoryHead, Positions, candidate_features, content_projection,
+                          content_value, distance_features, extra_with_y, group_bits, group_slices)
 from .fcgs_train import parts_of, scene_id, splits, trained
 
 ARMS = {"M": ("memory", "near", False), "MC": ("memory", "near", True), "R": ("memory", "random", False),
@@ -427,6 +427,13 @@ def evaluate(model, extras: dict, heads: dict, scenes: list[Path], arm: str, cfg
 
 
 @torch.no_grad()
+def _lazy_features(symbols, q, found: dict, offsets, device, store):
+    """(a, b) -> candidate_features of rows a:b of a piece (for MemoryHead's passes)."""
+    def make(a: int, b: int) -> dict:
+        return candidate_features(symbols, q, {k: v[a:b] for k, v in found.items()}, offsets[a:b], device, store)
+    return make
+
+
 def decode_check(model, extras: dict, heads: dict, p: dict, arm: str, cfg: dict, part_key: str) -> dict:
     """Code every stream of one prepared part with the arm's mixture and decode it as a decoder can (gsclab.fcgs_dict.
     decode_check's order: fea, feq, geo; stages; pieces of rows; channel groups), the decoder rebuilding every
@@ -475,9 +482,14 @@ def decode_check(model, extras: dict, heads: dict, p: dict, arm: str, cfg: dict,
                     feats = [None, None]
                     if found is not None:
                         offsets = pos.offsets(rows.cpu().numpy(), found)
-                        feats = [candidate_features(v, q[0], found, offsets, x.device, st)
+                        # each view's features made pass by pass (two views of a whole piece's features did not
+                        # fit in 4 GB): the same features; compared pass by pass
+                        feats = [_lazy_features(v, q[0], found, offsets, x.device, st)
                                  for v, st in zip((x, xdec), stores)]
-                        feats_equal &= all(torch.equal(feats[0][k], feats[1][k]) for k in feats[0])
+                        for a in range(0, len(rows), EVAL_ROWS):
+                            f0, f1 = (f(a, min(a + EVAL_ROWS, len(rows))) for f in feats)
+                            feats_equal &= all(torch.equal(f0[k], f1[k]) for k in f0)
+                            del f0, f1
                     for j, cols in enumerate(groups):
                         cols_t = torch.tensor(cols, device=x.device)
                         views = ({"ctx": ctx[0], "hyper": hyper[rows], "x": x[rows], "q": q[rows]},

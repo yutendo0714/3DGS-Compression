@@ -6732,6 +6732,13 @@ def test_fcgs_memory_head_passes_without_gradients_give_the_same_outputs():
         one = head(ys, f, q)                          # gradients on: one pass
         with torch.no_grad():
             passes = head(ys, f, q)
-        for a, b in zip(one, passes):
-            for x, y in zip(a, b):
+            # the features made pass by pass (the decode check's form): the same outputs as the whole piece's
+            lazy = None if f is None else (lambda a, b: {k: v[a:b] for k, v in f.items()})
+            made = head(ys, lazy, q)
+        for a, b, c in zip(one, passes, made):
+            for x, y, z in zip(a, b, c):
                 assert x.shape == y.shape and torch.allclose(x.detach(), y, rtol=1e-5, atol=1e-5), (form, content)
+                assert torch.equal(y, z), (form, content)
+    import pytest
+    with pytest.raises(ValueError):
+        MemoryHead("feq", "memory", seed=5)(ys, lambda a, b: feats, q)
