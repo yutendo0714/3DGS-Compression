@@ -5783,3 +5783,42 @@ def test_fcgs_joint_passes_give_the_gradients_of_one_autograd_graph(monkeypatch)
     names = {id(prm): n for n, prm in model.named_parameters()}
     moved = {names[id(prm)].split(".")[0] for prm, w in zip(params, want) if id(prm) in names and float(w.norm()) > 0}
     assert set(fj.TRANSFORM + fj.FEA_MODEL) <= moved                # every trained module gets a gradient
+
+
+def test_fcgs_objective_analysis_recovers_known_weights_from_grams():
+    import numpy as np
+
+    from gsclab.analysis import fcgs_objective as fo
+
+    rng = np.random.default_rng(0)
+    p, s = 400, 64
+    base = {t: rng.normal(size=p) for t in ("mse", "ssim", "l1")}
+
+    def record(weights_by_lam):
+        out = {"views": 4, "rows": 65536, "parameters": {"encoder": 200, "decoder": 150, "heads": 50}, "grams": {}}
+        for lam, (a, b) in weights_by_lam.items():
+            vecs = []
+            for _ in range(s):
+                g = {t: base[t] + 0.3 * rng.normal(size=p) for t in base}
+                g["rate"] = -(a * g["mse"] + b * g["ssim"]) + 0.05 * rng.normal(size=p)
+                vecs += [g[t] for t in fo.TERMS]
+            v = np.stack(vecs)
+            grams = {"all": (v @ v.T).tolist()}
+            for name, span in (("encoder", slice(0, 200)), ("decoder", slice(200, 350)), ("heads", slice(350, 400))):
+                grams[name] = (v[:, span] @ v[:, span].T).tolist()
+            out["grams"][lam] = grams
+        return out
+
+    rec = record({"0.0001": (1.0, 0.6), "0.0004": (1.0, 0.6), "0.0016": (1.0, 0.6)})
+    res = fo.analyse(rec)
+    for r in res.values():
+        assert r["chosen"] == "F2" and r["forms"]["F2"]["cross_ef"] > 0.9
+        assert abs(r["forms"]["F2"]["coefficients"]["mse"] - 1.0) < 0.05
+        assert abs(r["forms"]["F2"]["coefficients"]["ssim"] - 0.6) < 0.05
+    read = fo.reading(res)
+    assert read["estimated"] and read["form"] == "F2" and abs(read["weights"]["ssim"] - 0.6) < 0.05
+    assert "推定できた" in fo.block(rec)
+    res = fo.analyse(record({"0.0001": (1.0, 0.6), "0.0004": (1.0, 0.6), "0.0016": (3.0, 1.8)}))
+    assert not fo.reading(res)["estimated"]                          # the weights differ 3x across lambdas
+    small = fo.analyse(record({"0.0001": (1.0, 0.2), "0.0004": (1.0, 0.2), "0.0016": (1.0, 0.2)}))
+    assert {r["chosen"] for r in small.values()} == {"F1"}            # SSIM adds < 0.05 of EF: the simpler form

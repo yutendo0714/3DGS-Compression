@@ -192,7 +192,8 @@ def reconstruct(model, xyz: torch.Tensor, fea: torch.Tensor, chunk: int = 131072
 def render(xyz: torch.Tensor, fea: torch.Tensor, view: View, colours: torch.Tensor | None = None,
            background: torch.Tensor | None = None) -> torch.Tensor:
     """[3, H, W] rendering of Gaussians (xyz [N, 3], fea [N, 56] before activation). With `colours` ([N, 48], the
-    DC and rest columns), those replace fea's (a tensor that may carry gradients)."""
+    DC and rest columns), those replace fea's (a tensor that may carry gradients); then fea may also be the
+    geometry alone ([N, 8]: opacity, scale, rotation)."""
     from diff_gaussian_rasterization import GaussianRasterizationSettings, GaussianRasterizer
 
     device = xyz.device
@@ -204,11 +205,13 @@ def render(xyz: torch.Tensor, fea: torch.Tensor, view: View, colours: torch.Tens
         bg=background if background is not None else torch.zeros(3, device=device), scale_modifier=1.0,
         viewmatrix=wv, projmatrix=full, sh_degree=3, campos=centre, prefiltered=False, debug=False)
     col = fea[:, :48] if colours is None else colours
+    geo = fea[:, 48:56] if fea.shape[1] == 56 else fea
+    assert geo.shape[1] == 8 and (colours is not None or fea.shape[1] == 56)
     shs = torch.cat([col[:, :3].reshape(n, 1, 3), col[:, 3:48].reshape(n, 15, 3)], dim=1)
     means2d = torch.zeros_like(xyz, requires_grad=False)
     out = GaussianRasterizer(raster_settings=settings)(
-        means3D=xyz, means2D=means2d, shs=shs, colors_precomp=None, opacities=torch.sigmoid(fea[:, 48:49]),
-        scales=torch.exp(fea[:, 49:52]), rotations=torch.nn.functional.normalize(fea[:, 52:56]), cov3D_precomp=None)
+        means3D=xyz, means2D=means2d, shs=shs, colors_precomp=None, opacities=torch.sigmoid(geo[:, 0:1]),
+        scales=torch.exp(geo[:, 1:4]), rotations=torch.nn.functional.normalize(geo[:, 4:8]), cov3D_precomp=None)
     return out[0] if isinstance(out, tuple) else out
 
 

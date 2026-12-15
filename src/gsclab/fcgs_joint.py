@@ -105,18 +105,19 @@ def chunk_seed(seed: int, part: int, chunk: int) -> int:
 
 
 @torch.no_grad()
-def forward_rows(model, p: dict, part: int, seed: int) -> tuple[torch.Tensor, torch.Tensor]:
-    """Pass A for one part: (latents, colours) of its fea rows, chunk by chunk."""
+def forward_rows(model, p: dict, part: int, seed: int, keep: bool = True) -> tuple[torch.Tensor | None, torch.Tensor]:
+    """Pass A for one part: (latents, colours) of its fea rows, chunk by chunk; the latents only with `keep` (the
+    rate's part: a 1M part's latents take about 0.8 GB)."""
     lat, col = [], []
     for c, i in enumerate(range(0, p["x56"].shape[0], CHUNK)):
         x = p["x56"][i: i + CHUNK]
         z = latents(model, x, noise(x.shape[0], 256, chunk_seed(seed, part, c), x.device))
-        lat.append(z)
+        if keep:
+            lat.append(z)
         col.append(colours(model, z))
-    if not lat:
-        empty = p["x56"].new_zeros(0, 256)
-        return empty, p["x56"].new_zeros(0, 48)
-    return torch.cat(lat), torch.cat(col)
+    if not col:
+        return (p["x56"].new_zeros(0, 256) if keep else None), p["x56"].new_zeros(0, 48)
+    return (torch.cat(lat) if keep else None), torch.cat(col)
 
 
 def backward_rows(model, p: dict, part: int, seed: int, g_col: torch.Tensor, g_lat: torch.Tensor | None = None):
@@ -219,8 +220,8 @@ def distortion(image: torch.Tensor, gt: torch.Tensor, ssim_weight: float) -> tor
 
 
 def scene_tensors(parts: list[dict], cols: list[torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """(positions, colours, geometry-in-56-columns) of every Gaussian of the scene, parts after one another; the
-    fea rows take `cols`, the feq rows their quantised colours."""
+    """(positions, colours, geometry [N, 8]) of every Gaussian of the scene, parts after one another; the fea rows
+    take `cols`, the feq rows their quantised colours."""
     xyz, colour, geo = [], [], []
     for p, c in zip(parts, cols):
         full = c.new_zeros(p["n"], 48)
@@ -229,8 +230,7 @@ def scene_tensors(parts: list[dict], cols: list[torch.Tensor]) -> tuple[torch.Te
         xyz.append(p["xyz"])
         colour.append(full)
         geo.append(p["geo_q"])
-    geo = torch.cat(geo)
-    return torch.cat(xyz), torch.cat(colour), torch.cat([geo.new_zeros(geo.shape[0], 48), geo], -1)
+    return torch.cat(xyz), torch.cat(colour), torch.cat(geo)
 
 
 # ---------------------------------------------------------------- one step
@@ -243,7 +243,7 @@ def step_loss_and_gradients(model, extras: dict, parts: list[dict], views: list,
     + feq main) estimated from part `rate_part` (drawn with probability N_part / N) and its sampled rows."""
     n_scene = sum(p["n"] for p in parts)
     # A
-    lats, cols = zip(*(forward_rows(model, p, i, seed) for i, p in enumerate(parts)))
+    lats, cols = zip(*(forward_rows(model, p, i, seed, keep=i == rate_part) for i, p in enumerate(parts)))
     # B
     lat_leaf = lats[rate_part].detach().clone().requires_grad_(True)
     col_leaf = cols[rate_part].detach().clone().requires_grad_(True)
@@ -327,3 +327,68 @@ def part_choice(parts: list[dict], generator: torch.Generator) -> int:
     sizes = torch.tensor([p["n"] for p in parts], dtype=torch.float64)
     return int(torch.multinomial(sizes / sizes.sum(), 1, generator=generator))
 
+
+
+# ---------------------------------------------------------------- the objective's terms separately (E079)
+
+TERMS = ("mse", "ssim", "l1", "rate")
+
+
+def _term(name: str, image: torch.Tensor, gt: torch.Tensor) -> torch.Tensor:
+    fb.fcgs()
+    from utils.loss_utils import ssim
+    if name == "mse":
+        return ((image - gt) ** 2).mean()
+    if name == "ssim":
+        return 1 - ssim(image, gt)
+    return (image - gt).abs().mean()
+
+
+def term_gradients(model, extras: dict, parts: list[dict], views: list, targets: list[torch.Tensor], lam: float,
+                   rate_part: int, rows_fea: torch.Tensor, rows_feq: torch.Tensor, seed: int,
+                   params: list[nn.Parameter]) -> dict:
+    """The gradients over `params` (flattened, on the CPU) of each term of the objective at the current weights:
+    "mse", "ssim" (1 - SSIM), "l1" (each the mean over the views) and "rate" (lam R / (N x 56), estimated as in
+    step_loss_and_gradients); passes A-D, with the views rendered again per term (one colour gradient in memory)
+    and one pass D per term. Also the terms' values."""
+    n_scene = sum(p["n"] for p in parts)
+    lats, cols = zip(*(forward_rows(model, p, i, seed, keep=i == rate_part) for i, p in enumerate(parts)))
+    lat_leaf = lats[rate_part].detach().clone().requires_grad_(True)
+    col_leaf = cols[rate_part].detach().clone().requires_grad_(True)
+    scales = rate_scales(parts, rate_part, rows_fea, rows_feq)
+    for prm in params:
+        prm.grad = None
+    rate = 0.0
+    for stream, bits in rate_pieces(model, extras, parts[rate_part], lat_leaf, col_leaf, rows_fea, rows_feq,
+                                    z_seed=seed * 7 + 3):
+        if bits.requires_grad:
+            (lam * scales[stream] * bits / (n_scene * 56)).backward()
+        rate += scales[stream] * bits.item()
+    del lats
+    out, values = {}, {"rate": lam * rate / (n_scene * 56), "bits_per_gaussian": rate / n_scene}
+    for prm in params:                      # the rate pieces touch no transform parameter: only the leaves
+        assert prm.grad is None
+    q = parts[rate_part]
+    g_col = col_leaf.grad if col_leaf.grad is not None else torch.zeros_like(col_leaf)
+    backward_rows(model, q, rate_part, seed, g_col, lat_leaf.grad)
+    out["rate"] = torch.cat([prm.grad.flatten() for prm in params]).cpu()
+    del lat_leaf, col_leaf
+    xyz, colour, geo = scene_tensors(parts, cols)
+    for name in TERMS[:3]:
+        colour = colour.detach().requires_grad_(True)
+        value = 0.0
+        for v, gt in zip(views, targets):
+            t = _term(name, fr.render(xyz, geo, v, colours=colour), gt) / len(views)
+            t.backward()
+            value += t.item()
+        values[name] = value
+        for prm in params:
+            prm.grad = None
+        start = 0
+        for i, q in enumerate(parts):
+            backward_rows(model, q, i, seed, colour.grad[start: start + q["n"]][q["mask_fea"]])
+            start += q["n"]
+        out[name] = torch.cat([prm.grad.flatten() for prm in params]).cpu()
+    for prm in params:
+        prm.grad = None
+    return {"gradients": out, "values": values}

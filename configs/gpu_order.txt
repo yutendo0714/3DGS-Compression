@@ -95,6 +95,7 @@ e042
 e070
 e073
 e077
+e079
 e078
 e071
 e043b
@@ -171,3 +172,6 @@ e044
 # 2026-12-15 02:11: e078 (E078: E069's FM scaled in width, training scenes and steps on dev; a trial and six 4 GB
 # runs of about 5, 8.5 and 17 hours, about 60 hours in all) right after e077: both are the FCGS line's next readings
 # (E077 the information, E078 the capacity, data and steps of the shared component); E077 registered first.
+# 2026-12-15 02:42: e079 (E079: a descriptive probe for H-E's design; the gradients of each term of FCGS's objective at the
+# released weights, 64 training scenes x 3 lambdas, one 6 GB run of about an hour) right after e077 and before e078:
+# it is short, and H-E's fidelity term depends on it; E078's 60 hours follow.
