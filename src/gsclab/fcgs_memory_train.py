@@ -175,12 +175,12 @@ class MemoryBuffer:
         self.np_rng = np.random.default_rng(seed + 2)
         self.parts: list[dict] = []
         self.lock = threading.Lock()
+        self.stopped = threading.Event()          # before the reader starts: its loop reads it at once
         self.loaded: queue.Queue = queue.Queue(maxsize=2)
-        self.reader = threading.Thread(target=self.read, daemon=True)
-        self.reader.start()
         self.batches: queue.Queue = queue.Queue(maxsize=2)
         self.batcher = None
-        self.stopped = threading.Event()
+        self.reader = threading.Thread(target=self.read, daemon=True)
+        self.reader.start()
 
     def _put(self, q: queue.Queue, item) -> bool:
         while not self.stopped.is_set():

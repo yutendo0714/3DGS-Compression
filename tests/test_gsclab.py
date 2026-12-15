@@ -6554,3 +6554,45 @@ def test_fcgs_memory_form_budget_and_phase1_rules(tmp_path):
     assert out["form"] == "MC" and not out["phase2"]
     text = mf.block(tmp_path)
     assert "20,000回で読む" in text and "第2段は回さない" in text and "| M vs L |" in text
+
+
+def test_fcgs_memory_buffer_threads_start_hand_over_and_stop(monkeypatch):
+    """E084's MemoryBuffer (gsclab.fcgs_memory_train): the reader thread starts with the buffer and hands over parts
+    of the listed scenes; the batcher draws rows over the buffered parts; close() stops both threads and lets the parts
+    go; no thread raises (the trial of 2026-12-15 20:01 stopped because the reader read the stop flag before
+    __init__ had made it)."""
+    import threading
+    from pathlib import Path
+
+    import torch
+
+    from gsclab import fcgs_memory_train as mt
+    from gsclab.fcgs_dict import STREAMS
+
+    errors = []
+    monkeypatch.setattr(threading, "excepthook", lambda args: errors.append(args))
+    calls = []
+
+    def fake_parts_of(ply, device="cpu"):
+        calls.append(ply)
+        return torch.zeros(10, 3), torch.zeros(10, 56), 3
+
+    monkeypatch.setattr(mt, "parts_of", fake_parts_of)
+    scenes = [Path("a.ply"), Path("b.ply")]
+    buf = mt.MemoryBuffer(scenes, size=2, seed=0, keep=0.5, arm="L", k=4)
+    ply, xyz, fea, part = buf.loaded.get(timeout=30)
+    assert ply in scenes and xyz.shape == (10, 3) and fea.shape == (10, 56) and 0 <= part < 3 and calls
+    g = torch.Generator().manual_seed(0)
+    for n in (6, 10):
+        buf.parts.append({"gaussians": n, **{s: {"ctx": torch.randn(n, 4, generator=g),
+                                                  "hyper": torch.randn(n, 2, generator=g),
+                                                  "x": torch.randn(n, 3, generator=g), "q": torch.ones(3)}
+                                             for s in STREAMS}})
+    buf.start(8, torch.Generator().manual_seed(1))
+    rows, gaussians = buf.batches.get(timeout=30)
+    assert gaussians == 8 and set(rows) == set(STREAMS)
+    for s in STREAMS:
+        assert rows[s]["ctx"].shape[1] == 4 and rows[s]["x"].shape[0] == 8 and torch.equal(rows[s]["q"], torch.ones(3))
+    buf.close()
+    assert not buf.reader.is_alive() and not buf.batcher.is_alive() and buf.parts == []
+    assert not errors, [str(e.exc_value) for e in errors]
