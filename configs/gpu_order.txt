@@ -95,6 +95,7 @@ e042
 e070
 e073
 e077
+e078
 e071
 e043b
 e072
@@ -167,3 +168,6 @@ e044
 # 2026-12-14 23:03: e077 (E077: per-part tokens for E069's extra component, phase 1 on dev: a trial, six post-hoc
 # evaluations of E069's checkpoints and one 80,000-step training run, 4 GB each) right after e073: E073 has waited
 # since 18:06 and goes first; E077 starts when room frees (E074 phase 1's queues end around 06:30).
+# 2026-12-15 02:11: e078 (E078: E069's FM scaled in width, training scenes and steps on dev; a trial and six 4 GB
+# runs of about 5, 8.5 and 17 hours, about 60 hours in all) right after e077: both are the FCGS line's next readings
+# (E077 the information, E078 the capacity, data and steps of the shared component); E077 registered first.

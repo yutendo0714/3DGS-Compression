@@ -5678,3 +5678,53 @@ def test_fcgs_render_reconstruct_matches_compress_s_decoded_scene(tmp_path):
     assert torch.equal(got[1][:, 48:], want[1][:, 48:])
     err = (got[1][mask, :48] - want[1][mask, :48]).abs()            # the autoencoder's colours: chunked GEMMs
     assert err.max().item() < 1e-3 and (err > 1e-5).float().mean().item() < 1e-3
+
+
+def test_fcgs_scale_train_cuts_only_the_training_list(monkeypatch):
+    from gsclab import fcgs_scale_train as fst
+    from gsclab import fcgs_train as ft
+
+    fake = {"dev": ["d0", "d1"], "train": [f"t{i}" for i in range(10)], "test": ["x"]}
+    monkeypatch.setattr(ft, "splits", lambda *a, **k: fake)
+    cut = fst.limited(4)()
+    assert cut == {"dev": ["d0", "d1"], "train": ["t0", "t1", "t2", "t3"], "test": ["x"]}
+    with pytest.raises(AssertionError):
+        fst.limited(11)()
+    seen = {}
+    monkeypatch.setattr(ft, "main", lambda argv: seen.setdefault("argv", argv) and 0)
+    cfg = ROOT / "configs" / "fcgs" / "e078.yaml"
+    fst.main([str(cfg), "train_scenes=3", "width=128"])
+    assert seen["argv"] == [str(cfg), "train_scenes=3", "width=128"]       # the override stays in the run's config
+    assert ft.splits()["train"] == ["t0", "t1", "t2"]
+
+
+def test_fcgs_scaling_analysis_pairs_seeds_and_applies_the_readings(tmp_path):
+    from gsclab.analysis import fcgs_scaling as fs
+
+    def write(path, factor, noise=0.0):
+        path.mkdir(parents=True, exist_ok=True)
+        dev = {f"s{i:02d}": {k: {"ideal": 1000.0 * factor * (1 + (noise if i % 2 else -noise))} for k in fs.STREAMS}
+               | {"gaussians": 10} for i in range(20)}
+        (path / "results.json").write_text(json.dumps({"fcgs": {"dev": dev}}))
+
+    for s in fs.SEEDS:
+        write(tmp_path / "e069" / f"FM_seed{s}_80k", 1.0)
+    write(tmp_path / "e078" / "W128_seed0", 1.010)
+    write(tmp_path / "e078" / "W128_seed1", 1.006)
+    write(tmp_path / "e078" / "D240_seed0", 1.001)
+    write(tmp_path / "e078" / "D240_seed1", 1.001)
+    write(tmp_path / "e078" / "S160_seed0", 0.996)
+    rs = fs.runs(tmp_path / "e078", tmp_path / "e069")
+    w = fs.increase(rs, "W128")
+    assert abs(w["total"] - 0.8) < 1e-9 and w["by_seed"] == pytest.approx([1.0, 0.6]) and w["up"] == 20
+    assert fs.reading("W128", w) == "容量で制限されている"
+    assert fs.reading("D240", fs.increase(rs, "D240")) == "シーンの数は飽和している"
+    assert fs.increase(rs, "S160") is None                       # one seed only
+    write(tmp_path / "e078" / "S160_seed1", 0.996)
+    rs = fs.runs(tmp_path / "e078", tmp_path / "e069")
+    assert fs.reading("S160", fs.increase(rs, "S160")) == "小さい"  # 0.4 % down: between 0.2 and 0.5
+    write(tmp_path / "e078" / "W128_seed1", 1.006, noise=0.5)    # scene-wise spread: the mean within 2 SE
+    rs = fs.runs(tmp_path / "e078", tmp_path / "e069")
+    assert fs.reading("W128", fs.increase(rs, "W128")) == "弱い"
+    text = fs.block(rs)
+    assert "| W128 |" in text and "| FM（E069） | 0 |" in text

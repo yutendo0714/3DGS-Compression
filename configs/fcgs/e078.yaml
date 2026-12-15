@@ -1,0 +1,21 @@
+# E078 (docs/experiments/E078_fcgs_extra_scaling.md): E069's values (configs/fcgs/e069.yaml) with E069's final budget
+# (80,000 steps) written in. arm (FM), seed, and the arm's change (width, train_scenes or steps) come from the queue's
+# overrides; gsclab.fcgs_scale_train reads train_scenes, gsclab.fcgs_train everything else.
+arm: FM
+lam: 0.0004
+seed: 0
+steps: 80000
+batch: 16384          # Gaussians per step (rows drawn in proportion over the buffer)
+lr: 1.0e-4            # DCAE's Adam rate; cosine to 1/100
+clip: 1.0             # DCAE's gradient clipping
+buffer_parts: 12
+keep: 0.125           # share of a part's rows kept in the buffer
+refresh_every: 50     # steps between new parts
+log_every: 100
+dev_every: 5000
+dev_scenes: 5         # dev scenes for the training curve (first part of each)
+final_eval: true      # every dev scene, every part, at the end (never a test scene in mode=train)
+width: 256
+entries: 128
+heads: 8
+train_scenes: 480     # the first n of E069's 480 training scenes (gsclab.fcgs_train.splits' order)
