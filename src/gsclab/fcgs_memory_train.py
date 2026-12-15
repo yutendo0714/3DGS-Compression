@@ -162,10 +162,13 @@ def gather(d: dict, sel: torch.Tensor) -> dict:
         ci0 = ci.clamp_min(0)
         valid = d["valid"][sel]
         diff = d["xyz"][ci0] - d["xyz"][d["idx"][sel]][:, None, :]
-        out.update(csteps=d["symbols"][ci0], **distance_features(d["d2"][sel], diff, valid),
+        # rows without memory read 0, as candidate_features (their memory weight is exactly 0)
+        csteps = torch.where(valid[:, None, None], d["symbols"][ci0], torch.zeros((), dtype=d["symbols"].dtype))
+        out.update(csteps=csteps, **distance_features(d["d2"][sel], diff, valid),
                    gap=(d["gap"][sel].long() - 1), valid=valid, stage=d["stage"][sel].long())
-        if "content" in d:
-            out["ccontent"] = d["content"][ci0]                        # [take, k, groups, CONTENT] fp16
+        if "content" in d:                                              # [take, k, groups, CONTENT] fp16
+            out["ccontent"] = torch.where(valid[:, None, None, None], d["content"][ci0],
+                                          torch.zeros((), dtype=d["content"].dtype))
     return out
 
 

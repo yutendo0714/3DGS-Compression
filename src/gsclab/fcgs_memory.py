@@ -184,16 +184,19 @@ def candidate_features(symbols: torch.Tensor, q: torch.Tensor, found: dict, offs
     `valid` [n]. `symbols` is the stream's [rows, C] tensor the candidate indices point into; q [C] its steps."""
     i_cpu = torch.as_tensor(np.where(found["i"] >= 0, found["i"], 0))
     i = i_cpu.to(symbols.device)
-    vals = symbols[i].to(device).float()                                # [n, k, C]
-    d2 = torch.as_tensor(found["d2"], dtype=torch.float32, device=device)
     valid = torch.as_tensor(found["valid"], device=device)
+    # rows without memory read 0 (not row 0's symbols: the decoder may not have decoded row 0 yet; their memory
+    # weight is exactly 0, so the bits do not change, and both sides of the codec see the same numbers)
+    vals = torch.where(valid[:, None, None], symbols[i].to(device).float(), 0.0)       # [n, k, C]
+    d2 = torch.as_tensor(found["d2"], dtype=torch.float32, device=device)
     out = {"values": vals, "steps": vals / q.to(device),
            **distance_features(d2, torch.as_tensor(offsets, dtype=torch.float32, device=device), valid),
            "gap": torch.as_tensor(found["gap"] - 1, device=device), "valid": valid,
            "stage": torch.as_tensor(found["stage"], device=device)}
     if content is not None:                     # [rows, groups, CONTENT] of the stream's rows: the candidates'
         # (the evaluation keeps the store on the CPU: gathered there, only the piece's candidates move)
-        out["content"] = content[i_cpu if content.device.type == "cpu" else i].to(device).float()
+        c = content[i_cpu if content.device.type == "cpu" else i].to(device).float()
+        out["content"] = torch.where(valid[:, None, None, None], c, 0.0)
     return out
 
 

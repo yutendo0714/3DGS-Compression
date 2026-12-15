@@ -6408,6 +6408,9 @@ def test_fcgs_memory_candidates_are_the_nearest_earlier_rows_and_the_draws_stay_
     got = gather(buffered, torch.arange(len(rows)))
     got["q"] = q
     f = feats_of(got, slice(0, len(rows)))
+    # rows without memory read 0 on both sides (the decoder may not have decoded the clamped index's row yet)
+    none = ~ref["valid"]
+    assert none.any() and (ref["values"][none] == 0).all() and (f["values"][none] == 0).all()
     for key in ("values", "offsets", "logd", "log_d2_1"):
         assert torch.allclose(f[key], ref[key], atol=1e-5), key
     for key in ("gap", "valid", "stage"):
@@ -6511,7 +6514,9 @@ def test_fcgs_memory_content_form_reads_each_group_s_projection():
     sym = torch.randint(-5, 5, (n, 48), generator=g).float()
     feats = candidate_features(sym, torch.ones(48), near, pos.offsets(rows, near), "cpu", store)
     i = np.where(near["i"] >= 0, near["i"], 0)
-    assert torch.equal(feats["content"], store[torch.as_tensor(i)].float())
+    v = torch.as_tensor(near["valid"])
+    assert torch.equal(feats["content"][v], store[torch.as_tensor(i)].float()[v])
+    assert (~v).any() and (feats["content"][~v] == 0).all()          # rows without memory read 0
     head = MemoryHead("feq", "memory", content=True)
     k0, k1 = head.keys(feats, 0), head.keys(feats, 1)
     assert k0.shape == (n, 64, head.heads, head.key_dim) and not torch.allclose(k0, k1)
