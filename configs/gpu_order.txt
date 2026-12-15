@@ -208,3 +208,6 @@ e044
 # coding stages mixed into E069's FM on E081's dev rows; one 4 GB run of about 1.5 hours) after e081 and ahead of
 # e073, for the same room as E081 (behind e073, E073's claim refuses it). Its queue starts only once E073's a06d run
 # (11.0 GB) has started, so that run does not wait for it; it then starts when a06d ends, beside E073's next run.
+# 2026-12-15 12:55: e082's queue starts now, not after a06d starts. E081 ends about 15:00 and E073's seventh run (4309,
+# 7.8 GB) about 15:30-16:00, so E082 (about 1.5 hours) runs in the room E081 leaves; a06d (11.0 GB) may wait for it
+# (up to about an hour), and E082's result comes about three hours sooner.
