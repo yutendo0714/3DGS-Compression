@@ -36,7 +36,18 @@ from .fcgs_train import STREAMS, TRAINED, evaluate, load_config, scene_id, split
 from .paths import OUTPUTS
 
 E069 = OUTPUTS / "E069"
-ARMS = {"FMj": "FM", "FDj": "FD", "FDrj": "FDr", "FRj": "FR"}
+ARMS = {"FMj": "FM", "FDj": "FD", "FDrj": "FDr", "FRj": "FR",
+        "FM": "FM", "FD": "FD", "FDr": "FDr", "FR": "FR"}       # the plain names: E069's run measured, not trained
+FIXED = ("FM", "FD", "FDr", "FR")
+
+
+def fidelity_weights(cfg: dict) -> dict:
+    """The fidelity terms' weights: a dict in the config, or "E079": E079's reading (fixed before its probe),
+    from outputs/E079/objective.json."""
+    if cfg["fidelity"] != "E079":
+        return {k: float(v) for k, v in cfg["fidelity"].items()}
+    from .analysis import fcgs_objective as fo
+    return fo.reading(fo.analyse(json.loads(fo.DATA.read_text())))["weights"]
 
 
 def start(cfg: dict):
@@ -61,10 +72,15 @@ def ply_of(subset: str, scene: str) -> Path:
     return di.DATA / "3DGS" / subset / scene / "point_cloud" / "iteration_30000" / "point_cloud.ply"
 
 
-def visit_plan(scenes: list[tuple[str, str]], visits: int, seed: int) -> list[tuple[str, str, int]]:
-    """(subset, scene, view seed) of every visit, fixed by the seed."""
+def visit_plan(scenes: list[tuple[str, str]], visits: int, seed: int, first: str | None = None) -> list[tuple]:
+    """(subset, scene, view seed) of every visit, fixed by the seed; with `first` (a scene id prefix, the trial),
+    the first visit is that scene."""
     rng = random.Random(seed)
-    return [(*rng.choice(scenes), rng.randrange(2 ** 31)) for _ in range(visits)]
+    plan = [(*rng.choice(scenes), rng.randrange(2 ** 31)) for _ in range(visits)]
+    if first and plan:
+        subset, scene = next(s for s in scenes if s[1].startswith(first))
+        plan[0] = (subset, scene, plan[0][2])
+    return plan
 
 
 def load_visit(subset: str, scene: str, view_seed: int, count: int) -> dict:
@@ -76,9 +92,16 @@ def load_visit(subset: str, scene: str, view_seed: int, count: int) -> dict:
             "images": [fr.image(v, "cpu") for v in chosen]}
 
 
-def parts_on_gpu(model, xyz: torch.Tensor, fea: torch.Tensor) -> list[dict]:
-    return [fj.fixed_part(model, xyz[s * fb.STEP: (s + 1) * fb.STEP].cuda(), fea[s * fb.STEP: (s + 1) * fb.STEP].cuda())
-            for s in range(math.ceil(xyz.shape[0] / fb.STEP))]
+def scene_parts(model, xyz: torch.Tensor, fea: torch.Tensor, gpu_limit: int) -> list[dict]:
+    """The scene's fixed parts (gsclab.fcgs_joint.fixed_part, computed on the GPU), kept on the GPU when the scene
+    has at most `gpu_limit` Gaussians, else on the CPU (each pass then moves what it needs: E069's largest training
+    scene has 9,992,906 Gaussians)."""
+    keep = xyz.shape[0] <= gpu_limit
+    out = []
+    for s in range(math.ceil(xyz.shape[0] / fb.STEP)):
+        p = fj.fixed_part(model, xyz[s * fb.STEP: (s + 1) * fb.STEP].cuda(), fea[s * fb.STEP: (s + 1) * fb.STEP].cuda())
+        out.append(p if keep else fj.to(p, "cpu"))
+    return out
 
 
 @torch.no_grad()
@@ -112,9 +135,16 @@ def quality_and_objective(model, scenes: list[Path], lam: float, weights: dict, 
 
 def run(cfg: dict) -> dict:
     lam, seed, out = float(cfg["lam"]), int(cfg["seed"]), Path(cfg["data.model_path"])
-    weights = {k: float(v) for k, v in cfg["fidelity"].items()}
+    weights = fidelity_weights(cfg)
     torch.manual_seed(seed)
     model, extras = start(cfg)
+    if cfg["arm"] in FIXED:                    # E069's run as it is: measured with the same code, not trained
+        for prm in model.parameters():
+            prm.requires_grad_(False)
+        dev = splits()["dev"]
+        bits = evaluate(model, extras, dev)
+        return {"arm": cfg["arm"], "lam": lam, "seed": seed, "fidelity": weights, "trained": False,
+                "dev": {"bits": bits, "quality": quality_and_objective(model, dev, lam, weights, bits)}}
     params = fj.trainable(model, extras)
     transform = [p for name in fj.TRANSFORM for p in getattr(model, name).parameters()]
     rest = [p for p in params if all(p is not q for q in transform)]
@@ -128,7 +158,7 @@ def run(cfg: dict) -> dict:
     missing = [s for s in train if not di.complete(*s)]
     assert not missing, f"images not fetched for {len(missing)} training scenes"
     per_visit = int(cfg["steps_per_scene"]) * int(cfg["views"])
-    plan = visit_plan(train, math.ceil(steps / int(cfg["steps_per_scene"])), seed)
+    plan = visit_plan(train, math.ceil(steps / int(cfg["steps_per_scene"])), seed, cfg.get("first_scene"))
     pool = ThreadPoolExecutor(max_workers=int(cfg.get("loaders", 2)))
     ahead = deque(pool.submit(load_visit, *v, per_visit) for v in plan[: int(cfg.get("prefetch", 3))])
     metrics = (out / "metrics.jsonl").open("a")
@@ -146,7 +176,7 @@ def run(cfg: dict) -> dict:
         visit = ahead.popleft().result()
         if v + len(ahead) + 1 < len(plan):
             ahead.append(pool.submit(load_visit, *plan[v + len(ahead) + 1], per_visit))
-        parts = parts_on_gpu(model, visit["xyz"], visit["fea"])
+        parts = scene_parts(model, visit["xyz"], visit["fea"], int(cfg.get("gpu_scene_limit", 4_000_000)))
         k_views = int(cfg["views"])
         for k in range(int(cfg["steps_per_scene"])):
             if step >= steps:
@@ -180,7 +210,7 @@ def run(cfg: dict) -> dict:
                 log({"iteration": step, "test_dev_objective": sum(x["objective"] for x in q.values()) / len(q),
                      "test_dev_psnr": sum(x["psnr"] for x in q.values()) / len(q),
                      "test_dev_bits": sum(bits[s][k]["ideal"] for s in bits for k in STREAMS)})
-                parts = parts_on_gpu(model, visit["xyz"], visit["fea"]) if k + 1 < int(cfg["steps_per_scene"]) else None
+                parts = scene_parts(model, visit["xyz"], visit["fea"], int(cfg.get("gpu_scene_limit", 4_000_000))) if k + 1 < int(cfg["steps_per_scene"]) else None
         del parts, visit
         torch.cuda.empty_cache()
     pool.shutdown(wait=False, cancel_futures=True)

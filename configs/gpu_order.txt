@@ -97,6 +97,7 @@ e073
 e077
 e079
 e078
+e080
 e071
 e043b
 e072
@@ -175,3 +176,6 @@ e044
 # 2026-12-15 02:42: e079 (E079: a descriptive probe for H-E's design; the gradients of each term of FCGS's objective at the
 # released weights, 64 training scenes x 3 lambdas, one 6 GB run of about an hour) right after e077 and before e078:
 # it is short, and H-E's fidelity term depends on it; E078's 60 hours follow.
+# 2026-12-15 05:27: e080 (E080: H-E, FCGS's fea transform learnt jointly with E069's extra component; phase 1 on dev: a trial,
+# four measurements of E069's runs and four 20,000-step runs, 8 GB each, about 40 hours) right after e078. It waits,
+# claiming nothing, until E079's probe has written its objective.json (the fidelity comes from E079's reading).

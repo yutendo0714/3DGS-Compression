@@ -105,25 +105,28 @@ def chunk_seed(seed: int, part: int, chunk: int) -> int:
 
 
 @torch.no_grad()
-def forward_rows(model, p: dict, part: int, seed: int, keep: bool = True) -> tuple[torch.Tensor | None, torch.Tensor]:
-    """Pass A for one part: (latents, colours) of its fea rows, chunk by chunk; the latents only with `keep` (the
-    rate's part: a 1M part's latents take about 0.8 GB)."""
+def forward_rows(model, p: dict, part: int, seed: int, keep: bool = True,
+                 device="cuda") -> tuple[torch.Tensor | None, torch.Tensor]:
+    """Pass A for one part: (latents, colours) of its fea rows on `device`, chunk by chunk (the part may sit on the
+    CPU); the latents only with `keep` (the rate's part: a 1M part's latents take about 0.8 GB)."""
     lat, col = [], []
     for c, i in enumerate(range(0, p["x56"].shape[0], CHUNK)):
-        x = p["x56"][i: i + CHUNK]
+        x = p["x56"][i: i + CHUNK].to(device, non_blocking=True)
         z = latents(model, x, noise(x.shape[0], 256, chunk_seed(seed, part, c), x.device))
         if keep:
             lat.append(z)
         col.append(colours(model, z))
     if not col:
-        return (p["x56"].new_zeros(0, 256) if keep else None), p["x56"].new_zeros(0, 48)
+        empty = torch.zeros(0, 256, device=device)
+        return (empty if keep else None), torch.zeros(0, 48, device=device)
     return (torch.cat(lat) if keep else None), torch.cat(col)
 
 
 def backward_rows(model, p: dict, part: int, seed: int, g_col: torch.Tensor, g_lat: torch.Tensor | None = None):
-    """Pass D for one part: the transform's gradient from the leaves' gradients (colours, and latents if given)."""
+    """Pass D for one part: the transform's gradient from the leaves' gradients (colours, and latents if given; on
+    the gradients' device)."""
     for c, i in enumerate(range(0, p["x56"].shape[0], CHUNK)):
-        x = p["x56"][i: i + CHUNK]
+        x = p["x56"][i: i + CHUNK].to(g_col.device, non_blocking=True)
         z = latents(model, x, noise(x.shape[0], 256, chunk_seed(seed, part, c), x.device))
         s = (g_col[i: i + CHUNK] * colours(model, z)).sum()
         if g_lat is not None:
@@ -216,16 +219,18 @@ def distortion(image: torch.Tensor, gt: torch.Tensor, weights: dict) -> torch.Te
 
 
 def scene_tensors(parts: list[dict], cols: list[torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """(positions, colours, geometry [N, 8]) of every Gaussian of the scene, parts after one another; the fea rows
-    take `cols`, the feq rows their quantised colours."""
+    """(positions, colours, geometry [N, 8]) of every Gaussian of the scene on the colours' device, parts after one
+    another; the fea rows take `cols`, the feq rows their quantised colours."""
     xyz, colour, geo = [], [], []
     for p, c in zip(parts, cols):
+        d = c.device
+        mask = p["mask_fea"].to(d)
         full = c.new_zeros(p["n"], 48)
-        full[p["mask_fea"]] = c
-        full[~p["mask_fea"]] = p["fe_q"]
-        xyz.append(p["xyz"])
+        full[mask] = c
+        full[~mask] = p["fe_q"].to(d)
+        xyz.append(p["xyz"].to(d))
         colour.append(full)
-        geo.append(p["geo_q"])
+        geo.append(p["geo_q"].to(d))
     return torch.cat(xyz), torch.cat(colour), torch.cat(geo)
 
 
@@ -238,15 +243,18 @@ def step_loss_and_gradients(model, extras: dict, parts: list[dict], views: list,
     mean over views of the distortion + lam x R / (N x 56), R the scene's variable bits (fea main + fea hyperprior
     + feq main) estimated from part `rate_part` (drawn with probability N_part / N) and its sampled rows."""
     n_scene = sum(p["n"] for p in parts)
+    device = rows_fea.device
     # A
-    lats, cols = zip(*(forward_rows(model, p, i, seed, keep=i == rate_part) for i, p in enumerate(parts)))
-    # B
+    lats, cols = zip(*(forward_rows(model, p, i, seed, keep=i == rate_part, device=device)
+                       for i, p in enumerate(parts)))
+    # B (the rate's part on the device; the other parts may stay on the CPU)
     lat_leaf = lats[rate_part].detach().clone().requires_grad_(True)
     col_leaf = cols[rate_part].detach().clone().requires_grad_(True)
+    del lats
     scales = rate_scales(parts, rate_part, rows_fea, rows_feq)
     rate = 0.0
-    for stream, bits in rate_pieces(model, extras, parts[rate_part], lat_leaf, col_leaf, rows_fea, rows_feq,
-                                    z_seed=seed * 7 + 3):
+    for stream, bits in rate_pieces(model, extras, to(parts[rate_part], device), lat_leaf, col_leaf, rows_fea,
+                                    rows_feq, z_seed=seed * 7 + 3):
         if bits.requires_grad:                  # not the feq rows of group 0: nothing trained reaches them
             (lam * scales[stream] * bits / (n_scene * 56)).backward()
         rate += scales[stream] * bits.item()
@@ -259,10 +267,11 @@ def step_loss_and_gradients(model, extras: dict, parts: list[dict], views: list,
         dv = distortion(image, gt, weights) / len(views)
         dv.backward()
         d += dv.item()
+    del xyz, geo
     # D
     start = 0
     for i, q in enumerate(parts):
-        g = colour.grad[start: start + q["n"]][q["mask_fea"]]
+        g = colour.grad[start: start + q["n"]][q["mask_fea"].to(device)]
         if i == rate_part:
             g_col = g if col_leaf.grad is None else g + col_leaf.grad      # None: no sampled feq row past group 0
             backward_rows(model, q, i, seed, g_col, lat_leaf.grad)
@@ -382,7 +391,7 @@ def term_gradients(model, extras: dict, parts: list[dict], views: list, targets:
             prm.grad = None
         start = 0
         for i, q in enumerate(parts):
-            backward_rows(model, q, i, seed, colour.grad[start: start + q["n"]][q["mask_fea"]])
+            backward_rows(model, q, i, seed, colour.grad[start: start + q["n"]][q["mask_fea"].to(colour.device)])
             start += q["n"]
         out[name] = torch.cat([prm.grad.flatten() for prm in params]).cpu()
     for prm in params:

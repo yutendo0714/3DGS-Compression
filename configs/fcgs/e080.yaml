@@ -1,0 +1,20 @@
+# E080 (docs/experiments/E080_fcgs_joint_fea.md): the values the note fixes before any run. arm, lam, seed (and the
+# trial's steps, first_scene, dev settings) come from the queue's overrides.
+arm: FDj
+lam: 0.0004
+seed: 0
+fidelity: E079          # E079's reading (fixed before its probe): its form and weights, or MSE only
+steps: 20000
+steps_per_scene: 4      # steps per visit of a training scene
+views: 4                # training views per step (test views, every 8th, never)
+rows: 65536             # sampled fea rows and feq rows of the rate's part per step
+lr_transform: 1.0e-5    # Encoder_fea, Decoder_fea, head_f_dc, head_f_rst
+lr_model: 1.0e-5        # the fea probability model and the fea extra component
+clip: 1.0
+log_every: 50
+dev_every: 2500
+dev_scenes: 5           # dev scenes (whole) for the curve: bits, quality, objective
+final_eval: true        # every dev scene at the end
+loaders: 2
+prefetch: 3
+gpu_scene_limit: 4000000  # scenes with more Gaussians keep their fixed parts on the CPU

@@ -5783,6 +5783,13 @@ def test_fcgs_joint_passes_give_the_gradients_of_one_autograd_graph(monkeypatch)
     names = {id(prm): n for n, prm in model.named_parameters()}
     moved = {names[id(prm)].split(".")[0] for prm, w in zip(params, want) if id(prm) in names and float(w.norm()) > 0}
     assert set(fj.TRANSFORM + fj.FEA_MODEL) <= moved                # every trained module gets a gradient
+    for prm in params:                                              # the parts on the CPU (a big scene): the same
+        prm.grad = None
+    out = fj.step_loss_and_gradients(model, extras, [fj.to(q, "cpu") for q in parts], *args[3:])
+    assert abs(out["loss"] - loss.item()) <= 1e-5 * abs(loss.item())
+    for prm, w in zip(params, want):
+        g = prm.grad if prm.grad is not None else torch.zeros_like(prm)
+        assert float((g - w).norm()) <= 2e-3 * float(w.norm()) + 1e-6 * total
 
 
 def test_fcgs_objective_analysis_recovers_known_weights_from_grams():
@@ -5822,3 +5829,34 @@ def test_fcgs_objective_analysis_recovers_known_weights_from_grams():
     assert not fo.reading(res)["estimated"]                          # the weights differ 3x across lambdas
     small = fo.analyse(record({"0.0001": (1.0, 0.2), "0.0004": (1.0, 0.2), "0.0016": (1.0, 0.2)}))
     assert {r["chosen"] for r in small.values()} == {"F1"}            # SSIM adds < 0.05 of EF: the simpler form
+
+
+def test_fcgs_joint_analysis_reads_phase_one(tmp_path):
+    from gsclab.analysis import fcgs_joint as fa
+
+    def write(arm, j_scale, noise=0.0, bpg=90.0):
+        path = tmp_path / f"{arm}_seed0"
+        path.mkdir(parents=True, exist_ok=True)
+        rate = fa.LAM * bpg / 56
+        q = {f"s{i:02d}": {"objective": 0.001 + rate * j_scale * (1 + (noise if i % 2 else -noise)),
+                           "bits_per_gaussian": bpg, "psnr": 30.0, "ssim": 0.9, "lpips": 0.3, "fidelity": 0.001}
+             for i in range(20)}
+        (path / "results.json").write_text(json.dumps({"fcgs_joint": {"dev": {"quality": q}}}))
+
+    for arm in ("FM", "FD", "FDr", "FR", "FRj"):
+        write(arm, 1.0)
+    write("FMj", 0.990)
+    write("FDj", 0.980)            # 1 % of the rate term below FMj, 2 % below FM
+    write("FDrj", 0.988)
+    r = fa.readings(fa.runs(tmp_path))
+    assert abs(r["savings"]["D1"]["mean"] - 1.0) < 1e-9 and r["ok"] == {"D1": True, "D2": True, "J1": True}
+    assert r["phase2"] == "D"
+    write("FDj", 0.987)            # 0.3 % below FMj: D1 fails; J1 holds (1 %)
+    assert fa.readings(fa.runs(tmp_path))["phase2"] == "J"
+    write("FMj", 0.999)
+    write("FDj", 0.998)
+    assert fa.readings(fa.runs(tmp_path))["phase2"] == "none"
+    text = fa.block(fa.runs(tmp_path), tmp_path)
+    assert "| FDj vs FMj |" in text and "第2段は回さない" in text and "交互作用" in text
+    (tmp_path / "FMj_seed0" / "results.json").unlink()
+    assert fa.readings(fa.runs(tmp_path)) == {} and "そろってから" in fa.block(fa.runs(tmp_path), tmp_path)
