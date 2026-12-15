@@ -211,3 +211,7 @@ e044
 # 2026-12-15 12:55: e082's queue starts now, not after a06d starts. E081 ends about 15:00 and E073's seventh run (4309,
 # 7.8 GB) about 15:30-16:00, so E082 (about 1.5 hours) runs in the room E081 leaves; a06d (11.0 GB) may wait for it
 # (up to about an hour), and E082's result comes about three hours sooner.
+# 2026-12-15 14:27: the 12:55 forecast was wrong about which E073 run waits. E073's sixth run (bc29) ended at 14:23:06
+# and e082, waiting ahead of e073 with a 4 GB claim, took that room at 14:23:53 (E073's 7.8 GB would have
+# exceeded the budget beside the claim). So E073's seventh run (4309) waits until E081 ends (about 15:00-15:30)
+# instead of a06d; when 4309 ends (about 17:00) E081 and E082 should both be done, so a06d should not wait.
