@@ -84,9 +84,9 @@ e069t
 e074
 e074b
 e074c
+e081
 e073
 e079
-e081
 e074d
 e075
 e074e
@@ -197,3 +197,9 @@ e044
 # rows as a memory mixed into E069's FM on dev, against a memory read at random; one 4 GB run of about 3 hours)
 # right after e079 and ahead of e074d. When E079 ends, e081 and e074d (5 GB) both fit beside e069t and e074c;
 # e077's FMt (4 GB) then starts when the first of them ends (about 3 hours later than without E081).
+# 2026-12-15 12:31: e081 moved ahead of e073. E073's remaining SBF runs but one (bc29, 4309, a54a, c341, 797f, 2624) take
+# 7.8 GB, and beside e069t (4 GB) and e074c (5 GB) they leave 4.7 GB that no queue uses until E073 ends (about
+# 23:00): E079 needs 10 GB, and behind e073 E081 is refused by E073's claim (its largest grant 9.6 GB less its
+# 7.8 GB reservation). Ahead of e073, E081 (4 GB, about 3 hours) runs in that room now. The cost: E073's
+# eighth run (a06d, 11.0 GB) may wait until E081 ends (up to about 40 minutes), and E079 starts that much later.
+# The gain: E081 ends about 10 hours sooner, and e077's FMt no longer waits behind it when E079 ends.
