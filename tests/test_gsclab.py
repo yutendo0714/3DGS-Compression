@@ -5764,7 +5764,7 @@ def test_fcgs_joint_passes_give_the_gradients_of_one_autograd_graph(monkeypatch)
     p = parts[0]
     rows_fea = fj.sample_rows(p["x56"].shape[0], 300, gen, "cuda")
     rows_feq = fj.sample_rows(p["n"] - p["x56"].shape[0], 200, gen, "cuda")
-    args = (model, extras, parts, [view], [target], 0.05, 0.2, 0, rows_fea, rows_feq, 11)
+    args = (model, extras, parts, [view], [target], 0.05, {"mse": 0.8, "ssim": 0.2, "l1": 0.1}, 0, rows_fea, rows_feq, 11)
 
     for prm in params:
         prm.grad = None

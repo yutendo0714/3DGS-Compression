@@ -210,13 +210,9 @@ def rate_scales(parts: list[dict], rate_part: int, rows_fea: torch.Tensor, rows_
 
 # ---------------------------------------------------------------- distortion
 
-def distortion(image: torch.Tensor, gt: torch.Tensor, ssim_weight: float) -> torch.Tensor:
-    fb.fcgs()
-    from utils.loss_utils import ssim
-    d = ((image - gt) ** 2).mean()
-    if ssim_weight:
-        d = (1 - ssim_weight) * d + ssim_weight * (1 - ssim(image, gt))
-    return d
+def distortion(image: torch.Tensor, gt: torch.Tensor, weights: dict) -> torch.Tensor:
+    """sum_k weights[k] x term k ("mse", "ssim" = 1 - SSIM, "l1"), the fidelity part of the objective."""
+    return sum(w * _term(name, image, gt) for name, w in weights.items() if w)
 
 
 def scene_tensors(parts: list[dict], cols: list[torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
@@ -236,7 +232,7 @@ def scene_tensors(parts: list[dict], cols: list[torch.Tensor]) -> tuple[torch.Te
 # ---------------------------------------------------------------- one step
 
 def step_loss_and_gradients(model, extras: dict, parts: list[dict], views: list, targets: list[torch.Tensor],
-                            lam: float, ssim_weight: float, rate_part: int, rows_fea: torch.Tensor,
+                            lam: float, weights: dict, rate_part: int, rows_fea: torch.Tensor,
                             rows_feq: torch.Tensor, seed: int) -> dict:
     """Passes A-D for one step; the gradients accumulate in the trainable parameters' .grad. The loss is
     mean over views of the distortion + lam x R / (N x 56), R the scene's variable bits (fea main + fea hyperprior
@@ -260,7 +256,7 @@ def step_loss_and_gradients(model, extras: dict, parts: list[dict], views: list,
     d = 0.0
     for v, gt in zip(views, targets):
         image = fr.render(xyz, geo, v, colours=colour)
-        dv = distortion(image, gt, ssim_weight) / len(views)
+        dv = distortion(image, gt, weights) / len(views)
         dv.backward()
         d += dv.item()
     # D
@@ -278,7 +274,7 @@ def step_loss_and_gradients(model, extras: dict, parts: list[dict], views: list,
 
 
 def reference_loss(model, extras: dict, parts: list[dict], views: list, targets: list[torch.Tensor], lam: float,
-                   ssim_weight: float, rate_part: int, rows_fea: torch.Tensor, rows_feq: torch.Tensor,
+                   weights: dict, rate_part: int, rows_fea: torch.Tensor, rows_feq: torch.Tensor,
                    seed: int) -> torch.Tensor:
     """The same loss as one autograd graph (small scenes only; the test's reference)."""
     n_scene = sum(p["n"] for p in parts)
@@ -296,7 +292,7 @@ def reference_loss(model, extras: dict, parts: list[dict], views: list, targets:
                                                                      cols[rate_part], rows_fea, rows_feq,
                                                                      z_seed=seed * 7 + 3))
     xyz, colour, geo = scene_tensors(parts, cols)
-    d = sum(distortion(fr.render(xyz, geo, v, colours=colour), gt, ssim_weight) for v, gt in zip(views, targets))
+    d = sum(distortion(fr.render(xyz, geo, v, colours=colour), gt, weights) for v, gt in zip(views, targets))
     return d / len(views) + lam * rate / (n_scene * 56)
 
 
