@@ -102,6 +102,10 @@
     - devの1部分を、合わせたTokenで測った：Tokenのビットは816（3 × 272）で、決めたとおりである。
   - FMpT（E069のFM、seed 0）で、devの最初のシーン（f49418591f84、2.4M個、3部分）を、合わせたTokenで測った：Tokenのビットはstreamごとに6,192（3部分 × 2,064）で、決めたとおりである。GPUのピークは2.87 GiB。
   - 続けて、学ばずに足すTokenの6本（FMpT・FDpT・FDrpT × seed 0・1、devの20シーン）に入った。
+- 2026-12-15 05:34、FMpT・seed 0が05:33:05に終わった（[ccj3o8xj](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ccj3o8xj)、約30分）。記述である（読み方Pは、seed 0と1の平均で当てる）。
+  - E069のFM・seed 0に対する節約（Tokenのビットを引いた正味、devの20シーン）：+0.759 ± 0.041%（20/20）。
+  - streamごとには、fea +1.195%、feq +1.050%、geo +0.472%（どれも20/20）。
+  - E075のT（FMの上の余地、+0.844%）の約9割を、送るTokenで取っている。手の確かめ（100回・8,192行で、300回・32,768行の約9割）と合う。
 
 ## 結論
 
