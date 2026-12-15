@@ -6203,3 +6203,157 @@ def test_fcgs_self_memory_room_block_reads_the_note_s_cases():
     assert "| S − RS（鍵で選ぶこと） |" in text and "小さい" in text and "統計に、余地がある" in text
     assert "S − X" in text and "段3" in text
     assert "まだない" in sa.block({})
+
+
+def test_fcgs_memory_locality_forms_match_a_brute_force_search():
+    """E083's memories of a drawn row (each row's symbols name the row): C64 is the 64 nearest rows in 3D among the
+    rows of the earlier stages; G its 16 nearest; SN the 16 of C64 nearest by the key; SF the 16 nearest by the key
+    outside C64; S the 16 nearest by the key among all earlier rows (nearest first); rows of stage 0, or with fewer
+    than 80 earlier rows, have no memory; `outside` keeps the key order and skips C64's rows."""
+    import torch
+
+    from gsclab.probes import fcgs_memory_locality as ml
+
+    ki = torch.tensor([[5, 1, 7, 3, 9, 4]])
+    oi, od = ml.outside(ki, torch.tensor([[0.1, 0.2, 0.3, 0.4, 0.5, 0.6]]), torch.tensor([[1, 9]]), 3)
+    assert oi.tolist() == [[5, 7, 3]] and torch.allclose(od, torch.tensor([[0.1, 0.3, 0.4]]))
+    g = torch.Generator().manual_seed(0)
+    n, k, near = 900, ml.K, ml.NEAR
+    cum = [0, 150, 300, 600, n]
+    pos = torch.rand(n, 3, generator=g)
+    keys = torch.randn(n, 12, generator=g) * 3 + 5
+    x = torch.arange(n, dtype=torch.float32)[:, None].repeat(1, 3)
+    idx = torch.randperm(n, generator=g)[:120]
+    stage = ml.stages_of(idx, cum)
+    assert set(stage.tolist()) == {0, 1, 2, 3}
+    nc = ml.near_candidates(pos, idx, stage, cum, "cpu")
+    assert torch.equal(nc["has"], stage > 0)
+    out = ml.local_neighbours(keys, x, idx, stage, cum, [0, 2], nc, "cpu")
+    for i in range(len(idx)):
+        st = int(stage[i])
+        if st == 0:
+            assert (out["G_i"][i] == -1).all() and out["SF_v"][i].abs().sum() == 0
+            continue
+        m = cum[st]
+        d3 = ((pos[:m].double() - pos[idx[i]].double()) ** 2).sum(1)
+        ref_near = torch.topk(d3, near, largest=False).indices
+        assert torch.equal(nc["i"][i], ref_near)
+        assert torch.allclose(nc["d"][i].double(), d3[ref_near], rtol=1e-4, atol=1e-6)
+        assert torch.equal(out["G_i"][i], ref_near[:k]) and torch.equal(out["G_v"][i][:, 0].long(), ref_near[:k])
+        dk = ((keys[:m].double() - keys[idx[i]].double()) ** 2).sum(1)
+        sn_ref = ref_near[torch.topk(dk[ref_near], k, largest=False).indices]
+        assert torch.equal(out["SN_i"][i], sn_ref) and torch.equal(out["SN_v"][i][:, 1].long(), sn_ref)
+        masked = dk.clone()
+        masked[ref_near] = float("inf")
+        sf_ref = torch.topk(masked, k, largest=False).indices
+        assert torch.equal(out["SF_i"][i], sf_ref) and not set(sf_ref.tolist()) & set(ref_near.tolist())
+        s_ref = torch.topk(dk, k, largest=False).indices
+        assert torch.equal(out["S_i"][i], s_ref)
+        assert int(out["s_in_near"][i]) == len(set(s_ref.tolist()) & set(ref_near.tolist()))
+        assert bool(out["s_first_in_near"][i]) == (int(s_ref[0]) in set(ref_near.tolist()))
+    few = ml.near_candidates(pos, idx, stage, [0, 70, 300, 600, n], "cpu")
+    assert not few["has"][stage == 1].any() and few["has"][stage == 2].all()
+    dsc = ml.describe(out, x, idx, [0, 2], nc["has"], torch.zeros(len(idx), 2))
+    assert dsc["rows"] == int((stage > 0).sum()) and dsc["matches"]["G"] == 0 and dsc["channels"] == 2
+
+
+def test_fcgs_memory_locality_fits_read_each_form_from_the_cache(tmp_path):
+    """E083's stage 2 on a toy cache of four scenes (two folds): every form is fitted as E082's S (theta fitted,
+    weights from the form's distances); the form whose nearest neighbour holds the row's symbols (G here) saves most
+    of the held-out bits of the rows with a memory, the others (random symbols) almost nothing; the base bits are FM's
+    over all rows; the report keeps the counts and the checks."""
+    import math
+
+    import torch
+
+    from gsclab.fcgs_dict import STREAMS, channel_groups
+    from gsclab.probes import fcgs_memory_locality as ml
+
+    g = torch.Generator().manual_seed(0)
+    n, k = 60, ml.K
+    sids = [f"{i:012d}" for i in range(4)]
+    for sid in sids:
+        for s in STREAMS:
+            c_all = sum(len(cols) for cols in channel_groups(s))
+            x = torch.randint(-10, 11, (n, c_all), generator=g).float()
+            stage = torch.randint(0, 4, (n,), generator=g).to(torch.int8)
+            has = stage > 0
+            p_fm = torch.full((n, c_all), 1 / 21, dtype=torch.float64)
+            torch.save({"gaussians": 1000, "part_rows": 600, "cum": [0, 100, 200, 400, 600], "x": x,
+                        "q": torch.ones(c_all), "p_fm": p_fm, "c_fm": 1 - p_fm, "stage": stage, "has": has,
+                        "describe": {j: {"rows": int(has.sum()), "channels": len(cols), "s_in_near": 3,
+                                         "s_first_in_near": 1, "s_first_in_g": 1,
+                                         "matches": {f: 0 for f in ("S", "G", "SN", "SF", "RS")}}
+                                     for j, cols in enumerate(channel_groups(s))},
+                        "s_check": 0.0, "s_value_rows": 0}, ml.file_of(tmp_path, sid, s))
+            for j, cols in enumerate(channel_groups(s)):
+                for f in ml.FORMS:
+                    v = torch.randint(-10, 11, (n, k, len(cols)), generator=g).float()
+                    d = 1.0 + torch.rand(n, k, generator=g)
+                    if f == "G":
+                        v[:, 0] = x[:, cols]
+                        d[:, 0] = 0.1
+                    v[~has], d[~has] = 0.0, 0.0
+                    torch.save({"v": v, "d": d}, ml.form_file(tmp_path, sid, s, j, f))
+    fits = ml.stage_fits(tmp_path, sids, 200, "cpu")
+    rep = ml.report_of(fits, 200)
+    per_symbol = math.log2(21)
+    for sid in sids:
+        st = rep["scenes"][sid]["streams"]["geo"]
+        assert abs(st["base_bits"] - n * 8 * per_symbol) < 1e-3                       # float32 bits
+        assert st["held_out"]["G"] < 0.5 * st["base_bits"]
+        assert st["held_out"]["SN"] > 0.9 * st["base_bits"] and st["held_out"]["SF"] > 0.9 * st["base_bits"]
+        assert abs(sum(st["held_out_by_stage"]["G"]) - st["held_out"]["G"]) < 1e-3
+        assert st["describe"]["0"]["s_in_near"] == 3
+    assert set(rep["fits"]) == {f"{s}/{f}/fold{kk}/group{j}" for s in STREAMS for f in ml.FORMS for kk in (0, 1)
+                                for j in range(len(channel_groups(s)))}
+    assert all("tau_over_dbar" in v for v in rep["fits"].values())
+    assert (tmp_path / "fits_geo.json").exists()
+
+
+def test_fcgs_memory_locality_block_reads_the_note_s_cases():
+    """E083's block: the held-out savings of G, SN and SF with E082's S and RS on the same scenes; reading A on
+    S - SN (< 0.1 % or not > 2 SE -> near; otherwise far), reading B on SN - G (>= 0.1 % and > 2 SE -> key; otherwise
+    distance); the descriptive counts; nothing before 20 scenes or without E082's report."""
+    from gsclab.analysis import fcgs_memory_locality as la
+
+    def streams(cut, forms, extra):
+        out = {}
+        for s in la.STREAMS:
+            held = {f: 1000.0 * (1 - cut.get(f, 0.0) - extra) for f in forms}
+            out[s] = {"rows": 10, "part_rows": 1000, "cum": [0, 1, 2, 4, 6], "base_bits": 1000.0,
+                      "base_by_stage": [200.0, 200.0, 300.0, 300.0], "held_out": held,
+                      "held_out_by_stage": {f: [200.0, 200.0 - (1000.0 - held[f]) / 4,
+                                                300.0 - 3 * (1000.0 - held[f]) / 8,
+                                                300.0 - 3 * (1000.0 - held[f]) / 8] for f in forms},
+                      "in_sample": {f: 1000.0 * (1 - cut.get(f, 0.0)) for f in forms},
+                      "memory_rows": 8, "s_check": 1e-7, "s_value_rows": 0,
+                      "describe": {"0": {"rows": 8, "channels": 2, "s_in_near": 64, "s_first_in_near": 6,
+                                         "s_first_in_g": 4, "matches": {"S": 8, "G": 4, "SN": 6, "SF": 2, "RS": 1}}}}
+        return out
+
+    def reports(cut, scenes=20):
+        e083 = {"scenes": {}, "fits": {}, "pairing_with_e082": {"pairs": 60, "max_relative_difference": 0.0}}
+        e082 = {"scenes": {}}
+        for i in range(scenes):
+            noise = 0.0001 * (2 * (i % 2) - 1)
+            e083["scenes"][f"{i:012d}"] = {"fold": int(i >= scenes // 2), "gaussians": 1000,
+                                           "streams": streams(cut, la.FORMS, noise)}
+            e082["scenes"][f"{i:012d}"] = {"streams": streams(cut, ("S", "RS"), 0.0)}
+        e083["fits"] = {f"{s}/{f}/fold{k}/group0": {"alpha_mean": 0.01, "h_over_q_median": 1.0, "tau_over_dbar": 1.0,
+                                                    "dbar": 2.0, "effective_neighbours": 3.0}
+                        for s in la.STREAMS for f in la.FORMS for k in (0, 1)}
+        return e083, e082
+
+    r, e = reports({"S": 0.006, "RS": 0.0002, "G": 0.0058, "SN": 0.0059, "SF": 0.001})
+    sm = la.summary(r, e)
+    assert abs(sm[("S", "main")]["mean"] - 0.6) < 1e-9 and abs(sm[("S-SN", "main")]["mean"] - 0.01) < 1e-6
+    out = la.reading(sm)
+    assert out["A"] == "near" and out["B"] == "distance"
+    out = la.reading(la.summary(*reports({"S": 0.006, "RS": 0.0, "G": 0.002, "SN": 0.004, "SF": 0.004})))
+    assert out["A"] == "far" and out["B"] == "key"
+    assert la.reading(la.summary(*reports({"S": 0.006}, scenes=10))) == {}
+    text = la.block(*reports({"S": 0.006, "RS": 0.0, "G": 0.002, "SN": 0.004, "SF": 0.004}))
+    assert "| S − SN（近い候補に限ると失うもの、読み方A） |" in text and "離れた行が足す" in text
+    assert "鍵で選ぶことが効く" in text and "段3" in text and "C64に入る数の平均 8.00" in text
+    assert "まだない" in la.block({}, {})

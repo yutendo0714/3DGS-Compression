@@ -86,6 +86,7 @@ e074b
 e074c
 e081
 e082
+e083
 e073
 e079
 e074d
@@ -215,3 +216,9 @@ e044
 # and e082, waiting ahead of e073 with a 4 GB claim, took that room at 14:23:53 (E073's 7.8 GB would have
 # exceeded the budget beside the claim). So E073's seventh run (4309) waits until E081 ends (about 15:00-15:30)
 # instead of a06d; when 4309 ends (about 17:00) E081 and E082 should both be done, so a06d should not wait.
+# 2026-12-15 15:50: e083 (E083: a descriptive probe of the dictionary theme, where E082's room comes from: the earlier rows
+# near in 3D, or rows FM's key finds anywhere in the part; one 4 GB run of about 1.5-2 hours) after e082, ahead of
+# e073, for the same room as E081 and E082. Its queue starts now, beside E073's seventh run (4309, 7.8 GB), so
+# E073's eighth run (a06d, 11.0 GB) waits for it when 4309 ends (about 16:35) until E083 ends (about 18:00); the
+# other order (E083 after a06d) would give E083's result about 3.5 hours later. E083's result decides the
+# candidates of the learnt form E082's reading 1 asked for.
