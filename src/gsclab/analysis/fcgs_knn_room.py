@@ -136,7 +136,7 @@ def block(r: dict) -> str:
             if f != "R":
                 parts.append(text + f"、τ/d̄ {num(fit_means(r, s, f, 'tau_over_dbar'), 2)}、"
                              f"実効の近傍 {num(fit_means(r, s, f, 'effective_neighbours'), 1)}、"
-                             f"一番近い距離の平均 {num(fit_means(r, s, f, 'dbar'), 2)}")
+                             f"d̄（一番近い距離の中央値） {num(fit_means(r, s, f, 'dbar'), 2)}")
             else:
                 parts.append(text)
         lines.append(f"- {s}（記憶 {mem['entries']:,}組、うち24シーン {mem['entries_small']:,}組、"
