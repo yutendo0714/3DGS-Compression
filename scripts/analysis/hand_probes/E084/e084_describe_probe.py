@@ -17,6 +17,9 @@ Per scene, part, stream and stage:
     eq_top   the share of symbols equal to one of the 16 components' means;
     eq_any   the share of symbols equal to one of the 64 candidates' symbols (candidate forms).
   (each a sum over the rows: divide by memory_rows)
+    nz       the number of symbols that are not 0 (|x| >= q / 2; most of fea's latent channels are 0, which makes
+             the shares above trivial there); eq_near_nz, eq_top_nz, eq_any_nz: how many of those equal the
+             first candidate's, one of the 16 means, one of the 64 (counts: divide by nz).
 Per stream: the memory's logit and width (in steps) of the first SAMPLE rows with candidates of every piece: mean
 and quantiles (the 04:26 entry's form).
 Usage (CWD third_party/COSA-GS, PYTHONPATH as gsclab.launch):
@@ -48,7 +51,8 @@ model, extras, heads = T.trained_heads(cfg)
 dev = splits()["dev"]
 expected = json.load(open(f"{RUN}/results.json"))["fcgs"]["dev"]
 SAMPLE = 4
-SUMS = ("ideal", "fm", "mass", "eff", "wmax", "eq_near", "eq_top", "eq_any")
+SUMS = ("ideal", "fm", "mass", "eff", "wmax", "eq_near", "eq_top", "eq_any", "nz", "eq_near_nz", "eq_top_nz",
+        "eq_any_nz")
 samples = {s: {"logit": [], "width": []} for s in T.STREAMS}
 
 
@@ -117,6 +121,8 @@ def describe(extra, head, p: dict, s: str, part_key: str) -> list:
                 c_all = r["x"].shape[1]
                 mass = torch.zeros(n, dtype=torch.float64, device=idx.device)
                 eq_top = torch.zeros_like(mass)
+                top_nz = torch.zeros_like(mass)
+                nonzero = (r["x"].abs() >= 0.5 * r["q"])                                # [n, C]: symbol not 0
                 lg_piece, wd_piece = [], []
                 for j, sl in enumerate(group_slices(s)):
                     x, q = r["x"][:, sl], r["q"][:, sl]
@@ -127,22 +133,31 @@ def describe(extra, head, p: dict, s: str, part_key: str) -> list:
                     logits = torch.cat([torch.stack([b[2] for b in sub], -1), logit[..., None] + logw[:, None, :]], -1)
                     probs = torch.softmax(logits, -1)                                   # [n, c, B + 16]
                     mass += probs[..., len(sub):].sum(-1).double().sum(-1) / c_all
-                    eq_top += equal(x[:, None, :], means, q[:, None, :]).any(1).double().sum(-1) / c_all
+                    hit = equal(x[:, None, :], means, q[:, None, :]).any(1)              # [n, c]
+                    eq_top += hit.double().sum(-1) / c_all
+                    top_nz += (hit & nonzero[:, sl]).double().sum(-1)
                     lg_piece.append(logit[take].float().flatten())
                     wd_piece.append((width[take] / q[take]).float().flatten())
                 samples[s]["logit"].append(torch.cat(lg_piece).cpu().numpy())
                 samples[s]["width"].append(torch.cat(wd_piece).cpu().numpy())
                 acc["mass"] += torch.where(valid, mass, 0.0).sum()
                 acc["eq_top"] += torch.where(valid, eq_top, 0.0).sum()
+                acc["nz"] += torch.where(valid, nonzero.double().sum(-1), 0.0).sum()
+                acc["eq_top_nz"] += torch.where(valid, top_nz, 0.0).sum()
                 if feats is not None:
                     x, q = r["x"], r["q"]
-                    near = equal(x, feats["values"][:, 0, :], q).double().mean(-1)
-                    acc["eq_near"] += torch.where(valid, near, 0.0).sum()
+                    near_hit = equal(x, feats["values"][:, 0, :], q)
+                    acc["eq_near"] += torch.where(valid, near_hit.double().mean(-1), 0.0).sum()
+                    acc["eq_near_nz"] += torch.where(valid, (near_hit & nonzero).double().sum(-1), 0.0).sum()
                     anyc = torch.zeros(n, dtype=torch.float64, device=idx.device)
+                    any_nz = torch.zeros_like(anyc)
                     for a in range(0, n, EVAL_ROWS):
                         sl = slice(a, min(a + EVAL_ROWS, n))
-                        anyc[sl] = equal(x[sl, None, :], feats["values"][sl], q[sl, None, :]).any(1).double().mean(-1)
+                        any_hit = equal(x[sl, None, :], feats["values"][sl], q[sl, None, :]).any(1)
+                        anyc[sl] = any_hit.double().mean(-1)
+                        any_nz[sl] = (any_hit & nonzero[sl]).double().sum(-1)
                     acc["eq_any"] += torch.where(valid, anyc, 0.0).sum()
+                    acc["eq_any_nz"] += torch.where(valid, any_nz, 0.0).sum()
                     if MEMORY:
                         eff, wmax = attention_stats(head, ys, feats, valid)
                         acc["eff"] += eff.sum()

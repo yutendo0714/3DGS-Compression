@@ -1,0 +1,57 @@
+f4941859 n=2406634 parts=3
+  part 0: nn in earlier part   0.0%  same  66.2%  later  33.8% | median |i-j| 342408 | median nn dist 7.92e-03 | identical-ish: scale   0.1% rot   3.6% opacity   7.2% dc   2.7%
+  part 1: nn in earlier part  25.7%  same  59.7%  later  14.6% | median |i-j| 335503 | median nn dist 4.90e-03 | identical-ish: scale   0.3% rot   8.9% opacity  11.4% dc   4.7%
+  part 2: nn in earlier part  42.5%  same  57.5%  later   0.0% | median |i-j| 187359 | median nn dist 3.57e-03 | identical-ish: scale   0.5% rot  15.9% opacity  13.6% dc   8.7%
+2bf69e54 n=2090725 parts=3
+  part 0: nn in earlier part   0.0%  same  74.4%  later  25.6% | median |i-j| 245283 | median nn dist 9.86e-03 | identical-ish: scale   0.1% rot   6.3% opacity   8.8% dc   6.6%
+  part 1: nn in earlier part  20.7%  same  73.2%  later   6.0% | median |i-j| 189066 | median nn dist 4.51e-03 | identical-ish: scale   0.7% rot  17.7% opacity  18.1% dc  13.9%
+  part 2: nn in earlier part  68.7%  same  31.3%  later   0.0% | median |i-j| 127467 | median nn dist 2.91e-03 | identical-ish: scale   1.3% rot  23.6% opacity  23.4% dc  19.9%
+66ad6da5 n=2401554 parts=3
+  part 0: nn in earlier part   0.0%  same  70.1%  later  29.9% | median |i-j| 285751 | median nn dist 8.08e-03 | identical-ish: scale   0.1% rot   5.0% opacity  11.2% dc   4.4%
+  part 1: nn in earlier part  21.7%  same  60.7%  later  17.7% | median |i-j| 308635 | median nn dist 3.96e-03 | identical-ish: scale   0.3% rot   8.7% opacity  12.3% dc   7.9%
+  part 2: nn in earlier part  48.0%  same  52.0%  later   0.0% | median |i-j| 224354 | median nn dist 2.66e-03 | identical-ish: scale   0.4% rot  12.1% opacity  13.6% dc  11.5%
+4f81fe92 n=1885831 parts=2
+  part 0: nn in earlier part   0.0%  same  73.8%  later  26.2% | median |i-j| 254348 | median nn dist 8.29e-03 | identical-ish: scale   0.2% rot   4.8% opacity   8.0% dc   3.3%
+  part 1: nn in earlier part  25.5%  same  74.5%  later   0.0% | median |i-j| 223040 | median nn dist 4.10e-03 | identical-ish: scale   0.4% rot  12.1% opacity  14.3% dc   7.5%
+c7984518 n=3153354 parts=4
+  part 0: nn in earlier part   0.0%  same  62.0%  later  38.0% | median |i-j| 380705 | median nn dist 1.29e-02 | identical-ish: scale   0.1% rot   4.2% opacity   9.0% dc   4.1%
+  part 1: nn in earlier part  23.1%  same  53.6%  later  23.3% | median |i-j| 380859 | median nn dist 8.94e-03 | identical-ish: scale   0.2% rot   8.8% opacity  17.3% dc   6.2%
+  part 2: nn in earlier part  26.8%  same  65.3%  later   7.9% | median |i-j| 219113 | median nn dist 6.94e-03 | identical-ish: scale   0.6% rot  12.8% opacity  24.8% dc  13.3%
+  part 3: nn in earlier part  61.5%  same  38.5%  later   0.0% | median |i-j| 153625 | median nn dist 6.68e-03 | identical-ish: scale   0.9% rot  13.7% opacity  24.5% dc  18.0%
+a968dc04 n=4029323 parts=5
+  part 0: nn in earlier part   0.0%  same  56.2%  later  43.8% | median |i-j| 417673 | median nn dist 9.08e-03 | identical-ish: scale   0.2% rot   6.4% opacity   8.7% dc   6.4%
+  part 1: nn in earlier part  21.8%  same  43.7%  later  34.4% | median |i-j| 538373 | median nn dist 6.17e-03 | identical-ish: scale   0.3% rot  10.1% opacity  10.4% dc   7.8%
+  part 2: nn in earlier part  30.0%  same  47.2%  later  22.8% | median |i-j| 519205 | median nn dist 4.42e-03 | identical-ish: scale   0.5% rot  14.8% opacity  12.4% dc  10.4%
+  part 3: nn in earlier part  37.3%  same  61.0%  later   1.7% | median |i-j| 394269 | median nn dist 3.44e-03 | identical-ish: scale   0.6% rot  19.6% opacity  14.2% dc  14.8%
+  part 4: nn in earlier part  93.9%  same   6.1%  later   0.0% | median |i-j| 589642 | median nn dist 3.42e-03 | identical-ish: scale   0.7% rot  19.5% opacity  12.5% dc  12.5%
+da5ec534 n=1249461 parts=2
+  part 0: nn in earlier part   0.0%  same  85.3%  later  14.7% | median |i-j| 174464 | median nn dist 7.70e-03 | identical-ish: scale   0.2% rot   6.8% opacity   8.9% dc   5.7%
+  part 1: nn in earlier part  49.2%  same  50.8%  later   0.0% | median |i-j| 144001 | median nn dist 3.77e-03 | identical-ish: scale   0.3% rot  13.9% opacity  13.8% dc   9.6%
+b19269ca n=4480234 parts=5
+  part 0: nn in earlier part   0.0%  same  54.0%  later  46.0% | median |i-j| 461678 | median nn dist 1.21e-02 | identical-ish: scale   0.1% rot   3.2% opacity   8.0% dc   6.2%
+  part 1: nn in earlier part  21.4%  same  44.2%  later  34.3% | median |i-j| 538309 | median nn dist 9.83e-03 | identical-ish: scale   0.2% rot   5.8% opacity  11.5% dc   7.3%
+  part 2: nn in earlier part  28.4%  same  45.5%  later  26.1% | median |i-j| 492007 | median nn dist 7.15e-03 | identical-ish: scale   0.3% rot   9.4% opacity  15.5% dc  12.0%
+  part 3: nn in earlier part  31.7%  same  51.3%  later  17.0% | median |i-j| 350611 | median nn dist 5.77e-03 | identical-ish: scale   0.6% rot  13.3% opacity  20.5% dc  20.4%
+  part 4: nn in earlier part  51.5%  same  48.5%  later   0.0% | median |i-j| 297533 | median nn dist 4.52e-03 | identical-ish: scale   0.8% rot  15.4% opacity  23.0% dc  23.8%
+a9b62a77 n=1451101 parts=2
+  part 0: nn in earlier part   0.0%  same  84.9%  later  15.1% | median |i-j| 175802 | median nn dist 7.53e-03 | identical-ish: scale   0.2% rot   9.8% opacity  14.8% dc   6.1%
+  part 1: nn in earlier part  27.6%  same  72.4%  later   0.0% | median |i-j| 105102 | median nn dist 5.28e-03 | identical-ish: scale   0.4% rot  14.4% opacity  20.8% dc  16.0%
+e4ef095f n=2346470 parts=3
+  part 0: nn in earlier part   0.0%  same  72.9%  later  27.1% | median |i-j| 235467 | median nn dist 5.83e-03 | identical-ish: scale   0.6% rot   8.8% opacity  13.3% dc   9.5%
+  part 1: nn in earlier part  20.4%  same  63.2%  later  16.5% | median |i-j| 285392 | median nn dist 2.54e-03 | identical-ish: scale   1.2% rot  16.2% opacity  16.1% dc  13.8%
+  part 2: nn in earlier part  53.1%  same  46.9%  later   0.0% | median |i-j| 224286 | median nn dist 1.97e-03 | identical-ish: scale   1.2% rot  20.3% opacity  15.0% dc  16.3%
+fe623fef n=1021400 parts=2
+  part 0: nn in earlier part   0.0%  same  97.9%  later   2.1% | median |i-j| 134977 | median nn dist 1.02e-02 | identical-ish: scale   0.2% rot   8.5% opacity  11.7% dc   9.7%
+  part 1: nn in earlier part  86.8%  same  13.2%  later   0.0% | median |i-j| 179418 | median nn dist 6.81e-03 | identical-ish: scale   0.3% rot  13.9% opacity  14.7% dc  15.3%
+2b050125 n=2619222 parts=3
+  part 0: nn in earlier part   0.0%  same  63.5%  later  36.5% | median |i-j| 360678 | median nn dist 1.05e-02 | identical-ish: scale   0.1% rot   4.9% opacity   8.8% dc   3.0%
+  part 1: nn in earlier part  25.1%  same  58.5%  later  16.4% | median |i-j| 333005 | median nn dist 5.94e-03 | identical-ish: scale   0.2% rot  10.5% opacity  16.3% dc   5.6%
+  part 2: nn in earlier part  32.3%  same  67.7%  later   0.0% | median |i-j| 155934 | median nn dist 3.95e-03 | identical-ish: scale   0.5% rot  14.7% opacity  22.1% dc  14.4%
+7150cafa n=2038765 parts=3
+  part 0: nn in earlier part   0.0%  same  70.8%  later  29.2% | median |i-j| 273678 | median nn dist 9.45e-03 | identical-ish: scale   0.2% rot   7.0% opacity   9.1% dc   7.6%
+  part 1: nn in earlier part  23.7%  same  73.3%  later   3.0% | median |i-j| 214370 | median nn dist 4.42e-03 | identical-ish: scale   0.5% rot  17.4% opacity  17.6% dc  14.2%
+  part 2: nn in earlier part  87.1%  same  12.9%  later   0.0% | median |i-j| 226382 | median nn dist 3.52e-03 | identical-ish: scale   0.8% rot  21.0% opacity  20.8% dc  18.4%
+543e004f n=2365555 parts=3
+  part 0: nn in earlier part   0.0%  same  67.6%  later  32.4% | median |i-j| 288772 | median nn dist 7.91e-03 | identical-ish: scale   0.1% rot   6.9% opacity  13.0% dc   4.4%
+  part 1: nn in earlier part  23.8%  same  64.5%  later  11.7% | median |i-j| 278797 | median nn dist 4.99e-03 | identical-ish: scale   0.2% rot  10.5% opacity  17.0% dc   7.5%
+  part 2: nn in earlier part  38.7%  same  61.3%  later   0.0% | median |i-j| 144043 | median nn dist 4.59e-03 | identical-ish: scale   0.5% rot  13.4% opacity  21.4% dc  15.3%
