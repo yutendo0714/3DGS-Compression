@@ -6778,3 +6778,24 @@ def test_fcgs_memory_head_passes_without_gradients_give_the_same_outputs():
     import pytest
     with pytest.raises(ValueError):
         MemoryHead("feq", "memory", seed=5)(ys, lambda a, b: feats, q)
+
+
+def test_fcgs_memory_curves_find_each_stream_s_start(tmp_path):
+    """E084's descriptive curves (2026-12-16): the start is the first step from which 5 records average >= 0.5 %;
+    a step the run has not reached is empty; dev points are listed."""
+    from gsclab.analysis import fcgs_memory_curves as fc
+    run = tmp_path / "M_seed0"
+    run.mkdir()
+    rows = [{"iteration": it, "saving_fea": 5.0, "saving_feq": 0.0 if it < 1500 else 1.0, "saving_geo": 0.4}
+            for it in range(100, 3001, 100)]
+    rows.append({"iteration": 2000, "test_dev_saving": 1.5})
+    (run / "metrics.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+    train, dev = fc.records(run)
+    assert len(train) == 30 and len(dev) == 1
+    assert fc.start_step(train, "fea") == 100
+    assert fc.start_step(train, "feq") == 1300          # 1300..1700: 0, 0, 1, 1, 1 -> 0.6
+    assert fc.start_step(train, "geo") is None
+    assert fc.at(train, "feq", 1000) == 0.0 and fc.at(train, "feq", 2000) == 1.0
+    assert fc.at(train, "fea", 5000) is None
+    text = fc.table(tmp_path)
+    assert "| M_seed0 | feq | 1,300 | 0.00% | 0.00% | 1.00% |" in text and "2,000回で1.500%" in text
