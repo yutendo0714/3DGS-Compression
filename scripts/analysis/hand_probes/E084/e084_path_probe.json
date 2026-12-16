@@ -1,0 +1,64 @@
+{
+ "checkpoint": "/workspace/3DGS-Compression/outputs/E084/_trial/M/checkpoint.pt",
+ "scene": "/datasets/DL3DV-GS-960P/3DGS/1K/f49418591f84e7a24711c67aa05b3074010af65debb06042adb444d806af9965/point_cloud/iteration_30000/point_cloud.ply",
+ "keep": 0.02,
+ "fea": {
+  "rows": 2048,
+  "valid_share": 0.837890625,
+  "train_vs_eval": {
+   "values": 0.0,
+   "steps": 0.0,
+   "offsets": 0.0,
+   "logd": 9.5367431640625e-07,
+   "log_d2_1": 1.9073486328125e-06,
+   "valid": 0.0,
+   "stage": 0.0,
+   "gap": 0.0,
+   "x": 0.0,
+   "q": 0.0
+  },
+  "saving_pct": 1.0819818102226209,
+  "d_bits_d_logit_bias_mean": 0.690143346786499,
+  "d_bits_d_logit_bias_neg_share": 0.078125
+ },
+ "feq": {
+  "rows": 2048,
+  "valid_share": 0.82421875,
+  "train_vs_eval": {
+   "values": 0.0,
+   "steps": 7.62939453125e-06,
+   "offsets": 0.0,
+   "logd": 9.5367431640625e-07,
+   "log_d2_1": 1.9073486328125e-06,
+   "valid": 0.0,
+   "stage": 0.0,
+   "gap": 0.0,
+   "x": 0.0,
+   "q": 0.0
+  },
+  "saving_pct": 0.002502421871120042,
+  "d_bits_d_logit_bias_mean": -0.10876306146383286,
+  "d_bits_d_logit_bias_neg_share": 1.0
+ },
+ "geo": {
+  "rows": 2048,
+  "valid_share": 0.8369140625,
+  "train_vs_eval": {
+   "values": 0.0,
+   "steps": 1.52587890625e-05,
+   "offsets": 0.0,
+   "logd": 9.5367431640625e-07,
+   "log_d2_1": 1.9073486328125e-06,
+   "valid": 0.0,
+   "stage": 0.0,
+   "gap": 0.0,
+   "x": 0.0,
+   "q": 0.0
+  },
+  "saving_pct": 0.00014769097468336767,
+  "d_bits_d_logit_bias_mean": -0.01826874539256096,
+  "d_bits_d_logit_bias_neg_share": 1.0
+ },
+ "seconds": 178.4,
+ "peak_gib": 2.753
+}

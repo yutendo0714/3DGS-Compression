@@ -594,6 +594,7 @@
   - FDr・seed 1：[yfsvpgyy](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/yfsvpgyy)、〜18:54:20（3.0時間）。
   - FR・seed 1：[9da2f0wp](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9da2f0wp)、〜21:45:56（2.8時間）。
   - λ1e-4のF0が21:47:53に始まった。GPUを4つのジョブで分けるようになってから、1本が3〜3.7時間かかる。残りの18本は、1本3時間なら12-18の04時ごろに終わる見込みである。
+- 2026-12-16 04:13、λ1e-4のF0（[9iwy3vuu](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9iwy3vuu)）が01:41:39に終わった（21:47:53〜、3.9時間。100シーンの結果がある）。FD・seed 0が01:41:47に始まった。残りは17本である。
 
 ## 結論
 

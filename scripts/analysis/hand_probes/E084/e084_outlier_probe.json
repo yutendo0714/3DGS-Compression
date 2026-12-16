@@ -1,0 +1,77 @@
+{
+ "scene": "/datasets/DL3DV-GS-960P/3DGS/1K/f49418591f84e7a24711c67aa05b3074010af65debb06042adb444d806af9965/point_cloud/iteration_30000/point_cloud.ply",
+ "rows": 200000,
+ "fea": {
+  "coded_rows": 120854,
+  "y_norm_median": 17.148242950439453,
+  "outlier_rows": 0,
+  "outlier_share": 0.0,
+  "outlier_bits_share": 0.0,
+  "bits_per_row_outlier": null,
+  "bits_per_row_other": 18.04728722648131,
+  "ctx_norm_outlier_median": null,
+  "ctx_norm_other_median": 3.9739744663238525,
+  "ctx_norm_other_max": 9.593708992004395,
+  "hyper_norm_outlier_median": null,
+  "hyper_norm_other_median": 0.0,
+  "x_steps_max_outlier_median": null,
+  "x_steps_max_other_median": 4.0,
+  "y_norm_quantiles": [
+   17.148269653320312,
+   21.458717346191406,
+   24.567564010620117,
+   26.624176025390625,
+   30.10040855407715
+  ],
+  "rows_y_over_10x_median": 0
+ },
+ "feq": {
+  "coded_rows": 79146,
+  "y_norm_median": 11.85438346862793,
+  "outlier_rows": 38,
+  "outlier_share": 0.0004801253379829682,
+  "outlier_bits_share": 0.0007113473753626682,
+  "bits_per_row_outlier": 179.41674784610146,
+  "bits_per_row_other": 121.0696799678545,
+  "ctx_norm_outlier_median": 14806.865234375,
+  "ctx_norm_other_median": 4.676442623138428,
+  "ctx_norm_other_max": 2725.983154296875,
+  "hyper_norm_outlier_median": 0.0,
+  "hyper_norm_other_median": 0.0,
+  "x_steps_max_outlier_median": 42.0,
+  "x_steps_max_other_median": 39.0,
+  "y_norm_quantiles": [
+   11.854398727416992,
+   13.364662170410156,
+   14.714509010314941,
+   25.052732467651367,
+   62562.31640625
+  ],
+  "rows_y_over_10x_median": 49
+ },
+ "geo": {
+  "coded_rows": 200000,
+  "y_norm_median": 23.18414306640625,
+  "outlier_rows": 611,
+  "outlier_share": 0.0030550000000000004,
+  "outlier_bits_share": 0.004956340990899873,
+  "bits_per_row_outlier": 76.67563162146536,
+  "bits_per_row_other": 47.17135330503704,
+  "ctx_norm_outlier_median": 31969.373046875,
+  "ctx_norm_other_median": 29.118072509765625,
+  "ctx_norm_other_max": 2147.105224609375,
+  "hyper_norm_outlier_median": 0.0,
+  "hyper_norm_other_median": 0.0,
+  "x_steps_max_outlier_median": 78.0,
+  "x_steps_max_other_median": 81.0,
+  "y_norm_quantiles": [
+   23.184144973754883,
+   27.61115264892578,
+   34.665435791015625,
+   65763.96875,
+   1118308.375
+  ],
+  "rows_y_over_10x_median": 707
+ },
+ "seconds": 98.3
+}
