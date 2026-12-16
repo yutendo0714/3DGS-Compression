@@ -1,0 +1,25 @@
+# E085 (docs/experiments/E085_fcgs_scene_memory.md): the values the note fixes before any run. arm and seed (steps: E084's
+# budget check's; mode/checkpoint/scenes/coded for the evaluations) come from the queue's overrides. Every value but
+# arm is E084's (configs/fcgs/e084.yaml), so that S and M differ only in their candidates and the head's two inputs.
+arm: S
+seed: 0
+steps: 20000
+batch: 16384          # Gaussians per step (rows drawn in proportion over the buffer), as E084
+lr: 1.0e-4            # Adam, cosine to 1/100, as E084
+clip: 1.0
+buffer_parts: 12
+keep: 0.125           # share of a part's rows kept in the buffer (the candidates: the part's rows and the earlier parts')
+refresh_every: 50     # steps between new parts
+log_every: 100
+dev_every: 5000
+dev_scenes: 5         # the curve: part 1 of the first 5 dev scenes with more than one part (their bank: part 0)
+final_eval: true      # every dev scene, every part, at the end (never a held-out scene in mode=train)
+candidates: 64        # the 64 nearest of the part's earlier-stage rows and the earlier parts' rows (3D, the part's frame)
+components: 16
+width: 256
+key_dim: 64
+heads: 4
+train_chunk: 2048     # rows per piece of a step's graph (the gradients add up)
+eval_chunk: 2048      # rows per piece in the evaluation
+scenes: dev           # mode=eval: dev or heldout100e
+coded: false          # mode=eval: the coder's bits too

@@ -7,6 +7,8 @@ any run; this module only implements them):
                default_rng(20261216).
   heldout100d  E084's phase 2 (docs/experiments/E084_fcgs_memory_form.md): minus heldout100c as well (6,039),
                default_rng(20261217).
+  heldout100e  E085's phase 2 (docs/experiments/E085_fcgs_scene_memory.md): minus heldout100d as well (5,939),
+               default_rng(20261218).
 
 Every pool is sorted by scene id and the picks are listed in pool order (gsclab.dl3dv_gs_heldout.draw, the rule of
 heldout100). An earlier set is taken from its file when written, otherwise from its rule (the same scenes). A set's
@@ -37,6 +39,7 @@ DRAWS = {
     "heldout100b": (20261215, ("heldout100",), "E077", 6239),
     "heldout100c": (20261216, ("heldout100", "heldout100b"), "E080", 6139),
     "heldout100d": (20261217, ("heldout100", "heldout100b", "heldout100c"), "E084", 6039),
+    "heldout100e": (20261218, ("heldout100", "heldout100b", "heldout100c", "heldout100d"), "E085", 5939),
 }
 
 

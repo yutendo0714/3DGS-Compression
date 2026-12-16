@@ -100,6 +100,7 @@ e051b
 e042
 e070
 e077
+e085
 e078
 e080
 e071
@@ -238,3 +239,10 @@ e044
 # e069t, e074c and e084 holding 13 GB, 8.5 GB is free when E073 ends, and a 10 GB claim would have waited for days
 # while holding back every queue behind it (e074d, e075, e074e, e076, e069u, e077, e078, e080). The 17:58 note
 # checked E073's room but not E079's. The order does not change.
+# 2026-12-16 14:30: e085 (E085: E084's memory with the scene's earlier parts as candidates too; two 4 GB training runs of
+# E084's length once E084's budget check is done, then dev and heldout100e evaluations, and one 8 GB decode check)
+# after e077 and before e078. Started experiments first: E074's lane d and E077 are running, and their next jobs come
+# before E085's. E078 and E080 have no run yet, and the memory line is the theme's axis now (E084's M: 4.1 % fewer
+# bits than FM on dev; E069's dictionary: no difference from its MLP; the 12-16 hand probe: 1.7 % fewer than M on dev
+# with E085's candidates, unlearnt). E085's queue claims no GPU until E084's budget check is done (about 12-17
+# noon); its trial ran by hand in the 3.5 GB that no queue could use (13:36-14:27).

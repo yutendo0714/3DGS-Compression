@@ -6851,3 +6851,223 @@ def test_fcgs_memory_eval_keeps_one_stream_on_the_device_and_resumes_a_finished_
                {"iteration": 200, "test_dev_bits": 1.0, "test_dev_fm_bits": 2.0, "test_dev_saving": 50.0}]
     (tmp_path / "metrics.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
     assert last_seconds(tmp_path) == 261
+
+
+def test_fcgs_scene_memory_candidates_merge_the_part_s_rows_and_the_bank():
+    """E085's candidates (gsclab.fcgs_scene_memory.scene_near): for a row of part k, the k nearest in 3D of the
+    part's earlier-stage rows (E084's) and the bank's rows (the earlier parts' rows in the part's frame), a brute
+    force agrees; stage-0 rows read the bank only; without a bank (or one under k rows) the candidates are E084's;
+    the features read the part's symbols or the bank's steps x q, E084's M head reads a bank candidate as gap 3; the
+    training store (kept_part_scene's layout, gather_scene) gives the evaluation's features."""
+    import numpy as np
+    import torch
+
+    from gsclab.fcgs_memory import Positions, candidate_features
+    from gsclab.fcgs_memory_train import feats_of
+    from gsclab.fcgs_scene_memory import (BANK_GAP, BankView, gather_scene, scene_features, scene_near,
+                                          scene_offsets)
+
+    g = torch.Generator().manual_seed(3)
+    n, k, nb = 700, 16, 300
+    cum = [0, 100, 250, 450, n]
+    xyz = torch.rand(n, 3, generator=g)
+    pos = Positions(xyz, cum)
+    q = torch.tensor([0.5, 0.25, 1.0])
+    steps = torch.randint(-40, 40, (n, 3), generator=g)
+    bank_xyz = torch.rand(nb, 3, generator=g).double().numpy()
+    bank_steps = torch.randint(-40, 40, (nb, 3), generator=g).to(torch.int16)
+    view = BankView(bank_xyz, bank_steps, workers=1)
+    rows = torch.randperm(n, generator=g)[:200].numpy()
+    found = scene_near(pos, rows, k, view)
+    st = np.searchsorted(np.asarray(cum[1:4]), rows, side="right")
+    assert found["valid"].all() and np.array_equal(found["stage"], st) and (st == 0).any()
+    x = xyz.double().numpy()
+    for t in range(len(rows)):
+        own = np.arange(cum[st[t]])
+        d_own = ((x[own] - x[rows[t]]) ** 2).sum(1)
+        d_bank = ((bank_xyz - x[rows[t]]) ** 2).sum(1)
+        d = np.concatenate([d_own, d_bank])
+        ref = np.argsort(d, kind="stable")[:k]
+        is_bank = ref >= len(own)
+        assert np.array_equal(found["bank"][t], is_bank)
+        assert np.array_equal(found["i"][t], np.where(is_bank, ref - len(own), ref))
+        assert np.allclose(found["d2"][t], d[ref])
+        cand_stage = np.searchsorted(np.asarray(cum[1:4]), found["i"][t], side="right")
+        assert np.array_equal(found["gap"][t], np.where(is_bank, BANK_GAP + 1, st[t] - cand_stage))
+    assert found["bank"][st == 0].all() and found["bank"].any() and not found["bank"].all()
+    for none in (None, BankView(bank_xyz[: k - 1], bank_steps[: k - 1], workers=1)):
+        e084 = scene_near(pos, rows, k, none)
+        ref = pos.near(rows, k)
+        assert not e084["bank"].any() and all(np.array_equal(e084[key], ref[key]) for key in ref)
+    offsets = scene_offsets(pos, rows, found, view)
+    i = found["i"]
+    cand = np.where(found["bank"][..., None], bank_xyz[np.where(found["bank"], i, 0)], x[np.where(found["bank"], 0, i)])
+    assert np.allclose(offsets, cand - x[rows][:, None, :])
+    feats = scene_features(steps.float() * q, q, found, offsets, "cpu", view)
+    want = torch.where(torch.as_tensor(found["bank"])[..., None], bank_steps[torch.as_tensor(np.where(found["bank"], i, 0))].float(),
+                       steps[torch.as_tensor(np.where(found["bank"], 0, i))].float()) * q
+    assert torch.equal(feats["values"], want) and torch.equal(feats["steps"], want / q)
+    assert int(feats["gap"].max()) == BANK_GAP and int(feats["gap"].min()) == 0
+    m = scene_features(steps.float() * q, q, found, offsets, "cpu", view, m_gaps=True)
+    assert torch.equal(m["gap"], feats["gap"].clamp_max(2)) and torch.equal(m["values"], feats["values"])
+    # without the bank, the features are E084's candidate_features
+    e084 = scene_near(pos, rows, k, None)
+    a = scene_features(steps.float() * q, q, e084, scene_offsets(pos, rows, e084, None), "cpu", None)
+    b = candidate_features(steps.float() * q, q, e084, pos.offsets(rows, e084), "cpu")
+    assert all(torch.equal(a[key], b[key]) for key in b)
+    # the training store: the part's rows of stages 0-2, then the bank rows some kept row reads
+    cand_rows = cum[3]
+    store_i = found["i"].copy()
+    uniq, inv = np.unique(found["i"][found["bank"]], return_inverse=True)
+    store_i[found["bank"]] = cand_rows + inv
+    store = {"ctx": torch.zeros(len(rows), 2), "hyper": torch.zeros(len(rows), 2), "x": torch.zeros(len(rows), 3),
+             "q": q, "symbols": torch.cat([steps[:cand_rows].to(torch.int16), bank_steps[torch.as_tensor(uniq)]]),
+             "cxyz": torch.cat([xyz[:cand_rows], torch.as_tensor(bank_xyz[uniq], dtype=torch.float32)]),
+             "rxyz": xyz[torch.as_tensor(rows)], "cand": torch.from_numpy(store_i.astype(np.int32)),
+             "d2": torch.from_numpy(found["d2"].astype(np.float32)), "valid": torch.from_numpy(found["valid"]),
+             "stage": torch.from_numpy(found["stage"].astype(np.int8)), "gap": torch.from_numpy(found["gap"].astype(np.int8))}
+    got = gather_scene(store, torch.arange(len(rows)))
+    got["q"] = q
+    f = feats_of(got, slice(0, len(rows)))
+    for key in ("values", "offsets", "logd", "log_d2_1"):
+        assert torch.allclose(f[key], feats[key], atol=1e-5), key
+    for key in ("gap", "valid", "stage"):
+        assert torch.equal(f[key].long(), feats[key].long()), key
+
+
+def test_fcgs_scene_memory_head_starts_as_e084_s_head_and_reads_the_new_values():
+    """SceneMemoryHead: at the start the same outputs as E084's M head of the same seed for candidates within the
+    part (the new input columns are 0); two more inputs (the bank's gap, the stage-0 row's stage) and no other
+    change of size; it reads bank candidates and stage-0 rows (their outputs differ once the new columns move);
+    the passes without gradients give the same outputs."""
+    import numpy as np
+    import torch
+
+    from gsclab.fcgs_memory import MemoryHead, Positions
+    from gsclab.fcgs_scene_memory import BankView, SceneMemoryHead, scene_features, scene_near, scene_offsets
+
+    g = torch.Generator().manual_seed(4)
+    n, k = 900, 64
+    cum = [0, 150, 300, 600, n]
+    xyz = torch.rand(n, 3, generator=g)
+    pos = Positions(xyz, cum)
+    q = torch.ones(48)
+    sym = torch.randint(-5, 5, (n, 48), generator=g).float()
+    rows = np.arange(n)
+    e084 = scene_near(pos, rows, k, None)
+    f_in = scene_features(sym, q, e084, scene_offsets(pos, rows, e084, None), "cpu", None)
+    ys = [torch.randn(n, 512, generator=g) for _ in range(3)]
+    m = MemoryHead("feq", "memory", k=k, components=16, width=256, key_dim=64, heads=4, seed=7)
+    s = SceneMemoryHead("feq", k=k, components=16, width=256, key_dim=64, heads=4, seed=7)
+    assert sum(p.numel() for p in s.parameters()) - sum(p.numel() for p in m.parameters()) == 2 * 256
+    assert s.key[0].in_features == m.key[0].in_features + 1
+    assert s.logit_head[0].in_features == m.logit_head[0].in_features + 1
+    with torch.no_grad():
+        for a, b in zip(m(ys, f_in, q), s(ys, f_in, q)):
+            for x, y in zip(a, b):
+                assert torch.allclose(x, y, rtol=1e-5, atol=1e-5)
+    bank = BankView(torch.rand(500, 3, generator=g).double().numpy(),
+                    torch.randint(-5, 5, (500, 48), generator=g).to(torch.int16), workers=1)
+    found = scene_near(pos, rows, k, bank)
+    f_b = scene_features(sym, q, found, scene_offsets(pos, rows, found, bank), "cpu", bank)
+    assert found["valid"].all() and (found["stage"] == 0).any() and (f_b["gap"] == 3).any()
+    with torch.no_grad():
+        s.key[0].weight[:, -1] = 1.0
+        s.logit_head[0].weight[:, -1] = 1.0
+        s.logit_head[2].weight.normal_(std=0.05, generator=g)
+        m.logit_head[2].weight.copy_(s.logit_head[2].weight)
+        moved = s(ys, f_b, q)
+        same_rows = torch.as_tensor(~found["bank"].any(1) & (found["stage"] > 0))
+        base = m(ys, scene_features(sym, q, found, scene_offsets(pos, rows, found, bank), "cpu", bank, m_gaps=True), q)
+        for (mm, wm, lm, _), (ms, ws, ls, _) in zip(base, moved):
+            assert torch.allclose(lm[same_rows], ls[same_rows], rtol=1e-4, atol=1e-4)
+            assert not torch.allclose(lm[~same_rows], ls[~same_rows])
+            assert torch.isfinite(ls).all() and torch.isfinite(ms).all()
+        lazy = s(ys, lambda a, b: {key: v[a:b] for key, v in f_b.items()}, q)
+        for a, b in zip(moved, lazy):
+            for x, y in zip(a, b):
+                assert torch.equal(x, y)
+
+
+def test_fcgs_scene_memory_bank_keeps_steps_and_maps_to_a_part_frame(tmp_path):
+    """Bank: a part's rows in steps (int16; beyond the range refused) and world positions; a view puts them in a
+    part's frame as FCGS clamps the part's rows; gaussians_in reads a PLY header's count; totals sums the stages."""
+    import numpy as np
+    import pytest
+    import torch
+
+    from gsclab.fcgs_scene_memory import Bank, gaussians_in, to_frame, totals
+
+    bank = Bank()
+    q = torch.tensor([0.5, 2.0])
+    steps = torch.tensor([[1, -3], [40, 7], [0, 0]])
+    world = np.array([[0.0, 0.0, 0.0], [1.0, 2.0, 3.0], [-5.0, 10.0, 0.5]])
+    bank.add(world, steps.float() * q, q)
+    bank.add(world[:1] + 0.25, steps[:1].float() * q, q)
+    assert len(bank) == 4
+    lower, upper = np.array([-1.0, -1.0, -1.0]), np.array([3.0, 3.0, 3.0])
+    view = bank.view(lower, upper, workers=1)
+    assert torch.equal(view.steps, torch.cat([steps, steps[:1]]).to(torch.int16))
+    assert np.allclose(view.xyz, np.clip((np.concatenate([world, world[:1] + 0.25]) - lower) / (upper - lower), 0, 1))
+    assert view.xyz.min() >= 0 and view.xyz.max() <= 1 and np.allclose(to_frame(world, lower, upper)[1], [0.5, 0.75, 1.0])
+    with pytest.raises(ValueError):
+        Bank().add(world[:1], torch.tensor([[40000.0, 0.0]]), torch.ones(2))
+    ply = tmp_path / "s.ply"
+    ply.write_bytes(b"ply\nformat binary_little_endian 1.0\nelement vertex 1234567\nproperty float x\nend_header\n")
+    assert gaussians_in(ply) == 1234567
+    parts = {0: {s: {"stages": [{"fm": 1.0, "S": 0.5}, {"fm": 2.0, "S": 1.0}]} for s in ("fea", "feq", "geo")},
+             1: {s: {"stages": [{"fm": 4.0, "S": 3.0}]} for s in ("fea", "feq", "geo")}}
+    t = totals(parts, ["fm", "S"])
+    assert t["geo"] == {"fm": 7.0, "S": 4.5}
+
+
+def test_fcgs_scene_memory_analysis_reads_the_note_s_rules(tmp_path):
+    """gsclab.analysis.fcgs_scene_memory: per scene s = 100 (B_M - B_X) / B_M on the main symbols, the seeds
+    averaged; criteria 1-4 (2 SE, leave one out, each seed, 0.5 %); a saving under 0.5 % with 1-3 is a small effect;
+    the parts after the first can be read alone; phase 1's block waits for its four runs."""
+    import json
+
+    from gsclab.analysis import fcgs_scene_memory as sm
+
+    def part(fm, **variants):
+        return {s: {"stages": [{"fm": fm / 2, **{k: v / 2 for k, v in variants.items()}}] * 2} for s in sm.STREAMS}
+
+    def scenes(n, gain_s, gain_ms, seed):
+        out = {}
+        for i in range(n):
+            b = 1000.0 + 10 * i
+            wobble = 0.1 * ((i + seed) % 3 - 1)
+            m = b * 0.96
+            out[f"sc{i}"] = {"0": part(b, M=m, MS=m, S=m * (1 - (gain_s + wobble) / 200), M_coded=m, MS_coded=m,
+                                       S_coded=m * (1 - (gain_s + wobble) / 200)),
+                             "1": part(b, M=m, MS=m * (1 - gain_ms / 100), S=m * (1 - (gain_s + wobble) / 100),
+                                       M_coded=m, MS_coded=m * (1 - gain_ms / 100),
+                                       S_coded=m * (1 - (gain_s + wobble) / 100))}
+        return out
+
+    ph2 = tmp_path / "phase2" / "lmb0.0004"
+    for seed in (0, 1):
+        for arm in ("S", "M"):
+            (ph2 / f"{arm}_seed{seed}").mkdir(parents=True)
+            (ph2 / f"{arm}_seed{seed}" / "results.json").write_text(
+                json.dumps({"fcgs": {"scenes": scenes(20, 2.0, 0.3, seed)}}))
+    lines = "\n".join(sm.phase2_lines(ph2))
+    assert "| H85-S | S vs M |" in lines and "**成り立つ**" in lines
+    assert "| H85-E | MS vs M |" in lines and "**小さな効き目**" in lines
+    per_seed = {0: {"a": 1.0, "b": 2.0, "c": 3.0}, 1: {"a": 1.0, "b": 2.0, "c": -9.0}}
+    r = sm.criteria(per_seed)
+    assert r["seed_means"][1] < 0 and not r["criteria"]["3"] and r["verdict"] == "成り立たない"
+    parts = scenes(1, 2.0, 0.3, 0)["sc0"]
+    assert abs(sm.bits(parts, "fm") - 6000.0) < 1e-9 and abs(sm.bits(parts, "fm", lambda k: k >= 1) - 3000.0) < 1e-9
+    later = sm.savings({"x": parts}, {"x": parts}, "M", "MS", lambda k: k >= 1)
+    assert abs(later["x"] - 0.3) < 1e-9
+    ph1 = tmp_path / "phase1" / "lmb0.0004"
+    assert "揃ってから" in "\n".join(sm.phase1_lines(ph1))
+    for seed in (0, 1):
+        (ph1 / f"S_seed{seed}").mkdir(parents=True)
+        (ph1 / f"S_seed{seed}" / "results.json").write_text(json.dumps({"fcgs": {
+            "dev": scenes(5, 2.0, 0.3, seed), "train_seconds": 10, "head_parameters": {"fea": 1, "feq": 2, "geo": 3}}}))
+        (ph1 / f"M_seed{seed}_dev").mkdir(parents=True)
+        (ph1 / f"M_seed{seed}_dev" / "results.json").write_text(json.dumps({"fcgs": {"scenes": scenes(5, 2.0, 0.3, seed)}}))
+    block = "\n".join(sm.phase1_lines(ph1))
+    assert "| S vs M |" in block and "| MS vs M |" in block and "S・seed 1" in block

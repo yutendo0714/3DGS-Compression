@@ -1,0 +1,41 @@
+run /workspace/3DGS-Compression/outputs/E084/phase1/lmb0.0004/M_seed0 | seconds 5942
+later parts 29 | peak 1.214-3.103 GiB | worst relative difference from the describe probe 0
+
+per stream and stage (later parts): rows | saving within | saving cross | cross - within (points) | share of candidates from earlier parts
+fea stage 0:  2,706,116 |  0.000% | 12.497% | +12.497 | 1.000 | share of FM bits  2.96%
+fea stage 1:  2,707,484 |  6.401% | 11.064% | +4.663 | 0.800 | share of FM bits  2.59%
+fea stage 2:  5,415,071 |  8.609% | 12.109% | +3.500 | 0.687 | share of FM bits  5.10%
+fea stage 3:  5,413,124 | 11.341% | 13.806% | +2.466 | 0.546 | share of FM bits  5.03%
+fea all: within 7.498% cross 12.554%
+feq stage 0:    550,472 |  0.000% |  6.300% | +6.300 | 1.000 | share of FM bits  4.50%
+feq stage 1:    549,104 |  1.912% |  4.334% | +2.423 | 0.864 | share of FM bits  4.03%
+feq stage 2:  1,098,105 |  2.670% |  4.532% | +1.862 | 0.773 | share of FM bits  7.94%
+feq stage 3:  1,100,153 |  3.740% |  5.087% | +1.347 | 0.650 | share of FM bits  7.88%
+feq all: within 2.398% cross 5.005%
+geo stage 0:  3,256,588 |  0.000% |  9.855% | +9.855 | 1.000 | share of FM bits 10.88%
+geo stage 1:  3,256,588 |  4.761% |  7.794% | +3.032 | 0.809 | share of FM bits  9.91%
+geo stage 2:  6,513,176 |  6.665% |  8.594% | +1.929 | 0.698 | share of FM bits 19.64%
+geo stage 3:  6,513,277 |  8.715% |  9.821% | +1.106 | 0.559 | share of FM bits 19.52%
+geo all: within 5.808% cross 9.090%
+all streams: within 5.242% cross 8.639% (cross - within +3.396 points)
+
+per part index (3 = parts 3 and later): saving within / cross per stream and all
+part 1: fea 7.067% / 10.886% | feq 2.192% / 4.244% | geo 5.423% / 7.806% | all 4.831% / 7.351%
+part 2: fea 8.030% / 14.364% | feq 2.678% / 6.003% | geo 6.353% / 10.472% | all 5.805% / 10.099%
+part 3: fea 8.416% / 16.591% | feq 3.049% / 7.494% | geo 6.398% / 11.919% | all 6.051% / 11.784%
+
+per scene (later parts together): saving within / cross, all streams
+f4941859 (2 later parts): 4.524% / 7.459% (+2.935)
+2bf69e54 (2 later parts): 6.909% / 10.094% (+3.185)
+66ad6da5 (2 later parts): 4.529% / 6.676% (+2.146)
+4f81fe92 (1 later parts): 4.633% / 7.267% (+2.634)
+c7984518 (3 later parts): 5.989% / 9.643% (+3.654)
+a968dc04 (4 later parts): 5.426% / 9.268% (+3.842)
+da5ec534 (1 later parts): 5.078% / 10.928% (+5.850)
+b19269ca (4 later parts): 4.124% / 8.011% (+3.887)
+a9b62a77 (1 later parts): 5.871% / 9.827% (+3.956)
+e4ef095f (2 later parts): 7.479% / 10.819% (+3.340)
+fe623fef (1 later parts): 1.382% / 14.048% (+12.665)
+2b050125 (2 later parts): 5.125% / 8.268% (+3.143)
+7150cafa (2 later parts): 5.893% / 9.140% (+3.247)
+543e004f (2 later parts): 4.822% / 7.689% (+2.866)
