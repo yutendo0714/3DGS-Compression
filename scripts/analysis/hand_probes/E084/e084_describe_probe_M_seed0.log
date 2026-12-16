@@ -1,0 +1,64 @@
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:28: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, input_norm_xyz, input_feature, resolutions_list, offsets_list, determ=False):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:81: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:105: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, inputs, embeddings, offsets_list, resolutions_list):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:133: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:157: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  @custom_fwd(cast_inputs=torch.float32)  # force float32 for better precision
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:179: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+f4941859 0 194 s 2.464 GiB {'fea': 4.19, 'feq': 2.347, 'geo': 1.755}
+f4941859 1 166 s 2.754 GiB {'fea': 6.596, 'feq': 3.259, 'geo': 3.951}
+f4941859 2 116 s 1.747 GiB {'fea': 8.848, 'feq': 3.803, 'geo': 5.637}
+5a2052e2 0 121 s 2.294 GiB {'fea': 6.054, 'feq': 1.458, 'geo': 4.118}
+2bf69e54 0 210 s 2.455 GiB {'fea': 4.718, 'feq': 1.493, 'geo': 2.859}
+2bf69e54 1 206 s 2.888 GiB {'fea': 9.592, 'feq': 2.682, 'geo': 8.139}
+2bf69e54 2 38 s 1.365 GiB {'fea': 5.663, 'feq': 1.624, 'geo': 6.03}
+66ad6da5 0 194 s 2.651 GiB {'fea': 3.88, 'feq': 0.98, 'geo': 2.224}
+66ad6da5 1 153 s 2.828 GiB {'fea': 6.191, 'feq': 2.012, 'geo': 4.546}
+66ad6da5 2 73 s 1.733 GiB {'fea': 7.574, 'feq': 2.462, 'geo': 5.863}
+4f81fe92 0 142 s 2.441 GiB {'fea': 4.573, 'feq': 1.308, 'geo': 2.035}
+4f81fe92 1 184 s 2.542 GiB {'fea': 7.113, 'feq': 2.267, 'geo': 5.142}
+c7984518 0 141 s 2.455 GiB {'fea': 3.959, 'feq': 1.196, 'geo': 2.329}
+c7984518 1 178 s 2.861 GiB {'fea': 6.586, 'feq': 2.004, 'geo': 5.457}
+c7984518 2 142 s 2.964 GiB {'fea': 9.677, 'feq': 3.02, 'geo': 8.498}
+c7984518 3 52 s 1.417 GiB {'fea': 6.069, 'feq': 2.017, 'geo': 4.77}
+a968dc04 0 168 s 2.771 GiB {'fea': 5.466, 'feq': 2.546, 'geo': 2.706}
+a968dc04 1 126 s 2.804 GiB {'fea': 6.488, 'feq': 2.71, 'geo': 4.12}
+a968dc04 2 176 s 2.863 GiB {'fea': 7.856, 'feq': 3.2, 'geo': 5.767}
+a968dc04 3 147 s 2.919 GiB {'fea': 9.755, 'feq': 4.368, 'geo': 7.302}
+a968dc04 4 27 s 1.279 GiB {'fea': 3.451, 'feq': 1.217, 'geo': 2.08}
+da5ec534 0 135 s 2.36 GiB {'fea': 6.498, 'feq': 3.248, 'geo': 3.984}
+da5ec534 1 83 s 1.481 GiB {'fea': 6.361, 'feq': 3.658, 'geo': 5.799}
+23a1c810 0 114 s 1.544 GiB {'fea': 6.266, 'feq': 3.222, 'geo': 2.496}
+b19269ca 0 166 s 2.468 GiB {'fea': 3.517, 'feq': 0.729, 'geo': 1.32}
+b19269ca 1 169 s 2.734 GiB {'fea': 4.614, 'feq': 0.958, 'geo': 2.472}
+b19269ca 2 151 s 2.887 GiB {'fea': 6.333, 'feq': 1.429, 'geo': 4.199}
+b19269ca 3 199 s 3.032 GiB {'fea': 7.948, 'feq': 1.888, 'geo': 6.023}
+b19269ca 4 112 s 1.874 GiB {'fea': 7.52, 'feq': 1.79, 'geo': 6.172}
+a9b62a77 0 149 s 2.58 GiB {'fea': 7.241, 'feq': 1.333, 'geo': 5.06}
+a9b62a77 1 109 s 1.808 GiB {'fea': 8.335, 'feq': 2.039, 'geo': 7.027}
+e4ef095f 0 186 s 2.833 GiB {'fea': 5.882, 'feq': 1.621, 'geo': 4.322}
+e4ef095f 1 138 s 3.07 GiB {'fea': 9.441, 'feq': 3.994, 'geo': 7.438}
+e4ef095f 2 102 s 1.681 GiB {'fea': 10.454, 'feq': 5.345, 'geo': 8.083}
+fe623fef 0 182 s 2.431 GiB {'fea': 7.11, 'feq': 3.531, 'geo': 4.502}
+fe623fef 1 16 s 1.247 GiB {'fea': 2.263, 'feq': 0.691, 'geo': 1.639}
+3a2878e1 0 136 s 1.817 GiB {'fea': 7.217, 'feq': 2.382, 'geo': 3.717}
+2b050125 0 143 s 2.643 GiB {'fea': 3.08, 'feq': 0.686, 'geo': 2.044}
+2b050125 1 119 s 2.989 GiB {'fea': 5.689, 'feq': 1.236, 'geo': 5.008}
+2b050125 2 81 s 2.054 GiB {'fea': 8.366, 'feq': 2.291, 'geo': 7.164}
+7150cafa 0 177 s 2.526 GiB {'fea': 4.36, 'feq': 1.138, 'geo': 2.754}
+7150cafa 1 197 s 2.911 GiB {'fea': 8.327, 'feq': 2.096, 'geo': 6.876}
+7150cafa 2 23 s 1.283 GiB {'fea': 2.72, 'feq': 1.01, 'geo': 2.21}
+67eedb3b 0 77 s 1.592 GiB {'fea': 5.97, 'feq': 3.063, 'geo': 2.881}
+93d73741 0 174 s 2.347 GiB {'fea': 6.333, 'feq': 2.226, 'geo': 4.443}
+543e004f 0 148 s 2.46 GiB {'fea': 5.51, 'feq': 1.183, 'geo': 3.393}
+543e004f 1 211 s 2.611 GiB {'fea': 7.451, 'feq': 1.538, 'geo': 5.772}
+543e004f 2 141 s 1.686 GiB {'fea': 7.907, 'feq': 2.018, 'geo': 6.727}
+15b4cbbd 0 202 s 2.322 GiB {'fea': 8.982, 'feq': 2.762, 'geo': 7.119}
+done 6908 s; worst relative difference from results.json 2.065451908479197e-15
+[W1216 11:54:40.874054425 AllocatorConfig.cpp:28] Warning: PYTORCH_CUDA_ALLOC_CONF is deprecated, use PYTORCH_ALLOC_CONF instead (function operator())
+exit 0
