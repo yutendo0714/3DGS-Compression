@@ -13,9 +13,11 @@ RS-type control; the draws fixed per part, stage piece and stream, the same at t
 same parameter count without a memory: the components from FM's representation alone). Every arm codes the same symbols (FCGS's transform and quantisation as released),
 so only the bits differ; each evaluation also gives FM's own bits on the same rows (the paired base).
 Scenes: E069's split (train 480, dev 20, test 100). Parts as FCGS's encoder script cuts a scene (<= 1M Gaussians).
-Outputs (mode=train): metrics.jsonl, results.json (dev: every part, ideal bits with and without the memory),
-checkpoint.pt (the head). mode=test: the test scenes, ideal and coded bits. mode=decode_check: the arm's mixture
-coded and decoded on dev's first parts, the decoder rebuilding every candidate from what it has decoded.
+Outputs (mode=train): metrics.jsonl, results.json (dev: every part, ideal bits with and without the memory, and
+each scene's peak of GPU memory), checkpoint.pt (the head; a run whose checkpoint.pt exists has finished its
+training and only evaluates: `finished`). mode=test: the test scenes, ideal and coded bits. mode=decode_check: the
+arm's mixture coded and decoded on dev's first parts, the decoder rebuilding every candidate from what it has
+decoded.
 """
 import json
 import math
@@ -332,57 +334,90 @@ def feats_of(rows: dict, sl: slice, device=None) -> dict | None:
 
 # ---------------------------------------------------------------- evaluation of whole parts
 
+# The tensors of `prepare` that one stream's evaluation reads (Grids, _stream_tensors, _rows): while a stream is
+# evaluated, the other streams' wait on the CPU (the values are the same). 2026-12-16: M seed 0's final evaluation
+# ran out of its 4 GB after its 20,000 steps (the training curve's evaluations of whole parts had peaked at 3.705
+# GiB; a 1M part's fea symbols alone are up to 1 GiB in fp32, and every stream's stayed on the GPU through the three
+# streams).
+STREAM_KEYS = {"fea": ("lat_q", "lat_hyp_q"), "feq": ("fe_final", "fe_q", "fe_hyp_q", "q_fe"),
+               "geo": ("geo_q", "geo_hyp_q", "q_geo")}
+SHARED_KEYS = ("norm_xyz", "freq", "mask_fea", "mask_feq")
+
+
+def parked(p: dict) -> dict:
+    """`prepare`'s part with every tensor but the shared ones (SHARED_KEYS) moved to the CPU."""
+    return {k: (v.cpu() if torch.is_tensor(v) and k not in SHARED_KEYS else v) for k, v in p.items()}
+
+
+def stream_view(p: dict, stream: str, device="cuda") -> dict:
+    """The parked part with the stream's own tensors (STREAM_KEYS) on `device`: a new dict, so that letting it go
+    frees them."""
+    return {**p, **{k: p[k].to(device) for k in STREAM_KEYS[stream]}}
+
+
 @torch.no_grad()
 def part_bits(model, extras: dict, heads: dict, xyz, fea, part: int, arm: str, cfg: dict, part_key: str,
-              coded: bool = False) -> dict:
+              coded: bool = False, peaks: bool = False) -> dict:
     """Per stream of one part: ideal bits with the head's components ("ideal") and FM's own ("fm"), stage by stage
     in pieces (each stage's grids built once; every row's candidates among the earlier stages' rows); with `coded`,
-    the bits FCGS's arithmetic coder writes for the arm's mixture."""
+    the bits FCGS's arithmetic coder writes for the arm's mixture. One stream at a time on the GPU (stream_view);
+    with `peaks`, the part's peak of allocated GPU memory ("peak_gib"; it resets the peak, so the training curve's
+    evaluations do not ask for it)."""
     rows = slice(part * fb.STEP, (part + 1) * fb.STEP)
-    p = prepare(model, xyz[rows].cuda(), fea[rows].cuda())
-    out = {"gaussians": p["n"]}
-    for s in STREAMS:
-        grids = Grids(model, p, s)
-        pos = Positions(grids.xyz, grids.cum)
-        _, x_all, q_all = _stream_tensors(p, s)
-        # MC's store of the candidates' content, on the CPU (on the GPU it took MC's evaluation to 3.8 of 4 GiB)
-        store = (torch.zeros(candidate_rows(grids.cum), len(channel_groups(s)), CONTENT_DIM, dtype=torch.float16)
-                 if content_of(arm) else None)
-        ideal = torch.zeros((), dtype=torch.float64, device=x_all.device)   # summed on the GPU: no wait per piece
-        fm = torch.zeros_like(ideal)
-        written = 0
-        for g in range(4):
-            lo, hi = grids.cum[g], grids.cum[g + 1]
-            if hi <= lo:
-                continue
-            built = grids.build(g) if g > 0 else None
-            for i in range(lo, hi, cfg["eval_chunk"]):
-                idx = torch.arange(i, min(i + cfg["eval_chunk"], hi), device=grids.xyz.device)
-                ctx = (grids.read(built, grids.xyz[idx]) if built is not None
-                       else grids.xyz.new_zeros(len(idx), 12 * grids.width))
-                r = _rows(p, s, grids, idx, torch.cat([ctx, grids.freq[idx]], -1))
-                found = find(pos, idx.cpu().numpy(), arm, cfg["candidates"],
-                             candidates_rng(int(cfg["seed"]), f"{part_key}/{g}/{i}", s))
-                feats = None
-                if found is not None:
-                    feats = candidate_features(x_all, r["q"][0], found, pos.offsets(idx.cpu().numpy(), found),
-                                               x_all.device, store)
-                comps, ys = base_components(model, extras[s], s, r)
-                if store is not None and g < 3:        # the last stage's rows are nobody's candidates
-                    store[idx.cpu()] = project(s, ys).cpu()
-                mem = heads[s](ys, feats, r["q"][0])
-                for j, sl in enumerate(group_slices(s)):
-                    sub = [(m[:, sl], sc[:, sl], lg[:, sl]) for m, sc, lg in comps]
-                    ideal += group_bits(r["x"][:, sl], r["q"][:, sl], sub, mem[j]).double().sum()
-                    fm += group_bits(r["x"][:, sl], r["q"][:, sl], sub, None).double().sum()
-                    if coded:
-                        written += code_group(r["x"][:, sl], r["q"][:, sl], sub, mem[j], s, g, i, j)
-        del built
-        out[s] = {"ideal": ideal.item(), "fm": fm.item(), "rows": grids.n, **({"coded": written} if coded else {})}
-        del grids, pos
-    del p
+    if peaks:
+        torch.cuda.reset_peak_memory_stats()
+    whole = parked(prepare(model, xyz[rows].cuda(), fea[rows].cuda()))
     torch.cuda.empty_cache()
+    out = {"gaussians": whole["n"]}
+    for s in STREAMS:
+        out[s] = stream_bits(model, extras[s], heads[s], stream_view(whole, s), s, arm, cfg, part_key, coded)
+        torch.cuda.empty_cache()
+    if peaks:
+        out["peak_gib"] = round(torch.cuda.max_memory_allocated() / 2 ** 30, 3)
     return out
+
+
+@torch.no_grad()
+def stream_bits(model, extra, head, p: dict, s: str, arm: str, cfg: dict, part_key: str, coded: bool) -> dict:
+    """part_bits for one stream of the part p (its stream_view); every GPU tensor it makes is gone when it returns."""
+    grids = Grids(model, p, s)
+    pos = Positions(grids.xyz, grids.cum)
+    _, x_all, q_all = _stream_tensors(p, s)
+    # MC's store of the candidates' content, on the CPU (on the GPU it took MC's evaluation to 3.8 of 4 GiB)
+    store = (torch.zeros(candidate_rows(grids.cum), len(channel_groups(s)), CONTENT_DIM, dtype=torch.float16)
+             if content_of(arm) else None)
+    ideal = torch.zeros((), dtype=torch.float64, device=x_all.device)   # summed on the GPU: no wait per piece
+    fm = torch.zeros_like(ideal)
+    written = 0
+    for g in range(4):
+        lo, hi = grids.cum[g], grids.cum[g + 1]
+        if hi <= lo:
+            continue
+        built = grids.build(g) if g > 0 else None
+        for i in range(lo, hi, cfg["eval_chunk"]):
+            idx = torch.arange(i, min(i + cfg["eval_chunk"], hi), device=grids.xyz.device)
+            ctx = (grids.read(built, grids.xyz[idx]) if built is not None
+                   else grids.xyz.new_zeros(len(idx), 12 * grids.width))
+            r = _rows(p, s, grids, idx, torch.cat([ctx, grids.freq[idx]], -1))
+            found = find(pos, idx.cpu().numpy(), arm, cfg["candidates"],
+                         candidates_rng(int(cfg["seed"]), f"{part_key}/{g}/{i}", s))
+            feats = None
+            if found is not None:
+                feats = candidate_features(x_all, r["q"][0], found, pos.offsets(idx.cpu().numpy(), found),
+                                           x_all.device, store)
+            comps, ys = base_components(model, extra, s, r)
+            if store is not None and g < 3:        # the last stage's rows are nobody's candidates
+                store[idx.cpu()] = project(s, ys).cpu()
+            mem = head(ys, feats, r["q"][0])
+            for j, sl in enumerate(group_slices(s)):
+                sub = [(m[:, sl], sc[:, sl], lg[:, sl]) for m, sc, lg in comps]
+                ideal += group_bits(r["x"][:, sl], r["q"][:, sl], sub, mem[j]).double().sum()
+                fm += group_bits(r["x"][:, sl], r["q"][:, sl], sub, None).double().sum()
+                if coded:
+                    written += code_group(r["x"][:, sl], r["q"][:, sl], sub, mem[j], s, g, i, j)
+            del ctx, r, feats, comps, ys, mem, sub
+        del built
+    return {"ideal": ideal.item(), "fm": fm.item(), "rows": grids.n, **({"coded": written} if coded else {})}
 
 
 def mixture_lists(sub: list, mem: tuple | None) -> tuple[list, list, list]:
@@ -416,14 +451,18 @@ def code_group(x, q, sub: list, mem: tuple | None, stream: str, g: int, i: int, 
 
 
 def evaluate(model, extras: dict, heads: dict, scenes: list[Path], arm: str, cfg: dict, coded: bool = False,
-             first_part_only: bool = False) -> dict:
+             first_part_only: bool = False, peaks: bool = False) -> dict:
+    """{scene: per stream the bits of part_bits summed over the scene's parts, "gaussians"; with `peaks`, the
+    largest of its parts' peaks of GPU memory ("peak_gib")}."""
     out = {}
     for ply in scenes:
         xyz, fea, count = parts_of(ply, device="cpu")
-        parts = [part_bits(model, extras, heads, xyz, fea, k, arm, cfg, f"{scene_id(ply)}/{k}", coded)
+        parts = [part_bits(model, extras, heads, xyz, fea, k, arm, cfg, f"{scene_id(ply)}/{k}", coded, peaks)
                  for k in range(1 if first_part_only else count)]
         out[scene_id(ply)] = {s: {key: sum(p[s][key] for p in parts) for key in parts[0][s]} for s in STREAMS}
         out[scene_id(ply)]["gaussians"] = sum(p["gaussians"] for p in parts)
+        if peaks:
+            out[scene_id(ply)]["peak_gib"] = max(p["peak_gib"] for p in parts)
         del xyz, fea
         torch.cuda.empty_cache()
     return out
@@ -540,12 +579,63 @@ def load_config(path: str, overrides: list[str]) -> dict:
     return cfg
 
 
+CHECKPOINT_FREE = ("final_eval", "mode")    # config keys a finished training's checkpoint may differ in
+
+
+def finished(out: Path, cfg: dict, device="cuda") -> dict | None:
+    """The run's checkpoint if its training ended before (checkpoint.pt is written once, after the last step), so
+    that a run stopped in its final evaluation evaluates again without training again (2026-12-16: M seed 0's ran
+    out of memory after its 20,000 steps). Its config must be the run's (but CHECKPOINT_FREE)."""
+    path = out / "checkpoint.pt"
+    if not path.exists():
+        return None
+    state = torch.load(path, map_location=device, weights_only=False)
+    differ = sorted(k for k in set(cfg) | set(state["cfg"])
+                    if k not in CHECKPOINT_FREE and cfg.get(k) != state["cfg"].get(k))
+    if differ:
+        raise ValueError(f"{path}: its config differs from this run's in {differ}")
+    return state
+
+
+def last_seconds(out: Path) -> int:
+    """The training's seconds as its metrics.jsonl's last training record has them (the checkpoints written before
+    2026-12-16 do not keep them; the last record comes before the last step's curve evaluation)."""
+    lines = (out / "metrics.jsonl").read_text().splitlines()
+    return max(json.loads(line)["seconds"] for line in lines if line.strip() and '"seconds"' in line)
+
+
 def run(cfg: dict) -> dict:
     arm, seed, out = cfg["arm"], int(cfg["seed"]), Path(cfg["data.model_path"])
     torch.manual_seed(seed)
     model, extras = base(seed)
     heads = heads_of(arm, seed, cfg)
     scenes = splits()
+    info = {"arm": arm, "lam": 0.0004, "seed": seed,
+            "head_parameters": {s: sum(p.numel() for p in h.parameters()) for s, h in heads.items()}}
+    # rows per piece of the backward: the content form keeps a key MLP's activations per channel group (4 for fea),
+    # so it takes smaller pieces; the gradients add up to the same total either way
+    info["train_chunk"] = cfg.get("train_chunk_content", cfg["train_chunk"]) if content_of(arm) else cfg["train_chunk"]
+    state = finished(out, cfg)
+    if state is None:
+        info["train_seconds"] = train(cfg, model, extras, heads, scenes, out, info["train_chunk"])
+    else:
+        for s, h in heads.items():
+            h.load_state_dict(state["heads"][s])
+        info.update(resumed=True,
+                    train_seconds=state["train_seconds"] if "train_seconds" in state else last_seconds(out))
+        del state
+    for h in heads.values():
+        h.eval()
+    torch.cuda.empty_cache()
+    if cfg["final_eval"]:                       # every dev scene, every part (ideal bits); never a test scene here
+        info["dev"] = evaluate(model, extras, heads, scenes["dev"], arm, cfg, peaks=True)
+    return info
+
+
+def train(cfg: dict, model, extras: dict, heads: dict, scenes: dict, out: Path, chunk: int) -> int:
+    """The heads' training (metrics.jsonl: the curve; checkpoint.pt at the end); its seconds. Everything it puts on
+    the GPU is gone when it returns (the final evaluation follows in the same process)."""
+    arm, seed = cfg["arm"], int(cfg["seed"])
     metrics = (out / "metrics.jsonl").open("a")
 
     def log(record):
@@ -553,8 +643,6 @@ def run(cfg: dict) -> dict:
         metrics.flush()
 
     trainable = [p for h in heads.values() for p in h.parameters()]
-    info = {"arm": arm, "lam": 0.0004, "seed": seed,
-            "head_parameters": {s: sum(p.numel() for p in h.parameters()) for s, h in heads.items()}}
     optimiser = torch.optim.Adam(trainable, lr=cfg["lr"])
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimiser, cfg["steps"], eta_min=cfg["lr"] * 0.01)
     buffer = MemoryBuffer(scenes["train"], cfg["buffer_parts"], seed, cfg["keep"], arm, cfg["candidates"])
@@ -562,10 +650,6 @@ def run(cfg: dict) -> dict:
     while len(buffer.parts) < cfg["buffer_parts"]:
         buffer.refresh(model, extras)
     buffer.start(cfg["batch"], generator, pin=True)
-    # rows per piece of the backward: the content form keeps a key MLP's activations per channel group (4 for fea),
-    # so it takes smaller pieces; the gradients add up to the same total either way
-    chunk = cfg.get("train_chunk_content", cfg["train_chunk"]) if content_of(arm) else cfg["train_chunk"]
-    info["train_chunk"] = chunk
     t0 = time.time()
     for step in range(1, cfg["steps"] + 1):
         if step % cfg["refresh_every"] == 0:
@@ -617,19 +701,14 @@ def run(cfg: dict) -> dict:
             fm = sum(v[s]["fm"] for v in dev.values() for s in STREAMS)
             log({"iteration": step, "test_dev_bits": ideal, "test_dev_fm_bits": fm,
                  "test_dev_saving": 100.0 * (1 - ideal / fm)})
-    info["train_seconds"] = round(time.time() - t0)
-    torch.save({"heads": {s: h.state_dict() for s, h in heads.items()}, "cfg": cfg}, out / "checkpoint.pt")
+    seconds = round(time.time() - t0)
+    torch.save({"heads": {s: h.state_dict() for s, h in heads.items()}, "cfg": cfg, "train_seconds": seconds},
+               out / "checkpoint.pt")
     buffer.close()
-    del optimiser, schedule, buffer, rows
+    metrics.close()
     for prm in trainable:
         prm.grad = None
-    torch.cuda.empty_cache()
-    for h in heads.values():
-        h.eval()
-    if cfg["final_eval"]:                       # every dev scene, every part (ideal bits); never a test scene here
-        info["dev"] = evaluate(model, extras, heads, scenes["dev"], arm, cfg)
-    metrics.close()
-    return info
+    return seconds
 
 
 def trained_heads(cfg: dict) -> tuple:
@@ -653,7 +732,7 @@ def test(cfg: dict) -> dict:
     missing = [str(p) for p in scenes if not p.exists()]
     assert not missing, f"test scenes missing: {missing}"
     return {"arm": cfg["arm"], "lam": 0.0004, "seed": int(cfg["seed"]), "checkpoint": cfg["checkpoint"],
-            "test": evaluate(model, extras, heads, scenes, cfg["arm"], cfg, coded=True)}
+            "test": evaluate(model, extras, heads, scenes, cfg["arm"], cfg, coded=True, peaks=True)}
 
 
 def decode_checks(cfg: dict) -> dict:

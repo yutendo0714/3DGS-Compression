@@ -6799,3 +6799,55 @@ def test_fcgs_memory_curves_find_each_stream_s_start(tmp_path):
     assert fc.at(train, "fea", 5000) is None
     text = fc.table(tmp_path)
     assert "| M_seed0 | feq | 1,300 | 0.00% | 0.00% | 1.00% |" in text and "2,000回で1.500%" in text
+
+
+def test_fcgs_memory_eval_keeps_one_stream_on_the_device_and_resumes_a_finished_training(tmp_path):
+    """E084's evaluation (2026-12-16): `parked` keeps only the shared tensors of `prepare`'s part where they were,
+    `stream_view` brings back exactly the tensors the stream reads (its symbols, steps and hyperprior symbols, and
+    the values its grids are built from), with the same values; `finished` gives a run's checkpoint when its config
+    is the run's (but the final evaluation's switch), refuses another config, and `last_seconds` reads the
+    training's seconds from the curve."""
+    import json
+
+    import pytest
+    import torch
+
+    from gsclab.fcgs_dict import _stream_tensors
+    from gsclab.fcgs_memory_train import (SHARED_KEYS, STREAM_KEYS, finished, last_seconds, parked,
+                                          stream_view)
+
+    g = torch.Generator().manual_seed(0)
+    n, n_fea = 50, 30
+    keys = ["norm_xyz", "freq", "mask_fea", "mask_feq", "lat_q", "fe_q", "geo_q", "fe_final", "q_fe", "q_geo",
+            "lat_hyp_q", "fe_hyp_q", "geo_hyp_q", "xyz_sorted"]
+    p = {k: torch.rand(n, 4, generator=g) for k in keys}
+    p.update(n=n, sn=[0, 5, 15, 30, n], kn=[0, 3, 9, 18, n_fea], tn=[0, 2, 6, 12, n - n_fea], determ=True)
+    whole = parked(p)
+    assert whole is not p and all(whole[k] is p[k] for k in SHARED_KEYS)
+    assert all(whole[k] == p[k] for k in ("n", "sn", "kn", "tn", "determ"))
+    assert all(torch.equal(whole[k], p[k]) for k in keys)
+    built_from = {"fea": "lat_q", "feq": "fe_final", "geo": "geo_q"}     # Grids.build's values per stream
+    for s in ("fea", "feq", "geo"):
+        view = stream_view(whole, s, device="cpu")
+        assert view is not whole and set(view) == set(whole)
+        assert built_from[s] in STREAM_KEYS[s]
+        for t in _stream_tensors(view, s):
+            assert t is None or any(t is view[k] for k in STREAM_KEYS[s])
+        assert all(torch.equal(view[k], p[k]) for k in keys)
+    assert not set(SHARED_KEYS) & {k for ks in STREAM_KEYS.values() for k in ks}
+
+    cfg = {"arm": "M", "seed": 0, "steps": 20000, "lr": 1e-4, "final_eval": True, "data.model_path": str(tmp_path)}
+    assert finished(tmp_path, cfg, device="cpu") is None
+    heads = {"fea": {"w": torch.ones(2)}}
+    torch.save({"heads": heads, "cfg": dict(cfg, final_eval=False)}, tmp_path / "checkpoint.pt")
+    state = finished(tmp_path, cfg, device="cpu")
+    assert torch.equal(state["heads"]["fea"]["w"], torch.ones(2)) and "train_seconds" not in state
+    with pytest.raises(ValueError, match="steps"):
+        finished(tmp_path, dict(cfg, steps=40000), device="cpu")
+    with pytest.raises(ValueError, match="extra"):
+        finished(tmp_path, dict(cfg, extra=1), device="cpu")
+    records = [{"iteration": 100, "seconds": 130, "bits_per_gaussian": 90.0},
+               {"iteration": 200, "seconds": 261, "bits_per_gaussian": 89.0},
+               {"iteration": 200, "test_dev_bits": 1.0, "test_dev_fm_bits": 2.0, "test_dev_saving": 50.0}]
+    (tmp_path / "metrics.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
+    assert last_seconds(tmp_path) == 261

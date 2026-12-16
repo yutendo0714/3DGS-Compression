@@ -12,6 +12,11 @@
 # One job at a time beside the other queues (gsclab.gpuroom, 4 GB, checked twice 30 s apart; reserved in
 # logs/gpu_reservations/e084.json; capped with GSCLAB_GPU_FRACTION). A job that stops without results is tried once
 # more. Resumable (a job whose results.json exists is skipped).
+# 2026-12-16 07:09: M seed 0's final evaluation (every dev part) ran out of the 4 GB after its 20,000 steps; the
+# second try would have trained it again. Since then the module evaluates one stream at a time on the GPU, and a
+# job whose checkpoint.pt exists (its training ended) only evaluates (gsclab.fcgs_memory_train.finished): its
+# second try is the evaluation alone. The final evaluation at full size was checked by hand before the restart
+# (M seed 0's checkpoint and the trial's MC, on dev's heaviest scene: the note's entry of 12-16).
 #   scripts/train/tmux_run.sh e084 scripts/train/queue_E084.sh
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
