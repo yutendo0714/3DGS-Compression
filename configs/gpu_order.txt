@@ -228,3 +228,13 @@ e044
 # E073's a06d (11.0 GB, started 17:51) runs, so it waits until a06d ends and then takes 4 GB beside E073's next
 # 7.8 GB runs (4 + 5 + 4 + 7.8 = 20.8 GB): E073 is not delayed. (Started experiments first: E083's place
 # ahead of a06d at 15:50 delayed E073 by 87 minutes for a sooner result, which the GPU order should not do.)
+# 2026-12-16 01:15: E073 is done (H73 failed; its curve branch failed too: the stage-C line on S128 + FiLM closes,
+# the FCGS line is the theme's main line). The 12-14 12:44 note above ("decides E072 and E043 part b (held if H73
+# fails)") is not applied: E043 part b is the seed-1 replication of form 3's verdicts already started with seed 0
+# (H42, H44, H72: two-seed verdicts, started experiments finished), and E072's H72 asks its own question. Both keep
+# their places after e071; the FCGS queues stay ahead of them. The order does not change.
+# 2026-12-16 01:18: e079 asks 8 GB instead of 10 (scripts/analysis/queue_E079.sh, stopped while it waited and started
+# again). The 08:30 forecast ("E079 runs when E073 ends") broke when e084 (4 GB) went ahead of e073 at 17:58: with
+# e069t, e074c and e084 holding 13 GB, 8.5 GB is free when E073 ends, and a 10 GB claim would have waited for days
+# while holding back every queue behind it (e074d, e075, e074e, e076, e069u, e077, e078, e080). The 17:58 note
+# checked E073's room but not E079's. The order does not change.
