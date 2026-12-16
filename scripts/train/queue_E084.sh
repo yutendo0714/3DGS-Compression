@@ -25,6 +25,9 @@ JOBS=scripts/train/E032.jobs.jsonl
 RESERVATION=logs/gpu_reservations/e084.json
 CONFIG=${ROOT}/configs/fcgs/e084.yaml
 NEED=4
+# 2026-12-16: a job whose training ended (its checkpoint.pt exists) only evaluates (gsclab.fcgs_memory_train.finished);
+# the evaluation peaked at 3.07 GiB on dev's heaviest part (the note's entry of 12-16 07:53), so it reserves 3.5 GB
+NEED_EVAL=3.5
 CARD_GB=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits -i 0 | awk '{print $1 / 1024}')
 trap 'rm -f "${RESERVATION}"' EXIT
 room() { .venv/bin/python -m gsclab.gpuroom --jobs "${JOBS}" --need "$1" > /dev/null; }
@@ -46,11 +49,14 @@ direct() {  # out, overrides...: the module itself (unlogged, the trial), capped
 job() {  # name, overrides...: one logged job (gsclab.launch), tried twice; 0 when its results exist
     local name=$1; shift
     local out="outputs/E084/${name}"
+    local need
     for attempt in 1 2; do
         [[ -f "${out}/results.json" ]] && break
-        reserve "${NEED}"
-        echo "[$(date -u +%FT%T)] E084 ${name} starts (reserved ${NEED} GB, attempt ${attempt})"
-        GSCLAB_GPU_FRACTION=$(fraction "${NEED}") OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 \
+        need=${NEED}
+        [[ -f "${out}/checkpoint.pt" ]] && need=${NEED_EVAL}
+        reserve "${need}"
+        echo "[$(date -u +%FT%T)] E084 ${name} starts (reserved ${need} GB, attempt ${attempt})"
+        GSCLAB_GPU_FRACTION=$(fraction "${need}") OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 \
             PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True .venv/bin/python -m gsclab.launch --exp E084 \
             --name "${name}" --module gsclab.fcgs_memory_train --config "${CONFIG}" --output "${out}" --no-ledger \
             --tags "fcgs,memory,phase1" -- "$@" < /dev/null
