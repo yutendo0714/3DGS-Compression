@@ -598,6 +598,11 @@
 - 2026-12-16 07:42、λ1e-4のFD・seed 0（[xot0gmxe](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/xot0gmxe)）が05:38:06に終わった（01:41:47〜、3.9時間。100シーンの結果がある）。FM・seed 0が05:40:35に始まった。残りは16本である。
 - 2026-12-16 09:58、λ1e-4のFM・seed 0（[8j025e84](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8j025e84)）が08:33:05に終わった（05:40:35〜、2.9時間。100シーンの結果がある）。FDr・seed 0が08:34:06に始まった。残りは15本である。
 - 2026-12-16 12:05、λ1e-4のFDr・seed 0（[r2sgml88](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/r2sgml88)）が11:27:03に終わった（08:34:06〜、2.9時間。100シーンの結果がある）。FR・seed 0が11:28:50に始まった。残りは14本である。
+- 2026-12-16 23:00、λ1e-4のFR・seed 0（[bbdliv99](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bbdliv99)）が14:47:29に終わった（11:28:50〜、3.3時間。100シーンの結果がある）。続いて、seed 1の3本が終わった（どれも100シーンの結果がある）：
+  - FD・seed 1（[5193m4cx](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5193m4cx)）：14:49:17〜17:08:24、2.3時間。
+  - FM・seed 1（[4bguhf1q](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4bguhf1q)）：17:09:56〜19:34:22、2.4時間。
+  - FDr・seed 1（[uq00zscg](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/uq00zscg)）：19:36:02〜21:58:17、2.4時間。
+  - FR・seed 1が21:59:42に始まった。残りは10本である（これとλ1.6e-3の9本）。
 
 ## 結論
 

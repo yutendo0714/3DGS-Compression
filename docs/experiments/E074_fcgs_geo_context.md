@@ -291,6 +291,12 @@
   - 学んだ辞書（VD）よりは0.122%少ない（シーンごとの平均+0.122 ± 0.015%、20/20）。このλ・seedのdevでは、乱数のまま固定した表が、学んだ表より少し良い。
   - G0に対しては2.938%少ない（シーンごとの平均+2.858 ± 0.082%、20/20）。
   - lane cは、次のjob（λ1e-4・seed 0のVR、5 GB）を08:13:03に始めた。
+- 2026-12-16 23:00、第2段の3本目（λ1e-4・seed 0のVD、lane d）が22:56:28に終わった（[z8wbprxg](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/z8wbprxg)、04:05:03〜、18.9時間。学習66,029秒＝18.3時間。W&Bの記録は揃っている）。判定はheldoutで行うので、ここは記述である。
+  - devの20シーン（全部分）のgeo：53.524ビット/個。学ぶパラメータは1,244,939個。
+  - 同じλのG0・VM・VRは、まだ終わっていない（VRはlane cで学んでいる、G0は下のとおり始まった）。それまでの参考に、E069のFM（λ1e-4・seed 0）のgeo（54.945ビット/個）より2.587%少ない（シーンごとの平均+2.518 ± 0.075%、20/20）。λ4e-4での同じ比べ（VD・seed 0とE069のFM・seed 0）は2.851%（+2.770 ± 0.092%、20/20）だった。
+  - 学習が、λ4e-4のVR（13.6時間）より長くかかった。同じ時間に、ほかのキューのjob（E069のtest、E074のlane c、E077、E084のMの最後の評価）と、手のprobe（E084の記述と部分をまたぐ記憶、E085の試運転）が、GPUを分けていたためである。
+  - lane dは、次のjob（λ1e-4・seed 0のG0、4 GB）を22:58:49に始めた。
+  - lane cのλ1e-4・seed 0のVR（[d2p4dpdh](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/d2p4dpdh)、学習中）は、W&Bのサーバーの500のエラーが続いたあと、W&Bへの送信が止まった（`Fatal error while uploading data`）。記録はローカル（`wandb/run-20261216_081402-d2p4dpdh`）に書き続けているので、runが終わったら`wandb sync`で送る。学習と結果のファイルには影響しない。
 
 ## 結論
 
