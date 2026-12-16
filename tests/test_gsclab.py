@@ -5139,6 +5139,37 @@ def test_dl3dv_gs_heldout_draws_outside_every_used_scene():
     assert ids <= {c[0] for c in candidates} and not ids & used and not ids & test
 
 
+def test_dl3dv_gs_heldout_later_draws_follow_their_notes(tmp_path, monkeypatch):
+    """heldout100b/c/d (E077's, E080's, E084's phase 2): each pool is the training list minus E069's 500 and every earlier
+    set, of the size its note writes (6,239, 6,139, 6,039), sorted; each draw is 100 unique scenes by its seed, disjoint
+    from E069's scenes, the official test list, heldout100 and each other; a set taken from its written file equals its
+    rule; a set is not drawn before the sets it excludes are written (files go to a temporary folder here)."""
+    from gsclab import dl3dv_gs, dl3dv_gs_heldout_more as hm
+
+    used = {r["scene_id"] for r in json.loads(hm.E069_MANIFEST.read_text())["train"]}
+    test = {scene for _, scene in dl3dv_gs.official("test")}
+    seen = {r["scene_id"] for r in hm.picked("heldout100")}
+    for name, (seed, excluded, _, size) in hm.DRAWS.items():
+        candidates = hm.pool(name)
+        assert len(candidates) == size and candidates == sorted(candidates)
+        picked = hm.picked(name)
+        assert picked == hm.draw(candidates, hm.COUNT, seed)
+        ids = {p["scene_id"] for p in picked}
+        assert len(ids) == hm.COUNT and ids <= {c[0] for c in candidates}
+        assert not ids & used and not ids & test and not ids & seen
+        seen |= ids
+    real = hm.path_of
+    monkeypatch.setattr(hm, "path_of", lambda n: real(n) if n == "heldout100" else tmp_path / f"{n}.json")
+    assert not (tmp_path / "heldout100b.json").exists()
+    before = hm.picked("heldout100d")
+    with pytest.raises(SystemExit):
+        hm.write_draw("heldout100d")                       # b and c are not written yet
+    assert hm.write_draw("heldout100b") == 0 and hm.write_draw("heldout100c") == 0
+    assert hm.write_draw("heldout100d") == 0 and hm.write_draw("heldout100d") == 1     # drawn once
+    assert hm.picked("heldout100d") == before
+    assert json.loads((tmp_path / "heldout100d.json").read_text())["pool"] == 6039
+
+
 def test_fcgs_dict_usage_reads_the_block_as_e069_does():
     """The descriptive probe of E069's dictionary blocks: its forward of the block (with no option) gives the block's
     own outputs for each form and stream; with every entry kept it is unchanged; a knocked-out entry gets no weight
