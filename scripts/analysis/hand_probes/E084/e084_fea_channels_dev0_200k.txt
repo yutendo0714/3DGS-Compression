@@ -1,0 +1,13 @@
+f49418591f84 fea rows 120854 channels 256 dtype torch.float32
+group 0: constant channels 63 (even 31, odd 32); constant values [-0.0]
+   nonzero share, even channels: mean 0.0052, odd channels: mean 0.0000
+group 1: constant channels 59 (even 30, odd 29); constant values [-0.0]
+   nonzero share, even channels: mean 0.0165, odd channels: mean 0.0430
+group 2: constant channels 58 (even 30, odd 28); constant values [-0.0]
+   nonzero share, even channels: mean 0.0412, odd channels: mean 0.0245
+group 3: constant channels 60 (even 31, odd 29); constant values [0.0]
+   nonzero share, even channels: mean 0.0041, odd channels: mean 0.0366
+first 16 channels: nonzero [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+first 16 channels: range [(-0.0, -0.0), (0.0, 0.0), (-0.0, -0.0), (0.0, 0.0), (0.0, 0.0), (-0.0, -0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (-0.0, -0.0), (0.0, 0.0), (-0.0, -0.0), (0.0, 0.0), (-0.0, -0.0)]
+live channels [20, 69, 85, 108, 125, 126, 132, 137, 145, 156, 167, 173, 213, 219, 237, 252] pairs (2i, 2i+1) both live []
+peak GiB 0.65

@@ -1,0 +1,11 @@
+[2026-12-17T11:05:44] E086 trial (by hand) starts
+[capped] peak GPU memory: 2.76 GiB allocated, 3.38 GiB reserved
+[2026-12-17T11:12:28] decode check exit 0
+[fcgs_posterior] f49418591f84 saving vs FM (%): {'fea': {'ideal': 5.971, 'm': 5.971}, 'feq': {'ideal': 4.723, 'm': 2.835}, 'geo': {'ideal': 4.055, 'm': 3.307}}
+[capped] peak GPU memory: 1.73 GiB allocated, 1.98 GiB reserved
+[2026-12-17T11:30:37] evaluation exit 0
+trial f49418591f84 fea: P 25365396 M 25365396 FM 26976274 coded P 28012728 M 28012728
+trial f49418591f84 feq: P 66614441 M 67934297 FM 69916288 coded P 66907936 M 68226848
+trial f49418591f84 geo: P 105972122 M 106798920 FM 110451215 coded P 106319664 M 107059376
+trial: largest relative difference of M and FM from E084's evaluation 0.0
+[2026-12-17T11:30:37] E086 trial passed (the small decode check exact; M and FM equal E084's evaluation)
