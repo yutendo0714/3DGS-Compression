@@ -261,3 +261,6 @@ e044
 # e077b's 4 GB trial did not start when the E084 hand probe ended (05:27), and its 8 GB decode checks would have
 # waited about a week while holding back every queue behind it. e077b now asks 3.5 GB for the trial and 7.5 GB for
 # the decode checks (E077's note, 05:30); 4 GB per evaluation as before. The order does not change.
+# 2026-12-17 06:11: e077b's evaluations ask 3.5 GB (were 4; E077's note): after e069t's last run the 7.5 GB
+# left (beyond e074c's and e074d's claims) then holds e077b's evaluation and E085's 4 GB training together; with 4 GB,
+# e077b alone would hold it for 3-4 days while E085 (the memory line) waited. The order does not change.

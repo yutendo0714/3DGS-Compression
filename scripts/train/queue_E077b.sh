@@ -9,7 +9,7 @@
 #      (FCGS's coder writes about 8 % more than the ideal for fea: E069's test runs; 0.2-0.3 % for feq and geo);
 #   3. the decode checks (mode=decode_check, 7.5 GB): FMpT, FDpT, FDrpT at lambda 4e-4, seed 0, on the first part
 #      of the first 3 dev scenes with fitted tokens; the queue stops if any is not exact;
-#   4. the 24 evaluations (4 GB, one at a time), lambda 4e-4, 1e-4, 16e-4, seeds 0 and 1: FM (gsclab.fcgs_train_heldout,
+#   4. the 24 evaluations (3.5 GB, one at a time), lambda 4e-4, 1e-4, 16e-4, seeds 0 and 1: FM (gsclab.fcgs_train_heldout,
 #      E069's network as it is), FMpT, FDpT, FDrpT (gsclab.fcgs_token_train mode=evaluate), every part of heldout100b,
 #      ideal and coded bits, in outputs/E077/phase2/lmb<l>/<arm>_seed<s>;
 #   5. the note's block (gsclab.analysis.fcgs_token).
@@ -22,6 +22,11 @@
 # wait about a week (E074's and E084's queues run that long) while holding back every queue behind e077b. E069's
 # decode check peaked at 5.26 GiB on a 901,351-Gaussian part and passed 5.5 GB only below 1M Gaussians; 7.5 GiB
 # leaves 1.7 GiB above the linear 5.84 GiB for 1M. A check that runs out stops the queue (it is not judged).
+# 2026-12-17 06:11 (before any evaluation ran): the evaluations ask 3.5 GB (were 4). The trial peaked at 2.90 (FM) and 2.91 GiB
+# (FMpT) allocated on heldout100b's first scene (four 1M-Gaussian parts, coded), E069's test runs at 2.96 GiB; with
+# 4 GB, the 7.5 GB left after E069's test runs would hold e077b's evaluations and nothing else for 3-4 days (E085's
+# 4 GB training behind it); with 3.5 GB both run. An evaluation that runs out is tried once more, then skipped (and
+# rerun later at 4 GB).
 #   scripts/train/tmux_run.sh e077b scripts/train/queue_E077b.sh
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -34,7 +39,7 @@ E069=${ROOT}/outputs/E069
 OUT=outputs/E077/phase2
 DRAW=configs/fcgs/heldout100b.json
 STAGING=/datasets/_dl3dv_gs_staging_heldout100b
-NEED=4
+NEED=3.5
 NEED_TRIAL=3.5
 NEED_CHECK=7.5
 CARD_GB=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits -i 0 | awk '{print $1 / 1024}')
