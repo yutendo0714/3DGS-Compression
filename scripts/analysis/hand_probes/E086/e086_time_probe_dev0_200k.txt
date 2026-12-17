@@ -1,0 +1,4 @@
+M only, ideal: 223.5 s; peak 1.4 GiB
+P, ideal: 192.4 s; peak 1.4 GiB
+M only, coded: 240.2 s; peak 1.4 GiB
+P, coded: 232.8 s; peak 1.4 GiB

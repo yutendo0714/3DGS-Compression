@@ -606,6 +606,10 @@
 - 2026-12-17 02:50、λ1e-4のFR・seed 1（[8jhnc7ks](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8jhnc7ks)）が01:18:46に終わった（21:59:42〜、3.3時間。100シーンの結果がある）。これでλ1e-4の9本がそろった。
   - λ1.6e-3の最初の1本（F0）が02:45:53に始まった。01:18に空いた4 GBは、E084の手のprobe（写し元の事後、3.5 GB。手のprobeはgpuroomの順番で最初に来る）が01:19:37に取ったため、F0は約1.5時間待った。02:45にE074のlane cとE077が終わって、空きができた。
   - 残りは9本（λ1.6e-3のF0と、FD・FM・FDr・FRのseed 0・1）である。
+- 2026-12-17 12:02、λ1.6e-3の2本が終わった（どちらも100シーンの結果がある）：
+  - F0（[bkp86a7z](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bkp86a7z)）：02:45:53〜07:42:40、4.9時間。
+  - FD・seed 0（[xokj6285](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/xokj6285)）：07:46:06〜11:27:21、3.7時間。
+  - FM・seed 0が11:30:38に始まった。残りは7本（FM・FDr・FRのseed 0と、FD・FM・FDr・FRのseed 1）で、1本4〜5時間なら、そろうのは12-18の昼から夜。
 
 ## 結論
 
