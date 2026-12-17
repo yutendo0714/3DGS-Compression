@@ -33,13 +33,13 @@ and coded) and FM's on the same rows: the paired reference.
         --output <dir> --no-ledger -- mode=evaluate checkpoint=<E084 run>/checkpoint.pt seed=0 scene_set=dev
 """
 import json
-import math
 import os
 import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 import torch
 
 from . import fcgs_bridge as fb
@@ -207,7 +207,7 @@ def piece_tops(head, ys: list, feats: dict, groups) -> dict:
 # ---------------------------------------------------------------- the coder
 
 def code_file(x: torch.Tensor, q: torch.Tensor, lists: tuple, name: str) -> int:
-    """Bits FCGS's arithmetic coder writes for one call (its file `name`)."""
+    """Bits FCGS's arithmetic coder writes for one call of E084's mixture (its own file, FCGS's format)."""
     from model.encodings_cuda import encoder_gaussian_mixed_chunk
 
     means, scales, probs = lists
@@ -224,11 +224,84 @@ def decode_file(q: torch.Tensor, lists: tuple, name: str) -> torch.Tensor:
                                         chunk_size=CODER_CHUNK).view(q.shape).to(q.dtype)
 
 
+def _lower(lists: tuple, q: torch.Tensor, lo: torch.Tensor, hi: torch.Tensor) -> torch.Tensor:
+    """FCGS's table of the mixture's CDF over the bins lo .. hi (encodings_cuda.encoder_gaussian_mixed's)."""
+    import arithmetic
+
+    total = None
+    for m, s, w in zip(*lists):
+        part = arithmetic.calculate_cdf(m, s, q, lo, hi) * w.unsqueeze(-1)
+        total = part if total is None else total + part
+    return torch.clamp(total, min=0.0, max=1.0)
+
+
+class GroupWriter:
+    """One channel group of a piece coded block by block in one file: the group's symbol range once (FCGS's
+    header: min and max as float32, and a 32-bit word, counted as FCGS counts its own), then each block's chunk
+    lengths (int32) and bytes, FCGS's arithmetic coder (chunks of encodings_cuda.chunk_size_cuda symbols) with the
+    block's mixture. The decoder knows each block's symbol count, so its chunk count and byte length follow."""
+
+    def __init__(self, x: torch.Tensor, q: torch.Tensor):
+        ints = torch.round(x / q)
+        self.lo = ints.min().float().reshape(1)
+        self.hi = ints.max().float().reshape(1)
+        self.parts = []
+        self.bits = 32 * 3
+
+    def block(self, cols, xb: torch.Tensor, qb: torch.Tensor, lists: tuple):
+        import arithmetic
+        from model.encodings_cuda import chunk_size_cuda
+
+        q = qb.contiguous().view(-1)
+        lower = _lower(lists, q, self.lo, self.hi)
+        idx = (torch.round(xb.contiguous().view(-1) / q) - self.lo).to(torch.int16)
+        stream, cnt = arithmetic.arithmetic_encode(idx, lower, chunk_size_cuda, int(lower.shape[0]), int(lower.shape[1]))
+        part = cnt.cpu().numpy().tobytes() + stream.cpu().numpy().tobytes()
+        self.parts.append(part)
+        self.bits += 8 * len(part)
+        return None
+
+    def write(self, name: str) -> None:
+        with open(name, "wb") as f:
+            f.write(self.lo.cpu().numpy().tobytes() + self.hi.cpu().numpy().tobytes() + np.int32(0).tobytes())
+            for part in self.parts:
+                f.write(part)
+
+
+class GroupReader:
+    """The decoder's side of GroupWriter: the range first, then each block in turn."""
+
+    def __init__(self, name: str, device="cuda"):
+        with open(name, "rb") as f:
+            data = f.read()
+        self.lo = torch.tensor(np.frombuffer(data[0:4], dtype=np.float32).copy(), device=device)
+        self.hi = torch.tensor(np.frombuffer(data[4:8], dtype=np.float32).copy(), device=device)
+        self.data, self.pos = data, 12
+
+    def block(self, cols, xb: torch.Tensor, qb: torch.Tensor, lists: tuple) -> torch.Tensor:
+        import arithmetic
+        from model.encodings_cuda import chunk_size_cuda
+
+        q = qb.contiguous().view(-1)
+        n = q.shape[0]
+        chunks = (n + chunk_size_cuda - 1) // chunk_size_cuda
+        cnt = np.frombuffer(self.data[self.pos: self.pos + 4 * chunks], dtype=np.int32).copy()
+        self.pos += 4 * chunks
+        length = int(cnt.sum())
+        stream = np.frombuffer(self.data[self.pos: self.pos + length], dtype=np.uint8).copy()
+        self.pos += length
+        lower = _lower(lists, q, self.lo, self.hi)
+        sym = arithmetic.arithmetic_decode(lower, torch.tensor(stream, device=q.device),
+                                           torch.tensor(cnt, device=q.device), chunk_size_cuda, n,
+                                           int(lower.shape[1])).to(q.device).to(torch.float32)
+        return ((sym + self.lo) * q).view(qb.shape).to(qb.dtype)
+
+
 # ---------------------------------------------------------------- evaluation of whole parts
 
 @torch.no_grad()
 def stream_bits(T, model, extra, head, p: dict, s: str, cfg: dict, part_key: str, post: Posterior,
-                code: torch.Tensor | None, coded: bool, folder: str) -> dict:
+                code: torch.Tensor | None, coded: bool) -> dict:
     """One stream of a part (its stream_view): ideal bits under the posterior ("ideal"), under E084's mixture ("m")
     and FM's own ("fm"); with `coded`, the bits FCGS's coder writes for the posterior's mixture ("coded") and for
     E084's ("coded_m"). T is gsclab.fcgs_memory_train (its pieces, candidates and components)."""
@@ -278,15 +351,12 @@ def stream_bits(T, model, extra, head, p: dict, s: str, cfg: dict, part_key: str
                         written["coded"] += cm
                     continue
                 match = torch.gather(match_all, 1, tops[j]).double() if match_all is not None else None
-                coder = None
-                if coded:
-                    def coder(cols, xb, qb, lists, _j=j):
-                        written["coded"] += code_file(xb, qb, lists,
-                                                      str(Path(folder) / f"{s}_{g}_{i}_{_j}_{cols.start}.b"))
-                        return None
+                writer = GroupWriter(x, q) if coded else None
                 bits, state, _ = group_posterior(post, x, q, sub, mem[j], feats["values"][:, :, sl], tops[j], state,
-                                                 match, coder)
+                                                 match, writer.block if coded else None)
                 acc["ideal"] += bits.sum()
+                if coded:
+                    written["coded"] += writer.bits
             del ctx, r, feats, comps, ys, mem
         del built
     out = {k: v.item() for k, v in acc.items()}
@@ -306,11 +376,10 @@ def part_bits(T, model, extras: dict, heads: dict, xyz, fea, part: int, cfg: dic
     code = colour_ids(whole["lat_q"], whole["fe_q"], whole["mask_fea"], whole["mask_feq"], "cuda") \
         if post.beta else None
     out = {"gaussians": whole["n"]}
-    with tempfile.TemporaryDirectory() as folder:
-        for s in STREAMS:
-            out[s] = stream_bits(T, model, extras[s], heads[s], T.stream_view(whole, s), s, cfg, part_key, post,
-                                 code if s == "geo" else None, coded, folder)
-            torch.cuda.empty_cache()
+    for s in STREAMS:
+        out[s] = stream_bits(T, model, extras[s], heads[s], T.stream_view(whole, s), s, cfg, part_key, post,
+                             code if s == "geo" else None, coded)
+        torch.cuda.empty_cache()
     out["peak_gib"] = round(torch.cuda.max_memory_allocated() / 2 ** 30, 3)
     return out
 
@@ -413,22 +482,21 @@ def decode_check(T, model, extras: dict, heads: dict, p: dict, cfg: dict, part_k
                             xdec[rows, sl] = decode_file(q[rows][:, sl], lists[1], name + ".b")
                             n_files += 1
                             continue
-
-                        def enc(cols, xb, qb, lists, _name=name):
-                            nonlocal written, n_files
-                            written += code_file(xb, qb, lists, f"{_name}_{cols.start}.b")
-                            n_files += 1
-                            return None
-
-                        def dec_block(cols, xb, qb, lists, _name=name):
-                            return decode_file(qb, lists, f"{_name}_{cols.start}.b")
-
-                        for v, ((sub, mem_j, top), f, coder) in enumerate(zip(made, feats, (enc, dec_block))):
+                        for v, ((sub, mem_j, top), f) in enumerate(zip(made, feats)):
                             match = torch.gather(matches[v], 1, top).double() if matches[v] is not None else None
-                            xin = x[rows][:, sl] if v == 0 else torch.zeros_like(x[rows][:, sl])
-                            _, states[v], xo = group_posterior(post, xin, q[rows][:, sl], sub, mem_j,
-                                                               f["values"][:, :, sl], top, states[v], match, coder)
-                            if v == 1:
+                            if v == 0:                    # the encoder: the whole group in one file
+                                writer = GroupWriter(x[rows][:, sl], q[rows][:, sl])
+                                _, states[0], _ = group_posterior(post, x[rows][:, sl], q[rows][:, sl], sub, mem_j,
+                                                                  f["values"][:, :, sl], top, states[0], match,
+                                                                  writer.block)
+                                writer.write(name + ".b")
+                                written += writer.bits
+                                n_files += 1
+                            else:                         # the decoder: block by block from the file
+                                reader = GroupReader(name + ".b", device=x.device)
+                                _, states[1], xo = group_posterior(post, torch.zeros_like(x[rows][:, sl]),
+                                                                   q[rows][:, sl], sub, mem_j, f["values"][:, :, sl],
+                                                                   top, states[1], match, reader.block)
                                 xdec[rows, sl] = xo
                     if s == "feq":
                         dec["fe_final"][feq_rows[rows]] = xdec[rows]
