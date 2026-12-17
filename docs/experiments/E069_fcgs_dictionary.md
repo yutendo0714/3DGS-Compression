@@ -610,6 +610,7 @@
   - F0（[bkp86a7z](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bkp86a7z)）：02:45:53〜07:42:40、4.9時間。
   - FD・seed 0（[xokj6285](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/xokj6285)）：07:46:06〜11:27:21、3.7時間。
   - FM・seed 0が11:30:38に始まった。残りは7本（FM・FDr・FRのseed 0と、FD・FM・FDr・FRのseed 1）で、1本4〜5時間なら、そろうのは12-18の昼から夜。
+- 2026-12-17 15:40、λ1.6e-3のFM・seed 0（[oij91wpo](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/oij91wpo)）が15:33に終わった（11:30:38〜、4.0時間。100シーンの結果がある。W&Bでも`finished`）。FDr・seed 0が15:35:39に始まった。残りは6本（FDr・FRのseed 0と、FD・FM・FDr・FRのseed 1）である。
 
 ## 結論
 
