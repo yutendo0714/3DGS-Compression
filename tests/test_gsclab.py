@@ -7143,3 +7143,116 @@ def test_fcgs_scene_memory_analysis_reads_the_note_s_rules(tmp_path):
         (ph1 / f"M_seed{seed}_dev" / "results.json").write_text(json.dumps({"fcgs": {"scenes": scenes(5, 2.0, 0.3, seed)}}))
     block = "\n".join(sm.phase1_lines(ph1))
     assert "| S vs M |" in block and "| MS vs M |" in block and "S・seed 1" in block
+
+
+def _posterior_data(seed=0, n=5, c=6, k=7, m=3, nb=2, copy_row=True):
+    """Random tensors shaped as one channel group of a piece: symbols, steps, FM's components, the head's outputs."""
+    import torch
+
+    g = torch.Generator().manual_seed(seed)
+    q = torch.ones(n, c)
+    values = torch.randint(-3, 4, (n, k, c), generator=g).float()
+    top = torch.stack([torch.randperm(k, generator=g)[:m] for _ in range(n)])
+    x = torch.randint(-3, 4, (n, c), generator=g).float()
+    if copy_row:
+        x[0] = values[0, top[0, 1]]                                   # row 0 copies its component 1 exactly
+    sub = [(torch.randn(n, c, generator=g), torch.rand(n, c, generator=g) + 0.5, torch.randn(n, c, generator=g))
+           for _ in range(nb)]
+    means = torch.gather(values, 1, top[..., None].expand(-1, -1, c))
+    mem = (means, torch.full((n, c), 0.3), torch.randn(n, c, generator=g),
+           torch.log_softmax(torch.randn(n, m, generator=g), -1))
+    return x, q, sub, mem, values, top
+
+
+def test_fcgs_posterior_weights_start_as_e084_s_mixture_and_follow_bayes_rule_channel_by_channel():
+    """The posterior form: with tau = beta = 0 (or before any symbol of the row) its weights are E084's mixture
+    (group_bits); with blocks of one channel its bits equal a plain loop over the channels of Bayes' rule (C: over the
+    components with the candidates' mixtures; F: over FM and the components with their own likelihoods); a block's
+    weights do not read the block's symbols nor later ones (a decoder that fills them in block by block gets the same
+    bits and state); a colour match lifts its component."""
+    import torch
+
+    from gsclab import fcgs_posterior as fp
+    from gsclab.fcgs_memory import _normal_mass, group_bits
+
+    x, q, sub, mem, values, top = _posterior_data()
+    n, c = x.shape
+    k = values.shape[1]
+    want = group_bits(x, q, sub, mem).double()
+    for form in ("C", "F"):
+        post = fp.Posterior(form=form, tau=0.0, block=2)
+        bits, _, _ = fp.group_posterior(post, x, q, sub, mem, values, top, fp.zero_state(n, k, "cpu"), None)
+        assert torch.allclose(bits, want, atol=1e-5), form
+    # blocks of one channel against a plain loop (float64), tau 0.7
+    tau = 0.7
+    L = torch.stack([s[2] for s in sub], -1).double()
+    share = torch.softmax(torch.cat([L, mem[2][..., None].double()], -1), -1)[..., -1]
+    p_fm = (torch.softmax(L, -1) * torch.stack([_normal_mass(x, mu, sc, q) for mu, sc, _ in sub], -1).double()).sum(-1)
+    kern = _normal_mass(x[..., None], values.transpose(1, 2), mem[1][..., None], q[..., None]).double()   # [n, c, k]
+    lik = (1 - share)[..., None] * p_fm[..., None] + share[..., None] * kern
+    for form in ("C", "F"):
+        ref = torch.zeros(n, c, dtype=torch.float64)
+        for r in range(n):
+            for ch in range(c):
+                kk = top[r]
+                prior = mem[3][r].double()
+                if form == "C":
+                    ev = torch.log(lik[r, :ch][:, kk]).sum(0)
+                    pi = torch.softmax(prior + tau * ev, -1)
+                    p = (1 - share[r, ch]) * p_fm[r, ch] + share[r, ch] * (pi * kern[r, ch, kk]).sum()
+                else:
+                    a = torch.log(1 - share[r, ch]) + tau * torch.log(p_fm[r, :ch]).sum()
+                    b = torch.log(share[r, ch]) + prior + tau * torch.log(kern[r, :ch][:, kk]).sum(0)
+                    z = torch.softmax(torch.cat([a[None], b]), -1)
+                    p = z[0] * p_fm[r, ch] + (z[1:] * kern[r, ch, kk]).sum()
+                ref[r, ch] = -torch.log2(p.clamp_min(1e-9))
+        post = fp.Posterior(form=form, tau=tau, block=1)
+        bits, state, _ = fp.group_posterior(post, x, q, sub, mem, values, top, fp.zero_state(n, k, "cpu"), None)
+        assert torch.allclose(bits, ref, atol=1e-6), (form, (bits - ref).abs().max())
+        assert bits[0].sum() < want[0].sum()                    # the copying row costs less than under E084's mixture
+        assert torch.allclose(state["mix"], torch.log(lik).sum(1)) and torch.allclose(state["fm"], torch.log(p_fm).sum(1))
+        # a decoder: zeros in, each block's symbols handed back by the coder
+        dec = lambda cols, xb, qb, lists: x[:, cols]                     # noqa: E731
+        b2, s2, x2 = fp.group_posterior(post, torch.zeros_like(x), q, sub, mem, values, top,
+                                        fp.zero_state(n, k, "cpu"), None, dec)
+        assert torch.equal(x2, x) and torch.allclose(b2, bits) and all(torch.allclose(s2[t], state[t]) for t in state)
+    # blocks of two channels: the second channel of a block reads only the blocks before
+    post = fp.Posterior(form="C", tau=tau, block=2)
+    b_blk, _, _ = fp.group_posterior(post, x, q, sub, mem, values, top, fp.zero_state(n, k, "cpu"), None)
+    assert torch.allclose(b_blk[:, :2], want[:, :2], atol=1e-5)          # the first block: nothing decoded before
+    # the colour match lifts the matched component (row 0's copy)
+    match = torch.zeros(n, mem[3].shape[1], dtype=torch.float64)
+    match[0, 1] = 1.0
+    for form in ("C", "F"):
+        lifted = fp.Posterior(form=form, tau=tau, block=1, beta=6.0)
+        plain = fp.Posterior(form=form, tau=tau, block=1)
+        b1, _, _ = fp.group_posterior(lifted, x, q, sub, mem, values, top, fp.zero_state(n, k, "cpu"), match)
+        b0, _, _ = fp.group_posterior(plain, x, q, sub, mem, values, top, fp.zero_state(n, k, "cpu"), match)
+        assert b1[0].sum() < b0[0].sum() and torch.allclose(b1[1:], b0[1:])
+
+
+def test_fcgs_posterior_colour_ids_and_lists():
+    """Colour ids: equal colour symbols of the same kind share an id, other rows (and the other kind) do not; the
+    coder's lists carry FM's components then the memory's, with the block's weights."""
+    import torch
+
+    from gsclab import fcgs_posterior as fp
+
+    lat = torch.tensor([[1.0, 2.0], [1.0, 2.0], [0.0, 2.0]])
+    feq = torch.tensor([[1.0, 2.0, 3.0], [1.0, 2.0, 3.0]])
+    mask_fea = torch.tensor([True, False, True, True, False])
+    mask_feq = ~mask_fea
+    ids = fp.colour_ids(lat, feq, mask_fea, mask_feq, "cpu")
+    assert ids[0] == ids[2] and ids[0] != ids[3] and ids[1] == ids[4] and ids[1] != ids[0]
+    cand = torch.tensor([[2, 3, -1], [4, 0, 3]])
+    assert fp.colour_match(ids, torch.tensor([0, 1]), cand).tolist() == [[True, False, False], [True, False, False]]
+    x, q, sub, mem, values, top = _posterior_data()
+    post = fp.Posterior(form="F", tau=0.5, block=4)
+    log_w = fp.block_log_weights(post, torch.stack([s[2] for s in sub], -1)[:, 0:4], mem[2][:, 0:4], mem[3],
+                                 fp.zero_state(5, 7, "cpu"), top, None)
+    means, scales, probs = fp.block_lists(sub, mem, slice(0, 4), log_w)
+    assert len(means) == len(scales) == len(probs) == len(sub) + mem[0].shape[1]
+    assert torch.allclose(torch.stack(probs).sum(0), torch.ones(20), atol=1e-6)
+    assert torch.equal(means[len(sub) + 1], mem[0][:, 1, 0:4].reshape(-1))
+    assert fp.Posterior.of({"post_form": "F", "post_tau": 0.25, "post_block": 2, "post_beta": 6,
+                            "post_streams": "geo"}) == fp.Posterior("F", 0.25, 2, 6.0, ("geo",))
