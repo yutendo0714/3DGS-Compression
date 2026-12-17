@@ -7543,6 +7543,7 @@ def test_fcgs_window_memory_analysis_reads_the_note_s_rules(tmp_path):
     assert "| H87-W | W vs S |" in lines and "| H87-P | WP vs W |" in lines
     assert lines.count("**成り立つ**") == 1 and "**小さな効き目**" in lines
     assert "W vs M（実バイト）" in lines and "WP vs FM（理想のビット）" in lines
+    assert "40組のシーンとseedの最大の相対差 0.0e+00" in lines
     ph1, ph1_85 = e087 / "phase1" / "lmb0.0004", e085 / "phase1" / "lmb0.0004"
     assert "揃ってから" in "\n".join(wm.phase1_lines(ph1, ph1_85))
     for seed in (0, 1):
@@ -7560,3 +7561,58 @@ def test_fcgs_window_memory_analysis_reads_the_note_s_rules(tmp_path):
         (ph1_85 / f"M_seed{seed}_dev" / "results.json").write_text(json.dumps({"fcgs": {"scenes": scenes(5, 1.5, 0.3, seed)}}))
     block = "\n".join(wm.phase1_lines(ph1, ph1_85))
     assert "| W vs S | +1.5" in block and "| W vs M |" in block
+    assert "10組のシーンとseedの最大の相対差 0.0e+00" in block
+
+
+def test_fcgs_window_memory_plan_records_the_posterior_in_every_stream(tmp_path):
+    """gsclab.fcgs_window_memory.mixture_as_posterior: under E086's plan (fea keeps the mixture), fea's stages hold
+    <v>P = <v> (and <v>P_coded = <v>_coded), so that the analysis sums WP over the three streams; without it fea has
+    no WP key and the analysis could not read a real evaluation."""
+    import json
+
+    import pytest
+
+    from gsclab import fcgs_window_memory as WM
+    from gsclab.analysis import fcgs_window_memory as wm
+    from gsclab.analysis.fcgs_scene_memory import bits
+
+    def stream(post, coded=True):
+        st = {"rows": 10, "fm": 100.0, "W": 90.0, "S": 95.0}
+        if coded:
+            st.update(W_coded=91, S_coded=96)
+        if post:
+            st.update(WP=85.0, SP=93.0)
+            if coded:
+                st.update(WP_coded=86, SP_coded=94)
+        return {"stages": [dict(st) for _ in range(4)]}
+
+    rec = {"fea": stream(False), "feq": stream(True), "geo": stream(True)}
+    with pytest.raises(KeyError):
+        bits({"0": rec}, "WP")
+    WM.mixture_as_posterior(rec["fea"]["stages"], ["W", "S"], coded=True)
+    for st in rec["fea"]["stages"]:
+        assert st["WP"] == st["W"] and st["WP_coded"] == st["W_coded"] and st["SP"] == st["S"]
+    assert bits({"0": rec}, "WP") == 4 * (90.0 + 85.0 + 85.0)
+    assert bits({"0": rec}, "WP_coded") == 4 * (91 + 86 + 86)
+    ideal = stream(False, coded=False)
+    WM.mixture_as_posterior(ideal["stages"], ["W"], coded=False)
+    assert ideal["stages"][0]["WP"] == 90.0 and "WP_coded" not in ideal["stages"][0]
+    e087, e085 = tmp_path / "E087" / "phase2" / "lmb0.0004", tmp_path / "E085" / "phase2" / "lmb0.0004"
+    for seed in (0, 1):
+        scenes = {}
+        for i in range(4):
+            r = json.loads(json.dumps(rec))
+            for s in r.values():
+                for st in s["stages"]:
+                    st["W_coded"] -= 0.2 * i + seed
+            scenes[f"sc{i}"] = {"0": r}
+        for root, arm in ((e087, "W"), (e085, "S")):
+            (root / f"{arm}_seed{seed}").mkdir(parents=True)
+            (root / f"{arm}_seed{seed}" / "results.json").write_text(json.dumps({"fcgs": {"scenes": scenes}}))
+    lines = "\n".join(wm.phase2_lines(e087, e085))
+    assert "| H87-W | W vs S |" in lines and "| H87-P | WP vs W |" in lines
+    assert "8組のシーンとseedの最大の相対差 0.0e+00" in lines
+    worse = json.loads((e087 / "W_seed1" / "results.json").read_text())
+    worse["fcgs"]["scenes"]["sc0"]["0"]["geo"]["stages"][0]["fm"] += 3.0
+    (e087 / "W_seed1" / "results.json").write_text(json.dumps(worse))
+    assert "最大の相対差 2.5e-03" in "\n".join(wm.phase2_lines(e087, e085))  # 3 of 1,200 FM bits

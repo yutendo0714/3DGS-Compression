@@ -18,7 +18,7 @@ from pathlib import Path
 
 from ..paths import OUTPUTS
 from .baselines import NOTES, replace_block
-from .fcgs_scene_memory import SEEDS, cell, criteria, load, savings, scene_parts, stats
+from .fcgs_scene_memory import SEEDS, bits, cell, criteria, load, savings, scene_parts, stats
 
 NOTE = NOTES / "E087_fcgs_window_memory.md"
 ROOT = OUTPUTS / "E087"
@@ -30,6 +30,18 @@ def suffix_of(phase1: Path) -> str | None:
         if (phase1 / f"W_seed0{suffix}").exists():
             return suffix
     return None
+
+
+def fm_agreement(a: dict, b: dict) -> tuple[float, int]:
+    """(largest relative difference, scenes compared) of FM's bits per scene and seed between two experiments' runs
+    {seed: info}: the same scenes, parts and symbols give the same FM bits."""
+    worst, n = 0.0, 0
+    for seed in SEEDS:
+        pa, pb = scene_parts(a[seed]), scene_parts(b[seed])
+        for sid in set(pa) & set(pb):
+            x, y = bits(pa[sid], "fm"), bits(pb[sid], "fm")
+            worst, n = max(worst, abs(x - y) / y), n + 1
+    return worst, n
 
 
 def averaged(per_seed: dict) -> list[float]:
@@ -69,6 +81,10 @@ def phase1_lines(phase1: Path = ROOT / "phase1" / "lmb0.0004",
         lines.append("")
         lines.append("- E085のSとMのdevの結果が揃うと、W vs SとW vs Mも出る。")
     lines.append("")
+    if all(s.values()):
+        worst, n = fm_agreement(w, s)
+        lines.append(f"- FMのビットの一致（同じシーン・部分・記号の確かめ）：WとE085のSの学びの最後の評価で、{n}組の"
+                     f"シーンとseedの最大の相対差 {worst:.1e}。")
     for seed in SEEDS:
         info = w[seed]
         lines.append(f"- W・seed {seed}：学びの時間 {info.get('train_seconds', 0):,}秒、頭のパラメータ "
@@ -94,6 +110,9 @@ def phase2_lines(phase2: Path = ROOT / "phase2" / "lmb0.0004",
         means = " / ".join(f"{v:+.3f}" for v in r["seed_means"].values())
         lines.append(f"| {name} | {label} | {cell(r['stats'])} | {means} | " + " | ".join(marks)
                      + f" | **{r['verdict']}** |")
+    worst, n = fm_agreement(w, s)
+    lines += ["", f"- FMのビットの一致（同じシーン・部分・記号の確かめ）：WとE085のSの評価で、{n}組のシーンとseedの"
+              f"最大の相対差 {worst:.1e}。"]
     lines += ["", "記述（読み方には使わない）：", ""]
     desc = [("W vs S（実バイト、部分1以降）", s, "S_coded", w, "W_coded", lambda k: k >= 1),
             ("W vs S（実バイト、部分0）", s, "S_coded", w, "W_coded", lambda k: k == 0),

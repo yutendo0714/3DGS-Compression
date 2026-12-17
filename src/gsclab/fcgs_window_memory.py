@@ -326,13 +326,23 @@ def stream_bits_window(model, extra, variants: dict, p: dict, s: str, cfg: dict,
     return {"stages": stages, "rows": grids.n, "bank_rows": 0 if view is None else len(view)}
 
 
+def mixture_as_posterior(stages: list[dict], variants: list[str], coded: bool) -> None:
+    """A stream the plan keeps as the mixture (E086's fea) while another stream has a posterior: each stage's
+    <v>P (and <v>P_coded) set to <v>'s, the bits that stream's coder writes under the plan."""
+    for st in stages:
+        st.update({f"{v}P": st[v] for v in variants})
+        if coded:
+            st.update({f"{v}P_coded": st[f"{v}_coded"] for v in variants})
+
+
 @torch.no_grad()
 def scene_bits_window(model, extras: dict, variants: dict, ply: Path, cfg: dict, parts: list[int] | None = None,
                       coded: bool = False, peaks: bool = False, plan: dict | None = None) -> dict:
     """{part index: per stream stream_bits_window, "gaussians" (and "peak_gib", "seconds")} for a scene's parts (all,
     or the indices `parts`; every earlier part is prepared for the banks when a variant reads them). variants =
-    {name: ({stream: head}, kind)}; plan = {stream: Posterior or None}. The banks hold the coded symbols: the
-    decoder's equal them (decode_check)."""
+    {name: ({stream: head}, kind)}; plan = {stream: Posterior or None}: when the plan gives any stream a posterior,
+    a stream it keeps as the mixture records <name>P (and <name>P_coded) equal to <name>, so that a variant's
+    <name>P sums over all streams. The banks hold the coded symbols: the decoder's equal them (decode_check)."""
     xyz, fea, count = parts_of(ply, device="cpu")
     want = list(range(count)) if parts is None else [k for k in parts if k < count]
     bank_needed = any(uses_bank(kind) for _, kind in variants.values())
@@ -359,6 +369,8 @@ def scene_bits_window(model, extras: dict, variants: dict, ply: Path, cfg: dict,
                 rec[s] = stream_bits_window(model, extras[s], {v: (heads[s], kind) for v, (heads, kind)
                                                                in variants.items()},
                                             T.stream_view(whole, s), s, cfg, view, coded, plan.get(s))
+                if plan.get(s) is None and any(plan.get(t) is not None for t in STREAMS):
+                    mixture_as_posterior(rec[s]["stages"], list(variants), coded)
                 del view
                 torch.cuda.empty_cache()
             if peaks:
