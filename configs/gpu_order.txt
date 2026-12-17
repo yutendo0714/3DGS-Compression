@@ -102,6 +102,7 @@ e070
 e077
 e077b
 e085
+e086
 e078
 e080
 e071
@@ -264,3 +265,11 @@ e044
 # 2026-12-17 06:11: e077b's evaluations ask 3.5 GB (were 4; E077's note): after e069t's last run the 7.5 GB
 # left (beyond e074c's and e074d's claims) then holds e077b's evaluation and E085's 4 GB training together; with 4 GB,
 # e077b alone would hold it for 3-4 days while E085 (the memory line) waited. The order does not change.
+# 2026-12-17 11:04: e086 (E086: the posterior over the copy source on E084's M, scripts/train/queue_E086.sh; no training:
+# 3.5 GB evaluations on dev and heldout100f, one 7.5 GB decode check) right after e085 and before e078. Started
+# experiments first: E077's phase 2 (e077b) and E085 (its trial ran 12-16) come before it; E078 and E080 have no run.
+# Its claims: none until E084's budget check (about 12-17 18:00; its queue waits on files); then 3.5 GB, which waits
+# behind e077b's 7.5 GB decode checks (after e069t's last run: E069's lambda 1.6e-3 test runs take about 5 hours, so
+# about 12-18 evening) and E085's 4 GB training. It holds back only e078 and e080, already behind e077b and e085.
+# E086's trial (unlogged, used for nothing) runs by hand now in the 3.5 GB no queue can use (e077b waits for 7.5 GB),
+# finished long before e069t's last run; its queue starts after the trial passes and then skips it.

@@ -1,0 +1,16 @@
+# E086 (docs/experiments/E086_fcgs_posterior_source.md): the values the note fixes before any run. E084's M head
+# (its config's values; the checkpoint, seed, mode and scene set come from the queue's overrides) with the posterior
+# over the copy source that E084's rule of 2026-12-17 03:25 picked from probe 2 (dev, ideal bits, before this note):
+# per stream 'form,tau,block,beta' (gsclab.fcgs_posterior.Posterior.of); absent: E084's mixture.
+arm: M
+seed: 0
+candidates: 64        # E084's: the 64 nearest earlier-stage rows in 3D
+components: 16        # E084's: mixture components the head adds per symbol
+width: 256
+key_dim: 64
+heads: 4
+eval_chunk: 2048      # rows per piece (gsclab.fcgs_posterior.EVAL_CHUNK)
+post_fea: none        # E084's mixture (the rule kept fea as M)
+post_feq: C,0.5,4,0   # C0.5s4: the memory's components re-weighed every 4 channels, tau 0.5
+post_geo: C,0.5,2,0   # C0.5s2: every 2 channels, tau 0.5, no colour lift
+coded: true

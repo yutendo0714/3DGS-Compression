@@ -1,0 +1,6 @@
+[2026-12-17T05:54:59] probe 1 ended and E077's trial ran; waiting for room
+[2026-12-17T05:55:10] room; smoke test starts
+[2026-12-17T06:06:01] smoke test exit 0
+[2026-12-17T06:06:01] smoke check: yes 5.616156407312409e-07 0.0
+[2026-12-17T06:06:01] full run starts
+[2026-12-17T10:58:11] full run exit 0

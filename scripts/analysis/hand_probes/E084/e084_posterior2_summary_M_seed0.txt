@@ -1,0 +1,63 @@
+scenes 20, parts 49; mismatches 0; M vs M_check 4.8e-07
+
+fea (14.2 % of FM bits; M saves 6.473 % of FM): share M 0.038, F0.5 0.034
+  C0.25   vs M +0.576 % (20/20 scenes)   vs FM +7.012 %   g1 +0.47 g2 +0.66 g3 +0.92
+  C0.5    vs M +0.632 % (20/20 scenes)   vs FM +7.064 %   g1 +0.54 g2 +0.74 g3 +0.98
+  C0.75   vs M +0.453 % (20/20 scenes)   vs FM +6.896 %   g1 +0.42 g2 +0.54 g3 +0.68
+  F0.25   vs M +0.004 % (9/20 scenes)   vs FM +6.477 %   g1 -0.08 g2 -0.03 g3 +0.08
+  F0.5    vs M -1.101 % (0/20 scenes)   vs FM +5.443 %   g1 -1.15 g2 -1.35 g3 -1.52
+  F1.0    vs M -4.983 % (0/20 scenes)   vs FM +1.813 %   g1 -5.24 g2 -6.07 g3 -6.93
+  XC2     vs M +0.632 % (20/20 scenes)   vs FM +7.064 %   g1 +0.54 g2 +0.74 g3 +0.98
+  XC6     vs M +0.632 % (20/20 scenes)   vs FM +7.064 %   g1 +0.54 g2 +0.74 g3 +0.98
+  XF2     vs M -1.101 % (0/20 scenes)   vs FM +5.443 %   g1 -1.15 g2 -1.35 g3 -1.52
+  XF6     vs M -1.101 % (0/20 scenes)   vs FM +5.443 %   g1 -1.15 g2 -1.35 g3 -1.52
+  C0.5s2  vs M +0.632 % (20/20 scenes)   vs FM +7.064 %   g1 +0.54 g2 +0.74 g3 +0.98
+  F0.5s2  vs M -1.107 % (0/20 scenes)   vs FM +5.438 %   g1 -1.16 g2 -1.36 g3 -1.53
+  XF6s2   vs M -1.107 % (0/20 scenes)   vs FM +5.438 %   g1 -1.16 g2 -1.36 g3 -1.53
+  C0.5s4  vs M +0.615 % (20/20 scenes)   vs FM +7.048 %   g1 +0.53 g2 +0.72 g3 +0.96
+  F0.5s4  vs M -1.113 % (0/20 scenes)   vs FM +5.432 %   g1 -1.17 g2 -1.37 g3 -1.54
+  XF6s4   vs M -1.113 % (0/20 scenes)   vs FM +5.432 %   g1 -1.17 g2 -1.37 g3 -1.54
+
+feq (30.7 % of FM bits; M saves 2.061 % of FM): share M 0.283, F0.5 0.255
+  C0.25   vs M +1.913 % (20/20 scenes)   vs FM +3.935 %   g1 +1.71 g2 +2.21 g3 +2.83
+  C0.5    vs M +2.430 % (20/20 scenes)   vs FM +4.441 %   g1 +2.33 g2 +2.86 g3 +3.47
+  C0.75   vs M +2.521 % (20/20 scenes)   vs FM +4.530 %   g1 +2.50 g2 +2.99 g3 +3.53
+  F0.25   vs M +2.068 % (20/20 scenes)   vs FM +4.086 %   g1 +1.82 g2 +2.40 g3 +3.07
+  F0.5    vs M +1.615 % (20/20 scenes)   vs FM +3.642 %   g1 +1.53 g2 +1.91 g3 +2.30
+  F1.0    vs M -1.139 % (0/20 scenes)   vs FM +0.946 %   g1 -1.23 g2 -1.35 g3 -1.54
+  XC2     vs M +2.430 % (20/20 scenes)   vs FM +4.441 %   g1 +2.33 g2 +2.86 g3 +3.47
+  XC6     vs M +2.430 % (20/20 scenes)   vs FM +4.441 %   g1 +2.33 g2 +2.86 g3 +3.47
+  XF2     vs M +1.615 % (20/20 scenes)   vs FM +3.642 %   g1 +1.53 g2 +1.91 g3 +2.30
+  XF6     vs M +1.615 % (20/20 scenes)   vs FM +3.642 %   g1 +1.53 g2 +1.91 g3 +2.30
+  C0.5s2  vs M +2.310 % (20/20 scenes)   vs FM +4.323 %   g1 +2.21 g2 +2.72 g3 +3.30
+  F0.5s2  vs M +1.392 % (20/20 scenes)   vs FM +3.425 %   g1 +1.31 g2 +1.65 g3 +1.99
+  XF6s2   vs M +1.392 % (20/20 scenes)   vs FM +3.425 %   g1 +1.31 g2 +1.65 g3 +1.99
+  C0.5s4  vs M +2.034 % (20/20 scenes)   vs FM +4.053 %   g1 +1.93 g2 +2.39 g3 +2.92
+  F0.5s4  vs M +0.888 % (20/20 scenes)   vs FM +2.931 %   g1 +0.81 g2 +1.05 g3 +1.28
+  XF6s4   vs M +0.888 % (20/20 scenes)   vs FM +2.931 %   g1 +0.81 g2 +1.05 g3 +1.28
+
+geo (55.1 % of FM bits; M saves 4.603 % of FM): share M 0.686, F0.5 0.420
+  C0.25   vs M +0.857 % (20/20 scenes)   vs FM +5.420 %   g1 +0.76 g2 +1.00 g3 +1.26
+  C0.5    vs M +1.101 % (20/20 scenes)   vs FM +5.653 %   g1 +1.02 g2 +1.29 g3 +1.60
+  C0.75   vs M +1.047 % (20/20 scenes)   vs FM +5.601 %   g1 +1.00 g2 +1.23 g3 +1.50
+  F0.25   vs M +0.081 % (15/20 scenes)   vs FM +4.680 %   g1 -0.05 g2 +0.05 g3 +0.23
+  F0.5    vs M -0.215 % (5/20 scenes)   vs FM +4.398 %   g1 -0.35 g2 -0.31 g3 -0.17
+  F1.0    vs M -1.435 % (0/20 scenes)   vs FM +3.234 %   g1 -1.72 g2 -1.81 g3 -1.76
+  XC2     vs M +1.133 % (20/20 scenes)   vs FM +5.683 %   g1 +1.05 g2 +1.33 g3 +1.65
+  XC6     vs M +1.091 % (20/20 scenes)   vs FM +5.643 %   g1 +1.02 g2 +1.28 g3 +1.58
+  XF2     vs M -0.178 % (6/20 scenes)   vs FM +4.433 %   g1 -0.32 g2 -0.27 g3 -0.11
+  XF6     vs M -0.244 % (4/20 scenes)   vs FM +4.370 %   g1 -0.39 g2 -0.35 g3 -0.21
+  C0.5s2  vs M +0.910 % (20/20 scenes)   vs FM +5.471 %   g1 +0.84 g2 +1.07 g3 +1.32
+  F0.5s2  vs M -0.236 % (5/20 scenes)   vs FM +4.377 %   g1 -0.35 g2 -0.33 g3 -0.22
+  XF6s2   vs M -0.260 % (5/20 scenes)   vs FM +4.355 %   g1 -0.39 g2 -0.36 g3 -0.24
+  C0.5s4  vs M +0.456 % (20/20 scenes)   vs FM +5.038 %   g1 +0.42 g2 +0.53 g3 +0.67
+  F0.5s4  vs M -0.353 % (2/20 scenes)   vs FM +4.266 %   g1 -0.43 g2 -0.45 g3 -0.42
+  XF6s4   vs M -0.366 % (2/20 scenes)   vs FM +4.253 %   g1 -0.46 g2 -0.48 g3 -0.42
+
+geo colour copies over 31248009 memory rows: any of 64 0.054, in the head's 16 0.044, with equal geo symbols 0.000; those rows' bits: FM 70006468, M 58801269 (+16.01 %), XF6 57396949 (+2.39 % vs M); their share of geo's M bits 3.38 %
+
+the rule's pick: {'fea': 'M', 'feq': 'C0.5s4', 'geo': 'C0.5s2'}; all streams vs M +1.136 %, vs FM +5.178 % (M vs FM +4.089 %)
+the best per stream (any variant): {'fea': 'C0.5', 'feq': 'C0.75', 'geo': 'XC2'}; vs M +1.498 %
+pick: per scene +1.205 ± 0.046 % (20/20, min 0.881, max 1.627); part 0 +1.089 %, parts 1+ +1.187 %
+C0.5: per scene +1.532 ± 0.061 % (20/20, min 1.136, max 2.074); part 0 +1.359 %, parts 1+ +1.556 %
+best: per scene +1.581 ± 0.064 % (20/20, min 1.184, max 2.164); part 0 +1.391 %, parts 1+ +1.617 %
