@@ -664,6 +664,18 @@ def run(cfg: dict) -> dict:
     return info
 
 
+def scenes_of(name: str) -> list[Path]:
+    """dev or train (E069's split), or a held-out draw's scenes in its list's order (configs/fcgs/<name>.json, which
+    the draw's note writes before any evaluation reads it)."""
+    if name in ("dev", "train"):
+        return splits()[name]
+    from .dl3dv_gs import ply_path
+    from .paths import ROOT
+
+    record = json.loads((ROOT / "configs" / "fcgs" / f"{name}.json").read_text())
+    return [ply_path(r["subset"], r["scene_id"]) for r in record["scenes"]]
+
+
 def evaluate_run(cfg: dict) -> dict:
     """mode=eval: a finished run's variants (loaded_variants) on the scenes `scenes` (dev or a held-out set), every
     part; with `coded`, the coder's bits too; with post_fea / post_feq / post_geo (E086's plan), each variant also
@@ -675,7 +687,7 @@ def evaluate_run(cfg: dict) -> dict:
               "references": {key: cfg.get(key) for key in ("ref_m", "ref_s")}, "variants": list(variants),
               "plan": PO.plan_record(plan), "sub_stages": int(cfg["sub_stages"]), "scenes_name": cfg["scenes"],
               "coded": coded, "scenes": {}}
-    scenes = SM.scenes_of(cfg["scenes"])
+    scenes = scenes_of(cfg["scenes"])
     if cfg.get("max_scenes"):
         scenes = scenes[: int(cfg["max_scenes"])]
     for ply in scenes:
