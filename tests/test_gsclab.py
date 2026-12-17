@@ -7502,3 +7502,61 @@ def test_fcgs_window_memory_training_store_gives_the_evaluation_features():
         assert torch.allclose(f[key], feats[key], atol=1e-5), key
     for key in ("gap", "valid", "stage"):
         assert torch.equal(f[key].long(), feats[key].long()), key
+
+
+def test_fcgs_window_memory_analysis_reads_the_note_s_rules(tmp_path):
+    """gsclab.analysis.fcgs_window_memory: phase 2's H87-W (W vs E085's S) and H87-P (WP vs W) on the coder's bits
+    with E085's criteria 1-4, the seeds averaged per scene; the blocks wait for their runs; phase 1 reads W's runs and,
+    when they exist, E085's S and M on dev."""
+    import json
+
+    from gsclab.analysis import fcgs_window_memory as wm
+
+    streams = ("fea", "feq", "geo")
+
+    def part(fm, **variants):
+        return {s: {"stages": [{"fm": fm / 2, **{k: v / 2 for k, v in variants.items()}}] * 2} for s in streams}
+
+    def scenes(n, gain_w, gain_p, seed):
+        out = {}
+        for i in range(n):
+            b = 1000.0 + 10 * i
+            wobble = 0.1 * ((i + seed) % 3 - 1)
+            m = b * 0.96
+            s_ = m * 0.98
+            w_ = s_ * (1 - (gain_w + wobble) / 100)
+            p_ = w_ * (1 - gain_p / 100)
+            rec = part(b, M=m, MS=m, S=s_, W=w_, WP=p_, M_coded=m, MS_coded=m, S_coded=s_, W_coded=w_, WP_coded=p_)
+            out[f"sc{i}"] = {"0": rec, "1": rec}
+        return out
+
+    e085 = tmp_path / "E085"
+    e087 = tmp_path / "E087"
+    ph2, ph2_85 = e087 / "phase2" / "lmb0.0004", e085 / "phase2" / "lmb0.0004"
+    assert "揃ってから" in "\n".join(wm.phase2_lines(ph2, ph2_85))
+    for seed in (0, 1):
+        for root, arm in ((ph2, "W"), (ph2_85, "S"), (ph2_85, "M")):
+            (root / f"{arm}_seed{seed}").mkdir(parents=True)
+            (root / f"{arm}_seed{seed}" / "results.json").write_text(
+                json.dumps({"fcgs": {"scenes": scenes(20, 1.5, 0.3, seed)}}))
+    lines = "\n".join(wm.phase2_lines(ph2, ph2_85))
+    assert "| H87-W | W vs S |" in lines and "| H87-P | WP vs W |" in lines
+    assert lines.count("**成り立つ**") == 1 and "**小さな効き目**" in lines
+    assert "W vs M（実バイト）" in lines and "WP vs FM（理想のビット）" in lines
+    ph1, ph1_85 = e087 / "phase1" / "lmb0.0004", e085 / "phase1" / "lmb0.0004"
+    assert "揃ってから" in "\n".join(wm.phase1_lines(ph1, ph1_85))
+    for seed in (0, 1):
+        (ph1 / f"W_seed{seed}").mkdir(parents=True)
+        (ph1 / f"W_seed{seed}" / "results.json").write_text(json.dumps({"fcgs": {
+            "dev": scenes(5, 1.5, 0.3, seed), "train_seconds": 10, "head_parameters": {"fea": 1, "feq": 2, "geo": 3}}}))
+        (ph1 / f"W_seed{seed}_dev").mkdir(parents=True)
+        (ph1 / f"W_seed{seed}_dev" / "results.json").write_text(json.dumps({"fcgs": {"scenes": scenes(5, 1.5, 0.3, seed)}}))
+    block = "\n".join(wm.phase1_lines(ph1, ph1_85))
+    assert "| WP vs W |" in block and "| W vs S |" not in block and "W・seed 1" in block
+    for seed in (0, 1):
+        (ph1_85 / f"S_seed{seed}").mkdir(parents=True)
+        (ph1_85 / f"S_seed{seed}" / "results.json").write_text(json.dumps({"fcgs": {"dev": scenes(5, 1.5, 0.3, seed)}}))
+        (ph1_85 / f"M_seed{seed}_dev").mkdir(parents=True)
+        (ph1_85 / f"M_seed{seed}_dev" / "results.json").write_text(json.dumps({"fcgs": {"scenes": scenes(5, 1.5, 0.3, seed)}}))
+    block = "\n".join(wm.phase1_lines(ph1, ph1_85))
+    assert "| W vs S | +1.5" in block and "| W vs M |" in block
