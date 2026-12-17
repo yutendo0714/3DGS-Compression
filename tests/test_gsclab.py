@@ -7352,3 +7352,153 @@ def test_fcgs_posterior_group_container_round_trip_on_the_gpu():
         whole = fp.code_file(x, q, ([m.contiguous().view(-1) for m in means], [s.contiguous().view(-1) for s in scales],
                                     [w[..., k].float().contiguous().view(-1) for k in range(B)]), d + "/f.b")
     assert torch.equal(out, x) and reader.pos == len(reader.data) and writer.bits == whole
+
+
+def test_fcgs_window_memory_candidates_read_every_row_before_the_sub_stage():
+    """The window's candidates (gsclab.fcgs_window_memory): sub-stages start at piece boundaries inside each stage;
+    a row's candidates are the k nearest (3D) of the part's rows before its sub-stage (a brute force agrees), a
+    candidate of the row's own stage carries OWN_GAP + 1, a stage-0 row keeps its stage; one sub-stage per stage is
+    E084's candidates; with a bank (E085's scene_near) the bank's rows join; the features read the own stage as
+    OWN_GAP and the bank as BANK_GAP, and E084's M head's view reads them as the gaps 1 and 3."""
+    import numpy as np
+    import torch
+
+    from gsclab.fcgs_memory import Positions
+    from gsclab.fcgs_scene_memory import BANK_GAP, BankView, scene_near, scene_offsets
+    from gsclab.fcgs_window_memory import OWN_GAP, WindowPositions, sub_stage_starts, window_features
+
+    g = torch.Generator().manual_seed(5)
+    n, k, chunk, nb = 700, 16, 16, 300
+    cum = [0, 100, 250, 450, n]
+    starts = sub_stage_starts(cum, 4, chunk)
+    for st in starts:
+        stage = int(np.searchsorted(np.asarray(cum[1:]), st, side="right"))
+        assert (st - cum[stage]) % chunk == 0 and cum[stage] <= st < cum[stage + 1]
+    assert set(cum[:4]) <= set(starts.tolist()) and len(starts) == 16
+    assert sub_stage_starts([0, 10, 20, 40, 41], 4, 16).tolist() == [0, 10, 20, 40]
+    xyz = torch.rand(n, 3, generator=g)
+    x = xyz.double().numpy()
+    wpos = WindowPositions(xyz, cum, 4, chunk, workers=1)
+    rows = np.arange(n)
+    found = wpos.near(rows, k)
+    st = np.searchsorted(np.asarray(cum[1:4]), rows, side="right")
+    u = np.searchsorted(starts, rows, side="right") - 1
+    assert np.array_equal(found["stage"], st) and np.array_equal(found["valid"], starts[u] >= k)
+    for t in np.nonzero(found["valid"])[0]:
+        before = np.arange(starts[u[t]])
+        d = ((x[before] - x[t]) ** 2).sum(1)
+        ref = np.argsort(d, kind="stable")[:k]
+        assert np.array_equal(found["i"][t], ref) and np.allclose(found["d2"][t], d[ref])
+        cs = np.searchsorted(np.asarray(cum[1:4]), ref, side="right")
+        assert np.array_equal(found["gap"][t], np.where(cs == st[t], OWN_GAP + 1, st[t] - cs))
+    assert (found["valid"] & (st == 0)).any() and (found["gap"] == OWN_GAP + 1).any()
+    one = WindowPositions(xyz, cum, 1, chunk, workers=1).near(rows, k)
+    e084 = Positions(xyz, cum, workers=1).near(rows, k)
+    assert all(np.array_equal(one[key], e084[key]) for key in e084)
+    bank_xyz = torch.rand(nb, 3, generator=g).double().numpy()
+    bank_steps = torch.randint(-40, 40, (nb, 3), generator=g).to(torch.int16)
+    view = BankView(bank_xyz, bank_steps, workers=1)
+    both = scene_near(wpos, rows, k, view)
+    assert both["valid"].all() and both["bank"].any() and (both["gap"] == OWN_GAP + 1).any()
+    assert np.array_equal(both["gap"][both["bank"]], np.full(both["bank"].sum(), BANK_GAP + 1))
+    q = torch.tensor([0.5, 0.25, 1.0])
+    steps = torch.randint(-40, 40, (n, 3), generator=g)
+    offsets = scene_offsets(wpos, rows, both, view)
+    f = window_features(steps.float() * q, q, both, offsets, "cpu", view)
+    m = window_features(steps.float() * q, q, both, offsets, "cpu", view, m_view=True)
+    own = torch.as_tensor(both["gap"] == OWN_GAP + 1)
+    bank = torch.as_tensor(both["bank"])
+    assert (f["gap"][own] == OWN_GAP).all() and (f["gap"][bank] == BANK_GAP).all()
+    assert (m["gap"][own] == 0).all() and (m["gap"][bank] == 2).all()
+    rest = ~own & ~bank
+    assert torch.equal(f["gap"][rest], m["gap"][rest]) and torch.equal(f["values"], m["values"])
+    want = torch.where(bank[..., None], bank_steps[torch.as_tensor(np.where(both["bank"], both["i"], 0))].float(),
+                       steps[torch.as_tensor(np.where(both["bank"], 0, both["i"]))].float()) * q
+    assert torch.equal(f["values"], want)
+
+
+def test_fcgs_window_memory_head_starts_as_s_head_and_reads_the_own_stage():
+    """WindowMemoryHead: at the start the same outputs as E085's SceneMemoryHead (and so E084's M head) of the same
+    seed; one more key input (the own stage's gap) and no other change of size; once that column moves, only rows
+    with a candidate of their own stage change; passes without gradients give the same outputs."""
+    import numpy as np
+    import torch
+
+    from gsclab.fcgs_scene_memory import SceneMemoryHead, scene_near, scene_offsets
+    from gsclab.fcgs_window_memory import OWN_GAP, WindowMemoryHead, WindowPositions, window_features
+
+    g = torch.Generator().manual_seed(6)
+    n, k = 900, 64
+    cum = [0, 150, 300, 600, n]
+    xyz = torch.rand(n, 3, generator=g)
+    q = torch.ones(48)
+    sym = torch.randint(-5, 5, (n, 48), generator=g).float()
+    rows = np.arange(n)
+    wpos = WindowPositions(xyz, cum, 4, 32, workers=1)
+    found = scene_near(wpos, rows, k, None)
+    feats = window_features(sym, q, found, scene_offsets(wpos, rows, found, None), "cpu", None)
+    ys = [torch.randn(n, 512, generator=g) for _ in range(3)]
+    s = SceneMemoryHead("feq", k=k, components=16, width=256, key_dim=64, heads=4, seed=9)
+    w = WindowMemoryHead("feq", k=k, components=16, width=256, key_dim=64, heads=4, seed=9)
+    assert sum(p.numel() for p in w.parameters()) - sum(p.numel() for p in s.parameters()) == 256
+    assert w.key[0].in_features == s.key[0].in_features + 1
+    assert w.logit_head[0].in_features == s.logit_head[0].in_features
+    no_own = dict(feats)
+    no_own["gap"] = feats["gap"].clamp_max(2)
+    with torch.no_grad():
+        for a, b in zip(s(ys, no_own, q), w(ys, no_own, q)):
+            for x, y in zip(a, b):
+                assert torch.allclose(x, y, rtol=1e-5, atol=1e-5)
+        base = w(ys, feats, q)
+        w.key[0].weight[:, -1] = 1.0
+        moved = w(ys, feats, q)
+        has_own = torch.as_tensor((found["gap"] == OWN_GAP + 1).any(1) & found["valid"])
+        assert has_own.any() and (~has_own & torch.as_tensor(found["valid"])).any()
+        for (mb, wb, lb, gb), (mm, wm, lm, gm) in zip(base, moved):
+            assert torch.equal(gb[~has_own], gm[~has_own]) and not torch.allclose(gb[has_own], gm[has_own])
+        lazy = w(ys, lambda a, b: {key: v[a:b] for key, v in feats.items()}, q)
+        for a, b in zip(moved, lazy):
+            for x, y in zip(a, b):
+                assert torch.equal(x, y)
+
+
+def test_fcgs_window_memory_training_store_gives_the_evaluation_features():
+    """kept_part_window's store layout (every row of the part, then the bank rows some kept row reads), read through
+    E085's gather_scene and E084's feats_of, gives the evaluation's window_features."""
+    import numpy as np
+    import torch
+
+    from gsclab.fcgs_memory_train import feats_of
+    from gsclab.fcgs_scene_memory import BankView, gather_scene, scene_near, scene_offsets
+    from gsclab.fcgs_window_memory import WindowPositions, window_features
+
+    g = torch.Generator().manual_seed(7)
+    n, k, nb = 600, 16, 200
+    cum = [0, 100, 220, 400, n]
+    xyz = torch.rand(n, 3, generator=g)
+    q = torch.tensor([0.5, 0.25, 1.0])
+    steps = torch.randint(-40, 40, (n, 3), generator=g)
+    bank_xyz = torch.rand(nb, 3, generator=g).double().numpy()
+    bank_steps = torch.randint(-40, 40, (nb, 3), generator=g).to(torch.int16)
+    view = BankView(bank_xyz, bank_steps, workers=1)
+    wpos = WindowPositions(xyz, cum, 4, 16, workers=1)
+    rows = torch.randperm(n, generator=g)[:150].numpy()
+    found = scene_near(wpos, rows, k, view)
+    feats = window_features(steps.float() * q, q, found, scene_offsets(wpos, rows, found, view), "cpu", view)
+    store_i = found["i"].copy()
+    uniq, inv = np.unique(found["i"][found["bank"]], return_inverse=True)
+    store_i[found["bank"]] = n + inv
+    store = {"ctx": torch.zeros(len(rows), 2), "hyper": torch.zeros(len(rows), 2), "x": torch.zeros(len(rows), 3),
+             "q": q, "symbols": torch.cat([steps.to(torch.int16), bank_steps[torch.as_tensor(uniq)]]),
+             "cxyz": torch.cat([xyz, torch.as_tensor(bank_xyz[uniq], dtype=torch.float32)]),
+             "rxyz": xyz[torch.as_tensor(rows)], "cand": torch.from_numpy(store_i.astype(np.int32)),
+             "d2": torch.from_numpy(found["d2"].astype(np.float32)), "valid": torch.from_numpy(found["valid"]),
+             "stage": torch.from_numpy(found["stage"].astype(np.int8)),
+             "gap": torch.from_numpy(found["gap"].astype(np.int8))}
+    got = gather_scene(store, torch.arange(len(rows)))
+    got["q"] = q
+    f = feats_of(got, slice(0, len(rows)))
+    for key in ("values", "offsets", "logd", "log_d2_1"):
+        assert torch.allclose(f[key], feats[key], atol=1e-5), key
+    for key in ("gap", "valid", "stage"):
+        assert torch.equal(f[key].long(), feats[key].long()), key
