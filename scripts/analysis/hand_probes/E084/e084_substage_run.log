@@ -1,0 +1,6 @@
+[2026-12-17T11:31:32] probe 2 ended and E086's trial ran; waiting for room
+[2026-12-17T11:31:50] room; smoke test starts
+[2026-12-17T11:45:34] smoke test exit 0
+[2026-12-17T11:45:34] smoke check: yes True 5.87460218229121e-16
+[2026-12-17T11:45:34] full run starts
+[2026-12-17T15:20:30] full run exit 0

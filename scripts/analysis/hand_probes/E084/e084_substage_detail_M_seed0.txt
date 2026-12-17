@@ -1,0 +1,10 @@
+S2 vs M per scene: min +0.780 max +1.325 median +0.975
+  part0: +0.782 %
+  parts1+: +1.187 %
+  share of the reduction by stage: g0 61.5 % g1 9.1 % g2 18.9 % g3 10.5 %
+S4 vs M per scene: min +1.131 max +1.929 median +1.425
+  part0: +1.139 %
+  parts1+: +1.726 %
+  share of the reduction by stage: g0 61.3 % g1 9.2 % g2 18.9 % g3 10.6 %
+FM bits by stage: g0 18.2 % g1 16.5 % g2 32.7 % g3 32.5 %
+parts: part0 FM share 52.8 % of M bits

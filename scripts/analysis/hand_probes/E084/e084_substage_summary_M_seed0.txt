@@ -1,0 +1,20 @@
+scenes 20, parts 49; check vs E084's evaluation 1.485590100096677e-15
+
+fea (14.2 % of FM bits, 28905362 rows)
+  M   vs FM +6.473 %   memory rows 0.833   by stage vs FM: g0 +0.00 g1 +5.59 g2 +7.43 g3 +9.73
+  S2  vs FM +7.868 %   vs M +1.492 %   memory rows 0.918   by stage vs FM: g0 +4.49 g1 +6.35 g2 +8.26 g3 +10.22
+  S4  vs FM +8.512 %   vs M +2.180 %   memory rows 0.960   by stage vs FM: g0 +6.55 g1 +6.70 g2 +8.65 g3 +10.45
+
+feq (30.7 % of FM bits, 8592215 rows)
+  M   vs FM +2.061 %   memory rows 0.833   by stage vs FM: g0 +0.00 g1 +1.71 g2 +2.32 g3 +3.15
+  S2  vs FM +2.628 %   vs M +0.579 %   memory rows 0.922   by stage vs FM: g0 +1.93 g1 +1.98 g2 +2.63 g3 +3.35
+  S4  vs FM +2.882 %   vs M +0.838 %   memory rows 0.963   by stage vs FM: g0 +2.77 g1 +2.11 g2 +2.78 g3 +3.44
+
+geo (55.1 % of FM bits, 37497577 rows)
+  M   vs FM +4.603 %   memory rows 0.833   by stage vs FM: g0 +0.00 g1 +3.81 g2 +5.27 g3 +6.88
+  S2  vs FM +5.621 %   vs M +1.068 %   memory rows 0.918   by stage vs FM: g0 +3.48 g1 +4.40 g2 +5.85 g3 +7.19
+  S4  vs FM +6.083 %   vs M +1.552 %   memory rows 0.959   by stage vs FM: g0 +5.04 g1 +4.67 g2 +6.12 g3 +7.33
+
+all streams M: vs FM +4.089 %
+all streams S2: vs FM +5.023 %, vs M +0.973 % (per scene +0.997 +- 0.033, 20/20)
+all streams S4: vs FM +5.447 %, vs M +1.416 % (per scene +1.448 +- 0.048, 20/20)
