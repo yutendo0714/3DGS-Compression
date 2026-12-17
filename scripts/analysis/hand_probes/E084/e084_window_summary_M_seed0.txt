@@ -1,0 +1,110 @@
+scenes 20, parts 49 (part 0: 20, parts 1+: 29); peak 3.070 GiB; 19,263 s
+check against the references (E084's evaluation, probe 3, cross-part probe, E086's trial): worst 1.5e-15
+
+share of FM bits: fea 14.2 %, feq 30.7 %, geo 55.1 %
+
+== all parts: all streams
+  M    vs FM +4.089 %   vs M +0.000 %
+  S4   vs FM +5.447 %   vs M +1.416 %   per scene vs M +1.448 +- 0.048 (20/20, +1.131..+1.929)
+  MS   vs FM +5.712 %   vs M +1.691 %   per scene vs M +1.173 +- 0.223 (14/20, +0.000..+3.009)
+  W    vs FM +6.573 %   vs M +2.589 %   per scene vs M +2.253 +- 0.157 (20/20, +1.285..+3.737)
+  MP   vs FM +5.178 %   vs M +1.136 %   per scene vs M +1.205 +- 0.046 (20/20, +0.881..+1.627)
+  S4P  vs FM +6.743 %   vs M +2.767 %   per scene vs M +2.880 +- 0.090 (20/20, +2.305..+3.588)
+  MSP  vs FM +7.071 %   vs M +3.109 %   per scene vs M +2.574 +- 0.240 (20/20, +1.050..+4.847)
+  WP   vs FM +8.059 %   vs M +4.139 %   per scene vs M +3.823 +- 0.169 (20/20, +2.538..+5.663)
+  by stream vs M (fea / feq / geo):
+    S4   +2.180 / +0.838 / +1.552   vs FM +8.512 / +2.882 / +6.083
+    MS   +2.846 / +1.010 / +1.788   vs FM +9.135 / +3.050 / +6.309
+    W    +4.208 / +1.608 / +2.740   vs FM +10.409 / +3.636 / +7.216
+    MP   +0.000 / +2.034 / +0.910   vs FM +6.473 / +4.053 / +5.471
+    S4P  +2.180 / +3.220 / +2.656   vs FM +8.512 / +5.215 / +7.136
+    MSP  +2.846 / +3.443 / +2.984   vs FM +9.135 / +5.433 / +7.449
+    WP   +4.208 / +4.264 / +4.050   vs FM +10.409 / +6.237 / +8.466
+
+== part 0: all streams
+  M    vs FM +3.035 %   vs M +0.000 %
+  S4   vs FM +4.139 %   vs M +1.139 %
+  MS   vs FM +3.035 %   vs M +0.000 %
+  W    vs FM +4.139 %   vs M +1.139 %
+  MP   vs FM +4.091 %   vs M +1.089 %
+  S4P  vs FM +5.388 %   vs M +2.427 %
+  MSP  vs FM +4.091 %   vs M +1.089 %
+  WP   vs FM +5.388 %   vs M +2.427 %
+  by stream vs M (fea / feq / geo):
+    S4   +1.874 / +0.779 / +1.218   vs FM +7.107 / +2.619 / +4.476
+    MS   +0.000 / +0.000 / +0.000   vs FM +5.333 / +1.855 / +3.298
+    W    +1.874 / +0.779 / +1.218   vs FM +7.107 / +2.619 / +4.476
+    MP   +0.000 / +1.846 / +0.809   vs FM +5.333 / +3.666 / +4.080
+    S4P  +1.874 / +2.942 / +2.189   vs FM +7.107 / +4.743 / +5.415
+    MSP  +0.000 / +1.846 / +0.809   vs FM +5.333 / +3.666 / +4.080
+    WP   +1.874 / +2.942 / +2.189   vs FM +7.107 / +4.743 / +5.415
+
+== parts 1+: all streams
+  M    vs FM +5.242 %   vs M +0.000 %
+  S4   vs FM +6.878 %   vs M +1.726 %   per scene vs M +1.691 +- 0.113 (14/14, +0.543..+2.253)
+  MS   vs FM +8.639 %   vs M +3.584 %   per scene vs M +4.293 +- 0.701 (14/14, +2.248..+12.843)
+  W    vs FM +9.234 %   vs M +4.212 %   per scene vs M +4.899 +- 0.657 (14/14, +2.744..+12.883)
+  MP   vs FM +6.367 %   vs M +1.187 %   per scene vs M +1.178 +- 0.052 (14/14, +0.736..+1.481)
+  S4P  vs FM +8.224 %   vs M +3.147 %   per scene vs M +3.095 +- 0.170 (14/14, +1.344..+3.964)
+  MSP  vs FM +10.330 %   vs M +5.368 %   per scene vs M +6.136 +- 0.740 (14/14, +4.074..+15.002)
+  WP   vs FM +10.980 %   vs M +6.054 %   per scene vs M +6.797 +- 0.691 (14/14, +4.624..+15.048)
+  by stream vs M (fea / feq / geo):
+    S4   +2.463 / +0.935 / +1.869   vs FM +9.776 / +3.311 / +7.568
+    MS   +5.466 / +2.671 / +3.485   vs FM +12.554 / +5.005 / +9.090
+    W    +6.357 / +2.971 / +4.183   vs FM +13.379 / +5.298 / +9.748
+    MP   +0.000 / +2.344 / +1.005   vs FM +7.498 / +4.686 / +6.755
+    S4P  +2.463 / +3.677 / +3.099   vs FM +9.776 / +5.987 / +8.727
+    MSP  +5.466 / +6.072 / +5.047   vs FM +12.554 / +8.324 / +10.562
+    WP   +6.357 / +6.437 / +5.815   vs FM +13.379 / +8.681 / +11.285
+
+== additivity on parts 1+ (bits saved against M; W against S4 + MS)
+  fea  mixture  : S4 +2.463 %, MS +5.466 %, S4+MS +7.929 %, W +6.357 %; W / (S4 + MS) = 0.802
+  fea  posterior: S4 +2.463 %, MS +5.466 %, S4+MS +7.929 %, W +6.357 %; W / (S4 + MS) = 0.802
+  feq  mixture  : S4 +0.935 %, MS +2.671 %, S4+MS +3.607 %, W +2.971 %; W / (S4 + MS) = 0.824
+  feq  posterior: S4 +1.366 %, MS +3.818 %, S4+MS +5.183 %, W +4.192 %; W / (S4 + MS) = 0.809
+  geo  mixture  : S4 +1.869 %, MS +3.485 %, S4+MS +5.354 %, W +4.183 %; W / (S4 + MS) = 0.781
+  geo  posterior: S4 +2.115 %, MS +4.083 %, S4+MS +6.198 %, W +4.859 %; W / (S4 + MS) = 0.784
+  all  mixture  : S4 +1.726 %, MS +3.584 %, S4+MS +5.310 %, W +4.212 %; W / (S4 + MS) = 0.793
+  all  posterior: S4 +1.983 %, MS +4.232 %, S4+MS +6.214 %, W +4.926 %; W / (S4 + MS) = 0.793
+  per scene (scenes with parts 1+) W / (S4 + MS): mean 0.802, 0.732..0.962 (14 scenes)
+
+== what the posterior adds on each set (vP against v)
+  all parts MP   vs M  : +1.136 %   per scene +1.205 +- 0.046 (20/20, +0.881..+1.627)   by stream +0.000 / +2.034 / +0.910
+  all parts S4P  vs S4 : +1.370 %   per scene +1.453 +- 0.055 (20/20, +1.082..+1.946)   by stream +0.000 / +2.402 / +1.121
+  all parts MSP  vs MS : +1.442 %   per scene +1.418 +- 0.044 (20/20, +1.050..+1.895)   by stream +0.000 / +2.458 / +1.217
+  all parts WP   vs W  : +1.591 %   per scene +1.606 +- 0.047 (20/20, +1.264..+2.001)   by stream +0.000 / +2.699 / +1.347
+  parts 1+  MP   vs M  : +1.187 %   per scene +1.178 +- 0.052 (14/14, +0.736..+1.481)   by stream +0.000 / +2.344 / +1.005
+  parts 1+  S4P  vs S4 : +1.446 %   per scene +1.428 +- 0.066 (14/14, +0.805..+1.750)   by stream +0.000 / +2.768 / +1.253
+  parts 1+  MSP  vs MS : +1.851 %   per scene +1.931 +- 0.079 (14/14, +1.542..+2.502)   by stream +0.000 / +3.494 / +1.619
+  parts 1+  WP   vs W  : +1.923 %   per scene +2.000 +- 0.075 (14/14, +1.621..+2.533)   by stream +0.000 / +3.572 / +1.703
+
+== by stage on parts 1+ (vs M, %)
+  fea S4   g0 +7.037 g1 +1.391 g2 +1.565 g3 +0.953
+  fea MS   g0 +12.497 g1 +4.982 g2 +3.830 g3 +2.781
+  fea W    g0 +13.790 g1 +5.694 g2 +4.787 g3 +3.436
+  fea MP   g0 +0.000 g1 +0.000 g2 +0.000 g3 +0.000
+  fea S4P  g0 +7.037 g1 +1.391 g2 +1.565 g3 +0.953
+  fea MSP  g0 +12.497 g1 +4.982 g2 +3.830 g3 +2.781
+  fea WP   g0 +13.790 g1 +5.694 g2 +4.787 g3 +3.436
+  feq S4   g0 +2.824 g1 +0.496 g2 +0.600 g3 +0.387
+  feq MS   g0 +6.300 g1 +2.470 g2 +1.913 g3 +1.399
+  feq W    g0 +6.700 g1 +2.691 g2 +2.244 g3 +1.650
+  feq MP   g0 -0.000 g1 +2.201 g2 +2.751 g3 +3.392
+  feq S4P  g0 +4.418 g1 +2.826 g2 +3.496 g3 +3.867
+  feq MSP  g0 +9.149 g1 +5.501 g2 +5.327 g3 +5.306
+  feq WP   g0 +9.639 g1 +5.776 g2 +5.730 g3 +5.606
+  geo S4   g0 +5.771 g1 +1.134 g2 +1.143 g3 +0.621
+  geo MS   g0 +9.855 g1 +3.184 g2 +2.067 g3 +1.212
+  geo W    g0 +11.048 g1 +3.765 g2 +2.780 g3 +1.655
+  geo MP   g0 -0.000 g1 +0.925 g2 +1.185 g3 +1.478
+  geo S4P  g0 +6.559 g1 +2.161 g2 +2.438 g3 +2.162
+  geo MSP  g0 +11.110 g1 +4.610 g2 +3.661 g3 +3.003
+  geo WP   g0 +12.465 g1 +5.240 g2 +4.432 g3 +3.482
+
+== candidates (all parts): share of rows with candidates; share of candidates from the bank (parts 1+)
+  fea: M 0.833, S4 0.960, MS 0.927, W 0.982; bank share MS 0.711, W 0.657
+  feq: M 0.833, S4 0.963, MS 0.897, W 0.977; bank share MS 0.785, W 0.742
+  geo: M 0.833, S4 0.959, MS 0.920, W 0.980; bank share MS 0.721, W 0.668
+
+== search seconds (all parts, all streams)
+  M 1,008, S4 830, MS 1,874, W 1,860

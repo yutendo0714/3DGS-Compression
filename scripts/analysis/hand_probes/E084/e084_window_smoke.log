@@ -1,0 +1,18 @@
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:28: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, input_norm_xyz, input_feature, resolutions_list, offsets_list, determ=False):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:81: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:105: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, inputs, embeddings, offsets_list, resolutions_list):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:133: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:157: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  @custom_fwd(cast_inputs=torch.float32)  # force float32 for better precision
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:179: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+f4941859 0 519 s 2.464 GiB {'fea': 'M 4.190 S4 5.762 MS 4.190 W 5.762 MP 4.190 S4P 5.762 MSP 4.190 WP 5.762', 'feq': 'M 2.347 S4 3.274 MS 2.347 W 3.274 MP 3.914 S4P 5.146 MSP 3.914 WP 5.146', 'geo': 'M 1.755 S4 2.690 MS 1.755 W 2.690 MP 2.324 S4P 3.376 MSP 2.324 WP 3.376'}
+f4941859 1 581 s 2.754 GiB {'fea': 'M 6.596 S4 8.664 MS 10.097 W 10.875 MP 6.596 S4P 8.664 MSP 10.097 WP 10.875', 'feq': 'M 3.259 S4 4.437 MS 5.807 W 6.214 MP 5.455 S4P 7.025 MSP 8.957 WP 9.455', 'geo': 'M 3.951 S4 5.470 MS 5.766 W 6.329 MP 4.815 S4P 6.512 MSP 6.983 WP 7.612'}
+f4941859 2 353 s 1.713 GiB {'fea': 'M 8.848 S4 11.627 MS 15.876 W 16.635 MP 8.848 S4P 11.627 MSP 15.876 WP 16.635', 'feq': 'M 3.803 S4 5.179 MS 9.113 W 9.497 MP 6.231 S4P 8.085 MSP 13.312 WP 13.738', 'geo': 'M 5.637 S4 7.657 MS 9.511 W 10.010 MP 6.556 S4P 8.786 MSP 11.047 WP 11.582'}
+f4941859 check {'M/fea': '5.9e-16', 'S4/fea': '0.0e+00', 'MS/fea': '0.0e+00', 'MP/fea': '5.9e-16', 'M/feq': '0.0e+00', 'S4/feq': '0.0e+00', 'MS/feq': '0.0e+00', 'MP/feq': '6.7e-16', 'M/geo': '1.4e-16', 'S4/geo': '0.0e+00', 'MS/geo': '0.0e+00', 'MP/geo': '0.0e+00'}
+done 1460 s; worst relative differences {'M': 5.87460218229121e-16, 'S4': 0.0, 'MS': 0.0, 'MP': 6.710779669426144e-16}
+[W1217 16:19:49.350704981 AllocatorConfig.cpp:28] Warning: PYTORCH_CUDA_ALLOC_CONF is deprecated, use PYTORCH_ALLOC_CONF instead (function operator())

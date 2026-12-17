@@ -1,0 +1,6 @@
+[2026-12-17T15:52:53] probe 4 ended; waiting for room
+[2026-12-17T15:53:13] room; smoke test starts
+[2026-12-17T16:20:25] smoke test exit 0
+[2026-12-17T16:20:25] smoke check: yes True {'M': 5.87460218229121e-16, 'S4': 0.0, 'MS': 0.0, 'MP': 6.710779669426144e-16}
+[2026-12-17T16:20:25] full run starts
+[2026-12-17T21:45:31] full run exit 0
