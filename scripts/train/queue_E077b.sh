@@ -3,11 +3,11 @@
 # chose the post-hoc tokens: FMpT, FDpT, FDrpT (E069's checkpoints with a fitted token per part and stream) against
 # FM (no tokens), lambda 1e-4 / 4e-4 / 16e-4, seeds 0 and 1, on every part of heldout100b:
 #   1. heldout100b drawn by its rule (configs/fcgs/heldout100b.json, once) and fetched, then verified (no GPU);
-#   2. the trial (outputs/E077/_trial_phase2, unlogged, used for nothing else): FM through gsclab.fcgs_train_heldout
-#      and FMpT through gsclab.fcgs_token_train on the first heldout100b scene, coded; the queue stops if either has
-#      no results or its coded bits are not within 2 % of its ideal bits;
-#   3. the decode checks (mode=decode_check, 8 GB): FMpT, FDpT, FDrpT at lambda 4e-4, seed 0, on the first part of
-#      the first 3 dev scenes with fitted tokens; the queue stops if any is not exact;
+#   2. the trial (outputs/E077/_trial_phase2, unlogged, used for nothing else; 3.5 GB): FM through
+#      gsclab.fcgs_train_heldout and FMpT through gsclab.fcgs_token_train on the first heldout100b scene, coded; the
+#      queue stops if either has no results or its coded bits are not within 2 % of its ideal bits;
+#   3. the decode checks (mode=decode_check, 7.5 GB): FMpT, FDpT, FDrpT at lambda 4e-4, seed 0, on the first part
+#      of the first 3 dev scenes with fitted tokens; the queue stops if any is not exact;
 #   4. the 24 evaluations (4 GB, one at a time), lambda 4e-4, 1e-4, 16e-4, seeds 0 and 1: FM (gsclab.fcgs_train_heldout,
 #      E069's network as it is), FMpT, FDpT, FDrpT (gsclab.fcgs_token_train mode=evaluate), every part of heldout100b,
 #      ideal and coded bits, in outputs/E077/phase2/lmb<l>/<arm>_seed<s>;
@@ -15,6 +15,12 @@
 # One job at a time beside the other queues (gsclab.gpuroom; configs/gpu_order.txt ranks e077b right after e077),
 # checked twice 30 s apart, reserved in logs/gpu_reservations/e077b.json, capped with GSCLAB_GPU_FRACTION. A job that
 # stops without results is tried once more. Resumable (a job whose results.json exists is skipped).
+# 2026-12-17 05:30 (before any of these jobs ran; the note's entry of that time): the trial asks 3.5 GB and the decode
+# checks 7.5 GB (were 4 and 8). e074c and e074d each hold back 1 GB beyond their 4 GB for their 5 GB jobs, so with
+# e069t, e074c, e074d and e084 holding 16 GB the room left is 3.5 GB, and after e069t's last run 7.5 GB: 8 GB would
+# wait about a week (E074's and E084's queues run that long) while holding back every queue behind e077b. E069's
+# decode check peaked at 5.26 GiB on a 901,351-Gaussian part and passed 5.5 GB only below 1M Gaussians; 7.5 GiB
+# leaves 1.7 GiB above the linear 5.84 GiB for 1M. A check that runs out stops the queue (it is not judged).
 #   scripts/train/tmux_run.sh e077b scripts/train/queue_E077b.sh
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -28,7 +34,8 @@ OUT=outputs/E077/phase2
 DRAW=configs/fcgs/heldout100b.json
 STAGING=/datasets/_dl3dv_gs_staging_heldout100b
 NEED=4
-NEED_CHECK=8
+NEED_TRIAL=3.5
+NEED_CHECK=7.5
 CARD_GB=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits -i 0 | awk '{print $1 / 1024}')
 trap 'rm -f "${RESERVATION}"' EXIT
 room() { .venv/bin/python -m gsclab.gpuroom --jobs "${JOBS}" --need "$1" > /dev/null; }
@@ -43,9 +50,9 @@ stop() { echo "[$(date -u +%FT%T)] E077 phase 2: $1: stopping"; exit 1; }
 direct() {  # out, module, config, overrides...: the module itself (unlogged, the trial), capped, with its peak
     local out=$1 module=$2 config=$3; shift 3
     mkdir -p "${out}"
-    GSCLAB_GPU_FRACTION=$(fraction "${NEED}") OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 WANDB_MODE=disabled \
+    GSCLAB_GPU_FRACTION=$(fraction "${NEED_TRIAL}") OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 WANDB_MODE=disabled \
         PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True .venv/bin/python -m gsclab.capped \
-        --gpu-fraction "$(fraction "${NEED}")" --threads 4 --report-peak "${module}" "${config}" \
+        --gpu-fraction "$(fraction "${NEED_TRIAL}")" --threads 4 --report-peak "${module}" "${config}" \
         "data.model_path=${out}" "$@" < /dev/null
 }
 job() {  # need, name, module, config, overrides...: one logged job (gsclab.launch), tried twice; 0 when its results exist
@@ -75,7 +82,7 @@ echo "[$(date -u +%FT%T)] E077 phase 2: heldout100b fetched and verified"
 # ---------------------------------------------------------------- 2. the trial (not used for anything)
 TRIAL=${ROOT}/outputs/E077/_trial_phase2
 if [[ ! -f "${TRIAL}/checked" ]]; then
-    reserve "${NEED}"
+    reserve "${NEED_TRIAL}"
     echo "[$(date -u +%FT%T)] E077 phase 2 trial starts"
     [[ -f "${TRIAL}/FM/results.json" ]] || direct "${TRIAL}/FM" gsclab.fcgs_train_heldout "${E069_CONFIG}" arm=FM \
         lam=0.0004 seed=0 "scene_set=${DRAW}" limit=1 "checkpoint=${E069}/lmb0.0004/FM_seed0_80k/checkpoint.pt"

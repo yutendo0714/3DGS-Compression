@@ -256,3 +256,8 @@ e044
 # 12-17 afternoon), e078 and e080 for about 12-20 hours. Placed after e085 instead, the 8 GB would wait behind E085's
 # two 4 GB trainings (about 34 hours) and its own decode check. After the checks e077b asks 4 GB per run (24 runs).
 # No hand probe should hold GPU room when e069t's last run ends, or e077b's 8 GB waits longer.
+# 2026-12-17 05:30: correction to the 02:58 note. It counted the holders (16 GB) but not e074c's and e074d's claims of
+# 1 GB each beyond their 4 GB (their 5 GB jobs), so the room left is 3.5 GB now and 7.5 GB after e069t's last run;
+# e077b's 4 GB trial did not start when the E084 hand probe ended (05:27), and its 8 GB decode checks would have
+# waited about a week while holding back every queue behind it. e077b now asks 3.5 GB for the trial and 7.5 GB for
+# the decode checks (E077's note, 05:30); 4 GB per evaluation as before. The order does not change.
