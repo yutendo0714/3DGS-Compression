@@ -7256,3 +7256,62 @@ def test_fcgs_posterior_colour_ids_and_lists():
     assert torch.equal(means[len(sub) + 1], mem[0][:, 1, 0:4].reshape(-1))
     assert fp.Posterior.of({"post_form": "F", "post_tau": 0.25, "post_block": 2, "post_beta": 6,
                             "post_streams": "geo"}) == fp.Posterior("F", 0.25, 2, 6.0, ("geo",))
+
+
+def test_dl3dv_gs_heldout_late_draws_heldout100f_by_its_rule():
+    """heldout100f (E086's phase 2): the training list minus E069's 500, heldout100 and heldout100b .. e (5,839
+    scenes), default_rng(20261219), 100 scenes disjoint from every earlier set and the official test list; the
+    earlier module's own sets are unchanged."""
+    from gsclab import dl3dv_gs, dl3dv_gs_heldout_late as hl, dl3dv_gs_heldout_more as hm
+
+    if not hm.E069_MANIFEST.exists():
+        pytest.skip("no E069 manifest on this machine")
+    candidates = hl.pool("heldout100f")
+    assert len(candidates) == 5839 and candidates == sorted(candidates)
+    picked = hl.picked("heldout100f")
+    assert picked == hm.draw(candidates, hm.COUNT, 20261219)
+    ids = {p["scene_id"] for p in picked}
+    earlier = set()
+    for name in ("heldout100", "heldout100b", "heldout100c", "heldout100d", "heldout100e"):
+        earlier |= {r["scene_id"] for r in hm.picked(name)}
+    used = {r["scene_id"] for r in json.loads(hm.E069_MANIFEST.read_text())["train"]}
+    test = {scene for _, scene in dl3dv_gs.official("test")}
+    assert len(ids) == 100 and not ids & earlier and not ids & used and not ids & test
+    assert hm.DRAWS["heldout100e"] == (20261218, ("heldout100", "heldout100b", "heldout100c", "heldout100d"), "E085",
+                                       5939)
+
+
+def test_fcgs_posterior_source_analysis_applies_e086_s_rule(tmp_path):
+    """E086's block: s_i on the main symbols' coder's bits (coded_m vs coded), the two seeds averaged; 1-4 (3: each
+    seed's mean > 0); a small effect when only 4 fails; nothing is judged before both seeds are in; phase 1 lists
+    the description."""
+    import json
+
+    from gsclab.analysis import fcgs_posterior_source as ap
+
+    def write(folder, seed, cut, n=30, noise=0.0, suffix=""):
+        d = folder / f"P_seed{seed}{suffix}"
+        d.mkdir(parents=True, exist_ok=True)
+        scenes = {}
+        for i in range(n):
+            c = cut * (1 + (noise if i % 2 else -noise))
+            scenes[f"h{i:02d}"] = {s: {"ideal": 990.0 * (1 - c / 100), "m": 990.0, "fm": 1030.0, "rows": 5,
+                                       "coded": 1000.0 * (1 - c / 100), "coded_m": 1000.0} for s in ap.STREAMS}
+        (d / "results.json").write_text(json.dumps({"fcgs": {"scenes": scenes}}))
+
+    ph2 = tmp_path / "phase2"
+    assert "揃ってから" in "\n".join(ap.phase2_lines(ph2))
+    write(ph2, 0, 0.8, suffix="_40k")
+    assert "揃ってから" in "\n".join(ap.phase2_lines(ph2))
+    write(ph2, 1, 0.6, suffix="_40k")
+    text = "\n".join(ap.phase2_lines(ph2))
+    assert "**成り立つ**" in text and "+0.800 / +0.600" in text
+    write(ph2, 1, 0.1, suffix="_40k")                                 # mean 0.45: 1-3 only
+    assert "**小さな効き目**" in "\n".join(ap.phase2_lines(ph2))
+    write(ph2, 1, -0.1, suffix="_40k")                                # seed 1's mean < 0: 3 fails
+    assert "**成り立たない**" in "\n".join(ap.phase2_lines(ph2))
+    ph1 = tmp_path / "phase1"
+    assert "まだない" in "\n".join(ap.phase1_lines(ph1))
+    write(ph1, 0, 1.0)
+    text = "\n".join(ap.phase1_lines(ph1))
+    assert "P vs M（実バイト、主な記号）：+1.000" in text and "実バイト / 理想のビット（P）" in text
