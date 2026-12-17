@@ -7254,8 +7254,9 @@ def test_fcgs_posterior_colour_ids_and_lists():
     assert len(means) == len(scales) == len(probs) == len(sub) + mem[0].shape[1]
     assert torch.allclose(torch.stack(probs).sum(0), torch.ones(20), atol=1e-6)
     assert torch.equal(means[len(sub) + 1], mem[0][:, 1, 0:4].reshape(-1))
-    assert fp.Posterior.of({"post_form": "F", "post_tau": 0.25, "post_block": 2, "post_beta": 6,
-                            "post_streams": "geo"}) == fp.Posterior("F", 0.25, 2, 6.0, ("geo",))
+    plan = fp.plan_of({"post_feq": "C,0.5,4", "post_geo": "F,0.25,2,6"})
+    assert plan == {"fea": None, "feq": fp.Posterior("C", 0.5, 4, 0.0), "geo": fp.Posterior("F", 0.25, 2, 6.0)}
+    assert fp.Posterior.of("none") is None and fp.plan_record(plan)["geo"]["beta"] == 6.0
 
 
 def test_dl3dv_gs_heldout_late_draws_heldout100f_by_its_rule():

@@ -30,7 +30,8 @@ the colour ids (from the decoded fea and feq symbols). Each evaluation also give
 and coded) and FM's on the same rows: the paired reference.
 
     python -m gsclab.launch --exp E086 --name <name> --module gsclab.fcgs_posterior --config <abs>/configs/fcgs/e086.yaml \\
-        --output <dir> --no-ledger -- mode=evaluate checkpoint=<E084 run>/checkpoint.pt seed=0 scene_set=dev
+        --output <dir> --no-ledger -- mode=evaluate checkpoint=<E084 run>/checkpoint.pt seed=0 scene_set=dev \\
+        post_feq=F,0.5,4,0 post_geo=F,0.5,2,6          # per stream 'form,tau,block,beta'; absent: E084's mixture
 """
 import json
 import os
@@ -54,22 +55,31 @@ EVAL_CHUNK = 2048                # rows per piece (E084's evaluation and decode 
 
 @dataclass(frozen=True)
 class Posterior:
+    """One stream's posterior: its form, temperature, block size and colour lift."""
     form: str = "C"              # "C" (re-weigh the memory's components) or "F" (FM a hypothesis too)
     tau: float = 0.5             # the evidence's temperature
     block: int = 4               # channels per block: the weights change between blocks
     beta: float = 0.0            # the prior lift of a component whose candidate has the row's colour symbols (geo)
-    streams: tuple = ("feq", "geo")
 
     def __post_init__(self):
         assert self.form in ("C", "F") and self.block >= 1 and self.tau >= 0 and self.beta >= 0
-        assert set(self.streams) <= set(STREAMS)
 
     @classmethod
-    def of(cls, cfg: dict) -> "Posterior":
-        streams = cfg.get("post_streams", "feq,geo")
-        return cls(form=str(cfg.get("post_form", "C")), tau=float(cfg.get("post_tau", 0.5)),
-                   block=int(cfg.get("post_block", 4)), beta=float(cfg.get("post_beta", 0.0)),
-                   streams=tuple(s for s in str(streams).split(",") if s))
+    def of(cls, spec) -> "Posterior | None":
+        """'form,tau,block,beta' (e.g. 'F,0.5,2,6'); None, '' or 'none': E084's mixture."""
+        if spec is None or str(spec).strip().lower() in ("", "none"):
+            return None
+        form, tau, block, beta = (str(spec).split(",") + ["0"])[:4]
+        return cls(form=form.strip(), tau=float(tau), block=int(block), beta=float(beta))
+
+
+def plan_of(cfg: dict) -> dict:
+    """{stream: Posterior or None} from the config's post_fea, post_feq, post_geo (absent: E084's mixture)."""
+    return {s: Posterior.of(cfg.get(f"post_{s}")) for s in STREAMS}
+
+
+def plan_record(plan: dict) -> dict:
+    return {s: (None if v is None else dict(v.__dict__)) for s, v in plan.items()}
 
 
 # ---------------------------------------------------------------- the weights
@@ -300,7 +310,7 @@ class GroupReader:
 # ---------------------------------------------------------------- evaluation of whole parts
 
 @torch.no_grad()
-def stream_bits(T, model, extra, head, p: dict, s: str, cfg: dict, part_key: str, post: Posterior,
+def stream_bits(T, model, extra, head, p: dict, s: str, cfg: dict, part_key: str, post: "Posterior | None",
                 code: torch.Tensor | None, coded: bool) -> dict:
     """One stream of a part (its stream_view): ideal bits under the posterior ("ideal"), under E084's mixture ("m")
     and FM's own ("fm"); with `coded`, the bits FCGS's coder writes for the posterior's mixture ("coded") and for
@@ -308,7 +318,7 @@ def stream_bits(T, model, extra, head, p: dict, s: str, cfg: dict, part_key: str
     grids = Grids(model, p, s)
     pos = Positions(grids.xyz, grids.cum)
     _, x_all, _ = _stream_tensors(p, s)
-    use = s in post.streams
+    use = post is not None
     acc = {k: torch.zeros((), dtype=torch.float64, device=x_all.device) for k in ("ideal", "m", "fm")}
     written = {"coded": 0, "coded_m": 0}
     for g in range(4):
@@ -335,7 +345,7 @@ def stream_bits(T, model, extra, head, p: dict, s: str, cfg: dict, part_key: str
                 tops = piece_tops(head, ys, feats, range(len(slices)))
                 state = zero_state(len(idx), feats["values"].shape[1], idx.device)
                 match_all = (colour_match(code, idx, torch.as_tensor(found["i"], device=idx.device))
-                             if code is not None and post.beta else None)
+                             if code is not None and use and post.beta else None)
             for j, sl in enumerate(slices):
                 x, q = r["x"][:, sl], r["q"][:, sl]
                 sub = [(m[:, sl], sc[:, sl], lg[:, sl]) for m, sc, lg in comps]
@@ -367,31 +377,31 @@ def stream_bits(T, model, extra, head, p: dict, s: str, cfg: dict, part_key: str
 
 
 @torch.no_grad()
-def part_bits(T, model, extras: dict, heads: dict, xyz, fea, part: int, cfg: dict, part_key: str, post: Posterior,
+def part_bits(T, model, extras: dict, heads: dict, xyz, fea, part: int, cfg: dict, part_key: str, plan: dict,
               coded: bool) -> dict:
     rows = slice(part * fb.STEP, (part + 1) * fb.STEP)
     torch.cuda.reset_peak_memory_stats()
     whole = T.parked(prepare(model, xyz[rows].cuda(), fea[rows].cuda()))
     torch.cuda.empty_cache()
     code = colour_ids(whole["lat_q"], whole["fe_q"], whole["mask_fea"], whole["mask_feq"], "cuda") \
-        if post.beta else None
+        if plan["geo"] is not None and plan["geo"].beta else None
     out = {"gaussians": whole["n"]}
     for s in STREAMS:
-        out[s] = stream_bits(T, model, extras[s], heads[s], T.stream_view(whole, s), s, cfg, part_key, post,
+        out[s] = stream_bits(T, model, extras[s], heads[s], T.stream_view(whole, s), s, cfg, part_key, plan[s],
                              code if s == "geo" else None, coded)
         torch.cuda.empty_cache()
     out["peak_gib"] = round(torch.cuda.max_memory_allocated() / 2 ** 30, 3)
     return out
 
 
-def evaluate(T, model, extras: dict, heads: dict, scenes: list, cfg: dict, post: Posterior, coded: bool,
+def evaluate(T, model, extras: dict, heads: dict, scenes: list, cfg: dict, plan: dict, coded: bool,
              log=None) -> dict:
     from .fcgs_train import parts_of, scene_id
 
     out = {}
     for ply in scenes:
         xyz, fea, count = parts_of(ply, device="cpu")
-        parts = [part_bits(T, model, extras, heads, xyz, fea, k, cfg, f"{scene_id(ply)}/{k}", post, coded)
+        parts = [part_bits(T, model, extras, heads, xyz, fea, k, cfg, f"{scene_id(ply)}/{k}", plan, coded)
                  for k in range(count)]
         keys = ("ideal", "m", "fm", "rows") + (("coded", "coded_m") if coded else ())
         out[scene_id(ply)] = {s: {k: sum(p[s][k] for p in parts) for k in keys} for s in STREAMS}
@@ -407,14 +417,14 @@ def evaluate(T, model, extras: dict, heads: dict, scenes: list, cfg: dict, post:
 # ---------------------------------------------------------------- the decode check
 
 @torch.no_grad()
-def decode_check(T, model, extras: dict, heads: dict, p: dict, cfg: dict, part_key: str, post: Posterior) -> dict:
+def decode_check(T, model, extras: dict, heads: dict, p: dict, cfg: dict, part_key: str, plan: dict) -> dict:
     """The posterior's streams of one prepared part coded and decoded as a decoder can, in E084's order (stages,
     pieces, groups) and block by block: the decoder rebuilds the grids, the memory's candidates and features, the
     head's components, the summed log-likelihoods and the colour ids from what it has decoded. fea is given to the
     decoder (E084's mixture: E084's decode check covers it; the posterior does not change it unless fea is one of the
     posterior's streams, which this check refuses). Per stream: whether the decoded symbols, the spatial context and
     the memory's features equal the encoder's, and the bytes and files written."""
-    assert "fea" not in post.streams, "the check gives fea to the decoder"
+    assert plan["fea"] is None, "the check gives fea to the decoder"
     dec = dict(p)
     dec["fe_q"], dec["geo_q"] = torch.zeros_like(p["fe_q"]), torch.zeros_like(p["geo_q"])
     dec["fe_final"] = torch.zeros_like(p["fe_final"])
@@ -423,6 +433,7 @@ def decode_check(T, model, extras: dict, heads: dict, p: dict, cfg: dict, part_k
     out = {}
     with tempfile.TemporaryDirectory() as folder:
         for s in ("feq", "geo"):
+            post = plan[s]
             hyper, x, q = _stream_tensors(p, s)
             q = torch.ones_like(x) if q is None else q
             xdec = torch.zeros_like(x)
@@ -430,7 +441,7 @@ def decode_check(T, model, extras: dict, heads: dict, p: dict, cfg: dict, part_k
             enc_grids, dec_grids = Grids(model, p, s), Grids(model, dec, s)
             pos = Positions(enc_grids.xyz, enc_grids.cum)
             codes = (None, None)
-            if s == "geo" and post.beta:
+            if s == "geo" and post is not None and post.beta:
                 codes = (colour_ids(p["lat_q"], p["fe_q"], p["mask_fea"], p["mask_feq"], x.device),
                          colour_ids(dec["lat_q"], dec["fe_q"], dec["mask_fea"], dec["mask_feq"], x.device))
             written, n_files, ctx_equal, feats_equal, codes_equal = 0, 0, True, True, True
@@ -456,7 +467,7 @@ def decode_check(T, model, extras: dict, heads: dict, p: dict, cfg: dict, part_k
                         offsets = pos.offsets(rows.cpu().numpy(), found)
                         feats = [candidate_features(v, q[0], found, offsets, x.device, None) for v in (x, xdec)]
                         feats_equal &= all(torch.equal(feats[0][k], feats[1][k]) for k in feats[0])
-                    posterior = s in post.streams and found is not None
+                    posterior = post is not None and found is not None
                     states = ([zero_state(len(rows), feats[0]["values"].shape[1], x.device) for _ in range(2)]
                               if posterior else None)
                     matches = [None, None]
@@ -523,7 +534,7 @@ def scene_list(cfg: dict) -> list:
 def run_evaluate(cfg: dict) -> dict:
     from . import fcgs_memory_train as T
 
-    post = Posterior.of(cfg)
+    plan = plan_of(cfg)
     model, extras, heads = T.trained_heads(cfg)
     scenes = scene_list(cfg)
     missing = [str(p) for p in scenes if not p.exists()]
@@ -533,29 +544,28 @@ def run_evaluate(cfg: dict) -> dict:
         line = {s: {k: round(100 * (1 - v[s][k] / v[s]["fm"]), 3) for k in ("ideal", "m")} for s in STREAMS}
         print(f"[fcgs_posterior] {sid[:12]} saving vs FM (%): {line}", flush=True)
 
-    return {"post": post.__dict__ | {"streams": list(post.streams)}, "seed": int(cfg["seed"]),
-            "checkpoint": cfg["checkpoint"], "scene_set": cfg.get("scene_set", "dev"),
-            "scenes": evaluate(T, model, extras, heads, scenes, cfg, post, bool(cfg.get("coded", True)), log)}
+    return {"plan": plan_record(plan), "seed": int(cfg["seed"]), "checkpoint": cfg["checkpoint"],
+            "scene_set": cfg.get("scene_set", "dev"),
+            "scenes": evaluate(T, model, extras, heads, scenes, cfg, plan, bool(cfg.get("coded", True)), log)}
 
 
 def run_decode_check(cfg: dict) -> dict:
     from . import fcgs_memory_train as T
     from .fcgs_train import parts_of, scene_id, splits
 
-    post = Posterior.of(cfg)
+    plan = plan_of(cfg)
     model, extras, heads = T.trained_heads(cfg)
     rows = min(int(cfg.get("decode_rows", fb.STEP)), fb.STEP)
     out = {}
     for ply in splits()["dev"][: int(cfg.get("dev_scenes", 1))]:
         xyz, fea, _ = parts_of(ply, device="cpu")
         p = prepare(model, xyz[:rows].cuda(), fea[:rows].cuda())
-        out[scene_id(ply)] = decode_check(T, model, extras, heads, p, cfg, f"{scene_id(ply)}/0", post)
+        out[scene_id(ply)] = decode_check(T, model, extras, heads, p, cfg, f"{scene_id(ply)}/0", plan)
         del p
         torch.cuda.empty_cache()
     ok = all(v[s]["symbols_equal"] and v[s]["context_equal"] and v[s]["memory_equal"] and v[s]["colour_ids_equal"]
              for v in out.values() for s in ("feq", "geo")) and all(v["colours_equal"] for v in out.values())
-    return {"post": post.__dict__ | {"streams": list(post.streams)}, "seed": int(cfg["seed"]), "all_equal": ok,
-            "rows": rows, "dev": out}
+    return {"plan": plan_record(plan), "seed": int(cfg["seed"]), "all_equal": ok, "rows": rows, "dev": out}
 
 
 def main(argv=None) -> int:
