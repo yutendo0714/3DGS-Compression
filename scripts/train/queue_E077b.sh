@@ -5,7 +5,8 @@
 #   1. heldout100b drawn by its rule (configs/fcgs/heldout100b.json, once) and fetched, then verified (no GPU);
 #   2. the trial (outputs/E077/_trial_phase2, unlogged, used for nothing else; 3.5 GB): FM through
 #      gsclab.fcgs_train_heldout and FMpT through gsclab.fcgs_token_train on the first heldout100b scene, coded; the
-#      queue stops if either has no results or its coded bits are not within 2 % of its ideal bits;
+#      queue stops if either has no results or a stream's coded bits are not 0.995 to 1.15 times its ideal bits
+#      (FCGS's coder writes about 8 % more than the ideal for fea: E069's test runs; 0.2-0.3 % for feq and geo);
 #   3. the decode checks (mode=decode_check, 7.5 GB): FMpT, FDpT, FDrpT at lambda 4e-4, seed 0, on the first part
 #      of the first 3 dev scenes with fitted tokens; the queue stops if any is not exact;
 #   4. the 24 evaluations (4 GB, one at a time), lambda 4e-4, 1e-4, 16e-4, seeds 0 and 1: FM (gsclab.fcgs_train_heldout,
@@ -104,7 +105,7 @@ for arm, key in (("FM", "fcgs"), ("FMpT", "fcgs_token")):
         ratio = v[s]["coded"] / v[s]["ideal"]
         print(f"trial {arm} {sid[:12]} {s}: ideal {v[s]['ideal']:.0f} coded {v[s]['coded']:.0f} ({ratio:.4f}) "
               f"token bits {v[s].get('token_bits', 0)}")
-        assert 0.98 < ratio < 1.02, (arm, s, ratio)
+        assert 0.995 < ratio < 1.15, (arm, s, ratio)
     main[arm] = sum(v[s]["ideal"] + v[s].get("token_bits", 0) for s in streams)
 print(f"trial: FMpT vs FM on this scene {100 * (main['FM'] - main['FMpT']) / main['FM']:+.3f} % (not used)")
 PY
