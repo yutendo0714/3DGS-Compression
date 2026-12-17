@@ -7316,3 +7316,39 @@ def test_fcgs_posterior_source_analysis_applies_e086_s_rule(tmp_path):
     write(ph1, 0, 1.0)
     text = "\n".join(ap.phase1_lines(ph1))
     assert "P vs M（実バイト、主な記号）：+1.000" in text and "実バイト / 理想のビット（P）" in text
+
+
+def test_fcgs_posterior_group_container_round_trip_on_the_gpu():
+    """GroupWriter / GroupReader with FCGS's arithmetic coder (needs CUDA and FCGS's extension; skipped otherwise):
+    random mixtures over a group coded in blocks into one file and decoded block by block give back the symbols,
+    and cost what FCGS's own one-call coder costs when the chunk counts are equal (blocks of 8,192 symbols)."""
+    import tempfile
+
+    import torch
+
+    if not torch.cuda.is_available():
+        pytest.skip("needs CUDA (FCGS's arithmetic coder)")
+    pytest.importorskip("arithmetic")
+    from gsclab import fcgs_posterior as fp
+
+    g = torch.Generator(device="cuda").manual_seed(0)
+    n, C, S, B = 2048, 16, 4, 5
+    q = torch.full((n, C), 0.25, device="cuda")
+    means = [torch.randn(n, C, device="cuda", generator=g) * 2 for _ in range(B)]
+    scales = [torch.rand(n, C, device="cuda", generator=g) * 0.8 + 0.1 for _ in range(B)]
+    w = torch.softmax(torch.randn(n, C, B, device="cuda", generator=g), -1)
+    x = torch.round((means[0] + scales[0] * torch.randn(n, C, device="cuda", generator=g)) / q) * q
+    with tempfile.TemporaryDirectory() as d:
+        writer, lists = fp.GroupWriter(x, q), []
+        for cols in fp.blocks(C, S):
+            li = ([m[:, cols].contiguous().view(-1) for m in means], [s[:, cols].contiguous().view(-1) for s in scales],
+                  [w[:, cols, k].float().contiguous().view(-1) for k in range(B)])
+            lists.append((cols, li))
+            writer.block(cols, x[:, cols], q[:, cols], li)
+        writer.write(d + "/g.b")
+        reader, out = fp.GroupReader(d + "/g.b"), torch.zeros_like(x)
+        for cols, li in lists:
+            out[:, cols] = reader.block(cols, None, q[:, cols], li)
+        whole = fp.code_file(x, q, ([m.contiguous().view(-1) for m in means], [s.contiguous().view(-1) for s in scales],
+                                    [w[..., k].float().contiguous().view(-1) for k in range(B)]), d + "/f.b")
+    assert torch.equal(out, x) and reader.pos == len(reader.data) and writer.bits == whole
