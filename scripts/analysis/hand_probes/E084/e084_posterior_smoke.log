@@ -1,0 +1,17 @@
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:28: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, input_norm_xyz, input_feature, resolutions_list, offsets_list, determ=False):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:81: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:105: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, inputs, embeddings, offsets_list, resolutions_list):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:133: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:157: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  @custom_fwd(cast_inputs=torch.float32)  # force float32 for better precision
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:179: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+f4941859 0 264 s 2.594 GiB {'fea': 'M 3.555 G1.0 2.674 C1.0 3.314 oracle -75.301 (check 5.0e-07)', 'feq': 'M 2.019 G1.0 1.724 C1.0 3.265 oracle -1.944 (check 4.4e-09)', 'geo': 'M 1.439 G1.0 1.439 C1.0 1.855 oracle -2.098 (check 1.7e-09)'}
+f4941859 1 242 s 2.754 GiB {'fea': 'M 5.492 G1.0 4.867 C1.0 5.778 oracle -85.741 (check 5.5e-07)', 'feq': 'M 2.726 G1.0 2.801 C1.0 4.773 oracle -1.190 (check 4.0e-09)', 'geo': 'M 3.353 G1.0 3.353 C1.0 4.129 oracle -0.126 (check 1.5e-09)'}
+f4941859 2 117 s 2.032 GiB {'fea': 'M 7.246 G1.0 6.823 C1.0 7.929 oracle -91.196 (check 5.6e-07)', 'feq': 'M 3.143 G1.0 3.334 C1.0 5.540 oracle -1.172 (check 4.2e-09)', 'geo': 'M 4.728 G1.0 4.728 C1.0 5.567 oracle 0.796 (check 1.6e-09)'}
+done 629 s; worst relative difference from results.json None
+[W1217 01:31:52.374922122 AllocatorConfig.cpp:28] Warning: PYTORCH_CUDA_ALLOC_CONF is deprecated, use PYTORCH_ALLOC_CONF instead (function operator())
