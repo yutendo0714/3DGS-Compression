@@ -100,6 +100,7 @@ e051b
 e042
 e070
 e077
+e077b
 e085
 e078
 e080
@@ -246,3 +247,12 @@ e044
 # bits than FM on dev; E069's dictionary: no difference from its MLP; the 12-16 hand probe: 1.7 % fewer than M on dev
 # with E085's candidates, unlearnt). E085's queue claims no GPU until E084's budget check is done (about 12-17
 # noon); its trial ran by hand in the 3.5 GB that no queue could use (13:36-14:27).
+# 2026-12-17 02:58: e077b (E077's phase 2, scripts/train/queue_E077b.sh; phase 1's reading at 02:44 chose the
+# post-hoc tokens: no training) right after e077, in e077's place: a started experiment's final evaluation comes
+# before E085's runs, as the 12-16 14:30 note ordered e077 before e085. Its claims, checked against the holders
+# (e069t, e074c, e074d, e084: 16 GB; the E084 posterior hand probe's 3.5 GB until about 04:30): the trial (4 GB) fits
+# when the probe ends; the three decode checks (8 GB) then wait until e069t's last test run ends (9 runs left at
+# 02:45, about 12-18 01:00-09:00), holding back e085 (its S training could start after E084's budget check, about
+# 12-17 afternoon), e078 and e080 for about 12-20 hours. Placed after e085 instead, the 8 GB would wait behind E085's
+# two 4 GB trainings (about 34 hours) and its own decode check. After the checks e077b asks 4 GB per run (24 runs).
+# No hand probe should hold GPU room when e069t's last run ends, or e077b's 8 GB waits longer.

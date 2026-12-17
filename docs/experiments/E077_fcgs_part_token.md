@@ -126,11 +126,55 @@
   - 読み方Pの量（FMpT vs FM、seed 0と1の平均）は、+0.761 ± 0.041%（20/20）になった。PはFMtを使わないので、集計でもこの値になる。0.5%以上で、2 SEより大きい。
   - 残りは、FDrpT・seed 1（07:18:56に始まった）と、FMt・seed 0の学び（80,000回、約8時間）である。
 - 2026-12-16 01:50、第2段の取っておくシーン（heldout100b）の引き方を、登録の文どおりに実装した（[`gsclab.dl3dv_gs_heldout_more`](../../src/gsclab/dl3dv_gs_heldout_more.py)。heldout100b・c・dの3つをまとめて書いた）。規則から計算したプールの大きさは6,239で、登録の文と一致した。シーンのidのファイルは、第2段を回すとき（または、後の組がこの組を除くために要るとき）に書く。シーンの取得は第2段を回すときだけで、まだ何も取得していない。テスト（`test_dl3dv_gs_heldout_later_draws_follow_their_notes`）が通った。
+- 2026-12-17 02:55、FMt・seed 0の学び（80,000回）が02:43:38に終わった（[wjkpyvlg](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wjkpyvlg)、12-16 07:12:55〜、19.5時間。最後にdevの20シーンの全部分を、合わせたTokenで測った）。キューは02:44:59に第1段の集計（下の「結果」、自動生成）を書いて終わった。
+  - 第1段の読み方（事前に固定）：
+    - A（FMt vs FM、seed 0）：+0.712 ± 0.053%（20/20）。成り立つ。
+    - B（FMt vs FMpT、seed 0）：−0.047 ± 0.039%（7/20）。0.25%に届かないので、成り立たない。
+    - P（FMpT vs FM、seed 0と1の平均）：+0.761 ± 0.041%。成り立つ。
+    - → 決めたとおり、第2段は「学ばずに足すToken」（FMpT・FDpT・FDrpT。E069のcheckpointをそのまま使い、学びはない）。
+  - 記述（判定に使わない）：
+    - Tokenを使うように80,000回学んでも（Tokenは32個）、学ばずに足すToken（256個）を超えなかった。FMt vs FMpTのstreamごとは、fea −0.054、feq −0.192、geo +0.039%。
+    - Tokenのビットの割合は、FMtで0.0014%、学ばずに足すTokenで約0.010%（streamと部分ごとに272と2,064ビット）。どちらも、節約（0.7%台）に比べて小さい。
+    - 学びが19.5時間かかったのは、GPUを5つのjobで分けていたためである（E069のFMの学びは7.6時間）。
+  - 第2段の準備（登録の文どおり。形は上の読み方で決まった）：
+    1. heldout100bを引き（`python -m gsclab.dl3dv_gs_heldout_more draw heldout100b`）、シーンを取得して確かめる。GPUは使わない。
+    2. 復号の確かめ：FMpT・FDpT・FDrpT（λ4e-4・seed 0）で、devの最初の3シーンの最初の部分を、合わせたTokenで符号化・復号する（8 GB）。
+    3. 評価：λ1e-4・4e-4・16e-4 × seed 0・1 × FM（Tokenなし）・FMpT・FDpT・FDrpTの24本。heldout100bの全部分の、理想のビットと算術符号が書くビット（4 GB、1本ずつ）。
+       - FMpT・FDpT・FDrpT：`gsclab.fcgs_token_train`のmode=evaluate（scene_set=configs/fcgs/heldout100b.json、coded=true）。
+       - FM（Tokenなし）：E069のmoduleの`trained`と`evaluate`をそのまま呼ぶ小さなmodule（`gsclab.fcgs_train_heldout`）で測る。`gsclab.fcgs_train`のmode=testは公式のtestの100シーンしか読まず、しかもE069のtestのrunが使っている最中なので、変えない。
+    4. 第2段の集計（基準1〜4、H77-TとH77-D、記述）は、第2段のどのrunより前に`gsclab.analysis.fcgs_token`へ書く。
+  - キューは新しいスクリプト（`queue_E077b.sh`、tmux `e077b`）にして、`configs/gpu_order.txt`のe077のすぐ後に置く。順番が前のキュー（E069のtest、E074のlane cとd、E084）がGPUを使っている間は待つ。
+  - 第2段の集計のコード（`gsclab.analysis.fcgs_token`の`block2`ほか）と、Tokenなしの基準のmodule（`gsclab.fcgs_train_heldout`）を書いた。テストが2つ通った（`test_fcgs_token_analysis_applies_phase_two_s_rule`：Bの定義、λとseedの組での平均、1〜4、H77-TとH77-D、runが揃うまで判定しないこと、算術符号の行。`test_fcgs_train_heldout_lists_a_draw_s_scenes`）。
+  - キューに、試し（判定に使わない。heldout100bの最初の1シーンで、FMとFMpTを算術符号まで。4 GB）を足した。新しいmoduleの道が動くことを、復号の確かめ（8 GB）の枠を待つ前に確かめるためである。
+  - GPUの見込み：復号の確かめ（8 GB）は、前の4つのキュー（16 GB）が動いている間は入らない。E069のtestの最後のrunが終わる（12-18の01〜09時ころ）まで待ち、その間はe085・e078・e080を待たせる（理由は`configs/gpu_order.txt`の12-17 02:58の注）。評価の24本は1本ずつで、合わせて3〜4日の見込みである。
+- 2026-12-17 03:00、キュー（tmux `e077b`）を02:59:35に始めた。heldout100bを規則どおりに引いた（プール6,239から100。[`configs/fcgs/heldout100b.json`](../../configs/fcgs/heldout100b.json)）。シーンの取得を始めた。
 
 ## 結論
 
 ## 結果
 
 <!-- results:start -->
-（第1段の後に、集計が書く）
+### 第1段の集計（`python -m gsclab.analysis.fcgs_token` が自動生成。devの20シーン、全部分、λ4e-4。主な記号の理想のビット＋Tokenのビット、%）
+
+揃ったrun：FM s0、FM s1、FD s0、FD s1、FDr s0、FDr s1、FMpT s0、FMpT s1、FDpT s0、FDpT s1、FDrpT s0、FDrpT s1、FMt s0
+
+| 比べ | 主な記号＋Token | fea | feq | geo |
+|---|---|---|---|---|
+| FMt vs FM（seed 0） | +0.712 ± 0.053 (20/20) | +1.141 | +0.860 | +0.511 |
+| FMt vs FMpT（seed 0） | −0.047 ± 0.039 (7/20) | −0.054 | −0.192 | +0.039 |
+| FMpT vs FM（seed 0） | +0.759 ± 0.041 (20/20) | +1.195 | +1.050 | +0.472 |
+| FMpT vs FM（seed 1） | +0.764 ± 0.043 (20/20) | +1.307 | +1.132 | +0.387 |
+| FDpT vs FMpT（seed 0） | −0.092 ± 0.007 (0/20) | +0.823 | −0.177 | −0.263 |
+| FDpT vs FMpT（seed 1） | −0.122 ± 0.010 (0/20) | −0.423 | −0.247 | +0.026 |
+| FDpT vs FDrpT（seed 0） | −0.041 ± 0.005 (0/20) | −0.050 | −0.014 | −0.056 |
+| FDpT vs FDrpT（seed 1） | +0.074 ± 0.007 (20/20) | +0.752 | −0.011 | −0.043 |
+| FD vs FM（seed 0） | −0.068 ± 0.009 (1/20) | +0.619 | −0.185 | −0.163 |
+| FD vs FM（seed 1） | −0.166 ± 0.011 (0/20) | −0.429 | −0.289 | −0.030 |
+| FD vs FDr（seed 0） | −0.027 ± 0.004 (2/20) | −0.027 | +0.003 | −0.047 |
+| FD vs FDr（seed 1） | +0.026 ± 0.014 (16/20) | +0.578 | −0.072 | −0.054 |
+
+- FMtのTokenのビットの割合（シーンの平均）：0.0014%。
+
+- 第1段の読み方（事前に固定）：A（FMt vs FM +0.712% ± 0.053）成り立つ、B（FMt vs FMpT −0.047%）成り立たない、P（FMpT vs FM、seedの平均 +0.761% ± 0.041）成り立つ。→ 第2段は「学ばずに足すToken」（FMpT・FDpT・FDrpT）。
+
 <!-- results:end -->

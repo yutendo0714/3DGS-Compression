@@ -5625,6 +5625,78 @@ def test_fcgs_token_analysis_reads_phase_one(tmp_path):
     assert at.reading(setup(None, 0.6)) == {} and "揃ってから" in at.block(setup(None, 0.6))
 
 
+def test_fcgs_token_analysis_applies_phase_two_s_rule(tmp_path):
+    """E077's phase 2: B = main bits + token bits, s_i averaged over (lambda, seed) pairs; E069's 1-4; H77-T (FMpT vs
+    FM) and H77-D (FDpT vs FMpT and vs FDrpT); nothing is called before the 24 runs are in; the coded rows use the
+    coder's bits plus the tokens'."""
+    import json
+
+    from gsclab.analysis import fcgs_token as at
+
+    def write(arm, lam, seed, cut, token=0.0, n=100, noise=0.0):
+        path = tmp_path / f"lmb{lam}" / f"{arm}_seed{seed}"
+        path.mkdir(parents=True, exist_ok=True)
+        scenes = {}
+        for i in range(n):
+            c = cut * (1 + (noise if i % 2 else -noise))
+            scenes[f"h{i:03d}"] = {s: {"ideal": 1000.0 * (1 - c / 100), "coded": 1001.0 * (1 - c / 100), "rows": 10,
+                                       "token_bits": token} for s in at.STREAMS}
+        key = "fcgs" if arm == "FM" else "fcgs_token"
+        (path / "results.json").write_text(json.dumps({key: {"arm": arm, "scenes": scenes}}))
+
+    def setup(cuts, tokens=1.0, skip=None, lam_cut=None):
+        for arm in at.PHASE2_ARMS:
+            for lam in at.LAMBDAS:
+                for seed in at.SEEDS:
+                    if (arm, lam, seed) == skip:
+                        (tmp_path / f"lmb{lam}" / f"{arm}_seed{seed}" / "results.json").unlink(missing_ok=True)
+                        continue
+                    cut = cuts[arm] if lam_cut is None or lam != lam_cut[0] or arm != lam_cut[1] else lam_cut[2]
+                    write(arm, lam, seed, cut, 0.0 if arm == "FM" else tokens)
+        return at.phase2_runs(tmp_path)
+
+    rs = setup({"FM": 0.0, "FMpT": 0.8, "FDpT": 0.8, "FDrpT": 0.8})
+    h = at.hypotheses(rs)
+    want = 100 * (3000 - (3000 * 0.992 + 3)) / 3000
+    assert h["complete"] and h["H77-T"] and not h["H77-D"]
+    assert abs(h[("FMpT", "FM")]["rule"]["mean"] - want) < 1e-9
+    assert abs(h[("FDpT", "FMpT")]["rule"]["mean"]) < 1e-9 and not h[("FDpT", "FMpT")]["rule"]["c1"]
+    coded = at.heldout_savings(rs, "FM", "FMpT", key="coded")
+    assert abs(sum(coded["scenes"].values()) / 100 - 100 * (3003 - (3003 * 0.992 + 3)) / 3003) < 1e-9
+    text = at.block2(rs, {"FMpT": True, "FDpT": True, "FDrpT": None})
+    assert "**H77-T**（FMpT vs FM）：成り立つ" in text and "FDpT 一致" in text and "FDrpT まだ" in text
+    assert "（算術符号）" in text and "0.0016 8/8" in text
+    rs = setup({"FM": 0.0, "FMpT": 0.8, "FDpT": 1.6, "FDrpT": 0.8})
+    assert at.hypotheses(rs)["H77-D"]
+    rs = setup({"FM": 0.0, "FMpT": 0.8, "FDpT": 1.6, "FDrpT": 0.8}, lam_cut=("0.0016", "FDpT", 0.4))   # c3 fails
+    r = at.hypotheses(rs)[("FDpT", "FMpT")]["rule"]
+    assert r["c1"] and r["c2"] and not r["c3"] and not at.hypotheses(rs)["H77-D"]
+    rs = setup({"FM": 0.0, "FMpT": 0.3, "FDpT": 0.3, "FDrpT": 0.3})                       # 1-3 only
+    r = at.hypotheses(rs)[("FMpT", "FM")]["rule"]
+    assert r["small"] and not r["met"] and not at.hypotheses(rs)["H77-T"]
+    rs = setup({"FM": 0.0, "FMpT": 0.8, "FDpT": 1.6, "FDrpT": 0.8}, skip=("FM", "0.0004", 1))
+    h = at.hypotheses(rs)
+    assert not h["complete"] and not h["H77-T"] and "runが揃っていない" in at.block2(rs)
+    for p in tmp_path.glob("lmb*/*/results.json"):
+        p.unlink()
+    assert "0.0004 0/8" in at.block2(at.phase2_runs(tmp_path))
+
+
+def test_fcgs_train_heldout_lists_a_draw_s_scenes(tmp_path):
+    """The no-token reference on a held-out draw reads the draw's file (a repository-relative or absolute path) in
+    its order; `limit` keeps the first scenes."""
+    import json
+
+    from gsclab import fcgs_train_heldout as th
+    from gsclab.dl3dv_gs import ply_path
+
+    draw = tmp_path / "draw.json"
+    rows = [{"scene_id": f"{i:064x}", "subset": "1K"} for i in (3, 1, 2)]
+    draw.write_text(json.dumps({"scenes": rows}))
+    assert th.scene_list({"scene_set": str(draw)}) == [ply_path("1K", r["scene_id"]) for r in rows]
+    assert th.scene_list({"scene_set": str(draw), "limit": 2}) == [ply_path("1K", r["scene_id"]) for r in rows[:2]]
+
+
 def test_dl3dv_imgs_lists_e069_s_scenes_in_order_and_keeps_only_the_expected_members():
     from gsclab import dl3dv_imgs as di
 

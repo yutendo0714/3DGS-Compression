@@ -8,6 +8,16 @@ The note's phase-1 reading (fixed before any run):
   B  FMt vs FMpT (seed 0): mean >= 0.25 %;
   P  FMpT vs FM (the mean over seeds 0 and 1 of each scene's saving): mean >= 0.5 % and > 2 SE;
   A and B -> phase 2 with trained tokens; otherwise P -> phase 2 with post-hoc tokens; otherwise no phase 2.
+Phase 2 (the reading chose the post-hoc tokens, 12-17; fixed in the note before any run): FM (no tokens; E069's
+network through gsclab.fcgs_train_heldout) and FMpT, FDpT, FDrpT (gsclab.fcgs_token_train mode=evaluate) on every
+part of heldout100b, lambda 1e-4 / 4e-4 / 16e-4, seeds 0 and 1 (outputs/E077/phase2/lmb<l>/<arm>_seed<s>):
+  saving    per scene s_i = 100 x mean over (lambda, seed) of (B_c - B_arm) / B_c, paired by lambda and seed, with
+            B = the main symbols' ideal bits + the tokens' bits;
+  rule      1. mean(s) > 2 SE(s); 2. the mean without any one scene > 0; 3. for each lambda, the mean over scenes and
+            seeds > 0; 4. mean(s) >= 0.5 % (1-3 only: "a small effect") — E069's 1-4;
+  H77-T     FMpT vs FM meets 1-4; H77-D: FDpT vs FMpT and FDpT vs FDrpT both meet 1-4.
+Descriptive: the same savings with the coded bits (the coder's main bits + the tokens' bits), per stream, per seed;
+the tokens' share of the bits; the decode checks (outputs/E077/phase2/check/lmb0.0004/<arm>_seed0).
 
     python -m gsclab.analysis.fcgs_token
 """
@@ -135,10 +145,158 @@ def block(rs: dict) -> str:
     return "\n".join(lines + [""]) + "\n"
 
 
+# ---------------------------------------------------------------- phase 2 (heldout100b)
+
+PHASE2 = OUTPUTS / "E077" / "phase2"
+LAMBDAS = ("0.0001", "0.0004", "0.0016")
+SEEDS = (0, 1)
+PHASE2_ARMS = ("FM",) + POSTHOC
+HELDOUT = 100
+COMPARISONS = (("FMpT", "FM"), ("FDpT", "FMpT"), ("FDpT", "FDrpT"))     # (arm, reference)
+
+
+def heldout_scenes(path: Path) -> dict | None:
+    """{scene: {stream: {"ideal", "coded", "token_bits"}}} of a phase-2 run, or None if absent (FM's results come
+    from gsclab.fcgs_train_heldout, the post-hoc arms' from gsclab.fcgs_token_train; both list "scenes")."""
+    if not path.exists():
+        return None
+    r = json.loads(path.read_text())
+    info = r.get("fcgs_token") or r.get("fcgs")
+    return {sid: {s: {"ideal": v[s]["ideal"], "coded": v[s].get("coded"), "token_bits": v[s].get("token_bits", 0)}
+                  for s in STREAMS} for sid, v in info["scenes"].items()}
+
+
+def phase2_runs(root: Path = PHASE2) -> dict:
+    return {(arm, lam, seed): heldout_scenes(root / f"lmb{lam}" / f"{arm}_seed{seed}" / "results.json")
+            for arm in PHASE2_ARMS for lam in LAMBDAS for seed in SEEDS}
+
+
+def bits(scene: dict, key: str = "ideal", streams=STREAMS) -> float:
+    """B: the streams' main bits (ideal or coded) plus their tokens' bits (sent as they are in either case)."""
+    return sum(scene[s][key] + scene[s]["token_bits"] for s in streams)
+
+
+def heldout_savings(rs: dict, ref: str, arm: str, key: str = "ideal", streams=STREAMS, seeds=SEEDS) -> dict:
+    """Per scene s_i (%), the mean over the (lambda, seed) pairs both arms have; per lambda the mean over scenes and
+    seeds; the number of pairs."""
+    ps = [(lam, rs[(ref, lam, seed)], rs[(arm, lam, seed)]) for lam in LAMBDAS for seed in seeds
+          if rs.get((ref, lam, seed)) is not None and rs.get((arm, lam, seed)) is not None]
+    if not ps:
+        return {}
+    scenes = sorted(set.intersection(*(set(a) & set(b) for _, a, b in ps)))
+    per, per_lam = {sc: [] for sc in scenes}, {}
+    for lam, a, b in ps:
+        for sc in scenes:
+            ra, rb = bits(a[sc], key, streams), bits(b[sc], key, streams)
+            v = 100.0 * (ra - rb) / ra
+            per[sc].append(v)
+            per_lam.setdefault(lam, []).append(v)
+    return {"scenes": {sc: sum(v) / len(v) for sc, v in per.items()},
+            "per_lambda": {lam: sum(v) / len(v) for lam, v in per_lam.items()}, "pairs": len(ps)}
+
+
+def rule(sv: dict) -> dict:
+    """The note's 1-4 (E069's) on the per-scene savings."""
+    s = list(sv["scenes"].values())
+    n = len(s)
+    mean = sum(s) / n
+    se = math.sqrt(sum((v - mean) ** 2 for v in s) / (n - 1) / n) if n > 1 else float("inf")
+    drop = min((sum(s) - v) / (n - 1) for v in s) if n > 1 else float("-inf")
+    out = {"n": n, "mean": mean, "se": se, "drop_one_min": drop, "c1": mean > 2 * se, "c2": drop > 0,
+           "c3": len(sv["per_lambda"]) == len(LAMBDAS) and all(v > 0 for v in sv["per_lambda"].values()),
+           "c4": mean >= LINE}
+    out["met"] = out["c1"] and out["c2"] and out["c3"] and out["c4"]
+    out["small"] = out["c1"] and out["c2"] and out["c3"] and not out["c4"]
+    return out
+
+
+def hypotheses(rs: dict) -> dict:
+    """H77-T and H77-D, once every phase-2 run is in (24 runs, each with the held-out scenes)."""
+    out = {}
+    for arm, ref in COMPARISONS:
+        sv = heldout_savings(rs, ref, arm)
+        out[(arm, ref)] = {"savings": sv, "rule": rule(sv) if sv and len(sv["scenes"]) > 1 else None}
+    complete = all(v is not None for v in rs.values()) and \
+        all(out[c]["savings"]["pairs"] == len(LAMBDAS) * len(SEEDS) for c in COMPARISONS)
+    met = lambda c: out[c]["rule"] is not None and out[c]["rule"]["met"]          # noqa: E731
+    out["H77-T"] = complete and met(("FMpT", "FM"))
+    out["H77-D"] = complete and met(("FDpT", "FMpT")) and met(("FDpT", "FDrpT"))
+    out["complete"] = complete
+    return out
+
+
+def decode_checks(root: Path = PHASE2) -> dict:
+    out = {}
+    for arm in POSTHOC:
+        p = root / "check" / "lmb0.0004" / f"{arm}_seed0" / "results.json"
+        out[arm] = json.loads(p.read_text())["fcgs_token"]["all_equal"] if p.exists() else None
+    return out
+
+
+def rule_row(name: str, sv: dict, r: dict | None) -> str:
+    if r is None:
+        return f"| {name} | — | — | — | — | — | — |"
+    lams = " / ".join(num(sv["per_lambda"].get(lam), 3, True) for lam in LAMBDAS)
+    yes = lambda b: "○" if b else "×"                                             # noqa: E731
+    return (f"| {name} | {r['n']} | {num(r['mean'], 3, True)} ± {num(r['se'], 3)} | {num(r['drop_one_min'], 3, True)} "
+            f"| {lams} | {yes(r['c1'])}{yes(r['c2'])}{yes(r['c3'])}{yes(r['c4'])} | "
+            f"{'成り立つ' if r['met'] else ('小さな効き目' if r['small'] else '成り立たない')} |")
+
+
+def block2(rs: dict, checks: dict | None = None) -> str:
+    lines = ["### 第2段の集計（`python -m gsclab.analysis.fcgs_token` が自動生成。heldout100bの全部分。"
+             "主な記号のビット＋Tokenのビット、%。事前に固定した基準をそのまま当てる）", ""]
+    if checks is not None:
+        mark = {True: "一致", False: "不一致", None: "まだ"}
+        lines += ["復号の確かめ（λ4e-4・seed 0、devの最初の3シーンの最初の部分）：" +
+                  "、".join(f"{arm} {mark[v]}" for arm, v in checks.items()), ""]
+    have = {lam: sum(1 for (a, l, s), v in rs.items() if l == lam and v is not None) for lam in LAMBDAS}
+    lines += ["揃ったrun（λごとに8本：FM・FMpT・FDpT・FDrpT × seed 0・1）：" +
+              "、".join(f"{lam} {c}/8" for lam, c in have.items()), ""]
+    if not any(v is not None for v in rs.values()):
+        return "\n".join(lines) + "\n"
+    h = hypotheses(rs)
+    lines += ["節約（理想のビット。シーンごとにλとseedで平均。1〜4：平均 > 2 SE、1シーン抜きの最小 > 0、λごとの平均 > 0、"
+              "平均 ≥ 0.5%）：", "",
+              "| 比べ | シーン | 平均 ± SE | 1シーン抜きの最小 | λ 1e-4 / 4e-4 / 16e-4 | 1 2 3 4 | 判定 |",
+              "|---|---|---|---|---|---|---|"]
+    for arm, ref in COMPARISONS:
+        lines.append(rule_row(f"{arm} vs {ref}", h[(arm, ref)]["savings"], h[(arm, ref)]["rule"]))
+    tail = "" if h["complete"] else "（runが揃っていない）"
+    lines += ["", f"- **H77-T**（FMpT vs FM）：{'成り立つ' if h['H77-T'] else '成り立たない'}{tail}",
+              f"- **H77-D**（FDpT vs FMpT と FDpT vs FDrpT）：{'成り立つ' if h['H77-D'] else '成り立たない'}{tail}", "",
+              "記述（判定に使わない）：同じ節約の、算術符号のビット・streamごと・seedごと：", "",
+              "| 比べ | 量 | 平均（%） | λ 1e-4 / 4e-4 / 16e-4 |", "|---|---|---|---|"]
+    for arm, ref in COMPARISONS:
+        rows = [("主な記号＋Token（算術符号）", {"key": "coded"})] + \
+            [(f"{s}（理想）", {"streams": (s,)}) for s in STREAMS] + \
+            [(f"seed {seed}（理想）", {"seeds": (seed,)}) for seed in SEEDS]
+        for label, kw in rows:
+            if kw.get("key") == "coded" and any(v is not None and any(x[s]["coded"] is None for x in v.values()
+                                                                     for s in STREAMS) for v in rs.values()):
+                continue
+            sv = heldout_savings(rs, ref, arm, **kw)
+            if sv:
+                m = sum(sv["scenes"].values()) / len(sv["scenes"])
+                lines.append(f"| {arm} vs {ref} | {label} | {num(m, 3, True)} | "
+                             + " / ".join(num(sv["per_lambda"].get(lam), 3, True) for lam in LAMBDAS) + " |")
+    for arm in POSTHOC:
+        share = [100.0 * sum(v[sc][s]["token_bits"] for s in STREAMS) / bits(v[sc])
+                 for (a, _, _), v in rs.items() if a == arm and v is not None for sc in v]
+        if share:
+            lines.append(f"\n- {arm}のTokenのビットの割合（シーン・λ・seedの平均）：{num(sum(share) / len(share), 4)}%。")
+    return "\n".join(lines) + "\n"
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.parse_args(argv)
-    replace_block(NOTE, block(runs()))
+    text = block(runs())
+    rs2 = phase2_runs()
+    checks = decode_checks()
+    if any(v is not None for v in rs2.values()) or any(v is not None for v in checks.values()):
+        text += "\n" + block2(rs2, checks)
+    replace_block(NOTE, text)
     return 0
 
 

@@ -297,6 +297,12 @@
   - 学習が、λ4e-4のVR（13.6時間）より長くかかった。同じ時間に、ほかのキューのjob（E069のtest、E074のlane c、E077、E084のMの最後の評価）と、手のprobe（E084の記述と部分をまたぐ記憶、E085の試運転）が、GPUを分けていたためである。
   - lane dは、次のjob（λ1e-4・seed 0のG0、4 GB）を22:58:49に始めた。
   - lane cのλ1e-4・seed 0のVR（[d2p4dpdh](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/d2p4dpdh)、学習中）は、W&Bのサーバーの500のエラーが続いたあと、W&Bへの送信が止まった（`Fatal error while uploading data`）。記録はローカル（`wandb/run-20261216_081402-d2p4dpdh`）に書き続けているので、runが終わったら`wandb sync`で送る。学習と結果のファイルには影響しない。
+- 2026-12-17 02:50、第2段の4本目（λ1e-4・seed 0のVR、lane c）が02:43:52に終わった（[d2p4dpdh](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/d2p4dpdh)、08:13:04〜、18.5時間）。判定はheldoutで行うので、ここは記述である。
+  - devの20シーン（全部分）のgeo：53.526ビット/個。
+  - 同じλ・seedのVD（53.524）とは、ほぼ同じである：VD vs VRは合計で0.005%（シーンごとの平均+0.007 ± 0.006%、10/20）。λ4e-4の同じ比べは−0.122%（−0.122 ± 0.015%、0/20。VRが少し少ない）だった。
+  - E069のFM（λ1e-4・seed 0）のgeoより2.582%少ない（シーンごとの平均+2.511 ± 0.079%、20/20）。VDの同じ比べ（2.587%）とほぼ同じである。
+  - W&Bへの送信は、12-16 21:36にHTTP 400で止まっていた（その時点でW&Bのrunは`crashed`、historyは608まで、最後の値なし）。runが終わった後に、`wandb sync --include-online wandb/run-20261216_081402-d2p4dpdh`で残り（historyの609〜1417行、summary）を送った。W&Bのrunは`finished`になり、devの20シーンの最後の値がそろった（`wandb sync`だけでは「online runなので飛ばす」となり、`--include-online`が要った）。
+  - lane cは、次のjob（λ1e-4・seed 0のVM、4 GB）を02:46:45に始めた。λ1e-4・seed 0の残りは、VM（lane c）とG0（lane d、22:58:49から）である。
 
 ## 結論
 
