@@ -1,0 +1,3 @@
+geo: groups 1; per piece of 2048 rows: FM4 5.02 GFLOP (2.45 MFLOP a row); M 19.89 GFLOP (3.96 x FM4; 469,524 parameters); L 1.92 GFLOP (0.38 x FM4; 469,581 parameters); N 6.68 GFLOP (1.33 x FM4; 469,668 parameters)
+feq: groups 3; per piece of 2048 rows: FM4 18.52 GFLOP (9.04 MFLOP a row); M 26.02 GFLOP (1.41 x FM4; 483,876 parameters); L 5.93 GFLOP (0.32 x FM4; 483,896 parameters); N 11.88 GFLOP (0.64 x FM4; 483,472 parameters)
+fea: groups 4; per piece of 2048 rows: FM4 27.38 GFLOP (13.37 MFLOP a row); M 42.10 GFLOP (1.54 x FM4; 561,796 parameters); L 9.17 GFLOP (0.33 x FM4; 561,462 parameters); N 21.60 GFLOP (0.79 x FM4; 561,552 parameters)

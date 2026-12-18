@@ -7618,12 +7618,13 @@ def test_fcgs_window_memory_plan_records_the_posterior_in_every_stream(tmp_path)
     assert "最大の相対差 2.5e-03" in "\n".join(wm.phase2_lines(e087, e085))  # 3 of 1,200 FM bits
 
 
-def test_fcgs_neighbor_context_head_matches_m_s_size_reads_the_candidates_and_serves_stage_0_as_l(monkeypatch):
+def test_fcgs_neighbor_context_head_is_m_with_the_copying_replaced(monkeypatch):
     """E088's N (gsclab.fcgs_neighbor_context): the arm is registered in this process only (fcgs_memory_train's M,
-    MC, R, L unchanged; N's candidates are M's); N's parameters are within 0.3 % of M's in every stream; its outputs
-    have M's shapes, its rows with candidates depend on the candidates' symbols, its rows without candidates do not
-    (and keep a finite logit: L's form there); the passes without gradients give the outputs of one pass; a
-    gradient step moves the attention and the means MLP."""
+    MC, R, L unchanged; N's candidates are M's); N starts with M's modules and M's weights for the same seed (the same
+    keys, attention, widths and logits) and more parameters than M; its outputs have M's shapes; its rows with
+    candidates depend on the candidates' symbols, its rows without candidates keep FM's bits (logit -1e9, as M's);
+    the passes without gradients give the outputs of one pass; a gradient step reaches the attention, the values and
+    the means MLP."""
     import numpy as np
     import torch
 
@@ -7634,11 +7635,6 @@ def test_fcgs_neighbor_context_head_matches_m_s_size_reads_the_candidates_and_se
 
     assert T.ARMS["N"] == ("context", "near", False)
     assert T.ARMS["M"] == ("memory", "near", False) and T.ARMS["L"] == ("mlp", None, False)
-    cfg = {"candidates": 64, "components": 16, "width": 256, "key_dim": 64, "heads": 4}
-    for s in ("fea", "feq", "geo"):
-        target = N.memory_parameters(s, cfg)
-        head = N.ContextHead(s, target)
-        assert abs(head.numbers() - target) <= 0.003 * target, (s, head.numbers(), target)
     g = torch.Generator().manual_seed(3)
     n = 1300
     assert n > fm.EVAL_ROWS
@@ -7654,7 +7650,19 @@ def test_fcgs_neighbor_context_head_matches_m_s_size_reads_the_candidates_and_se
     q = torch.ones(48)
     feats = candidate_features(sym, q, near, pos.offsets(rows, near), "cpu")
     ys = [torch.randn(n, 512, generator=g) for _ in range(3)]
-    head = N.ContextHead("feq", N.memory_parameters("feq", cfg), seed=5)
+    for s in ("fea", "feq", "geo"):
+        a = sum(p.numel() for p in MemoryHead(s, "memory").parameters())
+        b = N.ContextHead(s).numbers()
+        assert 1.3 * a < b < 2.0 * a, (s, a, b)
+    m_head, head = MemoryHead("feq", "memory", seed=5), N.ContextHead("feq", seed=5)
+    shared = dict(m_head.named_parameters())
+    for name, prm in head.named_parameters():                       # M's modules, M's initial weights
+        if name in shared:
+            assert torch.equal(prm, shared[name]), name
+    with torch.no_grad():
+        mo, no = m_head(ys, feats, q), head(ys, feats, q)
+    for a, b in zip(mo, no):
+        assert torch.equal(a[1], b[1]) and torch.equal(a[2], b[2])  # widths and logits as M's at the start
     for prm in head.parameters():                 # leave the zero start: the outputs then depend on the inputs
         torch.nn.init.normal_(prm, std=0.05, generator=g)
     one = head(ys, feats, q)
@@ -7663,23 +7671,23 @@ def test_fcgs_neighbor_context_head_matches_m_s_size_reads_the_candidates_and_se
         c = len(range(head.slices[j].start, head.slices[j].stop, head.slices[j].step))
         assert means.shape == (n, 16, c) and width.shape == (n, c) and logit.shape == (n, c) and logw.shape == (n, 16)
         assert torch.allclose(logw.exp().sum(-1), torch.ones(n), atol=1e-5) and (width > 0).all()
-        assert torch.isfinite(logit).all() and (logit > -1e8).all()
+        assert (logit[~valid] == -1e9).all() and (logit[valid] > -1e8).all()
     with torch.no_grad():
         passes = head(ys, feats, q)
         other = dict(feats)
         other["steps"] = feats["steps"] + 1.0     # every candidate's symbols moved by one step
         moved = head(ys, other, q)
     for a, b, c in zip(one, passes, moved):
-        for x, y, z in zip(a[:3], b[:3], c[:3]):
+        for x, y, z in zip(a, b, c):
             assert torch.allclose(x.detach(), y, rtol=1e-5, atol=1e-5)
-            assert torch.equal(y[~valid], z[~valid])                       # stage 0: no candidates read
-            assert not torch.allclose(y[valid], z[valid])                  # the others read them
+        assert not torch.allclose(b[0][valid], c[0][valid])            # the means read the candidates
     x = sym[:, head.slices[0]]
     loss = group_bits(x, torch.ones_like(x), [(torch.zeros_like(x), torch.ones_like(x), torch.zeros_like(x))],
                       one[0]).sum()
     loss.backward()
     assert head.query.weight.grad.abs().sum() > 0 and head.value.weight.grad.abs().sum() > 0
-    assert head.means[0].weight.grad.abs().sum() > 0
+    assert head.means[0].weight.grad.abs().sum() > 0 and head.key[0].weight.grad.abs().sum() > 0
+    cfg = {"candidates": 64, "components": 16, "width": 256, "key_dim": 64, "heads": 4}
     monkeypatch.setattr(torch.nn.Module, "cuda", lambda self, *a, **k: self)      # CPU only
     heads = N.heads_of("N", 0, cfg)
     assert all(isinstance(h, N.ContextHead) for h in heads.values())
