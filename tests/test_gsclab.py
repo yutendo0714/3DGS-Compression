@@ -7616,3 +7616,116 @@ def test_fcgs_window_memory_plan_records_the_posterior_in_every_stream(tmp_path)
     worse["fcgs"]["scenes"]["sc0"]["0"]["geo"]["stages"][0]["fm"] += 3.0
     (e087 / "W_seed1" / "results.json").write_text(json.dumps(worse))
     assert "最大の相対差 2.5e-03" in "\n".join(wm.phase2_lines(e087, e085))  # 3 of 1,200 FM bits
+
+
+def test_fcgs_neighbor_context_head_matches_m_s_size_reads_the_candidates_and_serves_stage_0_as_l(monkeypatch):
+    """E088's N (gsclab.fcgs_neighbor_context): the arm is registered in this process only (fcgs_memory_train's M,
+    MC, R, L unchanged; N's candidates are M's); N's parameters are within 0.3 % of M's in every stream; its outputs
+    have M's shapes, its rows with candidates depend on the candidates' symbols, its rows without candidates do not
+    (and keep a finite logit: L's form there); the passes without gradients give the outputs of one pass; a
+    gradient step moves the attention and the means MLP."""
+    import numpy as np
+    import torch
+
+    from gsclab import fcgs_memory as fm
+    from gsclab import fcgs_memory_train as T
+    from gsclab import fcgs_neighbor_context as N
+    from gsclab.fcgs_memory import MemoryHead, Positions, candidate_features, group_bits
+
+    assert T.ARMS["N"] == ("context", "near", False)
+    assert T.ARMS["M"] == ("memory", "near", False) and T.ARMS["L"] == ("mlp", None, False)
+    cfg = {"candidates": 64, "components": 16, "width": 256, "key_dim": 64, "heads": 4}
+    for s in ("fea", "feq", "geo"):
+        target = N.memory_parameters(s, cfg)
+        head = N.ContextHead(s, target)
+        assert abs(head.numbers() - target) <= 0.003 * target, (s, head.numbers(), target)
+    g = torch.Generator().manual_seed(3)
+    n = 1300
+    assert n > fm.EVAL_ROWS
+    xyz = torch.rand(n, 3, generator=g)
+    pos = Positions(xyz, [0, 200, 400, 800, n])
+    rows = np.arange(n)
+    near = T.find(pos, rows, "N", 64, None)
+    same = T.find(pos, rows, "M", 64, None)
+    assert all(np.array_equal(near[k], same[k]) for k in ("i", "valid", "stage", "gap"))
+    valid = torch.as_tensor(near["valid"])
+    assert (~valid).sum() == 200 and valid.sum() == n - 200          # stage 0 has no candidates
+    sym = torch.randint(-5, 5, (n, 48), generator=g).float()
+    q = torch.ones(48)
+    feats = candidate_features(sym, q, near, pos.offsets(rows, near), "cpu")
+    ys = [torch.randn(n, 512, generator=g) for _ in range(3)]
+    head = N.ContextHead("feq", N.memory_parameters("feq", cfg), seed=5)
+    for prm in head.parameters():                 # leave the zero start: the outputs then depend on the inputs
+        torch.nn.init.normal_(prm, std=0.05, generator=g)
+    one = head(ys, feats, q)
+    assert len(one) == 3
+    for j, (means, width, logit, logw) in enumerate(one):
+        c = len(range(head.slices[j].start, head.slices[j].stop, head.slices[j].step))
+        assert means.shape == (n, 16, c) and width.shape == (n, c) and logit.shape == (n, c) and logw.shape == (n, 16)
+        assert torch.allclose(logw.exp().sum(-1), torch.ones(n), atol=1e-5) and (width > 0).all()
+        assert torch.isfinite(logit).all() and (logit > -1e8).all()
+    with torch.no_grad():
+        passes = head(ys, feats, q)
+        other = dict(feats)
+        other["steps"] = feats["steps"] + 1.0     # every candidate's symbols moved by one step
+        moved = head(ys, other, q)
+    for a, b, c in zip(one, passes, moved):
+        for x, y, z in zip(a[:3], b[:3], c[:3]):
+            assert torch.allclose(x.detach(), y, rtol=1e-5, atol=1e-5)
+            assert torch.equal(y[~valid], z[~valid])                       # stage 0: no candidates read
+            assert not torch.allclose(y[valid], z[valid])                  # the others read them
+    x = sym[:, head.slices[0]]
+    loss = group_bits(x, torch.ones_like(x), [(torch.zeros_like(x), torch.ones_like(x), torch.zeros_like(x))],
+                      one[0]).sum()
+    loss.backward()
+    assert head.query.weight.grad.abs().sum() > 0 and head.value.weight.grad.abs().sum() > 0
+    assert head.means[0].weight.grad.abs().sum() > 0
+    monkeypatch.setattr(torch.nn.Module, "cuda", lambda self, *a, **k: self)      # CPU only
+    heads = N.heads_of("N", 0, cfg)
+    assert all(isinstance(h, N.ContextHead) for h in heads.values())
+    assert all(type(h) is MemoryHead and h.form == "memory" for h in N.heads_of("M", 0, cfg).values())
+
+
+def test_fcgs_copy_context_analysis_applies_e088_s_rule(tmp_path):
+    """E088's block: s_i = 100 (B_N - B_M) / B_N on the main symbols' coder's bits, the two seeds averaged; 1-4 (3:
+    each seed's mean > 0); a small effect when only 4 fails; nothing is judged before the four runs are in; FM's
+    agreement of the two evaluations is reported; phase 1 lists N vs FM, N vs L, M vs N, M vs L when they exist."""
+    import json
+
+    from gsclab.analysis import fcgs_copy_context as ac
+
+    def scenes(cut, n=30, noise=0.0, key="scenes"):
+        out = {}
+        for i in range(n):
+            c = cut * (1 + (noise if i % 2 else -noise))
+            out[f"h{i:02d}"] = {s: {"ideal": 990.0 * (1 - c / 100), "fm": 1030.0, "rows": 5,
+                                    "coded": 1000.0 * (1 - c / 100)} for s in ac.STREAMS}
+        return {"fcgs": {key: out}}
+
+    def write(folder, name, cut, key="scenes"):
+        d = folder / name
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "results.json").write_text(json.dumps(scenes(cut, key=key)))
+
+    ph2 = tmp_path / "phase2"
+    assert "揃ってから" in "\n".join(ac.phase2_lines(ph2))
+    for seed in (0, 1):
+        write(ph2, f"N_seed{seed}", 0.0)
+    write(ph2, "M_seed0", 0.8)
+    assert "揃ってから" in "\n".join(ac.phase2_lines(ph2))
+    write(ph2, "M_seed1", 0.6)
+    text = "\n".join(ac.phase2_lines(ph2))
+    assert "**成り立つ**" in text and "+0.800 / +0.600" in text and "最大0.0e+00" in text
+    write(ph2, "M_seed1", 0.1)                                         # mean 0.45: 1-3 only
+    assert "**小さな効き目**" in "\n".join(ac.phase2_lines(ph2))
+    write(ph2, "M_seed1", -0.1)                                        # seed 1's mean < 0: 3 fails
+    assert "**成り立たない**" in "\n".join(ac.phase2_lines(ph2))
+    ph1, e084 = tmp_path / "phase1", tmp_path / "e084"
+    assert "まだない" in "\n".join(ac.phase1_lines(ph1, e084))
+    write(ph1, "N_seed0_40k", 1.0, key="dev")
+    text = "\n".join(ac.phase1_lines(ph1, e084))
+    assert "N vs FM" in text and "N vs L" not in text
+    write(e084, "M_seed0_40k", 2.0, key="dev")
+    write(e084, "L_seed0_40k", 0.5, key="dev")
+    text = "\n".join(ac.phase1_lines(ph1, e084))
+    assert "N vs L" in text and "M vs N（写す形）：+1.0" in text and "M vs L" in text

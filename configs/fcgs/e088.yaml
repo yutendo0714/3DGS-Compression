@@ -1,0 +1,25 @@
+# E088 (docs/experiments/E088_fcgs_copy_vs_context.md): E084's values (configs/fcgs/e084.yaml, copied unchanged), with
+# arm N (gsclab.fcgs_neighbor_context) and E084's budget check's 40,000 steps. arm and seed (mode, checkpoint,
+# scene_set for the held-out evaluations) come from the queue's overrides.
+arm: N
+seed: 0
+steps: 40000
+batch: 16384          # Gaussians per step (rows drawn in proportion over the buffer), as E069
+lr: 1.0e-4            # Adam, cosine to 1/100, as E069
+clip: 1.0
+buffer_parts: 12
+keep: 0.125           # share of a part's rows kept in the buffer (the candidates come from all its rows)
+refresh_every: 50     # steps between new parts
+log_every: 100
+dev_every: 5000
+dev_scenes: 5         # dev scenes for the training curve (first part of each)
+final_eval: true      # every dev scene, every part, at the end (never a held-out scene in mode=train)
+candidates: 64        # E083's C64: the 64 nearest earlier-stage rows in 3D (M, MC); R draws 64 at random
+components: 16        # mixture components the head adds per symbol (the candidates of largest weight)
+width: 256
+key_dim: 64
+heads: 4
+train_chunk: 2048     # rows per piece of a step's graph (the gradients add up)
+train_chunk_content: 1024  # MC's pieces (its key MLP runs per group: 4 x the activations). 2026-12-15, before
+                           # any run: 1,024 rows peaked at 3.55 GiB, 1.1 s a step (512: 3.4 s; one try each)
+eval_chunk: 2048      # rows per piece in the evaluation

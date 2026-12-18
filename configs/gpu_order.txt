@@ -104,6 +104,7 @@ e077b
 e085
 e086
 e087
+e088
 e078
 e080
 e071
@@ -281,3 +282,9 @@ e044
 # run; E087 comes before them because it continues the memory line, where the theme's effects are (E084's M and its
 # probes 3 and 5). Its claims: none until its trial check and E084's budget check (both done before it starts), then
 # 4 GB, which waits behind e077b, e085 and e086. It holds back e078, e080 and the queues after them by about 4 days.
+# 2026-12-18 14:08: e088 (E088: E084's M (copying the decoded neighbours' symbols) against N, the same candidates and features
+# read by a parametric head of M's size; scripts/train/queue_E088.sh; a trial, two 40,000-step trainings and four
+# heldout100f evaluations, all 4 GB; about 100 hours) right after e087 and before e078: the memory line first. While
+# it waits for E086's fetch of heldout100f or for E084's M seed 1 it declares itself idle (gsclab.gpuroom --idle),
+# so it claims no room then. Its 4 GB claim, when it waits for room, holds back only queues already behind e077b,
+# e085, e086 and e087 (e078, e080 and after).
