@@ -1,0 +1,22 @@
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:28: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, input_norm_xyz, input_feature, resolutions_list, offsets_list, determ=False):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:81: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:105: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, inputs, embeddings, offsets_list, resolutions_list):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:133: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:157: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  @custom_fwd(cast_inputs=torch.float32)  # force float32 for better precision
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:179: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+basis: 55cd9e67891d 19938 rows, 55 s
+basis: 19938 keys; median norm 25.95, largest 8.266e+04, outliers (norm above 100 x the median) 4
+basis raw: mean's norm 22.71; directions above 1e-9 of the largest variance 337 of 512; the largest 1 / 8 / 64 hold 0.8709 / 0.9998 / 0.999979 of the variance
+basis rob: mean's norm 21.66; directions above 1e-9 of the largest variance 370 of 512; the largest 1 / 8 / 64 hold 0.4006 / 0.7267 / 0.961032 of the variance
+f4941859 0: rows 833334; vs FM: M 2.138 %, S16u +0.684 % (l0.2_h1.0), S16c_raw +0.427 % (l0.1_h1.0), Y16c_raw +0.167 % (l0.1_h1.0), U16c_raw +0.240 % (l0.1_h1.0), YB16c_raw +0.167 % (l0.1_h1.0), S16c_rob +0.418 % (l0.1_h1.0), Y16c_rob +0.182 % (l0.1_h1.0), U16c_rob +0.240 % (l0.1_h1.0), YB16c_rob +0.182 % (l0.1_h1.0); near copy S16 0.0003, Y16_raw 0.0002 YB16_raw 0.0002, Y16_rob 0.0002 YB16_rob 0.0002; Y16 in M's 64 raw 0.348, rob 0.350; 212 s; peak 2.46 GiB
+f4941859 1: rows 833334; vs FM: M 4.839 %, S16u +1.494 % (l0.4_h1.0), S16c_raw +1.187 % (l0.2_h1.0), Y16c_raw +0.459 % (l0.2_h1.0), U16c_raw +0.712 % (l0.2_h1.0), YB16c_raw +0.780 % (l0.2_h1.0), S16c_rob +1.177 % (l0.2_h1.0), Y16c_rob +0.476 % (l0.2_h1.0), U16c_rob +0.692 % (l0.2_h1.0), YB16c_rob +0.795 % (l0.2_h1.0); near copy S16 0.0024, Y16_raw 0.0014 YB16_raw 0.0014, Y16_rob 0.0014 YB16_rob 0.0014; Y16 in M's 64 raw 0.426, rob 0.428; 400 s; peak 3.29 GiB
+f4941859 2: rows 338862; vs FM: M 6.941 %, S16u +1.908 % (l0.4_h1.0), S16c_raw +1.623 % (l0.2_h1.0), Y16c_raw +0.802 % (l0.2_h1.0), U16c_raw +1.167 % (l0.2_h1.0), YB16c_raw +1.226 % (l0.2_h1.0), S16c_rob +1.623 % (l0.2_h1.0), Y16c_rob +0.842 % (l0.2_h1.0), U16c_rob +1.167 % (l0.2_h1.0), YB16c_rob +1.257 % (l0.2_h1.0); near copy S16 0.0044, Y16_raw 0.0025 YB16_raw 0.0026, Y16_rob 0.0025 YB16_rob 0.0026; Y16 in M's 64 raw 0.372, rob 0.373; 506 s; peak 3.29 GiB
+check: FM, M and rows against probe 4: worst relative difference 0.0e+00
+done 506 s
+[W1218 02:49:11.659541735 AllocatorConfig.cpp:28] Warning: PYTORCH_CUDA_ALLOC_CONF is deprecated, use PYTORCH_ALLOC_CONF instead (function operator())

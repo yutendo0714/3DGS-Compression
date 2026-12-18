@@ -1,0 +1,6 @@
+[2026-12-18T02:36:17] probe 4 ended; waiting for room
+[2026-12-18T02:37:53] room; smoke test starts
+[2026-12-18T02:49:46] smoke test exit 0
+[2026-12-18T02:49:46] smoke check (FM, M and rows equal probe 4's): True
+[2026-12-18T02:49:46] full run starts
+[2026-12-18T03:07:21] full run exit 1

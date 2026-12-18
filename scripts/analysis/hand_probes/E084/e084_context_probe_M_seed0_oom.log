@@ -1,0 +1,45 @@
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:28: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, input_norm_xyz, input_feature, resolutions_list, offsets_list, determ=False):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:81: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:105: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, inputs, embeddings, offsets_list, resolutions_list):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:133: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:157: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  @custom_fwd(cast_inputs=torch.float32)  # force float32 for better precision
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:179: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+basis: 55cd9e67891d 19938 rows, 98 s
+basis: 09faef52cd70 38817 rows, 182 s
+basis: f30d62c7777f 58617 rows, 263 s
+basis: b0f89c43992d 78561 rows, 320 s
+basis: 78561 keys; median norm 25.96, largest 5.504e+05, outliers (norm above 100 x the median) 40
+basis raw: mean's norm 28.5; directions above 1e-9 of the largest variance 312 of 512; the largest 1 / 8 / 64 hold 0.3796 / 0.9314 / 0.999998 of the variance
+basis rob: mean's norm 21.29; directions above 1e-9 of the largest variance 370 of 512; the largest 1 / 8 / 64 hold 0.2806 / 0.7233 / 0.966799 of the variance
+f4941859 0: rows 833334; vs FM: M 2.138 %, S16u +0.684 % (l0.2_h1.0), S16c_raw +0.455 % (l0.1_h1.0), Y16c_raw +0.141 % (l0.1_h1.0), U16c_raw +0.265 % (l0.1_h1.0), YB16c_raw +0.141 % (l0.1_h1.0), S16c_rob +0.411 % (l0.1_h1.0), Y16c_rob +0.178 % (l0.1_h1.0), U16c_rob +0.234 % (l0.1_h1.0), YB16c_rob +0.178 % (l0.1_h1.0); near copy S16 0.0003, Y16_raw 0.0002 YB16_raw 0.0002, Y16_rob 0.0002 YB16_rob 0.0002; Y16 in M's 64 raw 0.333, rob 0.355; 446 s; peak 2.67 GiB
+f4941859 1: rows 833334; vs FM: M 4.839 %, S16u +1.494 % (l0.4_h1.0), S16c_raw +1.229 % (l0.2_h1.0), Y16c_raw +0.407 % (l0.1_h1.0), U16c_raw +0.782 % (l0.2_h1.0), YB16c_raw +0.695 % (l0.2_h1.0), S16c_rob +1.163 % (l0.2_h1.0), Y16c_rob +0.488 % (l0.2_h1.0), U16c_rob +0.691 % (l0.2_h1.0), YB16c_rob +0.817 % (l0.2_h1.0); near copy S16 0.0024, Y16_raw 0.0013 YB16_raw 0.0013, Y16_rob 0.0014 YB16_rob 0.0014; Y16 in M's 64 raw 0.414, rob 0.431; 558 s; peak 3.29 GiB
+f4941859 2: rows 338862; vs FM: M 6.941 %, S16u +1.908 % (l0.4_h1.0), S16c_raw +1.635 % (l0.2_h1.0), Y16c_raw +0.683 % (l0.2_h1.0), U16c_raw +1.243 % (l0.2_h1.0), YB16c_raw +1.097 % (l0.2_h1.0), S16c_rob +1.619 % (l0.2_h1.0), Y16c_rob +0.870 % (l0.2_h1.0), U16c_rob +1.173 % (l0.2_h1.0), YB16c_rob +1.288 % (l0.2_h1.0); near copy S16 0.0044, Y16_raw 0.0025 YB16_raw 0.0026, Y16_rob 0.0025 YB16_rob 0.0026; Y16 in M's 64 raw 0.363, rob 0.377; 646 s; peak 3.29 GiB
+5a2052e2 0: rows 751126; vs FM: M 5.018 %, S16u +1.643 % (l0.4_h1.0), S16c_raw +1.325 % (l0.2_h1.0), Y16c_raw +0.579 % (l0.2_h1.0), U16c_raw +0.985 % (l0.2_h1.0), YB16c_raw +0.579 % (l0.2_h1.0), S16c_rob +1.191 % (l0.2_h1.0), Y16c_rob +0.699 % (l0.2_h1.0), U16c_rob +0.887 % (l0.2_h1.0), YB16c_rob +0.699 % (l0.2_h1.0); near copy S16 0.0057, Y16_raw 0.0032 YB16_raw 0.0032, Y16_rob 0.0033 YB16_rob 0.0033; Y16 in M's 64 raw 0.388, rob 0.409; 698 s; peak 3.29 GiB
+2bf69e54 0: rows 833334; vs FM: M 3.478 %, S16u +0.975 % (l0.2_h1.0), S16c_raw +0.657 % (l0.2_h1.0), Y16c_raw +0.321 % (l0.1_h1.0), U16c_raw +0.488 % (l0.1_h1.0), YB16c_raw +0.321 % (l0.1_h1.0), S16c_rob +0.605 % (l0.1_h1.0), Y16c_rob +0.365 % (l0.1_h1.0), U16c_rob +0.458 % (l0.1_h1.0), YB16c_rob +0.365 % (l0.1_h1.0); near copy S16 0.0015, Y16_raw 0.0008 YB16_raw 0.0008, Y16_rob 0.0008 YB16_rob 0.0008; Y16 in M's 64 raw 0.425, rob 0.441; 824 s; peak 3.29 GiB
+Traceback (most recent call last):
+  File "/tmp/claude-0/-workspace-3DGS-Compression/9509fbe3-0ee3-460b-a4f5-fea0f5240a57/scratchpad/e084_context_probe.py", line 298, in <module>
+    raise SystemExit(main())
+  File "/tmp/claude-0/-workspace-3DGS-Compression/9509fbe3-0ee3-460b-a4f5-fea0f5240a57/scratchpad/e084_context_probe.py", line 259, in main
+    rows_of_part(xyz, fea, part, measure)
+  File "/workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/torch/utils/_contextlib.py", line 120, in decorate_context
+    return func(*args, **kwargs)
+  File "/tmp/claude-0/-workspace-3DGS-Compression/9509fbe3-0ee3-460b-a4f5-fea0f5240a57/scratchpad/e084_context_probe.py", line 101, in rows_of_part
+    whole = T.parked(T.prepare(model, xyz[rows].cuda(), fea[rows].cuda()))
+  File "/workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/torch/utils/_contextlib.py", line 120, in decorate_context
+    return func(*args, **kwargs)
+  File "/workspace/3DGS-Compression/src/gsclab/fcgs_entropy.py", line 46, in prepare
+    lat_q = model.quantize(_rows_apply(model.Encoder_fea, fea[mask_fea]), model.Q, True)
+  File "/workspace/3DGS-Compression/third_party/FCGS/model/FCGS_model.py", line 336, in quantize
+    x_q = STE_multistep.apply(x, Q)
+  File "/workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/torch/autograd/function.py", line 581, in apply
+    return super().apply(*args, **kwargs)  # type: ignore[misc]
+  File "/workspace/3DGS-Compression/third_party/FCGS/model/encodings_cuda.py", line 11, in forward
+    Q_round = torch.round(input / Q)
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 814.00 MiB. GPU 0 has a total capacity of 23.89 GiB of which 19.78 GiB is free. Process 2872525 has 17179869184.00 GiB memory in use. Process 3441112 has 17179869184.00 GiB memory in use. Process 3217312 has 17179869184.00 GiB memory in use. Including non-PyTorch memory, this process has 17179869184.00 GiB memory in use. Process 885293 has 17179869184.00 GiB memory in use. 3.50 GiB allowed; Of the allocated memory 2.63 GiB is allocated by PyTorch, and 101.02 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)
+[W1218 03:06:20.311305563 AllocatorConfig.cpp:28] Warning: PYTORCH_CUDA_ALLOC_CONF is deprecated, use PYTORCH_ALLOC_CONF instead (function operator())

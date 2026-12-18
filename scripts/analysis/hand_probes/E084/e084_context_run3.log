@@ -1,0 +1,4 @@
+[2026-12-18T07:03:12] probe 7 ended; waiting for room
+[2026-12-18T07:03:58] room; full run starts
+[2026-12-18T07:40:36] full run exit 1
+[2026-12-18T07:40:36] full check (10 scenes; FM, M and rows equal probe 4's): False

@@ -1,0 +1,37 @@
+dev scenes 10, parts 29, rows 19089597 (stages 1-3); rows without M's candidates 0.00000; check vs probe 4 0.0
+projection sample: 78561 keys, median norm 25.96, largest 5.504e+05, outliers 40 (0.0509%)
+  raw: mean's norm 28.5, live directions 312, top 1 / 8 / 64 hold 0.3796 / 0.9314 / 0.999998
+  rob: mean's norm 21.29, live directions 370, top 1 / 8 / 64 hold 0.2806 / 0.7233 / 0.966799
+
+M vs FM +5.276 %
+reader       best point     all       stage 1  stage 2  stage 3   part 0   parts 1+   per scene (same point)
+S16u         l0.2_h1.0     +1.344 %  +0.701  +1.164  +1.850   +0.902   +1.642   +1.350 +- 0.111 (10/10 below FM)
+S16c_raw     l0.2_h1.0     +1.118 %  +0.701  +0.687  +1.763   +0.604   +1.465   +1.114 +- 0.115 (10/10 below FM)
+Y16c_raw     l0.1_h1.0     +0.488 %  -0.403  +0.501  +0.926   +0.282   +0.627   +0.469 +- 0.048 (10/10 below FM)
+U16c_raw     l0.2_h1.0     +0.833 %  -0.747  +0.727  +1.739   +0.317   +1.180   +0.796 +- 0.112 (10/10 below FM)
+YB16c_raw    l0.2_h1.0     +0.646 %  -0.549  +0.590  +1.307   +0.143   +0.985   +0.583 +- 0.094 (10/10 below FM)
+S16c_rob     l0.2_h1.0     +1.037 %  +0.699  +0.551  +1.695   +0.473   +1.417   +1.018 +- 0.122 (10/10 below FM)
+Y16c_rob     l0.2_h1.0     +0.577 %  -1.273  +0.660  +1.431   +0.213   +0.822   +0.552 +- 0.085 (10/10 below FM)
+U16c_rob     l0.2_h1.0     +0.762 %  -1.029  +0.711  +1.721   +0.233   +1.118   +0.719 +- 0.115 (10/10 below FM)
+YB16c_rob    l0.2_h1.0     +0.756 %  -0.511  +0.708  +1.447   +0.213   +1.123   +0.690 +- 0.099 (10/10 below FM)
+
+paired per-scene differences (bits saved against FM, each reader at its own best point):
+  S16u       - S16c_raw  : total +0.226 points; per scene +0.237 +- 0.012 (10/10 > 0)
+  S16u       - S16c_rob  : total +0.307 points; per scene +0.332 +- 0.023 (10/10 > 0)
+  Y16c_raw   - S16c_raw  : total -0.630 points; per scene -0.644 +- 0.073 (0/10 > 0)
+  U16c_raw   - S16c_raw  : total -0.285 points; per scene -0.318 +- 0.029 (0/10 > 0)
+  U16c_raw   - S16u      : total -0.511 points; per scene -0.555 +- 0.030 (0/10 > 0)
+  YB16c_raw  - Y16c_raw  : total +0.158 points; per scene +0.113 +- 0.052 (9/10 > 0)
+  Y16c_rob   - S16c_rob  : total -0.460 points; per scene -0.466 +- 0.042 (0/10 > 0)
+  U16c_rob   - S16c_rob  : total -0.275 points; per scene -0.299 +- 0.029 (0/10 > 0)
+  U16c_rob   - S16u      : total -0.582 points; per scene -0.631 +- 0.035 (0/10 > 0)
+  YB16c_rob  - Y16c_rob  : total +0.179 points; per scene +0.138 +- 0.031 (8/10 > 0)
+  S16c_rob   - S16c_raw  : total -0.081 points; per scene -0.096 +- 0.013 (0/10 > 0)
+  Y16c_rob   - Y16c_raw  : total +0.089 points; per scene +0.082 +- 0.039 (8/10 > 0)
+  U16c_rob   - U16c_raw  : total -0.071 points; per scene -0.077 +- 0.010 (1/10 > 0)
+  YB16c_rob  - YB16c_raw : total +0.110 points; per scene +0.107 +- 0.009 (10/10 > 0)
+
+rows with a near copy (8 symbols within one step) / channels with an equal candidate:
+  S16 0.00375 / 0.3372
+  Y16_raw 0.00208 / 0.2956; YB16_raw 0.00215 / 0.3083; Y16 in M's 64 0.3992; YB16 from the bank (parts 1+) 0.4789
+  Y16_rob 0.00210 / 0.2971; YB16_rob 0.00218 / 0.3099; Y16 in M's 64 0.4156; YB16 from the bank (parts 1+) 0.4575

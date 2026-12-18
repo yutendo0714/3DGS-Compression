@@ -1,0 +1,5 @@
+[2026-12-18T11:20:18] probe 8 ended; waiting for room
+[2026-12-18T11:21:48] room; the rest (dev's scenes 6-10) starts
+[2026-12-18T12:12:40] the rest exit 0
+merged 5 + 5 scenes; check against probe 4 0.0e+00
+[2026-12-18T12:12:40] merge exit 0; full check (10 scenes; FM, M and rows equal probe 4's): True
