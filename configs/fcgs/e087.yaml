@@ -1,0 +1,30 @@
+# E087 (docs/experiments/E087_fcgs_window_memory.md): the values the note fixes before any run. arm and seed (steps:
+# E084's budget check's; mode/checkpoint/scenes/coded for the evaluations) come from the queue's overrides. Every value
+# but arm, sub_stages and the posterior's plan is E085's (configs/fcgs/e085.yaml), so that W and S differ only in their
+# candidates (the part's rows before the row's sub-stage, not only before its stage) and the head's one more input.
+arm: W
+seed: 0
+steps: 20000
+batch: 16384          # Gaussians per step (rows drawn in proportion over the buffer), as E084 and E085
+lr: 1.0e-4            # Adam, cosine to 1/100, as E084 and E085
+clip: 1.0
+buffer_parts: 12
+keep: 0.125           # share of a part's rows kept in the buffer (the candidates: the part's rows and the earlier parts')
+refresh_every: 50     # steps between new parts
+log_every: 100
+dev_every: 5000
+dev_scenes: 5         # the curve: part 1 of the first 5 dev scenes with more than one part (their bank: part 0)
+final_eval: true      # every dev scene, every part, at the end (never a held-out scene in mode=train)
+candidates: 64        # the 64 nearest of the part's rows before the row's sub-stage and the earlier parts' rows (3D)
+components: 16
+width: 256
+key_dim: 64
+heads: 4
+train_chunk: 2048     # rows per piece of a step's graph (the gradients add up)
+eval_chunk: 2048      # rows per piece in the evaluation (the coder's chunk boundaries the sub-stages cut at)
+sub_stages: 4         # each stage cut into 4 sub-stages at 2,048-row piece boundaries (E084's hand probe 3's S4)
+post_fea: none        # WP: E086's plan (configs/fcgs/e086.yaml): fea keeps the mixture
+post_feq: C,0.5,4,0   #     the memory's components re-weighed every 4 channels, tau 0.5
+post_geo: C,0.5,2,0   #     every 2 channels, tau 0.5, no colour lift
+scenes: dev           # mode=eval: dev or heldout100e
+coded: false          # mode=eval: the coder's bits too

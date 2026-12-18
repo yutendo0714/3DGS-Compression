@@ -1,0 +1,45 @@
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:28: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, input_norm_xyz, input_feature, resolutions_list, offsets_list, determ=False):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:81: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:105: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, inputs, embeddings, offsets_list, resolutions_list):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:133: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:157: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  @custom_fwd(cast_inputs=torch.float32)  # force float32 for better precision
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:179: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+datastore: 55cd9e67891d 49975 rows, 35 s
+datastore: 09faef52cd70 96846 rows, 76 s
+datastore: f30d62c7777f 146813 rows, 125 s
+datastore: b0f89c43992d 196930 rows, 171 s
+datastore: 581c994a49d9 241574 rows, 196 s
+datastore: 4937ad8c74d6 280977 rows, 226 s
+datastore: 16614d69f425 297839 rows, 256 s
+datastore: 6c82c9399001 334128 rows, 266 s
+datastore: f795d3319669 384070 rows, 306 s
+datastore: 7f83294e7efa 414457 rows, 329 s
+datastore: f14b0cb6c137 464246 rows, 363 s
+datastore: 746625902071 514466 rows, 422 s
+datastore: ac6950078982 564369 rows, 485 s
+datastore: b7e7ab0f5c6b 614311 rows, 576 s
+datastore: 9b9005a32d2e 664487 rows, 629 s
+datastore: dd31a6a57be8 688452 rows, 678 s
+datastore: 4a4dc4ead225 738691 rows, 716 s
+datastore: 9ecc146de3bf 788620 rows, 774 s
+datastore: 33906acd0874 836076 rows, 840 s
+datastore: e4f83e6b615b 862533 rows, 859 s
+datastore: d39c0b2658bc 912295 rows, 926 s
+datastore: f32870fd2cc4 962258 rows, 953 s
+datastore: f36d44b5c0da 981541 rows, 1010 s
+datastore: 88902706e75d 1031543 rows, 1060 s
+/tmp/claude-0/-workspace-3DGS-Compression/9509fbe3-0ee3-460b-a4f5-fea0f5240a57/scratchpad/e084_retrieval_probe.py:98: UserWarning: torch.linalg.svd: During SVD computation with the selected cusolver driver, batches 0 failed to converge. A more accurate method will be used to compute the SVD as a fallback. Check doc at https://pytorch.org/docs/stable/generated/torch.linalg.svd.html (Triggered internally at /pytorch/aten/src/ATen/native/cuda/linalg/BatchLinearAlgebraLib.cpp:702.)
+  _, _, vh = torch.linalg.svd(sample, full_matrices=False)
+Traceback (most recent call last):
+  File "/tmp/claude-0/-workspace-3DGS-Compression/9509fbe3-0ee3-460b-a4f5-fea0f5240a57/scratchpad/e084_retrieval_probe.py", line 187, in <module>
+    raise SystemExit(main())
+  File "/tmp/claude-0/-workspace-3DGS-Compression/9509fbe3-0ee3-460b-a4f5-fea0f5240a57/scratchpad/e084_retrieval_probe.py", line 98, in main
+    _, _, vh = torch.linalg.svd(sample, full_matrices=False)
+torch._C._LinAlgError: linalg.svd: The algorithm failed to converge because the input matrix is ill-conditioned or has too many repeated singular values (error code: 512).
+[W1217 15:51:33.582575622 AllocatorConfig.cpp:28] Warning: PYTORCH_CUDA_ALLOC_CONF is deprecated, use PYTORCH_ALLOC_CONF instead (function operator())

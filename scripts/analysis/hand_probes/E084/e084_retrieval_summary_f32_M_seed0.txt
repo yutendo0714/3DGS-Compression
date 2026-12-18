@@ -1,0 +1,14 @@
+datastore 1031543 rows (24 training scenes' first parts, keep 0.05); left out (non-finite keys) 0; dev scenes 10, rows 19089597
+keys above 65,504 in some value: 5 rows in 5 of 24 scenes; not finite: 0; largest |y| 9.725e+04
+projection sample: 1031543 keys, median norm 24.87, largest 8.141e+05, outliers 813 (0.0788%)
+  raw: mean's norm 27.14, live directions 336, top 1 / 8 / 64 hold 0.1944 / 0.8554 / 0.999995
+  rob: mean's norm 20.54, live directions 370, top 1 / 8 / 64 hold 0.1704 / 0.6947 / 0.965545
+exact copy among: retrieved 16 (raw) 0.00000, retrieved 16 (rob) 0.00000, spatial 16 0.00006, spatial 64 0.00006
+M vs FM +5.276 %
+retrieval (raw), best first: R0.05_h1.0 -0.014 %, R0.05_h0.5 -0.053 %, R0.1_h1.0 -0.140 %, R0.1_h0.5 -0.254 %, R0.2_h1.0 -0.608 %, R0.2_h0.5 -0.945 %, R0.4_h1.0 -2.318 %, R0.4_h0.5 -3.341 %
+retrieval (rob), best first: R0.05_h1.0 -0.017 %, R0.05_h0.5 -0.058 %, R0.1_h1.0 -0.150 %, R0.1_h0.5 -0.268 %, R0.2_h1.0 -0.639 %, R0.2_h0.5 -0.981 %, R0.4_h1.0 -2.401 %, R0.4_h0.5 -3.430 %
+stage 1: rows 3817900; M +3.551 %; raw: copy 0.00000, best R0.05_h1.0 +0.013 %; rob: copy 0.00000, best R0.05_h1.0 +0.009 %
+stage 2: rows 7635800; M +4.937 %; raw: copy 0.00000, best R0.05_h1.0 -0.013 %; rob: copy 0.00000, best R0.05_h1.0 -0.016 %
+stage 3: rows 7635897; M +6.491 %; raw: copy 0.00000, best R0.05_h1.0 -0.029 %; rob: copy 0.00000, best R0.05_h1.0 -0.032 %
+per scene (raw, R0.05_h1.0 chosen on the total): -0.016 +- 0.005 %, 1/10 below FM, range -0.039 .. +0.009 %
+per scene (rob, R0.05_h1.0 chosen on the total): -0.018 +- 0.005 %, 2/10 below FM, range -0.040 .. +0.005 %

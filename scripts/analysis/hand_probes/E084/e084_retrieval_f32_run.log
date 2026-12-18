@@ -1,0 +1,7 @@
+[2026-12-18T00:55:50] waiting for room
+[2026-12-18T00:56:01] room; smoke test starts
+[2026-12-18T01:08:03] smoke test exit 0
+[2026-12-18T01:08:03] smoke check (FM, M and rows equal the second smoke test's; mixtures finite): True
+[2026-12-18T01:08:03] full run starts
+[2026-12-18T02:35:36] full run exit 0
+[2026-12-18T02:35:36] full check (FM, M and rows equal the second full run's; mixtures finite): True

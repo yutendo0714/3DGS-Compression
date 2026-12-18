@@ -103,6 +103,7 @@ e077
 e077b
 e085
 e086
+e087
 e078
 e080
 e071
@@ -273,3 +274,10 @@ e044
 # about 12-18 evening) and E085's 4 GB training. It holds back only e078 and e080, already behind e077b and e085.
 # E086's trial (unlogged, used for nothing) runs by hand now in the 3.5 GB no queue can use (e077b waits for 7.5 GB),
 # finished long before e069t's last run; its queue starts after the trial passes and then skips it.
+# 2026-12-18 02:40: e087 (E087: the learnt memory over the decoder's whole window, scripts/train/queue_E087.sh; two
+# 40,000-step trainings of W at 4 GB (about 28 hours each at the trial's 2.55 s per step), dev and heldout100e
+# evaluations at 4 GB, one 8 GB decode check; about 90 hours in all) right after e086 and before e078. Started
+# experiments first: E077's phase 2 (e077b), E085 and E086 (their trials ran) come before it. E078 and E080 have no
+# run; E087 comes before them because it continues the memory line, where the theme's effects are (E084's M and its
+# probes 3 and 5). Its claims: none until its trial check and E084's budget check (both done before it starts), then
+# 4 GB, which waits behind e077b, e085 and e086. It holds back e078, e080 and the queues after them by about 4 days.

@@ -1,0 +1,73 @@
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:28: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, input_norm_xyz, input_feature, resolutions_list, offsets_list, determ=False):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:81: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:105: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, inputs, embeddings, offsets_list, resolutions_list):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:133: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:157: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  @custom_fwd(cast_inputs=torch.float32)  # force float32 for better precision
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:179: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+datastore: 55cd9e67891d 49975 rows, 24 s; this scene's keys: largest |y| 9.16e+04, rows above 65,504 1, not finite 0
+datastore: 09faef52cd70 96846 rows, 45 s; this scene's keys: largest |y| 6.268e+04, rows above 65,504 0, not finite 0
+datastore: f30d62c7777f 146813 rows, 137 s; this scene's keys: largest |y| 2.888e+04, rows above 65,504 0, not finite 0
+datastore: b0f89c43992d 196930 rows, 220 s; this scene's keys: largest |y| 5.01e+04, rows above 65,504 0, not finite 0
+datastore: 581c994a49d9 241574 rows, 247 s; this scene's keys: largest |y| 7.143e+04, rows above 65,504 1, not finite 0
+datastore: 4937ad8c74d6 280977 rows, 346 s; this scene's keys: largest |y| 5.676e+04, rows above 65,504 0, not finite 0
+datastore: 16614d69f425 297839 rows, 365 s; this scene's keys: largest |y| 3.988e+04, rows above 65,504 0, not finite 0
+datastore: 6c82c9399001 334128 rows, 472 s; this scene's keys: largest |y| 5.62e+04, rows above 65,504 0, not finite 0
+datastore: f795d3319669 384070 rows, 576 s; this scene's keys: largest |y| 1.997e+04, rows above 65,504 0, not finite 0
+datastore: 7f83294e7efa 414457 rows, 597 s; this scene's keys: largest |y| 4.19e+04, rows above 65,504 0, not finite 0
+datastore: f14b0cb6c137 464246 rows, 652 s; this scene's keys: largest |y| 4.749e+04, rows above 65,504 0, not finite 0
+datastore: 746625902071 514466 rows, 735 s; this scene's keys: largest |y| 7.68e+04, rows above 65,504 1, not finite 0
+datastore: ac6950078982 564369 rows, 837 s; this scene's keys: largest |y| 5.102e+04, rows above 65,504 0, not finite 0
+datastore: b7e7ab0f5c6b 614311 rows, 937 s; this scene's keys: largest |y| 9.725e+04, rows above 65,504 1, not finite 0
+datastore: 9b9005a32d2e 664487 rows, 1043 s; this scene's keys: largest |y| 3.474e+04, rows above 65,504 0, not finite 0
+datastore: dd31a6a57be8 688452 rows, 1048 s; this scene's keys: largest |y| 2.303e+04, rows above 65,504 0, not finite 0
+datastore: 4a4dc4ead225 738691 rows, 1099 s; this scene's keys: largest |y| 4.207e+04, rows above 65,504 0, not finite 0
+datastore: 9ecc146de3bf 788620 rows, 1199 s; this scene's keys: largest |y| 6.544e+04, rows above 65,504 0, not finite 0
+datastore: 33906acd0874 836076 rows, 1226 s; this scene's keys: largest |y| 5.772e+04, rows above 65,504 0, not finite 0
+datastore: e4f83e6b615b 862533 rows, 1289 s; this scene's keys: largest |y| 6.204e+04, rows above 65,504 0, not finite 0
+datastore: d39c0b2658bc 912295 rows, 1328 s; this scene's keys: largest |y| 8.952e+04, rows above 65,504 1, not finite 0
+datastore: f32870fd2cc4 962258 rows, 1417 s; this scene's keys: largest |y| 3.079e+04, rows above 65,504 0, not finite 0
+datastore: f36d44b5c0da 981541 rows, 1434 s; this scene's keys: largest |y| 3.639e+04, rows above 65,504 0, not finite 0
+datastore: 88902706e75d 1031543 rows, 1550 s; this scene's keys: largest |y| 3.827e+04, rows above 65,504 0, not finite 0
+datastore: rows with a non-finite key left out: 0 of 1031543
+datastore: 1031543 keys; median norm 24.87, largest 8.141e+05, outliers (norm above 100 x the median) 813
+datastore basis raw: mean's norm 27.14; directions above 1e-9 of the largest variance 336 of 512; the largest 1 / 8 / 64 hold 0.1944 / 0.8554 / 0.999995 of the variance
+datastore basis rob: mean's norm 20.54; directions above 1e-9 of the largest variance 370 of 512; the largest 1 / 8 / 64 hold 0.1704 / 0.6947 / 0.965545 of the variance
+datastore: 1031543 rows, key dim 512 -> 64
+f4941859 0: rows 833334; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0000, spatial64 0.0000; vs FM: M 2.138 %, best retrieval raw R0.05_h1.0_raw -0.003 %, best retrieval rob R0.05_h1.0_rob -0.004 %; 1729 s; peak 3.01 GiB
+f4941859 1: rows 833334; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0000, spatial64 0.0000; vs FM: M 4.839 %, best retrieval raw R0.05_h1.0_raw -0.020 %, best retrieval rob R0.05_h1.0_rob -0.025 %; 1898 s; peak 3.03 GiB
+f4941859 2: rows 338862; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0000, spatial64 0.0000; vs FM: M 6.941 %, best retrieval raw R0.05_h1.0_raw -0.026 %, best retrieval rob R0.05_h1.0_rob -0.032 %; 1962 s; peak 3.03 GiB
+5a2052e2 0: rows 751126; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0001, spatial64 0.0001; vs FM: M 5.018 %, best retrieval raw R0.05_h1.0_raw -0.003 %, best retrieval rob R0.05_h1.0_rob -0.008 %; 2123 s; peak 3.03 GiB
+2bf69e54 0: rows 833334; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0000, spatial64 0.0000; vs FM: M 3.478 %, best retrieval raw R0.05_h1.0_raw -0.015 %, best retrieval rob R0.05_h1.0_rob -0.017 %; 2246 s; peak 3.03 GiB
+2bf69e54 1: rows 833334; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0002, spatial64 0.0002; vs FM: M 9.976 %, best retrieval raw R0.05_h1.0_raw -0.030 %, best retrieval rob R0.05_h1.0_rob -0.037 %; 2364 s; peak 3.17 GiB
+2bf69e54 2: rows 75605; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0002, spatial64 0.0002; vs FM: M 7.420 %, best retrieval raw R0.05_h1.0_raw +0.039 %, best retrieval rob R0.05_h1.0_rob +0.028 %; 2477 s; peak 3.17 GiB
+66ad6da5 0: rows 833334; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0000, spatial64 0.0000; vs FM: M 2.710 %, best retrieval raw R0.05_h1.0_raw -0.011 %, best retrieval rob R0.05_h1.0_rob -0.004 %; 2552 s; peak 3.17 GiB
+66ad6da5 1: rows 833334; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0000, spatial64 0.0001; vs FM: M 5.534 %, best retrieval raw R0.05_h1.0_raw -0.016 %, best retrieval rob R0.05_h1.0_rob -0.024 %; 2694 s; peak 3.17 GiB
+66ad6da5 2: rows 334629; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0001, spatial64 0.0001; vs FM: M 7.143 %, best retrieval raw R0.05_h1.0_raw -0.029 %, best retrieval rob R0.05_h1.0_rob -0.036 %; 2743 s; peak 3.17 GiB
+4f81fe92 0: rows 833334; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0000, spatial64 0.0000; vs FM: M 2.478 %, best retrieval raw R0.05_h1.0_raw -0.023 %, best retrieval rob R0.05_h1.0_rob -0.027 %; 2905 s; peak 3.17 GiB
+4f81fe92 1: rows 738193; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0001, spatial64 0.0001; vs FM: M 6.311 %, best retrieval raw R0.05_h1.0_raw -0.048 %, best retrieval rob R0.05_h1.0_rob -0.055 %; 2987 s; peak 3.17 GiB
+c7984518 0: rows 833334; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0001, spatial64 0.0001; vs FM: M 2.820 %, best retrieval raw R0.05_h1.0_raw -0.017 %, best retrieval rob R0.05_h1.0_rob -0.019 %; 3150 s; peak 3.17 GiB
+c7984518 1: rows 833334; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0001, spatial64 0.0001; vs FM: M 6.620 %, best retrieval raw R0.05_h1.0_raw -0.008 %, best retrieval rob R0.05_h1.0_rob -0.014 %; 3249 s; peak 3.17 GiB
+c7984518 2: rows 833334; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0001, spatial64 0.0001; vs FM: M 10.362 %, best retrieval raw R0.05_h1.0_raw -0.015 %, best retrieval rob R0.05_h1.0_rob -0.015 %; 3365 s; peak 3.24 GiB
+c7984518 3: rows 127795; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0001, spatial64 0.0001; vs FM: M 5.833 %, best retrieval raw R0.05_h1.0_raw +0.079 %, best retrieval rob R0.05_h1.0_rob +0.071 %; 3394 s; peak 3.24 GiB
+a968dc04 0: rows 833334; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0000, spatial64 0.0000; vs FM: M 3.301 %, best retrieval raw R0.05_h1.0_raw -0.012 %, best retrieval rob R0.05_h1.0_rob -0.013 %; 3540 s; peak 3.24 GiB
+a968dc04 1: rows 833334; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0000, spatial64 0.0000; vs FM: M 5.043 %, best retrieval raw R0.05_h1.0_raw -0.022 %, best retrieval rob R0.05_h1.0_rob -0.025 %; 3678 s; peak 3.24 GiB
+a968dc04 2: rows 833334; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0001, spatial64 0.0001; vs FM: M 7.073 %, best retrieval raw R0.05_h1.0_raw -0.034 %, best retrieval rob R0.05_h1.0_rob -0.037 %; 3821 s; peak 3.24 GiB
+a968dc04 3: rows 833334; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0001, spatial64 0.0001; vs FM: M 8.980 %, best retrieval raw R0.05_h1.0_raw -0.039 %, best retrieval rob R0.05_h1.0_rob -0.044 %; 3982 s; peak 3.24 GiB
+a968dc04 4: rows 24436; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0001, spatial64 0.0001; vs FM: M 2.534 %, best retrieval raw R0.05_h1.0_raw +0.122 %, best retrieval rob R0.05_h1.0_rob +0.118 %; 4039 s; peak 3.24 GiB
+da5ec534 0: rows 833334; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0000, spatial64 0.0000; vs FM: M 4.857 %, best retrieval raw R0.05_h1.0_raw -0.040 %, best retrieval rob R0.05_h1.0_rob -0.040 %; 4174 s; peak 3.24 GiB
+da5ec534 1: rows 207885; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0001, spatial64 0.0001; vs FM: M 7.106 %, best retrieval raw R0.05_h1.0_raw -0.034 %, best retrieval rob R0.05_h1.0_rob -0.041 %; 4220 s; peak 3.24 GiB
+23a1c810 0: rows 257525; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0003, spatial64 0.0003; vs FM: M 3.066 %, best retrieval raw R0.05_h1.0_raw -0.002 %, best retrieval rob R0.05_h1.0_rob +0.001 %; 4267 s; peak 3.24 GiB
+b19269ca 0: rows 833334; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0001, spatial64 0.0001; vs FM: M 1.599 %, best retrieval raw R0.05_h1.0_raw +0.006 %, best retrieval rob R0.05_h1.0_rob +0.002 %; 4428 s; peak 3.24 GiB
+b19269ca 1: rows 833334; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0000, spatial64 0.0000; vs FM: M 2.997 %, best retrieval raw R0.05_h1.0_raw +0.012 %, best retrieval rob R0.05_h1.0_rob +0.007 %; 4549 s; peak 3.24 GiB
+b19269ca 2: rows 833334; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0000, spatial64 0.0000; vs FM: M 5.100 %, best retrieval raw R0.05_h1.0_raw +0.005 %, best retrieval rob R0.05_h1.0_rob -0.001 %; 4764 s; peak 3.24 GiB
+b19269ca 3: rows 833334; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0001, spatial64 0.0001; vs FM: M 7.335 %, best retrieval raw R0.05_h1.0_raw -0.000 %, best retrieval rob R0.05_h1.0_rob -0.003 %; 4908 s; peak 3.31 GiB
+b19269ca 4: rows 400195; exact copy: retrieved raw 0.0000, rob 0.0000, spatial16 0.0001, spatial64 0.0001; vs FM: M 7.532 %, best retrieval raw R0.05_h1.0_raw +0.034 %, best retrieval rob R0.05_h1.0_rob +0.030 %; 5058 s; peak 3.31 GiB
+check: FM, M and rows against /tmp/claude-0/-workspace-3DGS-Compression/9509fbe3-0ee3-460b-a4f5-fea0f5240a57/scratchpad/e084_retrieval_probe_M_seed0.json: worst relative difference 0.0e+00
+done 5058 s
+[W1218 02:35:23.369100712 AllocatorConfig.cpp:28] Warning: PYTORCH_CUDA_ALLOC_CONF is deprecated, use PYTORCH_ALLOC_CONF instead (function operator())

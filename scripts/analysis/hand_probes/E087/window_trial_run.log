@@ -1,0 +1,8 @@
+[2026-12-17T21:46:02] probe 5 ended; waiting for room
+[2026-12-17T21:46:14] W starts
+[2026-12-17T22:18:43] W exit 0
+[2026-12-17T22:18:43] eval starts
+[2026-12-17T22:58:34] eval exit 0
+[2026-12-17T22:58:34] decode starts
+[2026-12-17T23:11:16] decode exit 0
+[2026-12-17T23:11:16] trial steps end
