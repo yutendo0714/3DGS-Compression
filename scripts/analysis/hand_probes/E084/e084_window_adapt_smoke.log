@@ -1,0 +1,18 @@
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:28: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, input_norm_xyz, input_feature, resolutions_list, offsets_list, determ=False):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:81: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:105: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, inputs, embeddings, offsets_list, resolutions_list):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:133: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:157: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  @custom_fwd(cast_inputs=torch.float32)  # force float32 for better precision
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:179: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+f4941859 0: rows 2000000; vs FM: M +2.275, W +3.282, WP +4.352 %; adapted vs its own: Ma1 +0.731, Wa1 +0.521, WPa1 +0.503, Wa2 +0.581, WPa2 +0.558 %; 1205 s; peak 2.464 GiB
+f4941859 1: rows 2000000; vs FM: M +4.105, W +6.920, WP +8.621 %; adapted vs its own: Ma1 +0.932, Wa1 +0.653, WPa1 +0.670, Wa2 +0.714, WPa2 +0.722 %; 1251 s; peak 2.762 GiB
+f4941859 2: rows 813268; vs FM: M +5.639, W +10.851, WP +12.876 %; adapted vs its own: Ma1 +1.090, Wa1 +0.813, WPa1 +0.923, Wa2 +0.909, WPa2 +1.000 %; 530 s; peak 1.762 GiB
+f4941859 check: FM, M and rows against E084's evaluation 5.9e-16; W and WP against probe 5 8.2e-16; Ma1 against probe 7 0.0e+00; the copies' start against FM's fourth fea 0.0e+00, feq 0.0e+00, geo 0.0e+00; 2996 s
+done 2996 s
+[W1218 17:42:51.292077948 AllocatorConfig.cpp:28] Warning: PYTORCH_CUDA_ALLOC_CONF is deprecated, use PYTORCH_ALLOC_CONF instead (function operator())

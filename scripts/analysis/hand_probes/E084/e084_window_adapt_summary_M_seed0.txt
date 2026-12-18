@@ -1,0 +1,61 @@
+5 scenes, 12 parts, rows 19372190; 11412 s; learners {'Ma1': ['M', 1], 'Wa1': ['W', 1], 'Wa2': ['W', 2]}, copies {'1': [0, 0, 0, 0], '2': [0, 1, 1, 1]}, lr 0.0001
+checks (worst relative difference per scene):
+  full: FM, M and rows against E084's evaluation: worst 2.1e-15 over 5 scenes; f4941859 5.9e-16, 5a2052e2 2.1e-15, 2bf69e54 8.4e-16, 66ad6da5 4.6e-16, 4f81fe92 1.5e-15
+  full: W and WP against probe 5: worst 1.2e-15 over 5 scenes; f4941859 8.2e-16, 5a2052e2 9.8e-16, 2bf69e54 1.2e-15, 66ad6da5 1.0e-15, 4f81fe92 8.7e-16
+  full: Ma1 against probe 7: worst 0.0e+00 over 5 scenes; f4941859 0.0e+00, 5a2052e2 0.0e+00, 2bf69e54 0.0e+00, 66ad6da5 0.0e+00, 4f81fe92 0.0e+00
+  full: the copies' start against FM's fourth: worst 0.0e+00 (15 scene-streams)
+  e084_window_adapt_smoke.json: FM, M and rows against E084's evaluation: worst 5.9e-16 over 1 scenes; f4941859 5.9e-16
+  e084_window_adapt_smoke.json: W and WP against probe 5: worst 8.2e-16 over 1 scenes; f4941859 8.2e-16
+  e084_window_adapt_smoke.json: Ma1 against probe 7: worst 0.0e+00 over 1 scenes; f4941859 0.0e+00
+  e084_window_adapt_smoke.json: the copies' start against FM's fourth: worst 0.0e+00 (3 scene-streams)
+numbers adapted: fea Ma1 443,328, Wa1 443,328, Wa2 886,656; feq Ma1 406,320, Wa1 406,320, Wa2 812,640; geo Ma1 400,152, Wa1 400,152, Wa2 800,304
+the window's candidates: rows with candidates 97.96 %, the bank's share of their candidates 30.96 %
+
+against FM:
+mixture      all     fea     feq     geo  stage0  stage1  stage2  stage3   part0 parts1+   per scene
+M         +3.645  +6.067  +1.953  +4.023  +0.000  +3.164  +4.184  +5.396  +2.457  +5.080   +3.630 +- 0.254 %, 5/5 below, +3.112 .. +4.603
+W         +5.686  +9.345  +3.437  +6.072  +6.464  +4.632  +5.367  +6.105  +3.454  +8.381   +5.575 +- 0.404 %, 5/5 below, +4.731 .. +7.013
+WP        +7.106  +9.345  +5.816  +7.290  +7.535  +5.886  +6.825  +7.767  +4.604 +10.126   +6.967 +- 0.436 %, 5/5 below, +5.935 .. +8.444
+Ma1       +4.487  +7.315  +3.069  +4.594  +2.372  +3.293  +4.726  +6.041  +3.216  +6.022   +4.437 +- 0.252 %, 5/5 below, +3.900 .. +5.344
+Wa1       +6.315 +10.329  +4.445  +6.382  +7.697  +4.767  +5.901  +6.743  +4.041  +9.061   +6.183 +- 0.413 %, 5/5 below, +5.193 .. +7.598
+WPa1      +7.737 +10.329  +6.768  +7.638  +8.790  +6.036  +7.363  +8.387  +5.166 +10.842   +7.577 +- 0.453 %, 5/5 below, +6.394 .. +9.051
+Wa2       +6.393 +10.339  +4.675  +6.388  +7.743  +5.036  +5.952  +6.770  +4.122  +9.137   +6.260 +- 0.405 %, 5/5 below, +5.262 .. +7.641
+WPa2      +7.809 +10.339  +6.982  +7.641  +8.836  +6.292  +7.406  +8.410  +5.243 +10.908   +7.648 +- 0.446 %, 5/5 below, +6.460 .. +9.090
+
+the reading (written before the run): the adaptation on its own mixture, and the copies on the window:
+  Ma1 vs M: all +0.873 % (per scene +0.838 +- 0.085 %, 5/5 below, +0.606 .. +1.131)
+      per stream: fea +1.329, feq +1.138, geo +0.595; per stage: 0: +2.372, 1: +0.133, 2: +0.565, 3: +0.683
+      per part index: 0: +0.778 (5), 1: +0.969 (4), 2: +1.096 (3)
+  Wa1 vs W: all +0.667 % (per scene +0.644 +- 0.061 %, 5/5 below, +0.485 .. +0.861)
+      per stream: fea +1.084, feq +1.044, geo +0.330; per stage: 0: +1.318, 1: +0.141, 2: +0.564, 3: +0.679
+      per part index: 0: +0.608 (5), 1: +0.727 (4), 2: +0.814 (3)
+  WPa1 vs WP: all +0.680 % (per scene +0.656 +- 0.059 %, 5/5 below, +0.488 .. +0.856)
+      per stream: fea +1.084, feq +1.010, geo +0.375; per stage: 0: +1.358, 1: +0.160, 2: +0.577, 3: +0.671
+      per part index: 0: +0.589 (5), 1: +0.774 (4), 2: +0.904 (3)
+  Wa2 vs W: all +0.750 % (per scene +0.726 +- 0.069 %, 5/5 below, +0.557 .. +0.974)
+      per stream: fea +1.096, feq +1.282, geo +0.336; per stage: 0: +1.367, 1: +0.423, 2: +0.619, 3: +0.708
+      per part index: 0: +0.692 (5), 1: +0.809 (4), 2: +0.903 (3)
+  WPa2 vs WP: all +0.757 % (per scene +0.733 +- 0.065 %, 5/5 below, +0.558 .. +0.958)
+      per stream: fea +1.096, feq +1.238, geo +0.378; per stage: 0: +1.407, 1: +0.432, 2: +0.623, 3: +0.697
+      per part index: 0: +0.670 (5), 1: +0.847 (4), 2: +0.979 (3)
+  Wa2 vs Wa1: all +0.084 % (per scene +0.082 +- 0.013 %, 5/5 below, +0.047 .. +0.113)
+      per stream: fea +0.011, feq +0.241, geo +0.006; per stage: 0: +0.050, 1: +0.282, 2: +0.054, 3: +0.029
+      per part index: 0: +0.084 (5), 1: +0.082 (4), 2: +0.089 (3)
+  WPa2 vs WPa1: all +0.078 % (per scene +0.077 +- 0.013 %, 5/5 below, +0.043 .. +0.114)
+      per stream: fea +0.011, feq +0.230, geo +0.003; per stage: 0: +0.050, 1: +0.272, 2: +0.046, 3: +0.026
+      per part index: 0: +0.081 (5), 1: +0.074 (4), 2: +0.075 (3)
+  W vs M: all +2.118 % (per scene +2.020 +- 0.220 %, 5/5 below, +1.291 .. +2.525)
+      per stream: fea +3.490, feq +1.513, geo +2.135; per stage: 0: +6.464, 1: +1.516, 2: +1.234, 3: +0.750
+      per part index: 0: +1.022 (5), 1: +3.006 (4), 2: +5.667 (3)
+  WP vs W: all +1.506 % (per scene +1.475 +- 0.063 %, 5/5 below, +1.264 .. +1.616)
+      per stream: fea -0.000, feq +2.464, geo +1.297; per stage: 0: +1.144, 1: +1.315, 2: +1.541, 3: +1.771
+      per part index: 0: +1.192 (5), 1: +1.831 (4), 2: +2.258 (3)
+
+ratios: the adaptation on W / on M 0.76; on WP / on M 0.78
+correlations over the scenes: the adaptation's gain on M and on W +0.98; W's gain on M and the adaptation's on W +0.29
+
+per stream and stage, the adaptation on its own mixture (Ma1 vs M | Wa1 vs W | WPa1 vs WP):
+  fea: 0: +2.804 | +1.743 | +1.743; 1: +0.653 | +0.661 | +0.661; 2: +0.998 | +0.960 | +0.960; 3: +1.085 | +1.046 | +1.046
+  feq: 0: +2.330 | +1.827 | +1.838; 1: -0.105 | -0.116 | -0.140; 2: +0.962 | +0.972 | +0.948; 3: +1.264 | +1.272 | +1.198
+  geo: 0: +2.280 | +0.885 | +0.957; 1: +0.145 | +0.167 | +0.213; 2: +0.213 | +0.215 | +0.255; 3: +0.225 | +0.225 | +0.259
+scene seconds: f4941859 2973, 5a2052e2 1042, 2bf69e54 2247, 66ad6da5 2924, 4f81fe92 2226

@@ -1,0 +1,31 @@
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:28: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, input_norm_xyz, input_feature, resolutions_list, offsets_list, determ=False):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:81: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:105: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, inputs, embeddings, offsets_list, resolutions_list):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:133: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:157: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  @custom_fwd(cast_inputs=torch.float32)  # force float32 for better precision
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:179: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+f4941859 0: rows 2000000; vs FM: M +2.275, W +3.282, WP +4.352 %; adapted vs its own: Ma1 +0.731, Wa1 +0.521, WPa1 +0.503, Wa2 +0.581, WPa2 +0.558 %; 1203 s; peak 2.464 GiB
+f4941859 1: rows 2000000; vs FM: M +4.105, W +6.920, WP +8.621 %; adapted vs its own: Ma1 +0.932, Wa1 +0.653, WPa1 +0.670, Wa2 +0.714, WPa2 +0.722 %; 1239 s; peak 2.762 GiB
+f4941859 2: rows 813268; vs FM: M +5.639, W +10.851, WP +12.876 %; adapted vs its own: Ma1 +1.090, Wa1 +0.813, WPa1 +0.923, Wa2 +0.909, WPa2 +1.000 %; 521 s; peak 1.762 GiB
+f4941859 check: FM, M and rows against E084's evaluation 5.9e-16; W and WP against probe 5 8.2e-16; Ma1 against probe 7 0.0e+00; the copies' start against FM's fourth fea 0.0e+00, feq 0.0e+00, geo 0.0e+00; 2973 s
+5a2052e2 0: rows 1802702; vs FM: M +3.486, W +4.731, WP +5.935 %; adapted vs its own: Ma1 +0.606, Wa1 +0.485, WPa1 +0.488, Wa2 +0.557, WPa2 +0.558 %; 1037 s; peak 2.302 GiB
+5a2052e2 check: FM, M and rows against E084's evaluation 2.1e-15; W and WP against probe 5 9.8e-16; Ma1 against probe 7 0.0e+00; the copies' start against FM's fourth fea 0.0e+00, feq 0.0e+00, geo 0.0e+00; 1042 s
+2bf69e54 0: rows 2000000; vs FM: M +2.582, W +3.576, WP +4.743 %; adapted vs its own: Ma1 +0.677, Wa1 +0.576, WPa1 +0.583, Wa2 +0.631, WPa2 +0.636 %; 1136 s; peak 2.463 GiB
+2bf69e54 1: rows 2000000; vs FM: M +7.060, W +10.462, WP +12.174 %; adapted vs its own: Ma1 +0.875, Wa1 +0.691, WPa1 +0.756, Wa2 +0.730, WPa2 +0.788 %; 1017 s; peak 2.896 GiB
+2bf69e54 2: rows 181450; vs FM: M +5.105, W +16.535, WP +18.524 %; adapted vs its own: Ma1 +1.124, Wa1 +0.766, WPa1 +0.843, Wa2 +0.761, WPa2 +0.837 %; 84 s; peak 1.371 GiB
+2bf69e54 check: FM, M and rows against E084's evaluation 8.4e-16; W and WP against probe 5 1.2e-15; Ma1 against probe 7 0.0e+00; the copies' start against FM's fourth fea 0.0e+00, feq 0.0e+00, geo 0.0e+00; 2247 s
+66ad6da5 0: rows 2000000; vs FM: M +2.070, W +2.965, WP +4.153 %; adapted vs its own: Ma1 +1.101, Wa1 +0.846, WPa1 +0.791, Wa2 +0.968, WPa2 +0.904 %; 1188 s; peak 2.659 GiB
+66ad6da5 1: rows 2000000; vs FM: M +4.172, W +6.198, WP +7.915 %; adapted vs its own: Ma1 +1.177, Wa1 +0.892, WPa1 +0.913, Wa2 +0.998, WPa2 +1.009 %; 1224 s; peak 2.836 GiB
+66ad6da5 2: rows 803108; vs FM: M +5.479, W +9.675, WP +11.680 %; adapted vs its own: Ma1 +1.096, Wa1 +0.825, WPa1 +0.898, Wa2 +0.924, WPa2 +0.987 %; 498 s; peak 1.764 GiB
+66ad6da5 check: FM, M and rows against E084's evaluation 4.6e-16; W and WP against probe 5 1.0e-15; Ma1 against probe 7 0.0e+00; the copies' start against FM's fourth fea 0.0e+00, feq 0.0e+00, geo 0.0e+00; 2924 s
+4f81fe92 0: rows 2000000; vs FM: M +2.036, W +2.921, WP +4.056 %; adapted vs its own: Ma1 +0.771, Wa1 +0.609, WPa1 +0.576, Wa2 +0.716, WPa2 +0.687 %; 1195 s; peak 2.449 GiB
+4f81fe92 1: rows 1771662; vs FM: M +4.633, W +7.885, WP +9.498 %; adapted vs its own: Ma1 +0.876, Wa1 +0.659, WPa1 +0.748, Wa2 +0.781, WPa2 +0.863 %; 1024 s; peak 2.55 GiB
+4f81fe92 check: FM, M and rows against E084's evaluation 1.5e-15; W and WP against probe 5 8.7e-16; Ma1 against probe 7 0.0e+00; the copies' start against FM's fourth fea 0.0e+00, feq 0.0e+00, geo 0.0e+00; 2226 s
+done 11412 s
+[W1218 20:53:55.727392109 AllocatorConfig.cpp:28] Warning: PYTORCH_CUDA_ALLOC_CONF is deprecated, use PYTORCH_ALLOC_CONF instead (function operator())
