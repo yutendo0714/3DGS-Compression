@@ -1,0 +1,26 @@
+per-scene counts (ideal main):
+  FD vs FM: -0.090 ± 0.004, 3/100 scenes > 0
+  FD vs FDr: +0.016 ± 0.002, 80/100 scenes > 0
+  FD vs FR: +3.917 ± 0.059, 100/100 scenes > 0
+  FD vs F0: +5.537 ± 0.057, 100/100 scenes > 0
+  FM vs FDr: +0.106 ± 0.004, 97/100 scenes > 0
+  FM vs FR: +4.003 ± 0.060, 100/100 scenes > 0
+  FDr vs FR: +3.902 ± 0.059, 100/100 scenes > 0
+coded main symbols:
+  FD vs FM: -0.088 ± 0.004, 3/100; per lambda -0.093 / -0.113 / -0.058
+  FD vs FDr: +0.015 ± 0.002, 81/100; per lambda +0.044 / +0.003 / -0.003
+  FD vs FR: +3.820 ± 0.058, 100/100; per lambda +4.349 / +4.036 / +3.075
+whole files (shared + coded main), MB per scene (mean over scenes), main share:
+  lam 0.0001 F0: 28.821 MB, main 87.4%
+  lam 0.0001 FR: 28.308 MB, main 87.1%
+  lam 0.0001 FD: 27.296 MB, main 86.7%
+  lam 0.0004 F0: 22.207 MB, main 83.7%
+  lam 0.0004 FR: 21.909 MB, main 83.5%
+  lam 0.0004 FD: 21.221 MB, main 83.0%
+  lam 0.0016 F0: 16.669 MB, main 78.7%
+  lam 0.0016 FR: 16.472 MB, main 78.4%
+  lam 0.0016 FD: 16.109 MB, main 78.0%
+  whole FD vs FM: -0.073 ± 0.003, 3/100; per lambda -0.081 / -0.094 / -0.045
+  whole FD vs FDr: +0.013 ± 0.001, 81/100; per lambda +0.038 / +0.003 / -0.003
+  whole FD vs FR: +3.183 ± 0.048, 100/100; per lambda +3.781 / +3.362 / +2.404
+  whole FD vs F0: +4.430 ± 0.046, 100/100; per lambda +5.301 / +4.500 / +3.491
