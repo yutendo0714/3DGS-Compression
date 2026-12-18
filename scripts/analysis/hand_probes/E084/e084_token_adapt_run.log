@@ -1,0 +1,10 @@
+[2026-12-18T07:40:37] probe 6 ended; waiting for room
+[2026-12-18T07:40:59] room; smoke test starts
+[2026-12-18T07:53:40] smoke test exit 0 (761 s)
+[2026-12-18T07:53:40] smoke check (FM and rows equal E084's evaluation; pT equals E077's; To starts as FM's fourth): True; FMa_H_0.0001 against probe 7 (recorded): {'f49418591f84e7a24711c67aa05b3074010af65debb06042adb444d806af9965': 0.0}
+[2026-12-18T08:12:17] timed pass (none) exit 0 (1117 s)
+[2026-12-18T08:30:10] timed pass (FMa_H_0.0001) exit 0 (1073 s)
+projected end of 10 scenes 2026-12-18 10:33 UTC (ratio 9.75)
+[2026-12-18T08:30:23] full run starts: dev's first 10 scenes
+[2026-12-18T11:19:50] full run exit 0
+[2026-12-18T11:19:50] full check (FM and rows equal E084's evaluation, pT E077's, in every scene; To starts as FM's fourth): True

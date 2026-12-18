@@ -1,0 +1,70 @@
+10 scenes, 29 parts, rows 45814994; 9785 s
+checks (worst relative difference per scene):
+  FM and rows against E084's evaluation: worst 2.1e-15 over 10 scenes; f4941859 2.8e-16, 5a2052e2 2.1e-15, 2bf69e54 8.4e-16, 66ad6da5 4.6e-16, 4f81fe92 3.5e-16, c7984518 6.0e-16, a968dc04 1.7e-16, da5ec534 5.1e-16, 23a1c810 2.8e-16, b19269ca 2.5e-16
+  pT against E077's FMpT: worst 9.7e-09 over 10 scenes; f4941859 3.2e-09, 5a2052e2 2.4e-09, 2bf69e54 4.5e-09, 66ad6da5 8.2e-09, 4f81fe92 6.2e-09, c7984518 6.2e-09, a968dc04 2.6e-09, da5ec534 9.7e-09, 23a1c810 9.7e-09, b19269ca 7.8e-09
+  FMa_H_0.0001 against probe 7: worst 0.0e+00 over 10 scenes; f4941859 0.0e+00, 5a2052e2 0.0e+00, 2bf69e54 0.0e+00, 66ad6da5 0.0e+00, 4f81fe92 0.0e+00, c7984518 0.0e+00, a968dc04 0.0e+00, da5ec534 0.0e+00, 23a1c810 0.0e+00, b19269ca 0.0e+00
+  To's start against FM's fourth: worst 0.0e+00
+numbers adapted: fea FMa_H_0.0001 443,328, pT 0, pTa_H_0.0001 443,328, To_0.001 256, To_0.01 256; feq FMa_H_0.0001 406,320, pT 0, pTa_H_0.0001 406,320, To_0.001 256, To_0.01 256; geo FMa_H_0.0001 400,152, pT 0, pTa_H_0.0001 400,152, To_0.001 256, To_0.01 256
+learnt states at the end of f4941859 (SHA-256 prefixes) across the runs:
+  fea FMa_H_0.0001: equal in 3 runs (full, e084_token_adapt_smoke.json, e084_token_adapt_time_FMa_H_0.0001.json)
+  fea To_0.001: equal in 2 runs (full, e084_token_adapt_smoke.json)
+  fea To_0.01: equal in 2 runs (full, e084_token_adapt_smoke.json)
+  fea pTa_H_0.0001: equal in 2 runs (full, e084_token_adapt_smoke.json)
+  feq FMa_H_0.0001: equal in 3 runs (full, e084_token_adapt_smoke.json, e084_token_adapt_time_FMa_H_0.0001.json)
+  feq To_0.001: equal in 2 runs (full, e084_token_adapt_smoke.json)
+  feq To_0.01: equal in 2 runs (full, e084_token_adapt_smoke.json)
+  feq pTa_H_0.0001: equal in 2 runs (full, e084_token_adapt_smoke.json)
+  geo FMa_H_0.0001: equal in 3 runs (full, e084_token_adapt_smoke.json, e084_token_adapt_time_FMa_H_0.0001.json)
+  geo To_0.001: equal in 2 runs (full, e084_token_adapt_smoke.json)
+  geo To_0.01: equal in 2 runs (full, e084_token_adapt_smoke.json)
+  geo pTa_H_0.0001: equal in 2 runs (full, e084_token_adapt_smoke.json)
+  e084_token_adapt_smoke.json: variants ['FMa_H_0.0001', 'pT', 'pTa_H_0.0001', 'To_0.001', 'To_0.01'], f4941859 656.1 s; checks e084 2.76190129256167e-16, probe7 0.0
+  e084_token_adapt_time_none.json: variants none, f4941859 803.9 s; checks e084 2.76190129256167e-16, probe7 None
+  e084_token_adapt_time_FMa_H_0.0001.json: variants ['FMa_H_0.0001'], f4941859 903.5 s; checks e084 2.76190129256167e-16, probe7 0.0
+  full run: f4941859 1028.1 s with every variant
+
+variant         all       fea      feq      geo    stage0  stage1  stage2  stage3   part0  parts1+   per scene
+FMa_H_0.0001    +1.091  +1.890  +1.297  +0.774  +2.350  +0.392  +0.845  +0.991  +0.897  +1.248   +1.018 +- 0.063 %, 10/10 below, +0.707 .. +1.303
+pT              +0.771  +1.235  +1.074  +0.486  +2.005  +0.504  +0.497  +0.491  +0.779  +0.765   +0.760 +- 0.046 %, 10/10 below, +0.514 .. +1.014
+pTa_H_0.0001    +1.293  +2.306  +1.739  +0.788  +2.887  +0.646  +0.957  +1.068  +1.196  +1.371   +1.249 +- 0.054 %, 10/10 below, +0.919 .. +1.547
+To_0.001        +0.662  +1.318  +0.813  +0.411  +1.580  +0.193  +0.490  +0.561  +0.640  +0.680   +0.619 +- 0.044 %, 10/10 below, +0.399 .. +0.827
+To_0.01         +0.645  +1.342  +0.635  +0.471  +1.670  +0.050  +0.477  +0.543  +0.635  +0.652   +0.615 +- 0.042 %, 10/10 below, +0.375 .. +0.794
+pT+bits         +0.762  +1.214  +1.064  +0.480  +1.956  +0.504  +0.497  +0.491  +0.772  +0.754   +0.750 +- 0.045 %, 10/10 below, +0.507 .. +1.005
+pTa+bits        +1.284  +2.285  +1.729  +0.783  +2.838  +0.646  +0.957  +1.068  +1.189  +1.360   +1.239 +- 0.054 %, 10/10 below, +0.911 .. +1.538
+
+question 1 (the adaptation on top of the sent token):
+  on the token / on FM: pTa_H_0.0001 vs pT +0.526 % (per scene +0.493 +- 0.029 %, 10/10 below, +0.290 .. +0.627); FMa_H_0.0001 vs fm +1.091 % (per scene +1.018 +- 0.063 %, 10/10 below, +0.707 .. +1.303); ratio of totals 0.48; correlation over scenes +0.79
+      fea: pTa_H_0.0001 vs pT +1.084 %, FMa_H_0.0001 vs fm +1.890 %
+      feq: pTa_H_0.0001 vs pT +0.672 %, FMa_H_0.0001 vs fm +1.297 %
+      geo: pTa_H_0.0001 vs pT +0.304 %, FMa_H_0.0001 vs fm +0.774 %
+  both against FM (the token's bits included): pTa+bits vs fm +1.284 % (per scene +1.239 +- 0.054 %, 10/10 below, +0.911 .. +1.538); FMa_H_0.0001 vs fm +1.091 % (per scene +1.018 +- 0.063 %, 10/10 below, +0.707 .. +1.303); ratio of totals 1.18; correlation over scenes +0.91
+      fea: pTa+bits vs fm +2.285 %, FMa_H_0.0001 vs fm +1.890 %
+      feq: pTa+bits vs fm +1.729 %, FMa_H_0.0001 vs fm +1.297 %
+      geo: pTa+bits vs fm +0.783 %, FMa_H_0.0001 vs fm +0.774 %
+question 2 (a token learnt at the decoder):
+  To_0.001 against the sent token (its bits included): To_0.001 vs fm +0.662 % (per scene +0.619 +- 0.044 %, 10/10 below, +0.399 .. +0.827); pT+bits vs fm +0.762 % (per scene +0.750 +- 0.045 %, 10/10 below, +0.507 .. +1.005); ratio of totals 0.87; correlation over scenes +0.74
+      fea: To_0.001 vs fm +1.318 %, pT+bits vs fm +1.214 %
+      feq: To_0.001 vs fm +0.813 %, pT+bits vs fm +1.064 %
+      geo: To_0.001 vs fm +0.411 %, pT+bits vs fm +0.480 %
+  To_0.001 against the large adaptation: To_0.001 vs fm +0.662 % (per scene +0.619 +- 0.044 %, 10/10 below, +0.399 .. +0.827); FMa_H_0.0001 vs fm +1.091 % (per scene +1.018 +- 0.063 %, 10/10 below, +0.707 .. +1.303); ratio of totals 0.61; correlation over scenes +0.93
+      fea: To_0.001 vs fm +1.318 %, FMa_H_0.0001 vs fm +1.890 %
+      feq: To_0.001 vs fm +0.813 %, FMa_H_0.0001 vs fm +1.297 %
+      geo: To_0.001 vs fm +0.411 %, FMa_H_0.0001 vs fm +0.774 %
+  To_0.01 against the sent token (its bits included): To_0.01 vs fm +0.645 % (per scene +0.615 +- 0.042 %, 10/10 below, +0.375 .. +0.794); pT+bits vs fm +0.762 % (per scene +0.750 +- 0.045 %, 10/10 below, +0.507 .. +1.005); ratio of totals 0.85; correlation over scenes +0.89
+      fea: To_0.01 vs fm +1.342 %, pT+bits vs fm +1.214 %
+      feq: To_0.01 vs fm +0.635 %, pT+bits vs fm +1.064 %
+      geo: To_0.01 vs fm +0.471 %, pT+bits vs fm +0.480 %
+  To_0.01 against the large adaptation: To_0.01 vs fm +0.645 % (per scene +0.615 +- 0.042 %, 10/10 below, +0.375 .. +0.794); FMa_H_0.0001 vs fm +1.091 % (per scene +1.018 +- 0.063 %, 10/10 below, +0.707 .. +1.303); ratio of totals 0.59; correlation over scenes +0.77
+      fea: To_0.01 vs fm +1.342 %, FMa_H_0.0001 vs fm +1.890 %
+      feq: To_0.01 vs fm +0.635 %, FMa_H_0.0001 vs fm +1.297 %
+      geo: To_0.01 vs fm +0.471 %, FMa_H_0.0001 vs fm +0.774 %
+
+by part index (scenes with that part), against FM unless named:
+  FMa_H_0.0001 vs fm: 0: +0.897 % (10), 1: +1.149 % (8), 2: +1.328 % (6), 3: +1.423 % (3), 4: +1.389 % (2)
+  pT vs fm: 0: +0.779 % (10), 1: +0.727 % (8), 2: +0.805 % (6), 3: +0.804 % (3), 4: +0.855 % (2)
+  pTa_H_0.0001 vs fm: 0: +1.196 % (10), 1: +1.290 % (8), 2: +1.444 % (6), 3: +1.504 % (3), 4: +1.465 % (2)
+  To_0.001 vs fm: 0: +0.640 % (10), 1: +0.642 % (8), 2: +0.714 % (6), 3: +0.747 % (3), 4: +0.716 % (2)
+  To_0.01 vs fm: 0: +0.635 % (10), 1: +0.621 % (8), 2: +0.682 % (6), 3: +0.708 % (3), 4: +0.659 % (2)
+  pT+bits vs fm: 0: +0.772 % (10), 1: +0.719 % (8), 2: +0.793 % (6), 3: +0.793 % (3), 4: +0.821 % (2)
+  pTa+bits vs fm: 0: +1.189 % (10), 1: +1.282 % (8), 2: +1.432 % (6), 3: +1.493 % (3), 4: +1.431 % (2)
+  pTa_H_0.0001 vs pT: 0: +0.420 % (10), 1: +0.567 % (8), 2: +0.644 % (6), 3: +0.706 % (3), 4: +0.615 % (2)

@@ -1,0 +1,21 @@
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:28: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, input_norm_xyz, input_feature, resolutions_list, offsets_list, determ=False):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:81: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:105: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, inputs, embeddings, offsets_list, resolutions_list):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:133: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:157: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  @custom_fwd(cast_inputs=torch.float32)  # force float32 for better precision
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:179: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/tmp/claude-0/-workspace-3DGS-Compression/9509fbe3-0ee3-460b-a4f5-fea0f5240a57/scratchpad/e084_token_adapt_probe.py:200: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:836.)
+  check[s] = max(float((m4 - comps[-1][0]).abs().max()),
+f4941859 0: rows 2000000; against FM: FMa_H_0.0001 +0.976 %, pT +0.803 %, pTa_H_0.0001 +1.243 %, To_0.001 +0.637 %, To_0.01 +0.686 %; 294 s; peak 2.47 GiB
+f4941859 1: rows 2000000; against FM: FMa_H_0.0001 +1.242 %, pT +0.690 %, pTa_H_0.0001 +1.332 %, To_0.001 +0.668 %, To_0.01 +0.611 %; 485 s; peak 2.80 GiB
+f4941859 2: rows 813268; against FM: FMa_H_0.0001 +1.495 %, pT +0.892 %, pTa_H_0.0001 +1.596 %, To_0.001 +0.742 %, To_0.01 +0.686 %; 672 s; peak 2.80 GiB
+f4941859 checks: FM and rows against E084's evaluation 2.8e-16; FMa_H_0.0001 against probe 7 0.0e+00; pT against E077 3.2e-09; To's start against FM's fourth fea 0.0e+00, feq 0.0e+00, geo 0.0e+00; scene 656 s
+done 672 s
+[W1218 07:53:37.377031766 AllocatorConfig.cpp:28] Warning: PYTORCH_CUDA_ALLOC_CONF is deprecated, use PYTORCH_ALLOC_CONF instead (function operator())

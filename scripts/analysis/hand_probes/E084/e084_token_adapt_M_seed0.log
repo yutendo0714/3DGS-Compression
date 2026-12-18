@@ -1,0 +1,56 @@
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:28: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, input_norm_xyz, input_feature, resolutions_list, offsets_list, determ=False):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:81: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:105: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, inputs, embeddings, offsets_list, resolutions_list):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:133: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:157: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  @custom_fwd(cast_inputs=torch.float32)  # force float32 for better precision
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:179: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/tmp/claude-0/-workspace-3DGS-Compression/9509fbe3-0ee3-460b-a4f5-fea0f5240a57/scratchpad/e084_token_adapt_probe.py:200: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:836.)
+  check[s] = max(float((m4 - comps[-1][0]).abs().max()),
+f4941859 0: rows 2000000; against FM: FMa_H_0.0001 +0.976 %, pT +0.803 %, pTa_H_0.0001 +1.243 %, To_0.001 +0.637 %, To_0.01 +0.686 %; 469 s; peak 2.47 GiB
+f4941859 1: rows 2000000; against FM: FMa_H_0.0001 +1.242 %, pT +0.690 %, pTa_H_0.0001 +1.332 %, To_0.001 +0.668 %, To_0.01 +0.611 %; 836 s; peak 2.80 GiB
+f4941859 2: rows 813268; against FM: FMa_H_0.0001 +1.495 %, pT +0.892 %, pTa_H_0.0001 +1.596 %, To_0.001 +0.742 %, To_0.01 +0.686 %; 1073 s; peak 2.80 GiB
+f4941859 checks: FM and rows against E084's evaluation 2.8e-16; FMa_H_0.0001 against probe 7 0.0e+00; pT against E077 3.2e-09; To's start against FM's fourth fea 0.0e+00, feq 0.0e+00, geo 0.0e+00; scene 1028 s
+5a2052e2 0: rows 1802702; against FM: FMa_H_0.0001 +0.707 %, pT +0.514 %, pTa_H_0.0001 +0.919 %, To_0.001 +0.399 %, To_0.01 +0.400 %; 1435 s; peak 2.80 GiB
+5a2052e2 checks: FM and rows against E084's evaluation 2.1e-15; FMa_H_0.0001 against probe 7 0.0e+00; pT against E077 2.4e-09; To's start against FM's fourth fea 0.0e+00, feq 0.0e+00, geo 0.0e+00; scene 362 s
+2bf69e54 0: rows 2000000; against FM: FMa_H_0.0001 +0.758 %, pT +0.625 %, pTa_H_0.0001 +1.073 %, To_0.001 +0.562 %, To_0.01 +0.393 %; 1783 s; peak 2.80 GiB
+2bf69e54 1: rows 2000000; against FM: FMa_H_0.0001 +1.056 %, pT +0.477 %, pTa_H_0.0001 +1.142 %, To_0.001 +0.384 %, To_0.01 +0.373 %; 2279 s; peak 2.93 GiB
+2bf69e54 2: rows 181450; against FM: FMa_H_0.0001 +1.136 %, pT +0.823 %, pTa_H_0.0001 +1.279 %, To_0.001 +0.098 %, To_0.01 +0.129 %; 2451 s; peak 2.93 GiB
+2bf69e54 checks: FM and rows against E084's evaluation 8.4e-16; FMa_H_0.0001 against probe 7 0.0e+00; pT against E077 4.5e-09; To's start against FM's fourth fea 0.0e+00, feq 0.0e+00, geo 0.0e+00; scene 1016 s
+66ad6da5 0: rows 2000000; against FM: FMa_H_0.0001 +1.192 %, pT +1.053 %, pTa_H_0.0001 +1.534 %, To_0.001 +0.827 %, To_0.01 +0.851 %; 2766 s; peak 2.93 GiB
+66ad6da5 1: rows 2000000; against FM: FMa_H_0.0001 +1.399 %, pT +1.000 %, pTa_H_0.0001 +1.574 %, To_0.001 +0.861 %, To_0.01 +0.815 %; 3187 s; peak 2.93 GiB
+66ad6da5 2: rows 803108; against FM: FMa_H_0.0001 +1.363 %, pT +0.937 %, pTa_H_0.0001 +1.516 %, To_0.001 +0.740 %, To_0.01 +0.578 %; 3427 s; peak 2.93 GiB
+66ad6da5 checks: FM and rows against E084's evaluation 4.6e-16; FMa_H_0.0001 against probe 7 0.0e+00; pT against E077 8.2e-09; To's start against FM's fourth fea 0.0e+00, feq 0.0e+00, geo 0.0e+00; scene 977 s
+4f81fe92 0: rows 2000000; against FM: FMa_H_0.0001 +0.922 %, pT +0.835 %, pTa_H_0.0001 +1.263 %, To_0.001 +0.686 %, To_0.01 +0.686 %; 3830 s; peak 2.93 GiB
+4f81fe92 1: rows 1771662; against FM: FMa_H_0.0001 +1.173 %, pT +0.771 %, pTa_H_0.0001 +1.321 %, To_0.001 +0.654 %, To_0.01 +0.660 %; 4146 s; peak 2.93 GiB
+4f81fe92 checks: FM and rows against E084's evaluation 3.5e-16; FMa_H_0.0001 against probe 7 0.0e+00; pT against E077 6.2e-09; To's start against FM's fourth fea 0.0e+00, feq 0.0e+00, geo 0.0e+00; scene 718 s
+c7984518 0: rows 2000000; against FM: FMa_H_0.0001 +0.896 %, pT +0.844 %, pTa_H_0.0001 +1.249 %, To_0.001 +0.716 %, To_0.01 +0.697 %; 4459 s; peak 2.93 GiB
+c7984518 1: rows 2000000; against FM: FMa_H_0.0001 +1.000 %, pT +0.698 %, pTa_H_0.0001 +1.197 %, To_0.001 +0.618 %, To_0.01 +0.606 %; 4772 s; peak 2.93 GiB
+c7984518 2: rows 2000000; against FM: FMa_H_0.0001 +1.427 %, pT +0.928 %, pTa_H_0.0001 +1.606 %, To_0.001 +0.834 %, To_0.01 +0.856 %; 5214 s; peak 3.01 GiB
+c7984518 3: rows 306708; against FM: FMa_H_0.0001 +1.678 %, pT +1.326 %, pTa_H_0.0001 +1.834 %, To_0.001 +0.829 %, To_0.01 +0.766 %; 5359 s; peak 3.01 GiB
+c7984518 checks: FM and rows against E084's evaluation 6.0e-16; FMa_H_0.0001 against probe 7 0.0e+00; pT against E077 6.2e-09; To's start against FM's fourth fea 0.0e+00, feq 0.0e+00, geo 0.0e+00; scene 1213 s
+a968dc04 0: rows 2000000; against FM: FMa_H_0.0001 +0.815 %, pT +0.748 %, pTa_H_0.0001 +1.126 %, To_0.001 +0.641 %, To_0.01 +0.690 %; 5788 s; peak 3.01 GiB
+a968dc04 1: rows 2000000; against FM: FMa_H_0.0001 +1.084 %, pT +0.649 %, pTa_H_0.0001 +1.223 %, To_0.001 +0.599 %, To_0.01 +0.573 %; 6211 s; peak 3.01 GiB
+a968dc04 2: rows 2000000; against FM: FMa_H_0.0001 +1.317 %, pT +0.674 %, pTa_H_0.0001 +1.397 %, To_0.001 +0.650 %, To_0.01 +0.609 %; 6614 s; peak 3.01 GiB
+a968dc04 3: rows 2000000; against FM: FMa_H_0.0001 +1.526 %, pT +0.753 %, pTa_H_0.0001 +1.594 %, To_0.001 +0.723 %, To_0.01 +0.686 %; 7027 s; peak 3.01 GiB
+a968dc04 4: rows 58646; against FM: FMa_H_0.0001 +1.423 %, pT +1.363 %, pTa_H_0.0001 +1.684 %, To_0.001 +0.334 %, To_0.01 +0.051 %; 7186 s; peak 3.01 GiB
+a968dc04 checks: FM and rows against E084's evaluation 1.7e-16; FMa_H_0.0001 against probe 7 0.0e+00; pT against E077 2.6e-09; To's start against FM's fourth fea 0.0e+00, feq 0.0e+00, geo 0.0e+00; scene 1828 s
+da5ec534 0: rows 2000000; against FM: FMa_H_0.0001 +0.924 %, pT +0.712 %, pTa_H_0.0001 +1.167 %, To_0.001 +0.637 %, To_0.01 +0.643 %; 7601 s; peak 3.01 GiB
+da5ec534 1: rows 498922; against FM: FMa_H_0.0001 +1.046 %, pT +0.725 %, pTa_H_0.0001 +1.210 %, To_0.001 +0.592 %, To_0.01 +0.528 %; 7787 s; peak 3.01 GiB
+da5ec534 checks: FM and rows against E084's evaluation 5.1e-16; FMa_H_0.0001 against probe 7 0.0e+00; pT against E077 9.7e-09; To's start against FM's fourth fea 0.0e+00, feq 0.0e+00, geo 0.0e+00; scene 601 s
+23a1c810 0: rows 618060; against FM: FMa_H_0.0001 +0.713 %, pT +0.868 %, pTa_H_0.0001 +1.155 %, To_0.001 +0.444 %, To_0.01 +0.578 %; 7991 s; peak 3.01 GiB
+23a1c810 checks: FM and rows against E084's evaluation 2.8e-16; FMa_H_0.0001 against probe 7 0.0e+00; pT against E077 9.7e-09; To's start against FM's fourth fea 0.0e+00, feq 0.0e+00, geo 0.0e+00; scene 204 s
+b19269ca 0: rows 2000000; against FM: FMa_H_0.0001 +0.923 %, pT +0.820 %, pTa_H_0.0001 +1.170 %, To_0.001 +0.688 %, To_0.01 +0.673 %; 8407 s; peak 3.01 GiB
+b19269ca 1: rows 2000000; against FM: FMa_H_0.0001 +1.121 %, pT +0.793 %, pTa_H_0.0001 +1.263 %, To_0.001 +0.710 %, To_0.01 +0.723 %; 8854 s; peak 3.01 GiB
+b19269ca 2: rows 2000000; against FM: FMa_H_0.0001 +1.189 %, pT +0.737 %, pTa_H_0.0001 +1.272 %, To_0.001 +0.699 %, To_0.01 +0.677 %; 9166 s; peak 3.01 GiB
+b19269ca 3: rows 2000000; against FM: FMa_H_0.0001 +1.273 %, pT +0.775 %, pTa_H_0.0001 +1.358 %, To_0.001 +0.760 %, To_0.01 +0.723 %; 9569 s; peak 3.08 GiB
+b19269ca 4: rows 960468; against FM: FMa_H_0.0001 +1.386 %, pT +0.817 %, pTa_H_0.0001 +1.448 %, To_0.001 +0.744 %, To_0.01 +0.704 %; 9785 s; peak 3.08 GiB
+b19269ca checks: FM and rows against E084's evaluation 2.5e-16; FMa_H_0.0001 against probe 7 0.0e+00; pT against E077 7.8e-09; To's start against FM's fourth fea 0.0e+00, feq 0.0e+00, geo 0.0e+00; scene 1794 s
+done 9785 s
+[W1218 11:17:37.060991922 AllocatorConfig.cpp:28] Warning: PYTORCH_CUDA_ALLOC_CONF is deprecated, use PYTORCH_ALLOC_CONF instead (function operator())

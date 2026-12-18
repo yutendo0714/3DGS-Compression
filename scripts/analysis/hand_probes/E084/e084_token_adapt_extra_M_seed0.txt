@@ -1,0 +1,22 @@
+against FM, all: FMa_H_0.0001 +1.091, pT +0.771, pTa_H_0.0001 +1.293, To_0.001 +0.662, To_0.01 +0.645, pT+bits +0.762, pTa+bits +1.284
+pTa+bits against FMa_H_0.0001, all: +0.194 %
+  per scene: +0.223 +- 0.026 %, 10/10 below, +0.130 .. +0.426
+  fea: +0.403 %
+  feq: +0.438 %
+  geo: +0.009 %
+overlap against FM (pT+bits + FMa - pTa+bits): 0.570 points of pT+bits' 0.762
+per stream and stage, against FM (pT and pTa without the token's bits):
+  fea stage 0: FMa_H_0.0001 +2.912, pT +2.481, pTa_H_0.0001 +3.942, To_0.001 +2.404, To_0.01 +2.906; pTa vs pT +1.498
+  fea stage 1: FMa_H_0.0001 +1.205, pT +0.964, pTa_H_0.0001 +1.580, To_0.001 +0.806, To_0.01 +0.743; pTa vs pT +0.622
+  fea stage 2: FMa_H_0.0001 +1.675, pT +0.955, pTa_H_0.0001 +1.949, To_0.001 +1.105, To_0.01 +1.033; pTa vs pT +1.004
+  fea stage 3: FMa_H_0.0001 +1.865, pT +0.934, pTa_H_0.0001 +2.090, To_0.001 +1.164, To_0.01 +1.052; pTa vs pT +1.167
+  feq stage 0: FMa_H_0.0001 +2.323, pT +2.426, pTa_H_0.0001 +3.452, To_0.001 +1.794, To_0.01 +1.492; pTa vs pT +1.051
+  feq stage 1: FMa_H_0.0001 +0.173, pT +0.799, pTa_H_0.0001 +0.793, To_0.001 +0.033, To_0.01 -0.365; pTa vs pT -0.006
+  feq stage 2: FMa_H_0.0001 +1.158, pT +0.771, pTa_H_0.0001 +1.404, To_0.001 +0.675, To_0.01 +0.577; pTa vs pT +0.638
+  feq stage 3: FMa_H_0.0001 +1.429, pT +0.754, pTa_H_0.0001 +1.589, To_0.001 +0.796, To_0.01 +0.719; pTa vs pT +0.842
+  geo stage 0: FMa_H_0.0001 +2.215, pT +1.643, pTa_H_0.0001 +2.290, To_0.001 +1.241, To_0.01 +1.438; pTa vs pT +0.658
+  geo stage 1: FMa_H_0.0001 +0.302, pT +0.225, pTa_H_0.0001 +0.325, To_0.001 +0.123, To_0.01 +0.098; pTa vs pT +0.100
+  geo stage 2: FMa_H_0.0001 +0.463, pT +0.232, pTa_H_0.0001 +0.460, To_0.001 +0.233, To_0.01 +0.280; pTa vs pT +0.229
+  geo stage 3: FMa_H_0.0001 +0.531, pT +0.236, pTa_H_0.0001 +0.525, To_0.001 +0.280, To_0.01 +0.318; pTa vs pT +0.290
+per stage, all streams: pTa vs pT 0: +0.900, 1: +0.142, 2: +0.462, 3: +0.580
+scene seconds: f4941859 1028, 5a2052e2 362, 2bf69e54 1016, 66ad6da5 977, 4f81fe92 718, c7984518 1213, a968dc04 1828, da5ec534 601, 23a1c810 204, b19269ca 1794 ; total 9740
