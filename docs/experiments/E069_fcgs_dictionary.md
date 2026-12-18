@@ -615,6 +615,11 @@
 - 2026-12-18 02:41、λ1.6e-3のFR・seed 0（[da9qu6mo](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/da9qu6mo)）が02:01に終わった（12-17 21:10:22〜、4.9時間。100シーンの結果がある。W&Bでも`finished`）。FD・seed 1が02:05:31に始まった。残りは4本（FD・FM・FDr・FRのseed 1）で、1本4〜5.5時間なら、そろうのは12-18の夜。
 - 2026-12-18 07:25、λ1.6e-3のFD・seed 1（[0lk45ygl](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0lk45ygl)）が07:19に終わった（02:05:31〜、5.2時間。100シーンの結果がある。W&Bでも`finished`）。FM・seed 1が07:24:45に始まった。残りは3本（FM・FDr・FRのseed 1）で、1本4〜5.5時間なら、そろうのは12-18の夜遅くから12-19の未明。
 - 2026-12-18 12:45、λ1.6e-3のFM・seed 1（[6h1byyq9](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6h1byyq9)）が12:18に終わった（07:24:45〜、4.9時間。100シーンの結果がある。W&Bでも`finished`）。FDr・seed 1が12:20:07に始まった。残りは2本（FDr・FRのseed 1）で、1本4〜5.5時間なら、そろうのは12-18の夜遅くから12-19の未明。
+- 2026-12-18 13:33、13:23ごろにマシンが再起動し、λ1.6e-3のFDr・seed 1（12:20:07〜、[y2ys40rm](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/y2ys40rm)）が、約1時間で止まった（結果なし）。
+  - 止まったrunの出力（launch.json・stdout.log）は、`logs/failed_runs/E069/test_lmb0.0016_FDr_seed1_80k_reboot_1218/`へ移した。
+  - キューは、13:28に一度、引数（80k）を付けずに起動したため、すぐに止まった（ログに`exit=1`が残る）。13:30に引数を付けて始め直した。
+  - キューは、済んだ復号の確かめを照らし直し（どれもexact）、FDr・seed 1を13:30:36に最初から始めた（[v9u831lu](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/v9u831lu)）。
+  - 残りは2本（FDr・FRのseed 1）で、そろうのは12-19の0時ごろ。
 
 ## 結論
 

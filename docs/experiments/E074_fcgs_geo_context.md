@@ -309,6 +309,14 @@
   - 同じλ・seedのVDは、G0より2.606%少ない（シーンごとの平均+2.539 ± 0.074%、20/20）。VRは2.601%少ない（+2.532 ± 0.078%、20/20）。λ4e-4・seed 0の同じ比べは、VDが2.820%（+2.740 ± 0.090%）、VRが2.938%（+2.858 ± 0.082%）だった。
   - 学習が、同じλのVD（18.3時間）より長くかかった。同じ時間に、ほかのキューのjob（E069のtest、E074のlane c、E084の学習）と、手のprobe（E084の事後の形・部分の段・検索・窓のprobe、E086の試運転）が、GPUを分けていたためである。
   - λ1e-4・seed 0の残りは、VM（lane c、02:46:45から）である。lane dの次のjob（λ1.6e-3・seed 0のVD、5 GB）は、GPUの空きを待っている。
+- 2026-12-18 13:33、13:23ごろにマシンが再起動し、第2段の2本の学習が止まった。学習の途中のcheckpointはないので、どちらも最初からやり直す。
+  - lane c：VM（λ1e-4・seed 0、12-17 02:46:45〜、[a7e8jhw4](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/a7e8jhw4)）が、79,900回（80,000回まであと100回、約34時間）で止まった。
+  - lane d：VD（λ1.6e-3・seed 0、12-17 20:36:30〜、[cijt86z8](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/cijt86z8)）が、27,800回（約16時間）で止まった。
+  - 止まったrunの出力（metrics.jsonl・launch.json・stdout.log）は、`logs/failed_runs/E074/`へ移した。
+  - 2つのlaneを、13:30に、同じV*（G3e）で始め直した。
+    - lane cは、VM（λ1e-4・seed 0）を13:30:43に始めた（[h3elgfb1](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/h3elgfb1)）。
+    - lane dは、VD（λ1.6e-3・seed 0）を13:31:27に始めた（[tnru3smt](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/tnru3smt)）。
+  - 失ったGPUの時間は、2本で約50時間である。
 
 ## 結論
 
