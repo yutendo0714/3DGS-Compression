@@ -620,6 +620,7 @@
   - キューは、13:28に一度、引数（80k）を付けずに起動したため、すぐに止まった（ログに`exit=1`が残る）。13:30に引数を付けて始め直した。
   - キューは、済んだ復号の確かめを照らし直し（どれもexact）、FDr・seed 1を13:30:36に最初から始めた（[v9u831lu](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/v9u831lu)）。
   - 残りは2本（FDr・FRのseed 1）で、そろうのは12-19の0時ごろ。
+- 2026-12-18 20:55、λ1.6e-3のFDr・seed 1を始め直したrun（[v9u831lu](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/v9u831lu)）が19:19に終わった（13:30:36〜、5.8時間。100シーンの結果がある。W&Bでも`finished`）。再起動で止まった方（[y2ys40rm](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/y2ys40rm)）は、W&Bで`crashed`になっている。FR・seed 1が19:20:18に始まった。残りは1本で、終わるのは12-19の0時すぎの見込み。
 
 ## 結論
 
