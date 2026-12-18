@@ -1,0 +1,5 @@
+[2026-12-18T13:39:52] the queues are restarted; waiting for room
+[2026-12-18T13:39:52] room; dev's scenes 2-10 start
+[2026-12-18T16:49:33] the rest exit 0
+merged 1 + 9 scenes; check_vs_e084 worst 2.1e-15, check_vs_probe7 worst 0.0e+00
+[2026-12-18T16:49:33] merge exit 0; full check (10 scenes; FM, M and rows equal E084's evaluation; the copies start as FM's fourth; one copy equals probe 7): True

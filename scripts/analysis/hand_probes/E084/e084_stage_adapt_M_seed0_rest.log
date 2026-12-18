@@ -1,0 +1,58 @@
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:28: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, input_norm_xyz, input_feature, resolutions_list, offsets_list, determ=False):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:81: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:105: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  def forward(ctx, inputs, embeddings, offsets_list, resolutions_list):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:133: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:157: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  @custom_fwd(cast_inputs=torch.float32)  # force float32 for better precision
+/workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:179: FutureWarning: `torch.cuda.amp.custom_bwd(args...)` is deprecated. Please use `torch.amp.custom_bwd(args..., device_type='cuda')` instead.
+  def backward(ctx, grad):
+5a2052e2 0: rows 1802702; M vs FM 3.486 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +0.707 %, FMa2 +0.789 %, FMa4 +0.620 %, Ma1 +0.606 %, Ma2 +0.677 %, Ma4 +0.547 %; 642 s; peak 2.31 GiB
+5a2052e2 check: FM, M and rows against E084's evaluation: worst relative difference 2.1e-15; the copies' start against FM's fourth: fea 0.0e+00, feq 0.0e+00, geo 0.0e+00
+5a2052e2 check: FMa1 and Ma1 against probe 7's FMa_H_0.0001 and Ma_H_0.0001: 0.0e+00
+2bf69e54 0: rows 2000000; M vs FM 2.582 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +0.758 %, FMa2 +0.825 %, FMa4 +0.642 %, Ma1 +0.677 %, Ma2 +0.737 %, Ma4 +0.594 %; 1253 s; peak 2.46 GiB
+2bf69e54 1: rows 2000000; M vs FM 7.060 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +1.056 %, FMa2 +1.119 %, FMa4 +0.924 %, Ma1 +0.875 %, Ma2 +0.929 %, Ma4 +0.811 %; 1816 s; peak 2.90 GiB
+2bf69e54 2: rows 181450; M vs FM 5.105 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +1.136 %, FMa2 +1.212 %, FMa4 +1.090 %, Ma1 +1.124 %, Ma2 +1.190 %, Ma4 +1.079 %; 1861 s; peak 2.90 GiB
+2bf69e54 check: FM, M and rows against E084's evaluation: worst relative difference 8.4e-16; the copies' start against FM's fourth: fea 0.0e+00, feq 0.0e+00, geo 0.0e+00
+2bf69e54 check: FMa1 and Ma1 against probe 7's FMa_H_0.0001 and Ma_H_0.0001: 0.0e+00
+66ad6da5 0: rows 2000000; M vs FM 2.070 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +1.192 %, FMa2 +1.340 %, FMa4 +1.125 %, Ma1 +1.101 %, Ma2 +1.220 %, Ma4 +1.047 %; 2425 s; peak 2.90 GiB
+66ad6da5 1: rows 2000000; M vs FM 4.172 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +1.399 %, FMa2 +1.527 %, FMa4 +1.355 %, Ma1 +1.177 %, Ma2 +1.307 %, Ma4 +1.180 %; 2970 s; peak 2.90 GiB
+66ad6da5 2: rows 803108; M vs FM 5.479 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +1.363 %, FMa2 +1.532 %, FMa4 +1.351 %, Ma1 +1.096 %, Ma2 +1.245 %, Ma4 +1.126 %; 3210 s; peak 2.90 GiB
+66ad6da5 check: FM, M and rows against E084's evaluation: worst relative difference 4.6e-16; the copies' start against FM's fourth: fea 0.0e+00, feq 0.0e+00, geo 0.0e+00
+66ad6da5 check: FMa1 and Ma1 against probe 7's FMa_H_0.0001 and Ma_H_0.0001: 0.0e+00
+4f81fe92 0: rows 2000000; M vs FM 2.036 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +0.922 %, FMa2 +1.027 %, FMa4 +0.834 %, Ma1 +0.771 %, Ma2 +0.876 %, Ma4 +0.726 %; 3734 s; peak 2.90 GiB
+4f81fe92 1: rows 1771662; M vs FM 4.633 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +1.173 %, FMa2 +1.324 %, FMa4 +1.128 %, Ma1 +0.876 %, Ma2 +1.030 %, Ma4 +0.908 %; 4216 s; peak 2.90 GiB
+4f81fe92 check: FM, M and rows against E084's evaluation: worst relative difference 1.5e-15; the copies' start against FM's fourth: fea 0.0e+00, feq 0.0e+00, geo 0.0e+00
+4f81fe92 check: FMa1 and Ma1 against probe 7's FMa_H_0.0001 and Ma_H_0.0001: 0.0e+00
+c7984518 0: rows 2000000; M vs FM 2.101 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +0.896 %, FMa2 +0.999 %, FMa4 +0.786 %, Ma1 +0.944 %, Ma2 +1.046 %, Ma4 +0.864 %; 4751 s; peak 2.90 GiB
+c7984518 1: rows 2000000; M vs FM 4.781 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +1.000 %, FMa2 +1.065 %, FMa4 +0.890 %, Ma1 +1.042 %, Ma2 +1.103 %, Ma4 +0.972 %; 5328 s; peak 2.90 GiB
+c7984518 2: rows 2000000; M vs FM 7.571 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +1.427 %, FMa2 +1.483 %, FMa4 +1.290 %, Ma1 +1.412 %, Ma2 +1.452 %, Ma4 +1.314 %; 5858 s; peak 2.97 GiB
+c7984518 3: rows 306708; M vs FM 4.353 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +1.678 %, FMa2 +1.718 %, FMa4 +1.598 %, Ma1 +2.072 %, Ma2 +2.099 %, Ma4 +1.970 %; 5943 s; peak 2.97 GiB
+c7984518 check: FM, M and rows against E084's evaluation: worst relative difference 1.1e-15; the copies' start against FM's fourth: fea 0.0e+00, feq 0.0e+00, geo 0.0e+00
+c7984518 check: FMa1 and Ma1 against probe 7's FMa_H_0.0001 and Ma_H_0.0001: 0.0e+00
+a968dc04 0: rows 2000000; M vs FM 3.056 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +0.815 %, FMa2 +0.868 %, FMa4 +0.701 %, Ma1 +0.673 %, Ma2 +0.720 %, Ma4 +0.607 %; 6453 s; peak 2.97 GiB
+a968dc04 1: rows 2000000; M vs FM 4.073 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +1.084 %, FMa2 +1.154 %, FMa4 +0.979 %, Ma1 +0.870 %, Ma2 +0.939 %, Ma4 +0.835 %; 6994 s; peak 2.97 GiB
+a968dc04 2: rows 2000000; M vs FM 5.413 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +1.317 %, FMa2 +1.380 %, FMa4 +1.190 %, Ma1 +1.028 %, Ma2 +1.087 %, Ma4 +0.977 %; 7538 s; peak 2.97 GiB
+a968dc04 3: rows 2000000; M vs FM 6.970 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +1.526 %, FMa2 +1.598 %, FMa4 +1.400 %, Ma1 +1.194 %, Ma2 +1.260 %, Ma4 +1.152 %; 8091 s; peak 2.97 GiB
+a968dc04 4: rows 58646; M vs FM 2.064 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +1.423 %, FMa2 +1.398 %, FMa4 +1.327 %, Ma1 +1.195 %, Ma2 +1.248 %, Ma4 +1.190 %; 8119 s; peak 2.97 GiB
+a968dc04 check: FM, M and rows against E084's evaluation: worst relative difference 1.7e-16; the copies' start against FM's fourth: fea 0.0e+00, feq 0.0e+00, geo 0.0e+00
+a968dc04 check: FMa1 and Ma1 against probe 7's FMa_H_0.0001 and Ma_H_0.0001: 0.0e+00
+da5ec534 0: rows 2000000; M vs FM 3.939 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +0.924 %, FMa2 +0.925 %, FMa4 +0.718 %, Ma1 +0.768 %, Ma2 +0.772 %, Ma4 +0.614 %; 8655 s; peak 2.97 GiB
+da5ec534 1: rows 498922; M vs FM 5.078 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +1.046 %, FMa2 +1.137 %, FMa4 +0.957 %, Ma1 +0.782 %, Ma2 +0.912 %, Ma4 +0.781 %; 8781 s; peak 2.97 GiB
+da5ec534 check: FM, M and rows against E084's evaluation: worst relative difference 9.8e-16; the copies' start against FM's fourth: fea 0.0e+00, feq 0.0e+00, geo 0.0e+00
+da5ec534 check: FMa1 and Ma1 against probe 7's FMa_H_0.0001 and Ma_H_0.0001: 0.0e+00
+23a1c810 0: rows 618060; M vs FM 3.194 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +0.713 %, FMa2 +0.820 %, FMa4 +0.576 %, Ma1 +0.675 %, Ma2 +0.725 %, Ma4 +0.546 %; 8946 s; peak 2.97 GiB
+23a1c810 check: FM, M and rows against E084's evaluation: worst relative difference 2.8e-16; the copies' start against FM's fourth: fea 0.0e+00, feq 0.0e+00, geo 0.0e+00
+23a1c810 check: FMa1 and Ma1 against probe 7's FMa_H_0.0001 and Ma_H_0.0001: 0.0e+00
+b19269ca 0: rows 2000000; M vs FM 1.411 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +0.923 %, FMa2 +0.994 %, FMa4 +0.825 %, Ma1 +0.926 %, Ma2 +0.997 %, Ma4 +0.840 %; 9509 s; peak 2.97 GiB
+b19269ca 1: rows 2000000; M vs FM 2.398 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +1.121 %, FMa2 +1.203 %, FMa4 +1.076 %, Ma1 +1.099 %, Ma2 +1.187 %, Ma4 +1.079 %; 10056 s; peak 2.97 GiB
+b19269ca 2: rows 2000000; M vs FM 3.930 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +1.189 %, FMa2 +1.241 %, FMa4 +1.121 %, Ma1 +1.164 %, Ma2 +1.218 %, Ma4 +1.122 %; 10558 s; peak 2.97 GiB
+b19269ca 3: rows 2000000; M vs FM 5.632 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +1.273 %, FMa2 +1.323 %, FMa4 +1.201 %, Ma1 +1.258 %, Ma2 +1.304 %, Ma4 +1.211 %; 11099 s; peak 3.04 GiB
+b19269ca 4: rows 960468; M vs FM 5.732 %; adapted vs its own (FMa vs FM, Ma vs M): FMa1 +1.386 %, FMa2 +1.455 %, FMa4 +1.339 %, Ma1 +1.491 %, Ma2 +1.539 %, Ma4 +1.443 %; 11366 s; peak 3.04 GiB
+b19269ca check: FM, M and rows against E084's evaluation: worst relative difference 2.5e-16; the copies' start against FM's fourth: fea 0.0e+00, feq 0.0e+00, geo 0.0e+00
+b19269ca check: FMa1 and Ma1 against probe 7's FMa_H_0.0001 and Ma_H_0.0001: 0.0e+00
+done 11366 s
+[W1218 16:49:32.682697120 AllocatorConfig.cpp:28] Warning: PYTORCH_CUDA_ALLOC_CONF is deprecated, use PYTORCH_ALLOC_CONF instead (function operator())

@@ -1,0 +1,6 @@
+[2026-12-18T12:13:39] probe 6 ended; waiting for room
+[2026-12-18T12:14:26] room; smoke test starts
+[2026-12-18T12:43:43] smoke test exit 0 (1757 s)
+[2026-12-18T12:43:43] smoke check (FM, M and rows equal E084's evaluation; the copies start as FM's fourth; one copy equals probe 7): True
+projected end of 10 scenes 2026-12-18 17:29 UTC (ratio 9.75)
+[2026-12-18T12:43:53] full run starts: dev's first 10 scenes
