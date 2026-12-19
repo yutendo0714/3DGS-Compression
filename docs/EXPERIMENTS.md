@@ -112,7 +112,7 @@ scripts/train/tmux_run.sh baselines scripts/train/queue_E000_E001_baselines.sh
 | E068 | 最終の評価 — 取っておいた10シーンで、最終の方法（O3 ＋ A ＋ 学習を変えない容器）を確かめる | 一時停止（2026-12-07 17:38。テーマを辞書・共有の知識に絞ったため。jobは1本も始まっていない） | [E068_final_evaluation.md](experiments/E068_final_evaluation.md) |
 | E069 | 共有の潜在空間（FCGS）の確率モデルに、DCAE型の辞書を足す（変換は固定、ビットだけの比べ） | 完了（2026-12-18 23:44。H69-Dは成り立たず、H69-Eは成り立つ） | [E069_fcgs_dictionary.md](experiments/E069_fcgs_dictionary.md) |
 | E070 | 共有の描画MLPで座標をそろえると、確率モデルのheadは移るか — E055のprobeを、公式の描画MLPの表現と、共有のセット＋FiLMの表現で比べる | 完了（2026-12-14 09:05に規則で読んだ。G70・C70は成り立ち、H70は成り立たない。規則どおり、次は学ぶシーンを増やす形を事前登録する） | [E070_aligned_transfer.md](experiments/E070_aligned_transfer.md) |
-| E071 | 最終の評価（テーマの線、COSAの上）— 取っておいた10シーンで、共有の幾何の符号器（GD）をAの段の後で確かめる | 事前登録（GPUの空きを待つ） | [E071_final_eval_geo.md](experiments/E071_final_eval_geo.md) |
+| E071 | 最終の評価（テーマの線、COSAの上）— 取っておいた10シーンで、共有の幾何の符号器（GD）をAの段の後で確かめる | 回している（Aの段の24本と、新規の30,000回の1本が済んだ：12-13〜12-14。次の新規の30,000回（5.0 GB）が、GPUの空きを待つ） | [E071_final_eval_geo.md](experiments/E071_final_eval_geo.md) |
 | E072 | 形3の4つ目の形 — 不透明度のMLPだけをシーン自身のもの（学んで送る）に戻し、共分散と色のMLPは共有（S128）＋シーンのFiLMのままにする（SBO） | 事前登録（GPUの空きを待つ） | [E072_shared_render_own_opacity.md](experiments/E072_shared_render_own_opacity.md) |
 | E073 | そろった空間で、学ぶシーンを増やすと、maskのheadは別のシーンへ移るか — DL3DVの12シーンをS128＋FiLMで学び、E070の対象へ移す | 完了（2026-12-16 01:15に規則で読んだ。H73は成り立たない。曲線の分岐の3つ目の条件も成り立たず、どちらでもない場合にあたる） | [E073_pool_aligned_transfer.md](experiments/E073_pool_aligned_transfer.md) |
 | E074 | FCGSのgeoに、チャネルの文脈と復号した位置の幾何を足すと、共有の確率モデルのビットは減るか — 第1段（探索、辞書なし） | 第1段は完了（規則でV* = G3e：CC8＋位置の特徴）。第2段（22本の学習と、取っておく100シーンでの測り）を回している（12-18の時点で5本が終わり、2本が回っている） | [E074_fcgs_geo_context.md](experiments/E074_fcgs_geo_context.md) |
@@ -126,7 +126,7 @@ scripts/train/tmux_run.sh baselines scripts/train/queue_E000_E001_baselines.sh
 | E082 | そのシーンの先に復号した行の記憶（復号しながら作る辞書、LZ77型）は、FMの予測に混ぜると何ビット減らすか（記述の診断） | 完了（2026-12-15 15:36。記述の診断。読み方1は「余地がある」、読み方2は「届かない」） | [E082_fcgs_self_memory_room.md](experiments/E082_fcgs_self_memory_room.md) |
 | E083 | E082の「自分の記憶」の余地は、空間で近い行から来るのか、鍵で探した離れた行から来るのか（記述の診断） | 完了（2026-12-15 17:51。記述の診断。読み方Aは「近い候補で足りる」、読み方Bは「距離で足りる」） | [E083_fcgs_memory_locality.md](experiments/E083_fcgs_memory_locality.md) |
 | E084 | 先に復号した近くのGaussianの記号への注意を、FCGSの確率モデルの中で学ぶと、同じ大きさのMLPと乱数の記憶より、ビットは減るか（H-F） | 第1段を回している（Mのseed 0の4万回は済み。残りは、MC・R・Lのseed 0と、M・MC・R・Lのseed 1の7本） | [E084_fcgs_memory_form.md](experiments/E084_fcgs_memory_form.md) |
-| E085 | シーンの前の部分の行も記憶の候補にすると（シーンの記憶）、部分の中だけの記憶（E084のM）より、主な記号の実バイトは減るか | 事前登録（GPUの空きを待つ） | [E085_fcgs_scene_memory.md](experiments/E085_fcgs_scene_memory.md) |
-| E086 | 記憶の重みを、行の先に復号した記号で更新すると（写し元の事後）、実バイトは減るか | 事前登録（GPUの空きを待つ） | [E086_fcgs_posterior_source.md](experiments/E086_fcgs_posterior_source.md) |
-| E087 | 復号器の窓の全体（段の区切りと、シーンの前の部分）を候補にして学んだ記憶（W）は、シーンの記憶（E085のS）より、取っておくシーンの主な記号の実バイトを減らすか | 事前登録（GPUの空きを待つ） | [E087_fcgs_window_memory.md](experiments/E087_fcgs_window_memory.md) |
+| E085 | シーンの前の部分の行も記憶の候補にすると（シーンの記憶）、部分の中だけの記憶（E084のM）より、主な記号の実バイトは減るか | 回している（Sのseed 0の学び、4万回。2026-12-19 00:46から） | [E085_fcgs_scene_memory.md](experiments/E085_fcgs_scene_memory.md) |
+| E086 | 記憶の重みを、行の先に復号した記号で更新すると（写し元の事後）、実バイトは減るか | 試運転は済んだ。第1段（3.5 GB）は、GPUの空きを待つ | [E086_fcgs_posterior_source.md](experiments/E086_fcgs_posterior_source.md) |
+| E087 | 復号器の窓の全体（段の区切りと、シーンの前の部分）を候補にして学んだ記憶（W）は、シーンの記憶（E085のS）より、取っておくシーンの主な記号の実バイトを減らすか | 試運転の確かめは通った（2026-12-18 02:44）。Wの学びは、GPUの空きを待つ | [E087_fcgs_window_memory.md](experiments/E087_fcgs_window_memory.md) |
 | E088 | 先に復号した近くのGaussianの記号を、写す（E084のM）のと、写さずにパラメトリックな出力の入力にする（N）のとでは、どちらがビットを減らすか（写す形の効き目） | 事前登録（GPUの空きを待つ） | [E088_fcgs_copy_vs_context.md](experiments/E088_fcgs_copy_vs_context.md) |
