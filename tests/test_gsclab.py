@@ -7737,3 +7737,72 @@ def test_fcgs_copy_context_analysis_applies_e088_s_rule(tmp_path):
     write(e084, "L_seed0_40k", 0.5, key="dev")
     text = "\n".join(ac.phase1_lines(ph1, e084))
     assert "N vs L" in text and "M vs N（写す形）：+1.0" in text and "M vs L" in text
+
+
+def test_fcgs_memory_heldout_checks_its_set_and_codes_fm_beside_the_arm(monkeypatch, tmp_path):
+    """E084's phase-2 module (gsclab.fcgs_memory_heldout, 2026-12-19): the set's ids must be its rule's draw (same
+    scenes, same order), 100 distinct, outside every set it must not touch, with every ply present and hashed in the
+    manifest; within fm_coded_beside, stream_bits also returns FM's coded bits ("coded_fm"), one FM call (mem None)
+    per call of code_group with the same rows and group, the arm's own "coded" unchanged; outside it the functions
+    are fcgs_memory_train's again."""
+    import pytest
+
+    from gsclab import fcgs_memory_heldout as MH
+    from gsclab import fcgs_memory_train as T
+
+    ids = [f"{i:064x}" for i in range(100)]
+    MH.check_ids(ids, list(ids), {"other": {"f" * 64}})
+    for bad, rule, others in ((ids[:99], ids[:99], {}), (ids[:99] + ids[:1], ids[:99] + ids[:1], {}),
+                              (ids, ids[::-1], {}), (ids, ids, {"E069's 500": {ids[5]}})):
+        with pytest.raises(AssertionError):
+            MH.check_ids(bad, rule, others)
+    present = tmp_path / "a.ply"
+    present.write_bytes(b"x")
+    MH.check_files(["a"], [present], {"scenes": {"a": {"ply_sha256": "00"}}})
+    with pytest.raises(AssertionError):
+        MH.check_files(["a"], [tmp_path / "missing.ply"], {"scenes": {"a": {"ply_sha256": "00"}}})
+    with pytest.raises(AssertionError):
+        MH.check_files(["a"], [present], {"scenes": {"a": {}}})
+
+    calls = []
+
+    def fake_code_group(x, q, sub, mem, stream, g, i, j):
+        calls.append((stream, g, i, j, mem is None))
+        return 10 if mem is None else 7
+
+    def fake_stream_bits(model, extra, head, p, s, arm, cfg, part_key, coded):
+        written = 0
+        for g, i, j in ((1, 0, 0), (1, 0, 1), (2, 2048, 0)):
+            if coded:
+                written += T.code_group(None, None, [], ("mem",), s, g, i, j)
+        return {"ideal": 1.0, "fm": 2.0, "rows": 3, **({"coded": written} if coded else {})}
+
+    monkeypatch.setattr(T, "code_group", fake_code_group)
+    monkeypatch.setattr(T, "stream_bits", fake_stream_bits)
+    with MH.fm_coded_beside():
+        out = T.stream_bits(None, None, None, {}, "geo", "M", {}, "k", True)
+        assert out["coded"] == 3 * 7 and out["coded_fm"] == 3 * 10 and out["ideal"] == 1.0
+        assert [c[:4] for c in calls[0::2]] == [c[:4] for c in calls[1::2]]          # FM's call, then the arm's
+        assert all(c[4] for c in calls[0::2]) and not any(c[4] for c in calls[1::2])
+        assert "coded_fm" not in T.stream_bits(None, None, None, {}, "geo", "M", {}, "k", False)
+    assert T.code_group is fake_code_group and T.stream_bits is fake_stream_bits
+
+
+def test_fcgs_memory_heldout_check_set_passes_on_heldout100b():
+    """check_set on a set already drawn and fetched (E077's heldout100b): its file is its rule's draw, outside E069's
+    500, FCGS's official test list and heldout100, every ply present and hashed (skipped where the data is absent)."""
+    import json
+
+    import pytest
+
+    from gsclab import dl3dv_gs_heldout_more as H
+    from gsclab import fcgs_memory_heldout as MH
+
+    if not H.path_of("heldout100b").exists() or not H.manifest_of("heldout100b").exists():
+        pytest.skip("heldout100b is not on this machine")
+    from gsclab.fcgs_train import scene_id
+
+    plys = MH.check_set("heldout100b")
+    assert len(plys) == 100 and plys == H.plys("heldout100b")
+    listed = [r["scene_id"] for r in json.loads(H.path_of("heldout100b").read_text())["scenes"]]
+    assert [scene_id(p) for p in plys] == listed

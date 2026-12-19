@@ -1030,6 +1030,17 @@
     - 適応は、Token（E077）の上でも（probe 8）、記憶のどの形の上でも（probe 7・10）、ビットを減らした。いちばん強いWPの上でも、5シーンのすべてで約0.7%。
     - 形は、段0の写しを分けたもの（probe 9・10）がいちばんよい。
   - ファイル：probe 10のスクリプト（1回目の版、直した版）・テスト・起動の手順・ログ（1回目の煙のテストを含む）・JSON・集計を、[`scripts/analysis/hand_probes/E084/`](../../scripts/analysis/hand_probes/E084/)へ写した。集計は`e084_window_adapt_summary.py`と`e084_window_adapt_summary_M_seed0.txt`。
+- 2026-12-19 03:58、第2段の測りのモジュール（[`gsclab.fcgs_memory_heldout`](../../src/gsclab/fcgs_memory_heldout.py)）を書いた。第1段を読む前で、第2段のrunはまだない。登録（シーンの集合、量、基準、記述）は変えない。
+  - きっかけ：外部レビュー（12-19、[docs/reviews/2026-12-19_learnable_dictionary_review.txt](../reviews/2026-12-19_learnable_dictionary_review.txt)の8節）の指摘を確かめた。
+    - `fcgs_memory_train`の`mode=test`は、E069の公式のtestの100シーン（`splits()["test"]`）を読む。第2段は、heldout100dで登録してある。
+    - `stream_bits`は、armの混合だけを符号化する。登録の記述「F vs FM（実バイト）」には、同じ部分のFMの混合の実バイトが要る。
+    - 第2段のコードは、まだ書いていなかったので、誤った集合で測ったものはない。
+  - モジュールがすること：
+    - 測る前に、集合を照らす（`check_set`）。集合のファイルが引き方の規則の結果と同じ（シーンと順）、100の別々のシーン、E069の500シーン・公式のtestのリスト・規則が除く前の集合（heldout100・b・c）のどれとも重ならない、すべてのplyがあり、取得の記録にSHA-256がある。ファイルのSHA-256の照らし直しは、キューが測る前に行う（`python -m gsclab.dl3dv_gs_heldout_more verify heldout100d`）。
+    - 測りは`fcgs_memory_train.evaluate`そのもの（armの理想のビット・FMの理想のビット・armの実バイト）。それに加え、`code_group`の各呼び出し（同じ塊の行、同じチャネルの群）で、FMの混合（FCGSの成分とFMの4つ目）も符号化し、streamごとに`coded_fm`として残す。armの数字は変わらない。
+    - `fcgs_memory_train`は変えない（キューが残りの7本の学びで使っている）。このモジュールのプロセスの中だけで、2つの関数を包み、測った後に戻す。
+  - テスト：2つ足した（照らしの関数と、FMの符号化を横に足す包み方。実際のheldout100bでの照らし）。どちらも通り、記憶の線のテストは合わせて29本通った（1本はGPUが要るので飛ばした）。
+  - 第2段のキュー（復号の確かめと、6本の測り）は、登録どおり、第1段を読んでから書く。
 
 ## 結論
 
