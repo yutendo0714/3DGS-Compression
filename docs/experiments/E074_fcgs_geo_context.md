@@ -323,6 +323,11 @@
   - 同じλ・seedで、辞書の形はVMより少し多い：VDは0.052%多く（シーンごとの平均−0.055 ± 0.007%、VDのほうが少ないのは1/20）、VRは0.058%多い（−0.062 ± 0.008%、1/20）。λ4e-4・seed 0では、VDが0.149%多く（−0.152 ± 0.018%、1/20）、VRが0.027%多い（−0.030 ± 0.009%、5/20）。E069のtest（FD vs FM −0.090%）と同じ向きである（devの記述。H74-Dの判定はheldoutで、2つのseedで行う）。
   - lane cは、次のjob（λ1.6e-3・seed 0のVR、5 GB）を01:20:19に始めた（[re3wswhg](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/re3wswhg)）。lane dはλ1.6e-3・seed 0のVDを続けている。持っている枠は、lane c 5・lane d 5・e077b 3.5・E084 4・E085 4で、合わせて21.5 GBである。
   - 残りの学びは、λ1.6e-3・seed 0のG0・VMと、seed 1の12本である（VD・VRは5 GB、G0・VMは4 GB）。
+- 2026-12-19 03:37、第2段の7本目（λ1.6e-3・seed 0のVD、lane d）が03:34:37に終わった（[tnru3smt](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/tnru3smt)、12-18 13:31:27〜、14.0時間。学習48,471秒＝13.5時間。W&Bでも`finished`）。再起動で止まった方（[cijt86z8](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/cijt86z8)）の始め直しである。判定はheldoutで行うので、ここは記述である。
+  - devの20シーン（全部分）のgeo：39.536ビット/個。学ぶパラメータは1,244,939個。
+  - λ1.6e-3のG0・VMはまだないので、E069のFM（λ1.6e-3・seed 0、80,000回）のgeo（40.988ビット/個）と比べる：3.543%少ない（シーンごとの平均+3.452 ± 0.099%、20/20）。同じ比べ（VD vs E069のFM、seed 0）は、λ1e-4で2.587%、λ4e-4で2.851%だった。G0はE069のFMのgeoと0.03%以内で同じだった（12-17 20:34の項）ので、λが大きいほど、新しい文脈の減りが少し大きい。
+  - lane dは、次のjob（λ1.6e-3・seed 0のG0、4 GB）を03:35:08に始めた（[10ycramw](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/10ycramw)）。lane cはλ1.6e-3・seed 0のVRを続けている。
+  - 残りの学びは、λ1.6e-3・seed 0のVMと、seed 1の12本である。
 
 ## 結論
 
