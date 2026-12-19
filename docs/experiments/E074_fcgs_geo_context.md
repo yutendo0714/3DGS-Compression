@@ -341,6 +341,13 @@
   - VRの学習は、同じλのVD（13.5時間）より長くかかった。同じ時間に、ほかの4つのjob（lane dのG0とVM、E077の評価、E084とE085の学習）がGPUを分けていた。
   - lane cは、次のjob（λ4e-4・seed 1のVD、5 GB）を18:04:44に始めた（[f2hm7h4l](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/f2hm7h4l)）。seed 1の最初の学びである。lane dは、λ1.6e-3・seed 0のVMを続けている（18:00ごろに60,000 / 80,000回）。
   - 残りの学びは、このVMと、seed 1の12本である（いま1本目）。
+- 2026-12-19 21:52、第2段の10本目（λ1.6e-3・seed 0のVM、lane d）が21:49:23に終わった（[d1ib94lv](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/d1ib94lv)、07:59:42〜、13.8時間。学習47,718秒＝13.3時間。W&Bでも`finished`）。seed 0の学びは、これで全部終わった。判定はheldoutで行うので、ここは記述である。
+  - devの20シーン（全部分）のgeo：39.538ビット/個。学ぶパラメータは1,244,868個。
+  - 同じλ・seedのG0より3.601%少ない（シーンごとの平均+3.516 ± 0.092%、20/20）。同じ比べは、λ1e-4で2.657%、λ4e-4（第1段のG3eとG0）で2.964%だった。
+  - 同じλ・seedで、VDはVMとほぼ同じである（VDが0.005%少ない。シーンごとの平均−0.003 ± 0.014%、VDのほうが少ないのは11/20）。VRは0.073%多い（−0.090 ± 0.013%、0/20）。
+  - seed 0の3つのλを並べる（VMに対する減り。正はVMより少ない。λ1e-4・4e-4・1.6e-3の順）：VDは−0.052%・−0.149%・+0.005%、VRは−0.058%・−0.027%・−0.073%。学んだ辞書が同じ大きさのMLPよりはっきり少ないλは、seed 0のdevには無い（記述。H74-Dの判定はheldoutで、2つのseedで行う）。
+  - lane dは、次のjob（λ4e-4・seed 1のVR、5 GB）を21:49:54に始めた（[zx9m6yd5](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zx9m6yd5)）。lane cは、λ4e-4・seed 1のVD（f2hm7h4l）を続けている。
+  - 残りの学びはseed 1の12本で、いま2本が走っている。その後に、取っておく100シーンでの測り（E069のFMの6本と、24本のarm）と、復号の時間の測りが続く。
 
 ## 結論
 
