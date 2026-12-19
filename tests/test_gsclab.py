@@ -8046,10 +8046,13 @@ def test_fcgs_codec_memory_arm_decodes_in_another_process(tmp_path):
     assert res["all_equal"] and res["fcgs_equal"], res
 
 
-@pytest.mark.parametrize("arm,run", [("E085:S", "outputs/E085/_trial/S"), ("E087:W", "outputs/E087/_trial/W")])
+@pytest.mark.parametrize("arm,run", [("E085:S", "outputs/E085/_trial/S"), ("E087:W", "outputs/E087/_trial/W"),
+                                     ("E087:WP", "outputs/E087/_trial/W"),
+                                     ("E086:P", "outputs/E084/phase1/lmb0.0004/M_seed0_40k")])
 def test_fcgs_codec_scene_arm_decodes_in_another_process(tmp_path, arm, run):
-    """E085's S and E087's W (their trial checkpoints) on the first 20,000 Gaussians of each of the first dev
-    scene's first 2 parts: part 1's candidates include part 0's rows, the decoder's from its own decoded part 0."""
+    """E085's S, E087's W and WP (their trial checkpoints) and E086's P (E084's M) on the first 20,000 Gaussians
+    of each of the first dev scene's first 2 parts: part 1's candidates include part 0's rows (S, W, WP), the
+    decoder's from its own decoded part 0; WP's and P's weights re-made block by block from the decoded symbols."""
     import os
     import subprocess
     import sys

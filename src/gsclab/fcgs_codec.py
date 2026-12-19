@@ -50,7 +50,12 @@ The arms' networks:
                         scene's earlier parts (the bank: the decoder's own decoded rows, positions as G-PCC decodes
                         them, put in the part's frame; not for Q) and, for W and Q, from the part's rows before the
                         row's sub-stage (sub-stages cut at piece boundaries: the piece is the run's eval_chunk).
-                        Without E086's posterior (WP) for now.
+  E086:P                E084's M (its checkpoint) with E086's posterior (configs/fcgs/e086.yaml's post_*: feq and geo
+                        re-weigh the memory's components block by block from the row's symbols decoded before;
+                        fcgs_posterior.group_posterior, one coder call per block of channels).
+  E087:WP               E087's W with the posterior its run's config names (post_*).
+                        A block of the posterior carries its own symbol range (fcgs_posterior.GroupWriter writes the
+                        group's once): the same tables over the block's symbols.
 Each part's record (scene.bin.json) keeps two sets of digests: "decoder" (the encoder's copy of the decoder's state:
 the decoder must reproduce it exactly) and "fcgs" (FCGS's own symbols from prepare: the codec decodes what FCGS
 quantised). Floats are hashed with -0.0 read as 0.0.
@@ -85,7 +90,9 @@ DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "fcgs" / "e06
 MEMORY = "E084:"                     # the memory arms' prefix
 MEMORY_LAM = 0.0004                  # their base (E069's FM) is lambda 4e-4's
 MEMORY_KEYS = ("arm", "seed", "candidates", "components", "width", "key_dim", "heads", "sub_stages")
-SCENE_ARMS = {"E085:S": "scene", "E087:W": "window", "E087:Q": "window_nobank"}     # arm -> its candidates' kind
+SCENE_ARMS = {"E085:S": "scene", "E087:W": "window", "E087:Q": "window_nobank", "E087:WP": "window"}   # -> kind
+POSTERIOR_ARMS = {"E086:P": "M", "E087:WP": "W"}      # arm -> the run's arm whose checkpoint it reads
+E086_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "fcgs" / "e086.yaml"
 
 
 # ---------------------------------------------------------------- framing (no GPU)
@@ -232,6 +239,12 @@ class Arm:
     def begin_piece(self, state, g: int, i: int, rows: torch.Tensor):
         return None
 
+    def group(self, stream: str, r: dict, j: int, cols: torch.Tensor, state, feats, g: int, rows: torch.Tensor,
+              block) -> None:
+        """Channel group j of the piece: block(columns, means, scales, probabilities) codes (or decodes) the
+        columns' symbols of the piece's rows and fills them in; here the whole group in one block."""
+        block(cols, *self.mixture(stream, r, j, cols, state, feats, g, rows))
+
 
 class FcgsArm(Arm):
     """FCGS's mixture (F0: its components as released; E069's arms: the retrained components and the fourth)."""
@@ -252,15 +265,43 @@ class FcgsArm(Arm):
 class MemoryArm(Arm):
     """E084's arms: E069's FM (lambda 4e-4, the run's seed, frozen) plus the run's memory head per stream."""
 
-    def __init__(self, name: str, model, extras: dict, heads: dict, cfg: dict):
+    def __init__(self, name: str, model, extras: dict, heads: dict, cfg: dict, plan: dict | None = None):
         self.name, self.model, self.extras, self.heads, self.cfg = name, model, extras, heads, cfg
         self.arm = cfg["arm"]
         self.piece = int(cfg["eval_chunk"])
+        self.plan = plan or {s: None for s in STREAMS}          # stream -> fcgs_posterior.Posterior or None
+        for s, post in self.plan.items():
+            assert post is None or not post.beta, f"{name}: the colour lift (beta) is not in the codec ({s})"
 
     def identity(self) -> bytes:
         h = hashlib.sha256(model_id(self.model, {**self.extras, **{f"head_{s}": m for s, m in self.heads.items()}}))
         h.update(json.dumps({k: self.cfg.get(k) for k in MEMORY_KEYS}, sort_keys=True).encode())
+        h.update(json.dumps({s: (None if v is None else dict(v.__dict__)) for s, v in self.plan.items()},
+                            sort_keys=True).encode())
         return h.digest()[:8]
+
+    def group(self, stream: str, r: dict, j: int, cols: torch.Tensor, state, feats, g: int, rows: torch.Tensor,
+              block) -> None:
+        """With a posterior for the stream (E086's), fcgs_posterior.decode_check's group: the memory's weights
+        re-made before each block of channels from the row's summed log-likelihoods so far (state["post"], the
+        piece's, from its earlier groups and blocks), one coder call per block."""
+        post = self.plan[stream]
+        if post is None or feats is None:
+            return super().group(stream, r, j, cols, state, feats, g, rows, block)
+        from .fcgs_memory_train import base_components
+        from .fcgs_posterior import group_posterior, piece_tops
+
+        comps, ys = base_components(self.model, self.extras[stream], stream, r)
+        head = self.heads[stream]
+        mem_j = head(ys, feats, r["q"][0])[j]
+        sub = [(m[:, cols], sc[:, cols], lg[:, cols]) for m, sc, lg in comps]
+        top = piece_tops(head, ys, feats, (j,))[j]
+
+        def coder(rel, xb, qb, lists):          # rel: a slice of the group's columns
+            return block(cols[rel], *lists)
+
+        _, state["post"], _ = group_posterior(post, r["x"][:, cols], r["q"][:, cols], sub, mem_j,
+                                              feats["values"][:, :, cols], top, state["post"], None, coder)
 
     def begin_stream(self, stream: str, grids, x: torch.Tensor, q: torch.Tensor, part_key: str, piece: int) -> dict:
         """The stream's candidates (positions, known before any attribute) and, for MC, the store of their content
@@ -285,8 +326,18 @@ class MemoryArm(Arm):
         if found is None:
             return None
         x = state["x"]
-        return candidate_features(x, state["q"][0], found, state["pos"].offsets(rows_np, found), x.device,
-                                  state["store"])
+        feats = candidate_features(x, state["q"][0], found, state["pos"].offsets(rows_np, found), x.device,
+                                   state["store"])
+        self._posterior_state(state, feats)
+        return feats
+
+    def _posterior_state(self, state: dict, feats: dict) -> None:
+        """The piece's summed log-likelihoods of nothing decoded yet (fcgs_posterior.zero_state), if the stream has
+        a posterior."""
+        if self.plan[state["stream"]] is not None:
+            from .fcgs_posterior import zero_state
+
+            state["post"] = zero_state(feats["values"].shape[0], feats["values"].shape[1], feats["values"].device)
 
     def mixture(self, stream: str, r: dict, j: int, cols: torch.Tensor, state: dict, feats, g: int,
                 rows: torch.Tensor) -> tuple:
@@ -317,8 +368,8 @@ class SceneArm(MemoryArm):
     banks, one per stream, of the decoder's own decoded rows; not Q's) and, for W and Q, from the part's rows before
     the row's sub-stage (fcgs_window_memory.WindowPositions), as fcgs_window_memory.kind_features reads them."""
 
-    def __init__(self, name: str, model, extras: dict, heads: dict, cfg: dict, kind: str):
-        super().__init__(name, model, extras, heads, cfg)
+    def __init__(self, name: str, model, extras: dict, heads: dict, cfg: dict, kind: str, plan: dict | None = None):
+        super().__init__(name, model, extras, heads, cfg, plan)
         self.kind = kind
         self.banks, self.views, self.world = None, {}, None
 
@@ -361,8 +412,23 @@ class SceneArm(MemoryArm):
         found = SM.scene_near(state["pos"], rows_np, int(self.cfg["candidates"]), view)
         offsets = SM.scene_offsets(state["pos"], rows_np, found, view)
         if self.kind == "scene":
-            return SM.scene_features(x, state["q"][0], found, offsets, x.device, view)
-        return window_features(x, state["q"][0], found, offsets, x.device, view)
+            feats = SM.scene_features(x, state["q"][0], found, offsets, x.device, view)
+        else:
+            feats = window_features(x, state["q"][0], found, offsets, x.device, view)
+        self._posterior_state(state, feats)
+        return feats
+
+
+def _plan(arm: str, cfg: dict) -> dict | None:
+    """The posterior plan of a posterior arm (fcgs_posterior.plan_of): E086's config for P, the run's own config
+    for WP; None for the others."""
+    if arm not in POSTERIOR_ARMS:
+        return None
+    import yaml
+
+    from .fcgs_posterior import plan_of
+
+    return plan_of(yaml.safe_load(E086_CONFIG.read_text()) if arm == "E086:P" else cfg)
 
 
 def load_arm(arm: str, lam: float | None = None, checkpoint: str | None = None, config: str | None = None,
@@ -378,7 +444,8 @@ def load_arm(arm: str, lam: float | None = None, checkpoint: str | None = None, 
             prm.requires_grad_(False)
         return FcgsArm(arm, model, {})
     assert checkpoint, f"arm {arm} needs its checkpoint"
-    assert lam is not None or arm.startswith(MEMORY) or arm in SCENE_ARMS, f"arm {arm} needs its lambda"
+    assert lam is not None or arm.startswith(MEMORY) or arm in SCENE_ARMS or arm in POSTERIOR_ARMS, \
+        f"arm {arm} needs its lambda"
     if arm in SCENE_ARMS:
         from . import fcgs_memory_train as T
         from . import fcgs_scene_memory as SM
@@ -387,13 +454,22 @@ def load_arm(arm: str, lam: float | None = None, checkpoint: str | None = None, 
         assert lam is None or abs(lam - MEMORY_LAM) < 1e-9, (arm, lam)
         state = torch.load(checkpoint, map_location="cuda", weights_only=False)
         cfg = dict(state["cfg"])
-        assert arm == arm.split(":")[0] + ":" + cfg["arm"], (arm, cfg["arm"])
+        assert cfg["arm"] == POSTERIOR_ARMS.get(arm, arm.split(":")[1]), (arm, cfg["arm"])
         cfg["checkpoint"] = str(checkpoint)
         kind = SCENE_ARMS[arm]
         seed = int(cfg["seed"])
         model, extras = T.base(seed)
         heads = WM.frozen(SM.scene_heads(seed, cfg) if kind == "scene" else WM.window_heads(seed, cfg), state)
-        return SceneArm(arm, model, extras, heads, cfg, kind)
+        return SceneArm(arm, model, extras, heads, cfg, kind, _plan(arm, cfg))
+    if arm == "E086:P":
+        from .fcgs_memory_train import trained_heads
+
+        assert lam is None or abs(lam - MEMORY_LAM) < 1e-9, (arm, lam)
+        cfg = dict(torch.load(checkpoint, map_location="cpu", weights_only=False)["cfg"])
+        assert cfg["arm"] == POSTERIOR_ARMS[arm], (arm, cfg["arm"])
+        cfg["checkpoint"] = str(checkpoint)
+        model, extras, heads = trained_heads(cfg)
+        return MemoryArm(arm, model, extras, heads, cfg, _plan(arm, cfg))
     if arm.startswith(MEMORY):
         from .fcgs_memory_train import trained_heads
 
@@ -661,12 +737,15 @@ def code_stream(arm, dec: dict, stream: str, coder, piece: int, part_key: str) -
             rows = torch.arange(i, min(i + piece, hi_g), device=x.device)
             ctx = _contexts(grids, built, rows)
             feats = arm.begin_piece(state, g, i, rows)
+            def block(sub: torch.Tensor, means: list, scales: list, probs: list) -> torch.Tensor:
+                qb = q[rows][:, sub].contiguous().view(-1)
+                values = coder.block(stream, rows, sub, means, scales, probs, qb).view(len(rows), len(sub))
+                x[rows[:, None], sub[None, :]] = values
+                return values
+
             for j, cols in enumerate(groups):
                 r = {"ctx": ctx, "hyper": hyper[rows], "x": x[rows], "q": q[rows]}
-                means, scales, probs = arm.mixture(stream, r, j, cols, state, feats, g, rows)
-                qb = q[rows][:, cols].contiguous().view(-1)
-                values = coder.block(stream, rows, cols, means, scales, probs, qb)
-                x[rows[:, None], cols[None, :]] = values.view(len(rows), len(cols))
+                arm.group(stream, r, j, cols, state, feats, g, rows, block)
             if stream == "feq":                  # later groups' grids read the decoded colours
                 dec["fe_final"][feq_rows[rows]] = x[rows]
             del ctx, feats
