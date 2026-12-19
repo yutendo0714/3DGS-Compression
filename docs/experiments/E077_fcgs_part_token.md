@@ -171,6 +171,17 @@
   - W&Bの記録は3本とも揃っている（`finished`、all_equal＝1）。
   - 12-18 13:23ごろの再起動のとき、キューはGPUを持たずに枠を待っていた（失ったものはない）。13:30:25に始め直し、heldout100bの確かめを13:37:06にやり直した。E069のtestの最後のrunが終わって空いた枠（7.5 GB）で、23:41:11に復号の確かめを始めた。
   - 評価の24本（heldout100b、3.5 GB）は、00:41:54に、λ4e-4のFM・seed 0から始まった。
+- 2026-12-19 18:07、第2段の評価（heldout100bの全部分）の最初の2本が終わっていた。判定は24本が揃ってから行うので、ここは記述である。
+  - FM（λ4e-4・seed 0）：[so57ecoc](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/so57ecoc)、00:41:54〜07:08:49（6.4時間）。
+  - FMpT（λ4e-4・seed 0）：[ucbdxadd](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ucbdxadd)、07:08:49〜15:36:46（8.5時間）。
+  - W&Bの記録は2本とも`finished`。どちらも100シーンが揃っている。
+  - FMpT vs FM（主な記号の理想のビット＋Tokenのビット）：シーンごとの平均+0.813 ± 0.020%（100/100）、全体で+0.816%。算術符号のビットでは+0.792 ± 0.020%（100/100）。第1段（devの20シーン、seed 0）は+0.759 ± 0.041%（20/20）だった。
+  - streamごと（理想のビット、シーンの平均）：fea +1.234%、feq +1.192%、geo +0.481%。第1段（seed 0）はfea +1.195%、feq +1.050%、geo +0.472%だった。
+  - Tokenのビットの割合（FMpT、シーンの平均）：0.0109%。
+  - 算術符号のビット／理想のビット：FMはfea 1.0838・feq 1.0031・geo 1.0014、FMpTはfea 1.0850・feq 1.0032・geo 1.0015。
+  - 3本目（FDpT、λ4e-4・seed 0）を15:39:15に始めた（[laf9clsi](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/laf9clsi)）。
+  - 1本に6〜8.5時間かかっている（GPUを5つのjobで分けているため）。このままだと、残りの22本に7日ほどかかる。
+  - キューは、評価が終わったときに「done」の行を書かず、次の評価を始める。そのため、この2本の終わりに気づくのが遅れた。今後は台帳（`runs.jsonl`）に増えた行でも気づくようにした。
 
 ## 結論
 
