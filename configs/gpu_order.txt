@@ -105,6 +105,7 @@ e085
 e086
 e087
 e088
+e089
 e078
 e080
 e071
@@ -288,3 +289,9 @@ e044
 # it waits for E086's fetch of heldout100f or for E084's M seed 1 it declares itself idle (gsclab.gpuroom --idle),
 # so it claims no room then. Its 4 GB claim, when it waits for room, holds back only queues already behind e077b,
 # e085, e086 and e087 (e078, e080 and after).
+# 2026-12-19 04:17: e089 (E089: E084's M with each copied centre corrected by a learnt shared network, MO, against M;
+# scripts/train/queue_E089.sh; a trial, two 20,000-step trainings of the centre network only and two heldout100f
+# evaluations, all 4 GB; about 50 hours) right after e088 and before e078: the memory line's control that the 12-19
+# external review proposed (6.1). It waits for E084's M checkpoints and E086's fetch of heldout100f declaring itself
+# idle, so it claims no room then; its 4 GB claim, when it waits for room, holds back only queues already behind
+# e077b, e085, e086, e087 and e088 (e078, e080 and after).

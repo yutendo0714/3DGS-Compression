@@ -1,0 +1,26 @@
+# E089 (docs/experiments/E089_fcgs_center_offset.md): the values the note fixes before any run. E084's values
+# (configs/fcgs/e084.yaml) with arm MO (gsclab.fcgs_center_offset: E084's M frozen, a shared centre network
+# learns) and 20,000 steps; seed, init_checkpoint (E084's M_seed<s>_40k), mode, checkpoint and the scene set
+# come from the queue's overrides.
+arm: MO
+seed: 0
+steps: 20000         # the centre network only (5-11 % of M's head; starts at M)
+batch: 16384          # Gaussians per step (rows drawn in proportion over the buffer), as E069
+lr: 1.0e-4            # Adam, cosine to 1/100, as E069
+clip: 1.0
+buffer_parts: 12
+keep: 0.125           # share of a part's rows kept in the buffer (the candidates come from all its rows)
+refresh_every: 50     # steps between new parts
+log_every: 100
+dev_every: 5000
+dev_scenes: 5         # dev scenes for the training curve (first part of each)
+final_eval: true      # every dev scene, every part, at the end (never a held-out scene in mode=train)
+candidates: 64        # E083's C64: the 64 nearest earlier-stage rows in 3D (M, MC); R draws 64 at random
+components: 16        # mixture components the head adds per symbol (the candidates of largest weight)
+width: 256
+key_dim: 64
+heads: 4
+train_chunk: 2048     # rows per piece of a step's graph (the gradients add up)
+train_chunk_content: 1024  # MC's pieces (its key MLP runs per group: 4 x the activations). 2026-12-15, before
+                           # any run: 1,024 rows peaked at 3.55 GiB, 1.1 s a step (512: 3.4 s; one try each)
+eval_chunk: 2048      # rows per piece in the evaluation

@@ -7806,3 +7806,133 @@ def test_fcgs_memory_heldout_check_set_passes_on_heldout100b():
     assert len(plys) == 100 and plys == H.plys("heldout100b")
     listed = [r["scene_id"] for r in json.loads(H.path_of("heldout100b").read_text())["scenes"]]
     assert [scene_id(p) for p in plys] == listed
+
+
+def test_fcgs_center_offset_head_starts_as_m_and_learns_only_the_centres(monkeypatch, tmp_path):
+    """E089's MO (gsclab.fcgs_center_offset): the arm is registered in this process only, with M's candidates; with
+    M's weights for the same seed and the centre network's zero last layer, MO's outputs equal M's (means, widths,
+    logits, weights); a moved centre network changes the means only (by its output times the steps), rows without
+    candidates keep FM's bits; heads_of loads M's checkpoint (every key but the centre network's) and leaves only the
+    centre network learning, which the gradient reaches."""
+    import numpy as np
+    import torch
+
+    from gsclab import fcgs_center_offset as CO
+    from gsclab import fcgs_memory as fm
+    from gsclab import fcgs_memory_train as T
+    from gsclab.fcgs_memory import MemoryHead, Positions, candidate_features
+
+    assert T.ARMS["MO"] == ("offset", "near", False) and T.ARMS["M"] == ("memory", "near", False)
+    g = torch.Generator().manual_seed(4)
+    n = 900
+    xyz = torch.rand(n, 3, generator=g)
+    pos = Positions(xyz, [0, 150, 300, 600, n])
+    rows = np.arange(n)
+    near, same = T.find(pos, rows, "MO", 64, None), T.find(pos, rows, "M", 64, None)
+    assert all(np.array_equal(near[k], same[k]) for k in ("i", "valid", "stage", "gap"))
+    for s, channels in (("feq", 48), ("geo", 8)):
+        sym = torch.randint(-5, 5, (n, channels), generator=g).float()
+        q = torch.rand(channels, generator=g) + 0.5
+        feats = candidate_features(sym, q, near, pos.offsets(rows, near), "cpu")
+        groups = len(fm.channel_groups(s))
+        ys = [torch.randn(n, 512, generator=g) for _ in range(groups)]
+        m_head, head = MemoryHead(s, "memory", seed=7), CO.OffsetHead(s, seed=7)
+        shared = dict(m_head.named_parameters())
+        for name, prm in head.named_parameters():
+            if name in shared:
+                assert torch.equal(prm, shared[name]), name
+        with torch.no_grad():
+            mo, oo = m_head(ys, feats, q), head(ys, feats, q)
+        for a, b in zip(mo, oo):
+            assert all(torch.equal(x, y) for x, y in zip(a, b))        # MO starts as M exactly
+        with torch.no_grad():
+            head.centre[-1].weight.normal_(0, 0.1, generator=g)
+            moved = head(ys, feats, q)
+        for (m1, w1, l1, lw1), (m2, w2, l2, lw2) in zip(mo, moved):
+            assert torch.equal(w1, w2) and torch.equal(l1, l2) and torch.equal(lw1, lw2)
+            assert not torch.allclose(m1, m2)
+        valid = torch.as_tensor(near["valid"])
+        assert (moved[0][2][~valid] == -1e9).all()                       # stage 0: FM's bits
+        nums = head.numbers()
+        assert 0 < nums["centre"] < 0.2 * sum(p.numel() for p in m_head.parameters())
+    # heads_of: M's checkpoint loaded, only the centre network learns
+    monkeypatch.setattr(torch.nn.Module, "cuda", lambda self, *a, **k: self)
+    cfg = {"candidates": 64, "components": 16, "width": 256, "key_dim": 64, "heads": 4}
+    m_heads = {s: MemoryHead(s, "memory", seed=1000 + 17 * i) for i, s in enumerate(T.STREAMS)}
+    with torch.no_grad():
+        for h in m_heads.values():
+            for prm in h.parameters():
+                prm.add_(0.01)                                           # "trained": differs from the seed's start
+    path = tmp_path / "checkpoint.pt"
+    torch.save({"heads": {s: h.state_dict() for s, h in m_heads.items()}}, path)
+    heads = T.heads_of("MO", 1, dict(cfg, init_checkpoint=str(path)))
+    for s, h in heads.items():
+        assert isinstance(h, CO.OffsetHead)
+        ref = dict(m_heads[s].named_parameters())
+        for name, prm in h.named_parameters():
+            if name.startswith("centre"):
+                assert prm.requires_grad
+            else:
+                assert torch.equal(prm, ref[name]) and not prm.requires_grad, name
+    assert not isinstance(T.heads_of("M", 1, cfg)["geo"], CO.OffsetHead)
+    h = heads["geo"]
+    sym = torch.randint(-5, 5, (n, 8), generator=g).float()
+    q = torch.ones(8)
+    feats = candidate_features(sym, q, near, pos.offsets(rows, near), "cpu")
+    ys = [torch.randn(n, 512, generator=g) for _ in range(len(fm.channel_groups("geo")))]
+    out = h(ys, feats, q)
+    loss = sum(o[0].sum() for o in out)
+    loss.backward()
+    assert h.centre[-1].weight.grad is not None and h.centre[-1].weight.grad.abs().sum() > 0
+    assert all(p.grad is None for name, p in h.named_parameters() if not name.startswith("centre"))
+
+
+def test_fcgs_center_offset_analysis_applies_e089_s_rule(tmp_path):
+    """E089's block: s_i = 100 (B_M - B_MO) / B_M on the main symbols' coder's bits (M from E088's evaluation), the
+    two seeds averaged; 1-4; the equivalence reading (mean + 2 SE < 0.25 % and each seed's mean < 0.25 %); nothing
+    judged before the four runs are in; phase 1 lists MO vs FM and MO vs M and the curve's last 5,000 steps."""
+    import json
+
+    from gsclab.analysis import fcgs_center_offset as ac
+
+    def scenes(cut, n=30, noise=0.0, key="scenes", coded_fm=False):
+        out = {}
+        for i in range(n):
+            c = cut * (1 + (noise if i % 2 else -noise))
+            out[f"h{i:02d}"] = {s: {"ideal": 990.0 * (1 - c / 100), "fm": 1030.0, "rows": 5,
+                                    "coded": 1000.0 * (1 - c / 100), **({"coded_fm": 1040.0} if coded_fm else {})}
+                                for s in ac.STREAMS}
+        return {"fcgs": {key: out}}
+
+    def write(folder, name, cut, key="scenes", noise=0.0, coded_fm=False):
+        d = folder / name
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "results.json").write_text(json.dumps(scenes(cut, key=key, noise=noise, coded_fm=coded_fm)))
+
+    ph2, e088 = tmp_path / "phase2", tmp_path / "e088"
+    assert "揃ってから" in "\n".join(ac.phase2_lines(ph2, e088))
+    for seed in (0, 1):
+        write(e088, f"M_seed{seed}", 0.0)
+    write(ph2, "MO_seed0", 0.8, coded_fm=True)
+    assert "揃ってから" in "\n".join(ac.phase2_lines(ph2, e088))
+    write(ph2, "MO_seed1", 0.6, coded_fm=True)
+    text = "\n".join(ac.phase2_lines(ph2, e088))
+    assert "| H89-O |" in text and "**成り立つ**" in text and "+0.800 / +0.600" in text
+    assert "同等の読み" in text and "成り立たない。" in text and "実バイト。FMの混合" in text
+    write(ph2, "MO_seed0", 0.05, noise=0.5)                               # tiny and consistent: a small effect
+    write(ph2, "MO_seed1", 0.02, noise=0.5)                               # and within the equivalence bound
+    text = "\n".join(ac.phase2_lines(ph2, e088))
+    assert "**小さな効き目**" in text and "**成り立つ（写すことで足りる）**" in text
+    write(ph2, "MO_seed1", -0.02, noise=0.5)                              # seed 1 below 0: 3 fails, still equivalent
+    text = "\n".join(ac.phase2_lines(ph2, e088))
+    assert "**成り立たない**" in text and "**成り立つ（写すことで足りる）**" in text
+    write(ph2, "MO_seed1", 0.3)                                           # one seed's mean >= 0.25: not equivalent
+    assert "写すことで足りる" not in "\n".join(ac.phase2_lines(ph2, e088))
+    ph1, e084 = tmp_path / "phase1", tmp_path / "e084"
+    assert "まだない" in "\n".join(ac.phase1_lines(ph1, e084))
+    write(ph1, "MO_seed0", 1.0, key="dev")
+    write(e084, "M_seed0_40k", 0.4, key="dev")
+    curve = [{"iteration": i, "test_dev_saving": 4.0 + 0.01 * i / 5000} for i in (5000, 10000, 15000, 20000)]
+    (ph1 / "MO_seed0" / "metrics.jsonl").write_text("\n".join(json.dumps(r) for r in curve) + "\n")
+    text = "\n".join(ac.phase1_lines(ph1, e084))
+    assert "MO vs FM" in text and "MO vs M（中心を学ぶこと）：+0.6" in text and "+0.010ポイント（0.05未満）" in text
