@@ -164,6 +164,13 @@
   - キューは、試しの枠を待っている間（GPUは持っていない）に止めて、始め直した。
 - 2026-12-17 11:01、試しの確かめが11:00:29に通った（判定に使わない）。試しの枠（3.5 GB）が、E084の手のprobe 2の終わり（10:58）で空いた。試しの結果は05:54のものをそのまま使い、確かめだけを当てた：算術符号のビットと理想のビットの比は、FMでfea 1.0784・feq 1.0023・geo 1.0012、FMpTでfea 1.0799・feq 1.0026・geo 1.0015（範囲0.995〜1.15の中）。Tokenのビットは、FMpTで部分ごとに決めたとおり（streamごとに8,256）。
   - 次：復号の確かめ（7.5 GB）。E069のtestの最後のrunが終わって空く枠を待つ。
+- 2026-12-19 00:43、第2段の復号の確かめ3本（λ4e-4・seed 0。devの最初の3シーンの最初の部分）が、どれも一致した（記号・文脈・色がすべて同じ。all_equal）。判定には使わない。
+  - FMpT：[ezn2bmow](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ezn2bmow)、12-18 23:41:11〜00:01:36（19分）。
+  - FDpT：[rslpf8qg](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rslpf8qg)、〜00:22:24（19分）。
+  - FDrpT：[sfl2jsle](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/sfl2jsle)、〜00:41:21（17分）。
+  - W&Bの記録は3本とも揃っている（`finished`、all_equal＝1）。
+  - 12-18 13:23ごろの再起動のとき、キューはGPUを持たずに枠を待っていた（失ったものはない）。13:30:25に始め直し、heldout100bの確かめを13:37:06にやり直した。E069のtestの最後のrunが終わって空いた枠（7.5 GB）で、23:41:11に復号の確かめを始めた。
+  - 評価の24本（heldout100b、3.5 GB）は、00:41:54に、λ4e-4のFM・seed 0から始まった。
 
 ## 結論
 
