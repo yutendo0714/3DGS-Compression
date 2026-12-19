@@ -7936,3 +7936,77 @@ def test_fcgs_center_offset_analysis_applies_e089_s_rule(tmp_path):
     (ph1 / "MO_seed0" / "metrics.jsonl").write_text("\n".join(json.dumps(r) for r in curve) + "\n")
     text = "\n".join(ac.phase1_lines(ph1, e084))
     assert "MO vs FM" in text and "MO vs M（中心を学ぶこと）：+0.6" in text and "+0.010ポイント（0.05未満）" in text
+
+
+def test_fcgs_codec_framing_roundtrips_and_the_ledger_adds_up():
+    """The single-file codec's framing (no GPU): varints, zigzag, sub-stream counts, the container and its ledger."""
+    import random
+
+    import gsclab.fcgs_codec as C
+
+    rng = random.Random(3)
+    values = [0, 1, 127, 128, 255, 300, 16383, 16384, 2 ** 31, 2 ** 40 + 5] + [rng.randrange(2 ** 20) for _ in range(50)]
+    buf = bytearray()
+    for v in values:
+        C.put_varint(buf, v)
+    pos, back = 0, []
+    for _ in values:
+        v, pos = C.get_varint(bytes(buf), pos)
+        back.append(v)
+    assert back == values and pos == len(buf)
+    assert len(bytes(bytearray([0x7F]))) == 1
+    small = bytearray()
+    C.put_varint(small, 60)                    # a typical fea sub-stream: one byte where FCGS writes four
+    assert len(small) == 1
+    assert [C.unzigzag(C.zigzag(v)) for v in (-70000, -2, -1, 0, 1, 2, 70000)] == [-70000, -2, -1, 0, 1, 2, 70000]
+    assert C.zigzag(-1) == 1 and C.zigzag(1) == 2
+    # a block of 25,000 symbols in sub-streams of 10,000: three counts, then the bytes
+    payload = bytes(rng.randrange(256) for _ in range(90))
+    packed = C.pack_substreams([40, 30, 20], payload)
+    counts, data, end = C.unpack_substreams(packed + b"tail", 0, 25_000, 10_000)
+    assert counts == [40, 30, 20] and data == payload and end == len(packed)
+    with pytest.raises(AssertionError):
+        C.pack_substreams([40, 30], payload)
+    # the container: header fields and every part's streams come back; the ledger adds up to the file's length
+    parts = [{name: bytes(rng.randrange(256) for _ in range(rng.randrange(0, 400))) for name in C.STREAMS_OF_PART}
+             for _ in range(3)]
+    mid = bytes(range(8))
+    data = C.write_container("FM", mid, 0.0004, 10_000, 8192, parts)
+    c = C.read_container(data)
+    assert (c["arm"], c["model_id"], c["chunk"], c["piece"]) == ("FM", mid, 10_000, 8192)
+    assert abs(c["lam"] - 0.0004) < 1e-9 and c["parts"] == parts
+    led = C.ledger(data)
+    assert led["total"] == len(data) == sum(v for k, v in led.items() if k != "total")
+    assert led["fea"] == sum(len(p["fea"]) for p in parts)
+    with pytest.raises(AssertionError):
+        C.read_container(data + b"x")                # trailing bytes are an error, not ignored
+    with pytest.raises(AssertionError):
+        C.write_container("FM", mid, 0.0004, 10_000, 8192, [{k: v for k, v in parts[0].items() if k != "geo"}])
+
+
+def test_fcgs_codec_decodes_in_another_process(tmp_path):
+    """F0 on the first 30,000 Gaussians of the first dev scene's first part: encode, decode the file in a new
+    process, and every digest (positions, mask, hyperprior and main symbols, colours, geometry) matches."""
+    import os
+    import subprocess
+    import sys
+
+    import torch
+
+    import gsclab.fcgs_codec as C
+    import gsclab.fcgs_train as FT
+
+    if not torch.cuda.is_available() or not C.fb.TMC3.exists():
+        pytest.skip("needs the GPU and tmc3")
+    ply = FT.splits()["dev"][0]
+    out = tmp_path / "scene.bin"
+    info = C.encode(ply, out, "F0", 0.0004, max_parts=1, rows=30_000)
+    assert info["bytes"] == out.stat().st_size == info["ledger"]["total"]
+    env = {**os.environ, "PYTHONPATH": str(Path(C.__file__).resolve().parents[1])}
+    r = subprocess.run([sys.executable, "-m", "gsclab.fcgs_codec", "decode", str(out), str(tmp_path / "dec.pt")],
+                       env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr[-3000:]
+    res = C.check(out, tmp_path / "dec.pt")
+    assert res["all_equal"], res
+    dec = torch.load(tmp_path / "dec.pt")
+    assert dec["xyz"].shape == (30_000, 3) and dec["fea"].shape == (30_000, 56)
