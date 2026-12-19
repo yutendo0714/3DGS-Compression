@@ -7974,7 +7974,14 @@ def test_fcgs_codec_framing_roundtrips_and_the_ledger_adds_up():
     data = C.write_container("FM", mid, 0.0004, 10_000, 8192, parts)
     c = C.read_container(data)
     assert (c["arm"], c["model_id"], c["chunk"], c["piece"]) == ("FM", mid, 10_000, 8192)
-    assert abs(c["lam"] - 0.0004) < 1e-9 and c["parts"] == parts
+    assert c["lam"] == 0.0004 and c["parts"] == parts      # exactly: the released checkpoints are named by lambda
+    for lam in (0.0001, 0.0002, 0.0008, 0.0016):
+        assert C.read_container(C.write_container("F0", mid, lam, 10_000, 8192, []))["lam"] == lam
+    # floats are hashed with -0.0 read as 0.0 (the decoder's products are never -0.0); other values still differ
+    import torch
+
+    assert C.digest(torch.tensor([-0.0, 1.0])) == C.digest(torch.tensor([0.0, 1.0]))
+    assert C.digest(torch.tensor([0.0, 1.0])) != C.digest(torch.tensor([0.0, -1.0]))
     led = C.ledger(data)
     assert led["total"] == len(data) == sum(v for k, v in led.items() if k != "total")
     assert led["fea"] == sum(len(p["fea"]) for p in parts)
@@ -8007,6 +8014,33 @@ def test_fcgs_codec_decodes_in_another_process(tmp_path):
                        env=env, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr[-3000:]
     res = C.check(out, tmp_path / "dec.pt")
-    assert res["all_equal"], res
+    assert res["all_equal"] and res["fcgs_equal"], res
     dec = torch.load(tmp_path / "dec.pt")
     assert dec["xyz"].shape == (30_000, 3) and dec["fea"].shape == (30_000, 56)
+
+
+def test_fcgs_codec_memory_arm_decodes_in_another_process(tmp_path):
+    """E084's M (phase 1, seed 0, 40k) on the first 30,000 Gaussians of the first dev scene's first part: the
+    decoder rebuilds every candidate from what it has decoded, in a new process; every digest matches."""
+    import os
+    import subprocess
+    import sys
+
+    import torch
+
+    import gsclab.fcgs_codec as C
+    import gsclab.fcgs_train as FT
+
+    ckpt = Path(C.__file__).resolve().parents[2] / "outputs/E084/phase1/lmb0.0004/M_seed0_40k/checkpoint.pt"
+    if not torch.cuda.is_available() or not C.fb.TMC3.exists() or not ckpt.exists():
+        pytest.skip("needs the GPU, tmc3 and E084's M checkpoint")
+    ply = FT.splits()["dev"][0]
+    out = tmp_path / "scene.bin"
+    info = C.encode(ply, out, "E084:M", checkpoint=str(ckpt), max_parts=1, rows=30_000)
+    assert info["piece"] == 2048 and info["lam"] == 0.0004
+    env = {**os.environ, "PYTHONPATH": str(Path(C.__file__).resolve().parents[1])}
+    r = subprocess.run([sys.executable, "-m", "gsclab.fcgs_codec", "decode", str(out), str(tmp_path / "dec.pt"),
+                        "--checkpoint", str(ckpt)], env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr[-3000:]
+    res = C.check(out, tmp_path / "dec.pt")
+    assert res["all_equal"] and res["fcgs_equal"], res

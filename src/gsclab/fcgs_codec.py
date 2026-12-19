@@ -8,9 +8,11 @@ also take the positions, the mask and the hyperprior symbols from the encoder).
 
   python -m gsclab.fcgs_codec encode <scene.ply> <scene.bin> --arm F0 --lam 0.0004
   python -m gsclab.fcgs_codec encode <scene.ply> <scene.bin> --arm FM --lam 0.0004 --checkpoint <E069 FM checkpoint>
+  python -m gsclab.fcgs_codec encode <scene.ply> <scene.bin> --arm E084:M --checkpoint <E084 run>/checkpoint.pt
   python -m gsclab.fcgs_codec decode <scene.bin> <decoded.pt> [--checkpoint ...]
   python -m gsclab.fcgs_codec check <scene.bin> <decoded.pt>     (the encoder's digests vs the decoder's)
   python -m gsclab.fcgs_codec ledger <scene.bin>
+GSCLAB_GPU_FRACTION caps the process's GPU memory (torch's allocator), as in gsclab.fcgs_memory_train.
 
 What is coded, per part of <= 1M Gaussians (FCGS's encoder script), as FCGS's compress() codes it, except the framing:
   xyz        FCGS's G-PCC data (tmc3, the settings of gpcc_utils.gpcc_encode): min and max (6 float32), tmc3's bytes.
@@ -19,19 +21,33 @@ What is coded, per part of <= 1M Gaussians (FCGS's encoder script), as FCGS's co
   mask       one bit per Gaussian at a fixed probability (float32), FCGS's encoder()'s model.
   *_hyp      the hyperprior symbols (fea 64, feq 24, geo 16 channels) under FCGS's factorised priors, in records of
              rows (the CDF table is rows x channels x levels), FCGS's encoder_factorized's model.
-  fea/feq/geo  the main symbols with the arm's mixture (FCGS's components, plus the arm's), in the decoder's order:
-             spatial group g, piece of `piece` rows, channel group j (fcgs_dict.channel_groups); each block carries its
-             symbol range.
+  fea/feq/geo  the main symbols with the arm's mixture, in the decoder's order: spatial group g, piece of `piece`
+             rows, channel group j (fcgs_dict.channel_groups); each block carries its symbol range.
 Every arithmetic-coded block is FCGS's coder (the `arithmetic` CUDA extension) on sub-streams of `chunk` symbols
 (FCGS: 10,000), each written as its byte count (a varint, where FCGS writes an int32) followed, after all counts, by
 the bytes. The decoder knows each block's symbol count, so the number of sub-streams follows.
 
-File (little-endian): b"GSCF", u8 version, u8 length + the arm's name, 8 bytes of model id (SHA-256 of the decoder's
-networks' weights, truncated), float32 lambda, varint chunk, varint piece, varint number of parts; per part, the 8
-streams in the order of STREAMS_OF_PART, each as a varint length and its bytes.
+The encoder computes every probability from the decoder's state, not from its own: it builds that state as the
+decoder does (the decoded positions, the mask, the hyperprior symbols as the decoder computes them, the main symbols
+filled block by block with the decoder's values) and both run the same function (code_stream), the encoder writing
+each block where the decoder reads it. So the tables are the same by construction, not by the equality of two
+computations (a matmul's last bit can depend on its shapes: fcgs_dict._decode_fea_colours).
 
-The arm's networks: F0 is FCGS as released (fcgs_bridge.codec); FR, FM, FD, FDr are E069's checkpoints
-(fcgs_train.trained). The decoder rebuilds every context from what it has decoded (fcgs_dict.decode_check's order).
+File (little-endian): b"GSCF", u8 version, u8 length + the arm's name, 8 bytes of model id (SHA-256 of the decoder's
+networks' weights, truncated; the memory arms add their head's settings), float32 lambda, varint chunk, varint
+piece, varint number of parts; per part, the 8 streams in the order of STREAMS_OF_PART, each as a varint length and
+its bytes.
+
+The arms' networks:
+  F0                    FCGS as released (fcgs_bridge.codec).
+  FR, FM, FD, FDr       E069's checkpoints (fcgs_train.trained): FCGS's components and the arm's fourth.
+  E084:M, :MC, :R, :L   E084's memory heads (fcgs_memory_train.trained_heads) on E069's FM at lambda 4e-4: FM's four
+                        components and the head's (the 16 candidates of largest weight among the 64 nearest earlier-
+                        stage rows, for M); pieces of the run's eval_chunk rows. R's draws use the part's index as
+                        its key ("part<k>"), so they are not the evaluation's draws (which use the scene's id).
+Each part's record (scene.bin.json) keeps two sets of digests: "decoder" (the encoder's copy of the decoder's state:
+the decoder must reproduce it exactly) and "fcgs" (FCGS's own symbols from prepare: the codec decodes what FCGS
+quantised). Floats are hashed with -0.0 read as 0.0.
 """
 from __future__ import annotations
 
@@ -39,6 +55,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import struct
 import sys
 import tempfile
@@ -59,6 +76,9 @@ STREAMS = ("fea", "feq", "geo")
 STREAMS_OF_PART = ("xyz", "mask", "fea_hyp", "fea", "feq_hyp", "feq", "geo_hyp", "geo")
 HYPER = {"fea": ("lat_hyp_q", 64, "EF_fea"), "feq": ("fe_hyp_q", 24, "EF_feq"), "geo": ("geo_hyp_q", 16, "EF_geo")}
 DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "fcgs" / "e069.yaml"
+MEMORY = "E084:"                     # the memory arms' prefix
+MEMORY_LAM = 0.0004                  # their base (E069's FM) is lambda 4e-4's
+MEMORY_KEYS = ("arm", "seed", "candidates", "components", "width", "key_dim", "heads")
 
 
 # ---------------------------------------------------------------- framing (no GPU)
@@ -142,7 +162,8 @@ def read_container(data: bytes) -> dict:
     arm = data[6: 6 + n].decode()
     pos = 6 + n
     model_id = data[pos: pos + 8]
-    lam = struct.unpack("<f", data[pos + 8: pos + 12])[0]
+    # the float32's shortest decimal (0.0004, not 0.00039999998989515007): the released checkpoints are named by it
+    lam = float(str(np.float32(struct.unpack("<f", data[pos + 8: pos + 12])[0])))
     pos += 12
     chunk, pos = get_varint(data, pos)
     piece, pos = get_varint(data, pos)
@@ -171,28 +192,10 @@ def ledger(data: bytes) -> dict:
     return {"total": len(data), **spans}
 
 
-# ---------------------------------------------------------------- networks
-
-def load_arm(arm: str, lam: float, checkpoint: str | None = None, config: str | None = None,
-             overrides: tuple = ()) -> tuple:
-    """(model, extras): FCGS as released for F0, E069's trained modules and fourth component otherwise."""
-    from . import fcgs_train as FT
-
-    if arm == "F0":
-        model = fb.codec(lam)
-        for prm in model.parameters():
-            prm.requires_grad_(False)
-        return model, {}
-    assert arm in FT.ARMS, arm
-    assert checkpoint, f"arm {arm} needs its checkpoint"
-    cfg = FT.load_config(str(config or DEFAULT_CONFIG), list(overrides))
-    cfg.update(arm=arm, lam=lam, checkpoint=checkpoint)
-    cfg.setdefault("seed", 0)
-    return FT.trained(cfg)
-
+# ---------------------------------------------------------------- the arms
 
 def model_id(model, extras: dict) -> bytes:
-    """SHA-256 of every weight the decoder uses (FCGS's network and the arm's components), first 8 bytes."""
+    """SHA-256 of every weight the decoder uses (FCGS's network and the arm's modules), first 8 bytes."""
     h = hashlib.sha256()
     for name, module in [("fcgs", model)] + sorted(extras.items()):
         for key, value in sorted(module.state_dict().items()):
@@ -201,10 +204,125 @@ def model_id(model, extras: dict) -> bytes:
     return h.digest()[:8]
 
 
+class FcgsArm:
+    """FCGS's mixture (F0: its components as released; E069's arms: the retrained components and the fourth)."""
+
+    def __init__(self, name: str, model, extras: dict):
+        self.name, self.model, self.extras = name, model, extras
+        self.piece = PIECE
+
+    def identity(self) -> bytes:
+        return model_id(self.model, self.extras)
+
+    def begin_stream(self, stream: str, grids, x: torch.Tensor, q: torch.Tensor, part_key: str):
+        return None
+
+    def begin_piece(self, state, g: int, i: int, rows: torch.Tensor):
+        return None
+
+    def mixture(self, stream: str, r: dict, j: int, cols: torch.Tensor, state, feats, g: int,
+                rows: torch.Tensor) -> tuple:
+        """(means, scales, probabilities) of channel group j's symbols of rows r, each flattened."""
+        means, scales, probs = _components(self.model, self.extras, stream, r)
+        return tuple([t[:, cols].contiguous().view(-1) for t in ts] for ts in (means, scales, probs))
+
+
+class MemoryArm:
+    """E084's arms: E069's FM (lambda 4e-4, the run's seed, frozen) plus the run's memory head per stream."""
+
+    def __init__(self, name: str, model, extras: dict, heads: dict, cfg: dict):
+        self.name, self.model, self.extras, self.heads, self.cfg = name, model, extras, heads, cfg
+        self.arm = cfg["arm"]
+        self.piece = int(cfg["eval_chunk"])
+
+    def identity(self) -> bytes:
+        h = hashlib.sha256(model_id(self.model, {**self.extras, **{f"head_{s}": m for s, m in self.heads.items()}}))
+        h.update(json.dumps({k: self.cfg[k] for k in MEMORY_KEYS}, sort_keys=True).encode())
+        return h.digest()[:8]
+
+    def begin_stream(self, stream: str, grids, x: torch.Tensor, q: torch.Tensor, part_key: str) -> dict:
+        """The stream's candidates (positions, known before any attribute) and, for MC, the store of their content
+        (on the CPU, fp16, as fcgs_memory_train keeps it)."""
+        from .fcgs_dict import channel_groups
+        from .fcgs_memory import Positions
+        from .fcgs_memory_train import CONTENT_DIM, candidate_rows, content_of
+
+        store = (torch.zeros(candidate_rows(grids.cum), len(channel_groups(stream)), CONTENT_DIM, dtype=torch.float16)
+                 if content_of(self.arm) else None)
+        return {"stream": stream, "pos": Positions(grids.xyz, grids.cum), "x": x, "q": q, "store": store,
+                "key": part_key}
+
+    def begin_piece(self, state: dict, g: int, i: int, rows: torch.Tensor) -> dict | None:
+        """The piece's candidate features: every candidate is a row of an earlier stage, decoded by now."""
+        from .fcgs_memory import candidate_features
+        from .fcgs_memory_train import candidates_rng, find
+
+        rows_np = rows.cpu().numpy()
+        found = find(state["pos"], rows_np, self.arm, int(self.cfg["candidates"]),
+                     candidates_rng(int(self.cfg["seed"]), f"{state['key']}/{g}/{i}", state["stream"]))
+        if found is None:
+            return None
+        x = state["x"]
+        return candidate_features(x, state["q"][0], found, state["pos"].offsets(rows_np, found), x.device,
+                                  state["store"])
+
+    def mixture(self, stream: str, r: dict, j: int, cols: torch.Tensor, state: dict, feats, g: int,
+                rows: torch.Tensor) -> tuple:
+        """fcgs_memory_train.decode_check's lists for group j: FM's components and the head's (MC stores the
+        group's content of these rows first: rows of stages 0-2 are later rows' candidates)."""
+        from .fcgs_memory import content_projection, content_value
+        from .fcgs_memory_train import base_components, mixture_lists
+
+        comps, ys = base_components(self.model, self.extras[stream], stream, r)
+        if state["store"] is not None and g < 3:
+            proj = ys[j] @ content_projection(stream, j).to(ys[j].device)
+            state["store"][rows.cpu(), j] = content_value(proj).cpu()
+        mem = self.heads[stream](ys, feats, r["q"][0])[j]
+        sub = [(m[:, cols], s[:, cols], lg[:, cols]) for m, s, lg in comps]
+        return mixture_lists(sub, mem)
+
+
+def load_arm(arm: str, lam: float | None = None, checkpoint: str | None = None, config: str | None = None,
+             overrides: tuple = ()):
+    """The arm's networks, frozen: FcgsArm (F0; E069's FR, FM, FD, FDr) or MemoryArm (E084:<arm>, whose
+    checkpoint keeps its run's config)."""
+    from . import fcgs_train as FT
+
+    if arm == "F0":
+        assert lam is not None, "F0 needs its lambda"
+        model = fb.codec(lam)
+        for prm in model.parameters():
+            prm.requires_grad_(False)
+        return FcgsArm(arm, model, {})
+    assert checkpoint, f"arm {arm} needs its checkpoint"
+    assert lam is not None or arm.startswith(MEMORY), f"arm {arm} needs its lambda"
+    if arm.startswith(MEMORY):
+        from .fcgs_memory_train import trained_heads
+
+        assert lam is None or abs(lam - MEMORY_LAM) < 1e-9, (arm, lam)
+        cfg = dict(torch.load(checkpoint, map_location="cpu", weights_only=False)["cfg"])
+        assert arm == MEMORY + cfg["arm"], (arm, cfg["arm"])
+        cfg["checkpoint"] = str(checkpoint)
+        model, extras, heads = trained_heads(cfg)
+        return MemoryArm(arm, model, extras, heads, cfg)
+    assert arm in FT.ARMS, arm
+    cfg = FT.load_config(str(config or DEFAULT_CONFIG), list(overrides))
+    cfg.update(arm=arm, lam=lam, checkpoint=checkpoint)
+    cfg.setdefault("seed", 0)
+    model, extras = FT.trained(cfg)
+    return FcgsArm(arm, model, extras)
+
+
+def arm_lam(arm, lam: float | None) -> float:
+    return MEMORY_LAM if isinstance(arm, MemoryArm) else float(lam)
+
+
 def digest(t: torch.Tensor) -> str:
     t = t.detach().cpu().contiguous()
     if t.dtype == torch.bool:
         t = t.to(torch.uint8)
+    elif t.is_floating_point():
+        t = t + 0.0                                # -0.0 -> 0.0: the decoder's products are never -0.0
     return hashlib.sha256(str(tuple(t.shape)).encode() + str(t.dtype).encode() + t.numpy().tobytes()).hexdigest()
 
 
@@ -257,21 +375,24 @@ def factorized_table(lower_func, q, lo: int, hi: int, channels: int, rows: int, 
     return torch.clamp(table.view(rows * channels, -1), min=0.0, max=1.0)
 
 
-def encode_factorized(x: torch.Tensor, lower_func, q, chunk: int) -> bytes:
-    """Hyperprior symbols [N, C] (multiples of q): range, rows per record, then the records."""
+def encode_factorized(x: torch.Tensor, lower_func, q, chunk: int) -> tuple[bytes, torch.Tensor]:
+    """Hyperprior symbols [N, C] (multiples of q): range, rows per record, then the records; and the values the
+    decoder will compute from them (decode_factorized's)."""
     ints = torch.round(x / q)
     lo, hi = (int(ints.min().item()), int(ints.max().item())) if x.numel() else (0, 0)
+    assert hi - lo < 32767, (lo, hi)
     n, c = x.shape
     rows = max(1, TABLE // (c * (hi - lo + 2)))
+    idx = (ints - lo).to(torch.int16)
     out = bytearray()
     put_varint(out, zigzag(lo))
     put_varint(out, hi - lo)
     put_varint(out, rows)
     for i in range(0, n, rows):
-        block = ints[i: i + rows]
+        block = idx[i: i + rows]
         table = factorized_table(lower_func, q, lo, hi, c, block.shape[0], x.device)
-        out += code_block((block - lo).to(torch.int16), table, chunk)
-    return bytes(out)
+        out += code_block(block, table, chunk)
+    return bytes(out), (idx.to(torch.float32) + lo) * q
 
 
 def decode_factorized(data: bytes, lower_func, q, n: int, c: int, chunk: int, device) -> torch.Tensor:
@@ -358,11 +479,12 @@ def _components(model, extras: dict, stream: str, r: dict) -> tuple:
 
 
 def _symbols(p: dict, stream: str) -> tuple:
-    """(hyperprior symbols, symbols, steps) of a stream (fcgs_dict._stream_tensors)."""
+    """(hyperprior symbols, symbols, steps) of a stream (fcgs_dict._stream_tensors; fea's steps of 1 as a view, not
+    a part's 1M x 256 floats)."""
     from .fcgs_dict import _stream_tensors
 
     hyper, x, q = _stream_tensors(p, stream)
-    return hyper, x, (torch.ones_like(x) if q is None else q)
+    return hyper, x, (x.new_ones(1, x.shape[1]).expand(x.shape[0], -1) if q is None else q)
 
 
 def _contexts(grids, built, rows: torch.Tensor) -> torch.Tensor:
@@ -371,56 +493,67 @@ def _contexts(grids, built, rows: torch.Tensor) -> torch.Tensor:
     return torch.cat([part, grids.freq[rows]], -1)
 
 
-@torch.no_grad()
-def encode_stream(model, extras: dict, p: dict, stream: str, chunk: int, piece: int) -> bytes:
-    """A stream's main symbols in the decoder's order; each block: zigzag lo, hi - lo, then its sub-streams."""
-    from .fcgs_dict import channel_groups
-    from .fcgs_entropy import Grids
-
-    hyper, x, q = _symbols(p, stream)
-    grids = Grids(model, p, stream)
-    groups = [torch.tensor(c, device=x.device) for c in channel_groups(stream)]
-    out = bytearray()
-    for g in range(4):
-        lo_g, hi_g = grids.cum[g], grids.cum[g + 1]
-        if hi_g <= lo_g:
-            continue
-        built = grids.build(g) if g > 0 else None
-        for i in range(lo_g, hi_g, piece):
-            rows = torch.arange(i, min(i + piece, hi_g), device=x.device)
-            r = {"ctx": _contexts(grids, built, rows), "hyper": hyper[rows], "x": x[rows], "q": q[rows]}
-            means, scales, probs = _components(model, extras, stream, r)
-            for cols in groups:
-                xb, qb = x[rows][:, cols], q[rows][:, cols].contiguous().view(-1)
-                ints = torch.round(xb / q[rows][:, cols])
-                lo, hi = int(ints.min().item()), int(ints.max().item())
-                assert hi - lo < 32767, (stream, hi, lo)
-                lower = mixture_lower([m[:, cols].contiguous().view(-1) for m in means],
-                                      [s[:, cols].contiguous().view(-1) for s in scales],
-                                      [w[:, cols].contiguous().view(-1) for w in probs], qb,
-                                      _scalar(lo, x.device), _scalar(hi, x.device))
-                put_varint(out, zigzag(lo))
-                put_varint(out, hi - lo)
-                out += code_block((ints - lo).to(torch.int16), lower, chunk)
-        del built
-    return bytes(out)
-
-
 def _scalar(v: int, device) -> torch.Tensor:
     return torch.tensor([float(v)], dtype=torch.float32, device=device)
 
 
+class _Writer:
+    """The encoder's side of code_stream: codes the true symbols of each block (zigzag lo, hi - lo, sub-streams)
+    and gives back the values the decoder will compute for them."""
+
+    def __init__(self, truth: dict, chunk: int):
+        self.truth, self.chunk, self.out = truth, chunk, bytearray()
+
+    def block(self, stream: str, rows: torch.Tensor, cols: torch.Tensor, means: list, scales: list, probs: list,
+              qb: torch.Tensor) -> torch.Tensor:
+        ints = torch.round(self.truth[stream][rows][:, cols].contiguous().view(-1) / qb)
+        lo, hi = int(ints.min().item()), int(ints.max().item())
+        assert hi - lo < 32767, (stream, lo, hi)
+        idx = (ints - lo).to(torch.int16)
+        lower = mixture_lower(means, scales, probs, qb, _scalar(lo, qb.device), _scalar(hi, qb.device))
+        put_varint(self.out, zigzag(lo))
+        put_varint(self.out, hi - lo)
+        self.out += code_block(idx, lower, self.chunk)
+        return (idx.to(torch.float32) + lo) * qb
+
+    def take(self) -> bytes:
+        out, self.out = bytes(self.out), bytearray()
+        return out
+
+
+class _Reader:
+    """The decoder's side of code_stream."""
+
+    def __init__(self, data: bytes, chunk: int):
+        self.data, self.chunk, self.pos = data, chunk, 0
+
+    def block(self, stream: str, rows: torch.Tensor, cols: torch.Tensor, means: list, scales: list, probs: list,
+              qb: torch.Tensor) -> torch.Tensor:
+        lo, self.pos = get_varint(self.data, self.pos)
+        lo = unzigzag(lo)
+        span, self.pos = get_varint(self.data, self.pos)
+        lower = mixture_lower(means, scales, probs, qb, _scalar(lo, qb.device), _scalar(lo + span, qb.device))
+        sym, self.pos = decode_block(self.data, self.pos, lower, self.chunk)
+        return (sym + lo) * qb
+
+    def done(self) -> None:
+        assert self.pos == len(self.data), (self.pos, len(self.data))
+
+
 @torch.no_grad()
-def decode_stream(model, extras: dict, dec: dict, stream: str, data: bytes, chunk: int, piece: int) -> None:
-    """Fill dec's symbols of `stream` (and, for feq, its rows of fe_final as they come) from `data`."""
+def code_stream(arm, dec: dict, stream: str, coder, piece: int, part_key: str) -> None:
+    """A stream's main symbols in the decoder's order (spatial group, piece of rows, channel group), every
+    probability computed from `dec` (the decoder's state; the encoder's copy of it), each block written or read by
+    `coder` (_Writer, _Reader); dec's symbols of the stream are filled in place with the decoder's values (and, for
+    feq, its rows of fe_final as they come; after fea, the colours FCGS decodes from the latents)."""
     from .fcgs_dict import _decode_fea_colours, channel_groups
     from .fcgs_entropy import Grids
 
-    hyper, x, q = _symbols(dec, stream)          # x: the decoder's zeros, filled in place
-    grids = Grids(model, dec, stream)
+    hyper, x, q = _symbols(dec, stream)          # x: dec's own tensor (zeros until decoded), filled in place
+    grids = Grids(arm.model, dec, stream)
     groups = [torch.tensor(c, device=x.device) for c in channel_groups(stream)]
     feq_rows = dec["mask_feq"].nonzero()[:, 0]
-    pos = 0
+    state = arm.begin_stream(stream, grids, x, q, part_key)
     for g in range(4):
         lo_g, hi_g = grids.cum[g], grids.cum[g + 1]
         if hi_g <= lo_g:
@@ -429,25 +562,19 @@ def decode_stream(model, extras: dict, dec: dict, stream: str, data: bytes, chun
         for i in range(lo_g, hi_g, piece):
             rows = torch.arange(i, min(i + piece, hi_g), device=x.device)
             ctx = _contexts(grids, built, rows)
-            for cols in groups:
+            feats = arm.begin_piece(state, g, i, rows)
+            for j, cols in enumerate(groups):
                 r = {"ctx": ctx, "hyper": hyper[rows], "x": x[rows], "q": q[rows]}
-                means, scales, probs = _components(model, extras, stream, r)
-                lo, pos = get_varint(data, pos)
-                lo = unzigzag(lo)
-                span, pos = get_varint(data, pos)
+                means, scales, probs = arm.mixture(stream, r, j, cols, state, feats, g, rows)
                 qb = q[rows][:, cols].contiguous().view(-1)
-                lower = mixture_lower([m[:, cols].contiguous().view(-1) for m in means],
-                                      [s[:, cols].contiguous().view(-1) for s in scales],
-                                      [w[:, cols].contiguous().view(-1) for w in probs], qb,
-                                      _scalar(lo, x.device), _scalar(lo + span, x.device))
-                sym, pos = decode_block(data, pos, lower, chunk)
-                x[rows[:, None], cols[None, :]] = ((sym + lo) * qb).view(len(rows), len(cols))
+                values = coder.block(stream, rows, cols, means, scales, probs, qb)
+                x[rows[:, None], cols[None, :]] = values.view(len(rows), len(cols))
             if stream == "feq":                  # later groups' grids read the decoded colours
                 dec["fe_final"][feq_rows[rows]] = x[rows]
+            del ctx, feats
         del built
-    assert pos == len(data), (stream, pos, len(data))
     if stream == "fea":
-        dec["fe_final"][dec["mask_fea"]] = _decode_fea_colours(model, x)
+        dec["fe_final"][dec["mask_fea"]] = _decode_fea_colours(arm.model, x)
 
 
 # ---------------------------------------------------------------- parts
@@ -463,6 +590,32 @@ def _steps(model, n: int, n_feq: int) -> tuple:
     return q_fe, q_geo
 
 
+def _order(n: int) -> torch.Tensor:
+    """prepare's row order: torch.manual_seed(1), randperm."""
+    torch.manual_seed(1)
+    return torch.randperm(n)
+
+
+def decoder_state(model, xyz: torch.Tensor, mask_fea: torch.Tensor, hyper: dict) -> dict:
+    """What the decoder knows before the main symbols, as `prepare` lays it out: positions (prepare's row order),
+    the mask, the groups, the steps, the hyperprior symbols; the main symbols and colours as zeros."""
+    from .fcgs_entropy import _groups, _rows_apply
+
+    fm = fb.fcgs()
+    device = xyz.device
+    n = xyz.shape[0]
+    _, norm_xyz, _ = fm.normalize_xyz(xyz, K=model.norm_radius)
+    mask_feq = ~mask_fea
+    n_fea, n_feq = int(mask_fea.sum()), int(mask_feq.sum())
+    sn = _groups(n)
+    q_fe, q_geo = _steps(model, n, n_feq)
+    return {"n": n, "norm_xyz": norm_xyz, "freq": _rows_apply(model.freq_enc, norm_xyz), "mask_fea": mask_fea,
+            "mask_feq": mask_feq, "sn": sn, "kn": [int(mask_fea[:s].sum()) for s in sn],
+            "tn": [int(mask_feq[:s].sum()) for s in sn], "q_fe": q_fe, "q_geo": q_geo, "determ": True,
+            "lat_q": torch.zeros(n_fea, 256, device=device), "fe_q": torch.zeros(n_feq, 48, device=device),
+            "geo_q": torch.zeros(n, 8, device=device), "fe_final": torch.zeros(n, 48, device=device), **hyper}
+
+
 def part_digests(xyz_perm, mask_fea, syms: dict, fe_final, geo_q) -> dict:
     return {"xyz": digest(xyz_perm), "mask": digest(mask_fea), **{k: digest(v) for k, v in syms.items()},
             "fe_final": digest(fe_final), "geo_q": digest(geo_q)}
@@ -472,30 +625,43 @@ SYMBOLS = ("lat_hyp_q", "fe_hyp_q", "geo_hyp_q", "lat_q", "fe_q", "geo_q")
 
 
 @torch.no_grad()
-def encode_part(model, extras: dict, xyz: torch.Tensor, fea: torch.Tensor, chunk: int, piece: int) -> tuple:
-    """(streams, digests, seconds) of one part."""
+def encode_part(arm, xyz: torch.Tensor, fea: torch.Tensor, chunk: int, piece: int, part_key: str) -> tuple:
+    """(streams, digests {"decoder", "fcgs"}, seconds) of one part."""
     from .fcgs_entropy import prepare
 
+    model = arm.model
     t = {"start": time.time()}
     p = prepare(model, xyz, fea)
     t["prepare"] = time.time()
     streams = {"xyz": encode_positions(p["xyz_sorted"])}
-    decoded = decode_positions(streams["xyz"], device=p["xyz_sorted"].device)
-    assert torch.equal(decoded, p["xyz_sorted"]), "the decoder's positions differ from the encoder's"
+    positions = decode_positions(streams["xyz"], device=p["xyz_sorted"].device)
+    assert torch.equal(positions, p["xyz_sorted"]), "the decoder's positions differ from the encoder's"
     t["xyz"] = time.time()
     streams["mask"] = encode_mask(p["mask_fea"], chunk)
+    hyper = {}
     for s in STREAMS:
         key, _, prior = HYPER[s]
-        streams[f"{s}_hyp"] = encode_factorized(p[key], getattr(model, prior)._logits_cumulative, model.Q, chunk)
+        streams[f"{s}_hyp"], hyper[key] = encode_factorized(p[key], getattr(model, prior)._logits_cumulative,
+                                                            model.Q, chunk)
     t["side"] = time.time()
+    order = _order(positions.shape[0])
+    fcgs = part_digests(p["xyz_sorted"][order], p["mask_fea"], {k: p[k] for k in SYMBOLS}, p["fe_final"],
+                        p["geo_q"])
+    truth = {s: _symbols(p, s)[1] for s in STREAMS}           # p's own tensors (no copy)
+    mask_fea = p["mask_fea"]
+    del p                                        # the true symbols stay (truth); prepare's other tensors go
+    torch.cuda.empty_cache()
+    xyz_perm = positions[order]
+    dec = decoder_state(model, xyz_perm, mask_fea, hyper)
+    writer = _Writer(truth, chunk)
     for s in STREAMS:
-        streams[s] = encode_stream(model, extras, p, s, chunk, piece)
+        code_stream(arm, dec, s, writer, piece, part_key)
+        streams[s] = writer.take()
+        if s == "feq":
+            dec["fe_final"][dec["mask_feq"]] = dec["fe_q"]
         t[s] = time.time()
-    torch.manual_seed(1)
-    order = torch.randperm(p["xyz_sorted"].shape[0])
-    dig = part_digests(p["xyz_sorted"][order], p["mask_fea"], {k: p[k] for k in SYMBOLS}, p["fe_final"],
-                       p["geo_q"])
-    return streams, dig, _seconds(t)
+    mirror = part_digests(xyz_perm, dec["mask_fea"], {k: dec[k] for k in SYMBOLS}, dec["fe_final"], dec["geo_q"])
+    return streams, {"decoder": mirror, "fcgs": fcgs}, _seconds(t)
 
 
 def _seconds(t: dict) -> dict:
@@ -504,37 +670,29 @@ def _seconds(t: dict) -> dict:
 
 
 @torch.no_grad()
-def decode_part(model, extras: dict, streams: dict, chunk: int, piece: int, device="cuda") -> tuple:
+def decode_part(arm, streams: dict, chunk: int, piece: int, part_key: str, device="cuda") -> tuple:
     """(xyz [N, 3], attributes [N, 56] as FCGS's decomprss returns them, digests, seconds) of one part."""
-    fm = fb.fcgs()
+    model = arm.model
     t = {"start": time.time()}
-    xyz = decode_positions(streams["xyz"], device=device)
-    n = xyz.shape[0]
-    torch.manual_seed(1)
-    xyz = xyz[torch.randperm(n)]
-    _, norm_xyz, _ = fm.normalize_xyz(xyz, K=model.norm_radius)
+    positions = decode_positions(streams["xyz"], device=device)
+    n = positions.shape[0]
+    xyz = positions[_order(n)]
     t["xyz"] = time.time()
-    from .fcgs_entropy import _groups, _rows_apply
-
     mask_fea = decode_mask(streams["mask"], n, chunk, device)
-    mask_feq = ~mask_fea
-    n_fea, n_feq = int(mask_fea.sum()), int(mask_feq.sum())
-    sn = _groups(n)
-    q_fe, q_geo = _steps(model, n, n_feq)
-    dec = {"n": n, "norm_xyz": norm_xyz, "freq": _rows_apply(model.freq_enc, norm_xyz), "mask_fea": mask_fea,
-           "mask_feq": mask_feq, "sn": sn, "kn": [int(mask_fea[:s].sum()) for s in sn],
-           "tn": [int(mask_feq[:s].sum()) for s in sn], "q_fe": q_fe, "q_geo": q_geo, "determ": True,
-           "lat_q": torch.zeros(n_fea, 256, device=device), "fe_q": torch.zeros(n_feq, 48, device=device),
-           "geo_q": torch.zeros(n, 8, device=device), "fe_final": torch.zeros(n, 48, device=device)}
-    for s, rows in (("fea", n_fea), ("feq", n_feq), ("geo", n)):
+    n_fea = int(mask_fea.sum())
+    hyper = {}
+    for s, rows in (("fea", n_fea), ("feq", n - n_fea), ("geo", n)):
         key, channels, prior = HYPER[s]
-        dec[key] = decode_factorized(streams[f"{s}_hyp"], getattr(model, prior)._logits_cumulative, model.Q, rows,
-                                     channels, chunk, device)
+        hyper[key] = decode_factorized(streams[f"{s}_hyp"], getattr(model, prior)._logits_cumulative, model.Q, rows,
+                                       channels, chunk, device)
+    dec = decoder_state(model, xyz, mask_fea, hyper)
     t["side"] = time.time()
     for s in STREAMS:
-        decode_stream(model, extras, dec, s, streams[s], chunk, piece)
+        reader = _Reader(streams[s], chunk)
+        code_stream(arm, dec, s, reader, piece, part_key)
+        reader.done()
         if s == "feq":
-            dec["fe_final"][mask_feq] = dec["fe_q"]
+            dec["fe_final"][dec["mask_feq"]] = dec["fe_q"]
         t[s] = time.time()
     dig = part_digests(xyz, mask_fea, {k: dec[k] for k in SYMBOLS}, dec["fe_final"], dec["geo_q"])
     return xyz, torch.cat([dec["fe_final"], dec["geo_q"]], -1), dig, _seconds(t)
@@ -543,8 +701,8 @@ def decode_part(model, extras: dict, streams: dict, chunk: int, piece: int, devi
 # ---------------------------------------------------------------- scenes
 
 def scene_parts(ply: Path, rows: int | None = None) -> list[tuple]:
-    """(xyz, fea) of each part, on the GPU one at a time (fcgs_train.parts_of's split); `rows` keeps only the first
-    rows of each part (for tests)."""
+    """(xyz, fea) of each part, on the CPU (fcgs_train.parts_of's split); `rows` keeps only the first rows of each
+    part (for tests)."""
     xyz, fea = fb.read_gaussians_cpu(ply)
     out = []
     for k in range(int(math.ceil(xyz.shape[0] / fb.STEP))):
@@ -556,20 +714,28 @@ def scene_parts(ply: Path, rows: int | None = None) -> list[tuple]:
     return out
 
 
-def encode(ply: Path, out: Path, arm: str, lam: float, checkpoint: str | None = None, config: str | None = None,
-           chunk: int = CHUNK, piece: int = PIECE, max_parts: int | None = None, rows: int | None = None) -> dict:
+def part_key(k: int) -> str:
+    """The key of part k's candidate draws (R): known to the decoder without a byte."""
+    return f"part{k}"
+
+
+def encode(ply: Path, out: Path, arm: str, lam: float | None = None, checkpoint: str | None = None,
+           config: str | None = None, chunk: int = CHUNK, piece: int | None = None, max_parts: int | None = None,
+           rows: int | None = None) -> dict:
     """scene.ply -> scene.bin; beside it scene.bin.json (the encoder's digests and times; not part of the rate)."""
-    model, extras = load_arm(arm, lam, checkpoint, config)
+    a = load_arm(arm, lam, checkpoint, config)
+    lam = arm_lam(a, lam)
+    piece = piece or a.piece
     parts, digests, seconds = [], [], []
     for k, (xyz, fea) in enumerate(scene_parts(ply, rows)):
         if max_parts is not None and k >= max_parts:
             break
-        streams, dig, sec = encode_part(model, extras, xyz.cuda(), fea.cuda(), chunk, piece)
+        streams, dig, sec = encode_part(a, xyz.cuda(), fea.cuda(), chunk, piece, part_key(k))
         parts.append(streams)
         digests.append(dig)
         seconds.append(sec)
         torch.cuda.empty_cache()
-    data = write_container(arm, model_id(model, extras), lam, chunk, piece, parts)
+    data = write_container(arm, a.identity(), lam, chunk, piece, parts)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(data)
     info = {"ply": str(ply), "arm": arm, "lam": lam, "checkpoint": checkpoint, "chunk": chunk, "piece": piece,
@@ -583,11 +749,11 @@ def decode(path: Path, out: Path, checkpoint: str | None = None, config: str | N
     """scene.bin -> decoded.pt ({"xyz", "fea"} of the whole scene, parts in order) and decoded.pt.json."""
     data = path.read_bytes()
     c = read_container(data)
-    model, extras = load_arm(c["arm"], c["lam"], checkpoint, config)
-    assert model_id(model, extras) == c["model_id"], "not the network this file was coded with"
+    a = load_arm(c["arm"], c["lam"], checkpoint, config)
+    assert a.identity() == c["model_id"], "not the network this file was coded with"
     xyzs, feas, digests, seconds = [], [], [], []
-    for streams in c["parts"]:
-        xyz, fea, dig, sec = decode_part(model, extras, streams, c["chunk"], c["piece"])
+    for k, streams in enumerate(c["parts"]):
+        xyz, fea, dig, sec = decode_part(a, streams, c["chunk"], c["piece"], part_key(k))
         xyzs.append(xyz.cpu())
         feas.append(fea.cpu())
         digests.append(dig)
@@ -601,14 +767,18 @@ def decode(path: Path, out: Path, checkpoint: str | None = None, config: str | N
 
 
 def check(path: Path, decoded: Path) -> dict:
-    """Whether every part's decoded symbols, positions and attributes equal the encoder's (by their digests)."""
+    """Whether every part's decoded positions, mask, symbols, colours and geometry equal the encoder's copy of the
+    decoder's state ("all_equal": the codec decodes what it coded) and FCGS's own ("fcgs_equal"), by their
+    digests."""
     enc = json.loads(Path(str(path) + ".json").read_text())
     dec = json.loads(Path(str(decoded) + ".json").read_text())
     assert enc["bytes"] == dec["bytes"] == path.stat().st_size
-    rows = [{k: enc["digests"][i][k] == dec["digests"][i][k] for k in enc["digests"][i]}
-            for i in range(len(enc["digests"]))]
-    return {"parts": len(rows), "all_equal": len(rows) == len(dec["digests"]) and all(all(r.values()) for r in rows),
-            "per_part": rows}
+    out = {"parts": len(enc["digests"])}
+    for name, side in (("all_equal", "decoder"), ("fcgs_equal", "fcgs")):
+        rows = [{k: e[side][k] == d[k] for k in e[side]} for e, d in zip(enc["digests"], dec["digests"])]
+        out[name] = len(rows) == len(dec["digests"]) == out["parts"] and all(all(r.values()) for r in rows)
+        out[f"per_part_{side}"] = rows
+    return out
 
 
 def main(argv=None) -> int:
@@ -618,11 +788,11 @@ def main(argv=None) -> int:
     e.add_argument("ply", type=Path)
     e.add_argument("out", type=Path)
     e.add_argument("--arm", required=True)
-    e.add_argument("--lam", type=float, required=True)
+    e.add_argument("--lam", type=float)
     e.add_argument("--checkpoint")
     e.add_argument("--config")
     e.add_argument("--chunk", type=int, default=CHUNK)
-    e.add_argument("--piece", type=int, default=PIECE)
+    e.add_argument("--piece", type=int)
     e.add_argument("--parts", type=int)
     e.add_argument("--rows", type=int)
     d = sub.add_parser("decode")
@@ -636,6 +806,9 @@ def main(argv=None) -> int:
     led = sub.add_parser("ledger")
     led.add_argument("bin", type=Path)
     a = ap.parse_args(argv)
+    fraction = os.environ.get("GSCLAB_GPU_FRACTION")
+    if fraction and a.cmd in ("encode", "decode"):
+        torch.cuda.set_per_process_memory_fraction(float(fraction))
     if a.cmd == "encode":
         info = encode(a.ply, a.out, a.arm, a.lam, a.checkpoint, a.config, a.chunk, a.piece, a.parts, a.rows)
         print(json.dumps({k: info[k] for k in ("bytes", "ledger", "seconds", "peak_gib")}))
@@ -644,7 +817,7 @@ def main(argv=None) -> int:
         print(json.dumps({k: info[k] for k in ("bytes", "seconds", "peak_gib")}))
     elif a.cmd == "check":
         r = check(a.bin, a.decoded)
-        print(json.dumps({k: r[k] for k in ("parts", "all_equal")}))
+        print(json.dumps({k: r[k] for k in ("parts", "all_equal", "fcgs_equal")}))
         return 0 if r["all_equal"] else 1
     else:
         print(json.dumps(ledger(a.bin.read_bytes())))
