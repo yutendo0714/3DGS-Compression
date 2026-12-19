@@ -7973,7 +7973,8 @@ def test_fcgs_codec_framing_roundtrips_and_the_ledger_adds_up():
     mid = bytes(range(8))
     data = C.write_container("FM", mid, 0.0004, 10_000, 8192, parts)
     c = C.read_container(data)
-    assert (c["arm"], c["model_id"], c["chunk"], c["piece"]) == ("FM", mid, 10_000, 8192)
+    assert (c["arm"], c["model_id"], c["chunk"], c["chunk_fea"], c["piece"]) == ("FM", mid, 10_000, 10_000, 8192)
+    assert C.read_container(C.write_container("FM", mid, 0.0004, 10_000, 2048, parts, 65_536))["chunk_fea"] == 65_536
     assert c["lam"] == 0.0004 and c["parts"] == parts      # exactly: the released checkpoints are named by lambda
     for lam in (0.0001, 0.0002, 0.0008, 0.0016):
         assert C.read_container(C.write_container("F0", mid, lam, 10_000, 8192, []))["lam"] == lam

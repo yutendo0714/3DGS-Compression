@@ -36,7 +36,8 @@ computations (a matmul's last bit can depend on its shapes: fcgs_dict._decode_fe
 
 File (little-endian): b"GSCF", u8 version, u8 length + the arm's name, 8 bytes of model id (SHA-256 of the decoder's
 networks' weights, truncated; the memory arms add their head's settings), float32 lambda, varint chunk, varint
-piece, varint number of parts; per part, the 8 streams in the order of STREAMS_OF_PART, each as a varint length and
+chunk_fea (fea's main symbols' sub-streams: fea costs about 0.06 bits a symbol, so FCGS's 10,000-symbol chunks are
+about 80 bytes, each with a count and the coder's end), varint piece, varint number of parts; per part, the 8 streams in the order of STREAMS_OF_PART, each as a varint length and
 its bytes.
 
 The arms' networks:
@@ -79,7 +80,7 @@ import torch
 from . import fcgs_bridge as fb
 
 MAGIC = b"GSCF"
-VERSION = 1
+VERSION = 2                          # 2: chunk_fea in the header
 CHUNK = 10_000                       # FCGS's chunk_size_cuda (symbols per independently coded sub-stream)
 PIECE = 8192                         # rows per block of main symbols (fcgs_dict.ROW_CHUNK)
 TABLE = 1 << 25                      # entries of a factorised record's CDF table (rows x channels x levels) at most
@@ -148,7 +149,8 @@ def unpack_substreams(data: bytes, pos: int, symbols: int, chunk: int) -> tuple[
     return counts, data[pos: pos + total], pos + total
 
 
-def write_container(arm: str, model_id: bytes, lam: float, chunk: int, piece: int, parts: list[dict]) -> bytes:
+def write_container(arm: str, model_id: bytes, lam: float, chunk: int, piece: int, parts: list[dict],
+                    chunk_fea: int | None = None) -> bytes:
     """The file: header, then each part's streams (dict name -> bytes) in STREAMS_OF_PART's order."""
     assert len(model_id) == 8 and len(arm.encode()) < 256
     out = bytearray(MAGIC)
@@ -157,7 +159,7 @@ def write_container(arm: str, model_id: bytes, lam: float, chunk: int, piece: in
     out += arm.encode()
     out += model_id
     out += struct.pack("<f", lam)
-    for n in (chunk, piece, len(parts)):
+    for n in (chunk, chunk_fea or chunk, piece, len(parts)):
         put_varint(out, n)
     for part in parts:
         assert set(part) == set(STREAMS_OF_PART), sorted(part)
@@ -180,6 +182,7 @@ def read_container(data: bytes) -> dict:
     lam = float(str(np.float32(struct.unpack("<f", data[pos + 8: pos + 12])[0])))
     pos += 12
     chunk, pos = get_varint(data, pos)
+    chunk_fea, pos = get_varint(data, pos)
     piece, pos = get_varint(data, pos)
     count, pos = get_varint(data, pos)
     spans = {"header": pos, "lengths": 0}
@@ -195,8 +198,8 @@ def read_container(data: bytes) -> dict:
             pos += size
         parts.append(part)
     assert pos == len(data), (pos, len(data))
-    return {"arm": arm, "model_id": model_id, "lam": lam, "chunk": chunk, "piece": piece, "parts": parts,
-            "spans": spans}
+    return {"arm": arm, "model_id": model_id, "lam": lam, "chunk": chunk, "chunk_fea": chunk_fea, "piece": piece,
+            "parts": parts, "spans": spans}
 
 
 def ledger(data: bytes) -> dict:
@@ -675,8 +678,8 @@ class _Writer:
     """The encoder's side of code_stream: codes the true symbols of each block (zigzag lo, hi - lo, sub-streams)
     and gives back the values the decoder will compute for them."""
 
-    def __init__(self, truth: dict, chunk: int):
-        self.truth, self.chunk, self.out = truth, chunk, bytearray()
+    def __init__(self, truth: dict, chunks: dict):
+        self.truth, self.chunks, self.out = truth, chunks, bytearray()
 
     def block(self, stream: str, rows: torch.Tensor, cols: torch.Tensor, means: list, scales: list, probs: list,
               qb: torch.Tensor) -> torch.Tensor:
@@ -687,7 +690,7 @@ class _Writer:
         lower = mixture_lower(means, scales, probs, qb, _scalar(lo, qb.device), _scalar(hi, qb.device))
         put_varint(self.out, zigzag(lo))
         put_varint(self.out, hi - lo)
-        self.out += code_block(idx, lower, self.chunk)
+        self.out += code_block(idx, lower, self.chunks[stream])
         return (idx.to(torch.float32) + lo) * qb
 
     def take(self) -> bytes:
@@ -802,7 +805,8 @@ SYMBOLS = ("lat_hyp_q", "fe_hyp_q", "geo_hyp_q", "lat_q", "fe_q", "geo_q")
 
 
 @torch.no_grad()
-def encode_part(arm, xyz: torch.Tensor, fea: torch.Tensor, chunk: int, piece: int, part_key: str) -> tuple:
+def encode_part(arm, xyz: torch.Tensor, fea: torch.Tensor, chunk: int, piece: int, part_key: str,
+                chunk_fea: int | None = None) -> tuple:
     """(streams, digests {"decoder", "fcgs"}, seconds) of one part."""
     from .fcgs_entropy import prepare
 
@@ -831,7 +835,7 @@ def encode_part(arm, xyz: torch.Tensor, fea: torch.Tensor, chunk: int, piece: in
     xyz_perm = positions[order]
     dec = decoder_state(model, xyz_perm, mask_fea, hyper)
     arm.begin_part(xyz_perm)
-    writer = _Writer(truth, chunk)
+    writer = _Writer(truth, {"fea": chunk_fea or chunk, "feq": chunk, "geo": chunk})
     for s in STREAMS:
         code_stream(arm, dec, s, writer, piece, part_key)
         streams[s] = writer.take()
@@ -849,7 +853,8 @@ def _seconds(t: dict) -> dict:
 
 
 @torch.no_grad()
-def decode_part(arm, streams: dict, chunk: int, piece: int, part_key: str, device="cuda") -> tuple:
+def decode_part(arm, streams: dict, chunk: int, piece: int, part_key: str, device="cuda",
+                chunk_fea: int | None = None) -> tuple:
     """(xyz [N, 3], attributes [N, 56] as FCGS's decomprss returns them, digests, seconds) of one part."""
     model = arm.model
     t = {"start": time.time()}
@@ -868,7 +873,7 @@ def decode_part(arm, streams: dict, chunk: int, piece: int, part_key: str, devic
     arm.begin_part(xyz)
     t["side"] = time.time()
     for s in STREAMS:
-        reader = _Reader(streams[s], chunk)
+        reader = _Reader(streams[s], (chunk_fea or chunk) if s == "fea" else chunk)
         code_stream(arm, dec, s, reader, piece, part_key)
         reader.done()
         if s == "feq":
@@ -902,25 +907,27 @@ def part_key(k: int) -> str:
 
 def encode(ply: Path, out: Path, arm: str, lam: float | None = None, checkpoint: str | None = None,
            config: str | None = None, chunk: int = CHUNK, piece: int | None = None, max_parts: int | None = None,
-           rows: int | None = None) -> dict:
+           rows: int | None = None, chunk_fea: int | None = None) -> dict:
     """scene.ply -> scene.bin; beside it scene.bin.json (the encoder's digests and times; not part of the rate)."""
     a = load_arm(arm, lam, checkpoint, config)
     lam = arm_lam(a, lam)
     piece = piece or a.piece
+    chunk_fea = chunk_fea or chunk
     a.begin_scene()
     parts, digests, seconds = [], [], []
     for k, (xyz, fea) in enumerate(scene_parts(ply, rows)):
         if max_parts is not None and k >= max_parts:
             break
-        streams, dig, sec = encode_part(a, xyz.cuda(), fea.cuda(), chunk, piece, part_key(k))
+        streams, dig, sec = encode_part(a, xyz.cuda(), fea.cuda(), chunk, piece, part_key(k), chunk_fea)
         parts.append(streams)
         digests.append(dig)
         seconds.append(sec)
         torch.cuda.empty_cache()
-    data = write_container(arm, a.identity(), lam, chunk, piece, parts)
+    data = write_container(arm, a.identity(), lam, chunk, piece, parts, chunk_fea)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(data)
-    info = {"ply": str(ply), "arm": arm, "lam": lam, "checkpoint": checkpoint, "chunk": chunk, "piece": piece,
+    info = {"ply": str(ply), "arm": arm, "lam": lam, "checkpoint": checkpoint, "chunk": chunk,
+            "chunk_fea": chunk_fea, "piece": piece,
             "rows": rows, "bytes": len(data), "ledger": ledger(data), "digests": digests, "seconds": seconds,
             "peak_gib": torch.cuda.max_memory_allocated() / 2 ** 30}
     Path(str(out) + ".json").write_text(json.dumps(info, indent=1))
@@ -936,7 +943,7 @@ def decode(path: Path, out: Path, checkpoint: str | None = None, config: str | N
     a.begin_scene()
     xyzs, feas, digests, seconds = [], [], [], []
     for k, streams in enumerate(c["parts"]):
-        xyz, fea, dig, sec = decode_part(a, streams, c["chunk"], c["piece"], part_key(k))
+        xyz, fea, dig, sec = decode_part(a, streams, c["chunk"], c["piece"], part_key(k), chunk_fea=c["chunk_fea"])
         xyzs.append(xyz.cpu())
         feas.append(fea.cpu())
         digests.append(dig)
@@ -975,6 +982,7 @@ def main(argv=None) -> int:
     e.add_argument("--checkpoint")
     e.add_argument("--config")
     e.add_argument("--chunk", type=int, default=CHUNK)
+    e.add_argument("--chunk-fea", type=int, help="fea's main symbols' sub-stream size (default: --chunk)")
     e.add_argument("--piece", type=int)
     e.add_argument("--parts", type=int)
     e.add_argument("--rows", type=int)
@@ -993,7 +1001,8 @@ def main(argv=None) -> int:
     if fraction and a.cmd in ("encode", "decode"):
         torch.cuda.set_per_process_memory_fraction(float(fraction))
     if a.cmd == "encode":
-        info = encode(a.ply, a.out, a.arm, a.lam, a.checkpoint, a.config, a.chunk, a.piece, a.parts, a.rows)
+        info = encode(a.ply, a.out, a.arm, a.lam, a.checkpoint, a.config, a.chunk, a.piece, a.parts, a.rows,
+                      a.chunk_fea)
         print(json.dumps({k: info[k] for k in ("bytes", "ledger", "seconds", "peak_gib")}))
     elif a.cmd == "decode":
         info = decode(a.bin, a.out, a.checkpoint, a.config)
