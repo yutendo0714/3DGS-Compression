@@ -182,6 +182,12 @@
   - 3本目（FDpT、λ4e-4・seed 0）を15:39:15に始めた（[laf9clsi](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/laf9clsi)）。
   - 1本に6〜8.5時間かかっている（GPUを5つのjobで分けているため）。このままだと、残りの22本に7日ほどかかる。
   - キューは、評価が終わったときに「done」の行を書かず、次の評価を始める。そのため、この2本の終わりに気づくのが遅れた。今後は台帳（`runs.jsonl`）に増えた行でも気づくようにした。
+- 2026-12-19 23:25、第2段の評価の3本目（FDpT、λ4e-4・seed 0）が23:21:12に終わった（[laf9clsi](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/laf9clsi)、15:39:15〜、7.7時間。W&Bでも`finished`。100シーンが揃っている）。判定は24本が揃ってから行うので、ここは記述である。
+  - FDpT vs FMpT（主な記号の理想のビット＋Tokenのビット）：シーンごとの平均−0.094 ± 0.004%（FDpTのほうが少ないのは1/100）、全体で−0.088%。算術符号のビットでは−0.095 ± 0.004%（1/100）。E069のtest（Tokenなし）のFD vs FMは−0.090 ± 0.004%だった。Tokenを足しても、学んだ辞書は同じ大きさのMLPよりわずかに多い。
+  - streamごと（FDpT vs FMpT、理想のビット＋Token、シーンの平均）：fea +0.714%、feq −0.158%、geo −0.253%。辞書はfeaでは少なく、feqとgeoで多い。
+  - FDpT vs FM：+0.719 ± 0.020%（100/100）、全体で+0.729%。算術符号のビットでは+0.698 ± 0.020%（100/100）。
+  - Tokenのビットの割合（FDpT、シーンの平均）：0.0109%。算術符号のビット／理想のビット：fea 1.0856・feq 1.0032・geo 1.0016。
+  - 4本目（FDrpT、λ4e-4・seed 0）を23:22:26に始めた（[zp5r86r2](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zp5r86r2)）。H77-Dの比べのもう一方（FDpT vs FDrpT）は、これが終わってから並べる。
 
 ## 結論
 
