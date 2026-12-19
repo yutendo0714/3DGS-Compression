@@ -9,6 +9,7 @@ also take the positions, the mask and the hyperprior symbols from the encoder).
   python -m gsclab.fcgs_codec encode <scene.ply> <scene.bin> --arm F0 --lam 0.0004
   python -m gsclab.fcgs_codec encode <scene.ply> <scene.bin> --arm FM --lam 0.0004 --checkpoint <E069 FM checkpoint>
   python -m gsclab.fcgs_codec encode <scene.ply> <scene.bin> --arm E084:M --checkpoint <E084 run>/checkpoint.pt
+  python -m gsclab.fcgs_codec encode <scene.ply> <scene.bin> --arm E087:W --checkpoint <E087 run>/checkpoint.pt
   python -m gsclab.fcgs_codec decode <scene.bin> <decoded.pt> [--checkpoint ...]
   python -m gsclab.fcgs_codec check <scene.bin> <decoded.pt>     (the encoder's digests vs the decoder's)
   python -m gsclab.fcgs_codec ledger <scene.bin>
@@ -45,6 +46,11 @@ The arms' networks:
                         components and the head's (the 16 candidates of largest weight among the 64 nearest earlier-
                         stage rows, for M); pieces of the run's eval_chunk rows. R's draws use the part's index as
                         its key ("part<k>"), so they are not the evaluation's draws (which use the scene's id).
+  E085:S, E087:W, :Q    the scene's memory (fcgs_scene_memory, fcgs_window_memory): the candidates also come from the
+                        scene's earlier parts (the bank: the decoder's own decoded rows, positions as G-PCC decodes
+                        them, put in the part's frame; not for Q) and, for W and Q, from the part's rows before the
+                        row's sub-stage (sub-stages cut at piece boundaries: the piece is the run's eval_chunk).
+                        Without E086's posterior (WP) for now.
 Each part's record (scene.bin.json) keeps two sets of digests: "decoder" (the encoder's copy of the decoder's state:
 the decoder must reproduce it exactly) and "fcgs" (FCGS's own symbols from prepare: the codec decodes what FCGS
 quantised). Floats are hashed with -0.0 read as 0.0.
@@ -78,7 +84,8 @@ HYPER = {"fea": ("lat_hyp_q", 64, "EF_fea"), "feq": ("fe_hyp_q", 24, "EF_feq"), 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "fcgs" / "e069.yaml"
 MEMORY = "E084:"                     # the memory arms' prefix
 MEMORY_LAM = 0.0004                  # their base (E069's FM) is lambda 4e-4's
-MEMORY_KEYS = ("arm", "seed", "candidates", "components", "width", "key_dim", "heads")
+MEMORY_KEYS = ("arm", "seed", "candidates", "components", "width", "key_dim", "heads", "sub_stages")
+SCENE_ARMS = {"E085:S": "scene", "E087:W": "window", "E087:Q": "window_nobank"}     # arm -> its candidates' kind
 
 
 # ---------------------------------------------------------------- framing (no GPU)
@@ -204,21 +211,36 @@ def model_id(model, extras: dict) -> bytes:
     return h.digest()[:8]
 
 
-class FcgsArm:
-    """FCGS's mixture (F0: its components as released; E069's arms: the retrained components and the fourth)."""
+class Arm:
+    """What code_stream asks of an arm: hooks around the scene, its parts, a stream and a piece of rows (no-ops
+    here), and `mixture`, the (means, scales, probabilities) of a channel group's symbols of a piece. Everything an
+    arm keeps between calls is built from what the decoder has decoded, the same on both sides."""
+    piece = PIECE
 
-    def __init__(self, name: str, model, extras: dict):
-        self.name, self.model, self.extras = name, model, extras
-        self.piece = PIECE
+    def begin_scene(self) -> None:
+        pass
 
-    def identity(self) -> bytes:
-        return model_id(self.model, self.extras)
+    def begin_part(self, xyz: torch.Tensor) -> None:
+        pass
 
-    def begin_stream(self, stream: str, grids, x: torch.Tensor, q: torch.Tensor, part_key: str):
+    def end_part(self, dec: dict) -> None:
+        pass
+
+    def begin_stream(self, stream: str, grids, x: torch.Tensor, q: torch.Tensor, part_key: str, piece: int):
         return None
 
     def begin_piece(self, state, g: int, i: int, rows: torch.Tensor):
         return None
+
+
+class FcgsArm(Arm):
+    """FCGS's mixture (F0: its components as released; E069's arms: the retrained components and the fourth)."""
+
+    def __init__(self, name: str, model, extras: dict):
+        self.name, self.model, self.extras = name, model, extras
+
+    def identity(self) -> bytes:
+        return model_id(self.model, self.extras)
 
     def mixture(self, stream: str, r: dict, j: int, cols: torch.Tensor, state, feats, g: int,
                 rows: torch.Tensor) -> tuple:
@@ -227,7 +249,7 @@ class FcgsArm:
         return tuple([t[:, cols].contiguous().view(-1) for t in ts] for ts in (means, scales, probs))
 
 
-class MemoryArm:
+class MemoryArm(Arm):
     """E084's arms: E069's FM (lambda 4e-4, the run's seed, frozen) plus the run's memory head per stream."""
 
     def __init__(self, name: str, model, extras: dict, heads: dict, cfg: dict):
@@ -237,10 +259,10 @@ class MemoryArm:
 
     def identity(self) -> bytes:
         h = hashlib.sha256(model_id(self.model, {**self.extras, **{f"head_{s}": m for s, m in self.heads.items()}}))
-        h.update(json.dumps({k: self.cfg[k] for k in MEMORY_KEYS}, sort_keys=True).encode())
+        h.update(json.dumps({k: self.cfg.get(k) for k in MEMORY_KEYS}, sort_keys=True).encode())
         return h.digest()[:8]
 
-    def begin_stream(self, stream: str, grids, x: torch.Tensor, q: torch.Tensor, part_key: str) -> dict:
+    def begin_stream(self, stream: str, grids, x: torch.Tensor, q: torch.Tensor, part_key: str, piece: int) -> dict:
         """The stream's candidates (positions, known before any attribute) and, for MC, the store of their content
         (on the CPU, fp16, as fcgs_memory_train keeps it)."""
         from .fcgs_dict import channel_groups
@@ -282,6 +304,67 @@ class MemoryArm:
         return mixture_lists(sub, mem)
 
 
+def scene_frame(model, xyz: torch.Tensor) -> tuple:
+    """fcgs_scene_memory.part_frame from the decoder's positions (prepare's row order): (world [n, 3] float64,
+    lower [3], upper [3]: FCGS's normalize_xyz bounds, mean -/+ radius x std, fp32 on the positions' device)."""
+    mean, std = torch.mean(xyz, dim=0, keepdim=True), torch.std(xyz, dim=0, keepdim=True)
+    lower, upper = mean - model.norm_radius * std, mean + model.norm_radius * std
+    return xyz.double().cpu().numpy(), lower[0].double().cpu().numpy(), upper[0].double().cpu().numpy()
+
+
+class SceneArm(MemoryArm):
+    """E085's S, E087's W and Q (SCENE_ARMS): E084's mixture with candidates from the scene's earlier parts (the
+    banks, one per stream, of the decoder's own decoded rows; not Q's) and, for W and Q, from the part's rows before
+    the row's sub-stage (fcgs_window_memory.WindowPositions), as fcgs_window_memory.kind_features reads them."""
+
+    def __init__(self, name: str, model, extras: dict, heads: dict, cfg: dict, kind: str):
+        super().__init__(name, model, extras, heads, cfg)
+        self.kind = kind
+        self.banks, self.views, self.world = None, {}, None
+
+    def begin_scene(self) -> None:
+        from .fcgs_scene_memory import Bank
+
+        self.banks = {s: Bank() for s in STREAMS}
+
+    def begin_part(self, xyz: torch.Tensor) -> None:
+        self.world, lower, upper = scene_frame(self.model, xyz)
+        k = int(self.cfg["candidates"])
+        self.views = {s: (self.banks[s].view(lower, upper) if self.kind != "window_nobank" and len(self.banks[s]) >= k
+                          else None) for s in STREAMS}
+
+    def end_part(self, dec: dict) -> None:
+        """The part's decoded rows of every stream into the banks (positions as G-PCC decodes them, symbols)."""
+        for s in STREAMS:
+            sel = {"fea": dec["mask_fea"], "feq": dec["mask_feq"], "geo": None}[s]
+            w = self.world if sel is None else self.world[sel.cpu().numpy()]
+            _, x, q = _symbols(dec, s)
+            self.banks[s].add(w, x, q[0])
+        self.views, self.world = {}, None
+
+    def begin_stream(self, stream: str, grids, x: torch.Tensor, q: torch.Tensor, part_key: str, piece: int) -> dict:
+        from .fcgs_memory import Positions
+        from .fcgs_window_memory import WindowPositions
+
+        pos = (Positions(grids.xyz, grids.cum) if self.kind == "scene"
+               else WindowPositions(grids.xyz, grids.cum, int(self.cfg["sub_stages"]), piece))
+        return {"stream": stream, "pos": pos, "x": x, "q": q, "store": None, "key": part_key,
+                "view": self.views[stream]}
+
+    def begin_piece(self, state: dict, g: int, i: int, rows: torch.Tensor) -> dict:
+        """The piece's candidates: every one a row of the bank or a row decoded before the piece's sub-stage."""
+        from . import fcgs_scene_memory as SM
+        from .fcgs_window_memory import window_features
+
+        rows_np = rows.cpu().numpy()
+        view, x = state["view"], state["x"]
+        found = SM.scene_near(state["pos"], rows_np, int(self.cfg["candidates"]), view)
+        offsets = SM.scene_offsets(state["pos"], rows_np, found, view)
+        if self.kind == "scene":
+            return SM.scene_features(x, state["q"][0], found, offsets, x.device, view)
+        return window_features(x, state["q"][0], found, offsets, x.device, view)
+
+
 def load_arm(arm: str, lam: float | None = None, checkpoint: str | None = None, config: str | None = None,
              overrides: tuple = ()):
     """The arm's networks, frozen: FcgsArm (F0; E069's FR, FM, FD, FDr) or MemoryArm (E084:<arm>, whose
@@ -295,7 +378,22 @@ def load_arm(arm: str, lam: float | None = None, checkpoint: str | None = None, 
             prm.requires_grad_(False)
         return FcgsArm(arm, model, {})
     assert checkpoint, f"arm {arm} needs its checkpoint"
-    assert lam is not None or arm.startswith(MEMORY), f"arm {arm} needs its lambda"
+    assert lam is not None or arm.startswith(MEMORY) or arm in SCENE_ARMS, f"arm {arm} needs its lambda"
+    if arm in SCENE_ARMS:
+        from . import fcgs_memory_train as T
+        from . import fcgs_scene_memory as SM
+        from . import fcgs_window_memory as WM
+
+        assert lam is None or abs(lam - MEMORY_LAM) < 1e-9, (arm, lam)
+        state = torch.load(checkpoint, map_location="cuda", weights_only=False)
+        cfg = dict(state["cfg"])
+        assert arm == arm.split(":")[0] + ":" + cfg["arm"], (arm, cfg["arm"])
+        cfg["checkpoint"] = str(checkpoint)
+        kind = SCENE_ARMS[arm]
+        seed = int(cfg["seed"])
+        model, extras = T.base(seed)
+        heads = WM.frozen(SM.scene_heads(seed, cfg) if kind == "scene" else WM.window_heads(seed, cfg), state)
+        return SceneArm(arm, model, extras, heads, cfg, kind)
     if arm.startswith(MEMORY):
         from .fcgs_memory_train import trained_heads
 
@@ -553,7 +651,7 @@ def code_stream(arm, dec: dict, stream: str, coder, piece: int, part_key: str) -
     grids = Grids(arm.model, dec, stream)
     groups = [torch.tensor(c, device=x.device) for c in channel_groups(stream)]
     feq_rows = dec["mask_feq"].nonzero()[:, 0]
-    state = arm.begin_stream(stream, grids, x, q, part_key)
+    state = arm.begin_stream(stream, grids, x, q, part_key, piece)
     for g in range(4):
         lo_g, hi_g = grids.cum[g], grids.cum[g + 1]
         if hi_g <= lo_g:
@@ -653,6 +751,7 @@ def encode_part(arm, xyz: torch.Tensor, fea: torch.Tensor, chunk: int, piece: in
     torch.cuda.empty_cache()
     xyz_perm = positions[order]
     dec = decoder_state(model, xyz_perm, mask_fea, hyper)
+    arm.begin_part(xyz_perm)
     writer = _Writer(truth, chunk)
     for s in STREAMS:
         code_stream(arm, dec, s, writer, piece, part_key)
@@ -660,6 +759,7 @@ def encode_part(arm, xyz: torch.Tensor, fea: torch.Tensor, chunk: int, piece: in
         if s == "feq":
             dec["fe_final"][dec["mask_feq"]] = dec["fe_q"]
         t[s] = time.time()
+    arm.end_part(dec)
     mirror = part_digests(xyz_perm, dec["mask_fea"], {k: dec[k] for k in SYMBOLS}, dec["fe_final"], dec["geo_q"])
     return streams, {"decoder": mirror, "fcgs": fcgs}, _seconds(t)
 
@@ -686,6 +786,7 @@ def decode_part(arm, streams: dict, chunk: int, piece: int, part_key: str, devic
         hyper[key] = decode_factorized(streams[f"{s}_hyp"], getattr(model, prior)._logits_cumulative, model.Q, rows,
                                        channels, chunk, device)
     dec = decoder_state(model, xyz, mask_fea, hyper)
+    arm.begin_part(xyz)
     t["side"] = time.time()
     for s in STREAMS:
         reader = _Reader(streams[s], chunk)
@@ -694,6 +795,7 @@ def decode_part(arm, streams: dict, chunk: int, piece: int, part_key: str, devic
         if s == "feq":
             dec["fe_final"][dec["mask_feq"]] = dec["fe_q"]
         t[s] = time.time()
+    arm.end_part(dec)
     dig = part_digests(xyz, mask_fea, {k: dec[k] for k in SYMBOLS}, dec["fe_final"], dec["geo_q"])
     return xyz, torch.cat([dec["fe_final"], dec["geo_q"]], -1), dig, _seconds(t)
 
@@ -726,6 +828,7 @@ def encode(ply: Path, out: Path, arm: str, lam: float | None = None, checkpoint:
     a = load_arm(arm, lam, checkpoint, config)
     lam = arm_lam(a, lam)
     piece = piece or a.piece
+    a.begin_scene()
     parts, digests, seconds = [], [], []
     for k, (xyz, fea) in enumerate(scene_parts(ply, rows)):
         if max_parts is not None and k >= max_parts:
@@ -751,6 +854,7 @@ def decode(path: Path, out: Path, checkpoint: str | None = None, config: str | N
     c = read_container(data)
     a = load_arm(c["arm"], c["lam"], checkpoint, config)
     assert a.identity() == c["model_id"], "not the network this file was coded with"
+    a.begin_scene()
     xyzs, feas, digests, seconds = [], [], [], []
     for k, streams in enumerate(c["parts"]):
         xyz, fea, dig, sec = decode_part(a, streams, c["chunk"], c["piece"], part_key(k))

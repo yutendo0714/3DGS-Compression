@@ -8044,3 +8044,31 @@ def test_fcgs_codec_memory_arm_decodes_in_another_process(tmp_path):
     assert r.returncode == 0, r.stderr[-3000:]
     res = C.check(out, tmp_path / "dec.pt")
     assert res["all_equal"] and res["fcgs_equal"], res
+
+
+@pytest.mark.parametrize("arm,run", [("E085:S", "outputs/E085/_trial/S"), ("E087:W", "outputs/E087/_trial/W")])
+def test_fcgs_codec_scene_arm_decodes_in_another_process(tmp_path, arm, run):
+    """E085's S and E087's W (their trial checkpoints) on the first 20,000 Gaussians of each of the first dev
+    scene's first 2 parts: part 1's candidates include part 0's rows, the decoder's from its own decoded part 0."""
+    import os
+    import subprocess
+    import sys
+
+    import torch
+
+    import gsclab.fcgs_codec as C
+    import gsclab.fcgs_train as FT
+
+    ckpt = Path(C.__file__).resolve().parents[2] / run / "checkpoint.pt"
+    if not torch.cuda.is_available() or not C.fb.TMC3.exists() or not ckpt.exists():
+        pytest.skip("needs the GPU, tmc3 and the trial checkpoint")
+    ply = FT.splits()["dev"][0]
+    out = tmp_path / "scene.bin"
+    info = C.encode(ply, out, arm, checkpoint=str(ckpt), max_parts=2, rows=20_000)
+    assert len(info["digests"]) == 2
+    env = {**os.environ, "PYTHONPATH": str(Path(C.__file__).resolve().parents[1])}
+    r = subprocess.run([sys.executable, "-m", "gsclab.fcgs_codec", "decode", str(out), str(tmp_path / "dec.pt"),
+                        "--checkpoint", str(ckpt)], env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr[-3000:]
+    res = C.check(out, tmp_path / "dec.pt")
+    assert res["all_equal"] and res["fcgs_equal"], res
