@@ -15,8 +15,8 @@ so only the bits differ; each evaluation also gives FM's own bits on the same ro
 Scenes: E069's split (train 480, dev 20, test 100). Parts as FCGS's encoder script cuts a scene (<= 1M Gaussians).
 Outputs (mode=train): metrics.jsonl, results.json (dev: every part, ideal bits with and without the memory, and
 each scene's peak of GPU memory), checkpoint.pt (the head; a run whose checkpoint.pt exists has finished its
-training and only evaluates: `finished`), resume.pt while it trains (a stopped training goes on from its last save:
-`Resume`, since 2026-12-20). mode=test: the test scenes, ideal and coded bits. mode=decode_check: the
+training and only evaluates: `finished`); with resume_every set, resume.pt while it trains (`Resume`, since
+2026-12-20; off by default). mode=test: the test scenes, ideal and coded bits. mode=decode_check: the
 arm's mixture coded and decoded on dev's first parts, the decoder rebuilding every candidate from what it has
 decoded.
 """
@@ -625,7 +625,12 @@ def finished(out: Path, cfg: dict, device="cuda") -> dict | None:
     return state
 
 
-RESUME_EVERY = 500                      # steps between two saves of a training's state (resume.pt)
+# Steps between two saves of a training's state (resume.pt); 0: off. Off unless a run's config sets resume_every:
+# the plan's 12-19 rule puts resuming only into new loops where a continued and a stopped-and-resumed run are shown
+# to give bit-identical weights, never into running or registered experiments (E084-E089 restart a stopped run from
+# step 1, as registered). This loop's resume draws anew after the resume point, so it cannot pass that check; and
+# E085's S is paired with E084's M by its draws (the same rows in the same order for the same seed).
+RESUME_EVERY = 0
 
 
 def resume_seed(seed: int, start: int) -> int:
@@ -647,9 +652,10 @@ def _iteration(line: str) -> int | None:
 
 class Resume:
     """A training's state, saved every `every` steps to out/resume.pt, so that a training the machine stops (E085's
-    S seed 0 on 2026-12-20: refused pinned memory at step 39,400 of 40,000, 27.7 h of training lost; a reboot stops
+    S seed 0 on 2026-12-20: refused pinned memory at step 39,400 of 40,000, 27.6 h of training lost; a reboot stops
     every queue) goes on from its last save when its queue tries it again, instead of from step 1. resume.pt goes
-    once checkpoint.pt is written (the last step is never saved here).
+    once checkpoint.pt is written (the last step is never saved here). Off by default (RESUME_EVERY: the plan's rule);
+    with it off, the training only sets aside an earlier attempt's metrics.jsonl and resume.pt.
 
     Restored exactly: the heads, the optimiser, the schedule and the training's seconds. Not restored: the buffer's
     parts and the draws, which start again from resume_seed(seed, step + 1): after a resume the rows are new draws
@@ -664,8 +670,14 @@ class Resume:
 
     def begin(self) -> dict | None:
         """The saved state (its config must be this run's but CHECKPOINT_FREE), or None; metrics.jsonl cut to it.
-        Before the training opens metrics.jsonl."""
+        Before the training opens metrics.jsonl. With resuming off (every 0), a resume.pt left by an earlier attempt
+        is set aside (resume.unused_<unix time>.pt) and the training starts from step 1."""
         state = None
+        if self.path.exists() and self.every <= 0:
+            aside = self.out / f"resume.unused_{int(time.time())}.pt"
+            os.replace(self.path, aside)
+            print(f"[resume] {self.path}: resuming is off for this run (resume_every 0); set aside as {aside.name}, "
+                  f"the training starts from step 1", flush=True)
         if self.path.exists():
             state = torch.load(self.path, map_location="cpu", weights_only=False)
             differ = sorted(k for k in set(self.cfg) | set(state["cfg"])
@@ -704,8 +716,9 @@ class Resume:
         return int(state["step"]) + 1, int(state["seconds"])
 
     def save(self, step: int, heads: dict, optimiser, schedule, seconds: int):
-        """After step `step` (its records logged): every `every` steps, but not the last (checkpoint.pt's)."""
-        if step % self.every or step >= int(self.cfg["steps"]):
+        """After step `step` (its records logged): every `every` steps, but not the last (checkpoint.pt's); never
+        with resuming off."""
+        if self.every <= 0 or step % self.every or step >= int(self.cfg["steps"]):
             return
         tmp = self.out / "resume.pt.tmp"
         torch.save({"cfg": self.cfg, "step": step, "seconds": int(seconds),
@@ -754,7 +767,7 @@ def run(cfg: dict) -> dict:
 
 
 def train(cfg: dict, model, extras: dict, heads: dict, scenes: dict, out: Path, chunk: int) -> int:
-    """The heads' training (metrics.jsonl: the curve; resume.pt every RESUME_EVERY steps, `Resume`; checkpoint.pt at
+    """The heads' training (metrics.jsonl: the curve; resume.pt every resume_every steps if set, `Resume`; checkpoint.pt at
     the end); its seconds. Everything it puts on the GPU is gone when it returns (the final evaluation follows in
     the same process)."""
     arm, seed = cfg["arm"], int(cfg["seed"])

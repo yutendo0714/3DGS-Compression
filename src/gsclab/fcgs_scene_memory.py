@@ -500,7 +500,7 @@ def train_scene(cfg: dict, model, extras: dict, heads: dict, scenes: dict, out: 
     trainable = [p for h in heads.values() for p in h.parameters()]
     optimiser = torch.optim.Adam(trainable, lr=cfg["lr"])
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimiser, cfg["steps"], eta_min=cfg["lr"] * 0.01)
-    resume = T.Resume(out, cfg, cfg.get("resume_every", T.RESUME_EVERY))      # since 2026-12-20
+    resume = T.Resume(out, cfg, cfg.get("resume_every", T.RESUME_EVERY))      # off by default: T.RESUME_EVERY
     start, before = resume.restore(resume.begin(), heads, optimiser, schedule)
     metrics = (out / "metrics.jsonl").open("a")
 

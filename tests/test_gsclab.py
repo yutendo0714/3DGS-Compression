@@ -8195,3 +8195,24 @@ def test_pinned_batches_fall_back_to_pageable_memory(monkeypatch):
     assert T.PIN_REFUSED[0] == before + 1
     with pytest.raises(RuntimeError, match="illegal"):
         T.pinned({"fea": {"x": Refused("CUDA error: an illegal memory access was encountered")}})
+
+
+def test_resume_is_off_by_default_and_sets_aside_an_earlier_save(tmp_path):
+    """The plan's rule (12-19): registered loops restart a stopped run from step 1; so does a run whose earlier
+    attempt left a resume.pt (E085's S seed 0 of 12-20 05:06 writes one)."""
+    import torch
+    from gsclab import fcgs_memory_train as T
+
+    assert T.RESUME_EVERY == 0
+    _resume_case(tmp_path, 10, stop_after=8)               # an attempt with resuming on: saved after 3 and 6
+    assert (tmp_path / "resume.pt").exists()
+    cfg = {"arm": "M", "seed": 0, "steps": 10, "lr": 1e-2, "data.model_path": str(tmp_path)}
+    r = T.Resume(tmp_path, cfg)                            # off
+    assert r.begin() is None and not (tmp_path / "resume.pt").exists()
+    assert len(list(tmp_path.glob("resume.unused_*.pt"))) == 1
+    assert (tmp_path / "metrics.jsonl").read_text() == "" and len(list(tmp_path.glob("metrics.stopped_0_*"))) == 1
+    heads = {"fea": torch.nn.Linear(2, 1)}
+    opt = torch.optim.Adam(heads["fea"].parameters())
+    r.save(3, heads, opt, torch.optim.lr_scheduler.CosineAnnealingLR(opt, 10), 1)
+    assert not (tmp_path / "resume.pt").exists()
+    assert r.restore(None, heads, opt, None) == (1, 0)
