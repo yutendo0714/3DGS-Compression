@@ -15,12 +15,14 @@ so only the bits differ; each evaluation also gives FM's own bits on the same ro
 Scenes: E069's split (train 480, dev 20, test 100). Parts as FCGS's encoder script cuts a scene (<= 1M Gaussians).
 Outputs (mode=train): metrics.jsonl, results.json (dev: every part, ideal bits with and without the memory, and
 each scene's peak of GPU memory), checkpoint.pt (the head; a run whose checkpoint.pt exists has finished its
-training and only evaluates: `finished`). mode=test: the test scenes, ideal and coded bits. mode=decode_check: the
+training and only evaluates: `finished`), resume.pt while it trains (a stopped training goes on from its last save:
+`Resume`, since 2026-12-20). mode=test: the test scenes, ideal and coded bits. mode=decode_check: the
 arm's mixture coded and decoded on dev's first parts, the decoder rebuilding every candidate from what it has
 decoded.
 """
 import json
 import math
+import os
 import queue
 import random
 import sys
@@ -174,6 +176,31 @@ def gather(d: dict, sel: torch.Tensor) -> dict:
     return out
 
 
+PIN_REFUSED = [0]                       # batches this process left in pageable memory (pinned)
+
+
+def pinned(rows: dict) -> dict:
+    """rows {stream: {key: tensor}} in pinned memory, for the asynchronous copies to the GPU. If the driver refuses
+    (WSL2 caps the pinned memory of all processes together: on 2026-12-20 E085's S seed 0 was refused at step
+    39,400 of 40,000 and stopped, while E084's MC held 7.3 GB of pinned batches), this process's unused cached
+    pinned blocks are released and the batch is tried once more; refused again, it stays in pageable memory. The
+    values are the same either way: only the copies wait."""
+    for attempt in range(2):
+        try:
+            return {s: {k: v.pin_memory() for k, v in r.items()} for s, r in rows.items()}
+        except RuntimeError as e:               # torch.AcceleratorError: "CUDA error: out of memory"
+            if "out of memory" not in str(e):
+                raise
+            if attempt == 0:
+                torch._C._host_emptyCache()
+    PIN_REFUSED[0] += 1
+    n = PIN_REFUSED[0]
+    if n == 10 ** int(math.log10(n)):           # the 1st, 10th, 100th ... time
+        print(f"[{time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime())}] pinned memory refused twice: batch {n} "
+              f"left in pageable memory", file=sys.stderr, flush=True)
+    return rows
+
+
 class MemoryBuffer:
     """Prepared parts of training scenes on the CPU (a reader thread loads the next scenes' Gaussians); batches are
     assembled by a second thread while the GPU trains on the last one."""
@@ -256,12 +283,13 @@ class MemoryBuffer:
 
     def start(self, gaussians: int, generator: torch.Generator, pin: bool = False):
         """The batcher thread; with `pin`, each batch is put in pinned memory (its pieces then move to the GPU
-        asynchronously, one piece at a time: the whole batch of the content form is more than 1.6 GB)."""
+        asynchronously, one piece at a time: the whole batch of the content form is more than 1.6 GB), or left in
+        pageable memory where the driver refuses (`pinned`)."""
         def work():
             while not self.stopped.is_set():
                 rows, n = self.batch(gaussians, generator)
                 if pin:
-                    rows = {s: {k: v.pin_memory() for k, v in r.items()} for s, r in rows.items()}
+                    rows = pinned(rows)
                 if not self._put(self.batches, (rows, n)):
                     return
 
@@ -597,6 +625,99 @@ def finished(out: Path, cfg: dict, device="cuda") -> dict | None:
     return state
 
 
+RESUME_EVERY = 500                      # steps between two saves of a training's state (resume.pt)
+
+
+def resume_seed(seed: int, start: int) -> int:
+    """The seed of the buffer's draws and of the batches of a training that starts at step `start` (from step 1:
+    the run's own seed, as before resuming existed)."""
+    return seed if start == 1 else seed * 1_000_003 + start
+
+
+def _iteration(line: str) -> int | None:
+    """A metrics.jsonl line's iteration (0 without one), None if it is not a whole record."""
+    if not line.endswith("\n"):
+        return None
+    try:
+        record = json.loads(line)
+        return int(record.get("iteration", 0))
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+class Resume:
+    """A training's state, saved every `every` steps to out/resume.pt, so that a training the machine stops (E085's
+    S seed 0 on 2026-12-20: refused pinned memory at step 39,400 of 40,000, 27.7 h of training lost; a reboot stops
+    every queue) goes on from its last save when its queue tries it again, instead of from step 1. resume.pt goes
+    once checkpoint.pt is written (the last step is never saved here).
+
+    Restored exactly: the heads, the optimiser, the schedule and the training's seconds. Not restored: the buffer's
+    parts and the draws, which start again from resume_seed(seed, step + 1): after a resume the rows are new draws
+    from the same distribution, so the run is not bit-identical to an uninterrupted one. metrics.jsonl keeps its
+    records up to the saved step (the stopped attempt's whole file stays beside it as
+    metrics.stopped_<step>_<unix time>.jsonl; so does an earlier attempt's, step 0, when a run starts from step 1
+    over it). Each resume is listed in resumes.json."""
+
+    def __init__(self, out: Path, cfg: dict, every: int = RESUME_EVERY):
+        self.out, self.cfg, self.every = Path(out), cfg, int(every)
+        self.path = self.out / "resume.pt"
+
+    def begin(self) -> dict | None:
+        """The saved state (its config must be this run's but CHECKPOINT_FREE), or None; metrics.jsonl cut to it.
+        Before the training opens metrics.jsonl."""
+        state = None
+        if self.path.exists():
+            state = torch.load(self.path, map_location="cpu", weights_only=False)
+            differ = sorted(k for k in set(self.cfg) | set(state["cfg"])
+                            if k not in CHECKPOINT_FREE and self.cfg.get(k) != state["cfg"].get(k))
+            if differ:
+                raise ValueError(f"{self.path}: its config differs from this run's in {differ}")
+        step = int(state["step"]) if state is not None else 0
+        metrics = self.out / "metrics.jsonl"
+        if metrics.exists():
+            text = metrics.read_text()
+            lines = text.splitlines(keepends=True)
+            keep = [line for line in lines if (it := _iteration(line)) is not None and it <= step]
+            if len(keep) != len(lines):
+                (self.out / f"metrics.stopped_{step}_{int(time.time())}.jsonl").write_text(text)
+                tmp = self.out / "metrics.jsonl.tmp"
+                tmp.write_text("".join(keep))
+                os.replace(tmp, metrics)
+        if state is not None:
+            log = self.out / "resumes.json"
+            past = json.loads(log.read_text()) if log.exists() else []
+            past.append({"step": step, "seconds": int(state["seconds"]),
+                         "at": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())})
+            log.write_text(json.dumps(past, indent=1) + "\n")
+            print(f"[resume] {self.out}: from step {step} ({int(state['seconds'])} s of training)", flush=True)
+        return state
+
+    @staticmethod
+    def restore(state: dict | None, heads: dict, optimiser, schedule) -> tuple[int, int]:
+        """(the first step to train, the seconds trained before it); the state into the heads and the optimiser."""
+        if state is None:
+            return 1, 0
+        for s, h in heads.items():
+            h.load_state_dict(state["heads"][s])
+        optimiser.load_state_dict(state["optimiser"])
+        schedule.load_state_dict(state["schedule"])
+        return int(state["step"]) + 1, int(state["seconds"])
+
+    def save(self, step: int, heads: dict, optimiser, schedule, seconds: int):
+        """After step `step` (its records logged): every `every` steps, but not the last (checkpoint.pt's)."""
+        if step % self.every or step >= int(self.cfg["steps"]):
+            return
+        tmp = self.out / "resume.pt.tmp"
+        torch.save({"cfg": self.cfg, "step": step, "seconds": int(seconds),
+                    "heads": {s: h.state_dict() for s, h in heads.items()},
+                    "optimiser": optimiser.state_dict(), "schedule": schedule.state_dict()}, tmp)
+        os.replace(tmp, self.path)
+
+    def done(self):
+        """After checkpoint.pt."""
+        self.path.unlink(missing_ok=True)
+
+
 def last_seconds(out: Path) -> int:
     """The training's seconds as its metrics.jsonl's last training record has them (the checkpoints written before
     2026-12-16 do not keep them; the last record comes before the last step's curve evaluation)."""
@@ -633,25 +754,29 @@ def run(cfg: dict) -> dict:
 
 
 def train(cfg: dict, model, extras: dict, heads: dict, scenes: dict, out: Path, chunk: int) -> int:
-    """The heads' training (metrics.jsonl: the curve; checkpoint.pt at the end); its seconds. Everything it puts on
-    the GPU is gone when it returns (the final evaluation follows in the same process)."""
+    """The heads' training (metrics.jsonl: the curve; resume.pt every RESUME_EVERY steps, `Resume`; checkpoint.pt at
+    the end); its seconds. Everything it puts on the GPU is gone when it returns (the final evaluation follows in
+    the same process)."""
     arm, seed = cfg["arm"], int(cfg["seed"])
+    trainable = [p for h in heads.values() for p in h.parameters()]
+    optimiser = torch.optim.Adam(trainable, lr=cfg["lr"])
+    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimiser, cfg["steps"], eta_min=cfg["lr"] * 0.01)
+    resume = Resume(out, cfg, cfg.get("resume_every", RESUME_EVERY))
+    start, before = resume.restore(resume.begin(), heads, optimiser, schedule)
     metrics = (out / "metrics.jsonl").open("a")
 
     def log(record):
         metrics.write(json.dumps(record) + "\n")
         metrics.flush()
 
-    trainable = [p for h in heads.values() for p in h.parameters()]
-    optimiser = torch.optim.Adam(trainable, lr=cfg["lr"])
-    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimiser, cfg["steps"], eta_min=cfg["lr"] * 0.01)
-    buffer = MemoryBuffer(scenes["train"], cfg["buffer_parts"], seed, cfg["keep"], arm, cfg["candidates"])
-    generator = torch.Generator().manual_seed(seed)
+    buffer = MemoryBuffer(scenes["train"], cfg["buffer_parts"], resume_seed(seed, start), cfg["keep"], arm,
+                          cfg["candidates"])
+    generator = torch.Generator().manual_seed(resume_seed(seed, start))
     while len(buffer.parts) < cfg["buffer_parts"]:
         buffer.refresh(model, extras)
     buffer.start(cfg["batch"], generator, pin=True)
-    t0 = time.time()
-    for step in range(1, cfg["steps"] + 1):
+    t0 = time.time() - before
+    for step in range(start, cfg["steps"] + 1):
         if step % cfg["refresh_every"] == 0:
             buffer.refresh(model, extras)
         rows, gaussians = buffer.next()
@@ -701,9 +826,11 @@ def train(cfg: dict, model, extras: dict, heads: dict, scenes: dict, out: Path, 
             fm = sum(v[s]["fm"] for v in dev.values() for s in STREAMS)
             log({"iteration": step, "test_dev_bits": ideal, "test_dev_fm_bits": fm,
                  "test_dev_saving": 100.0 * (1 - ideal / fm)})
+        resume.save(step, heads, optimiser, schedule, round(time.time() - t0))
     seconds = round(time.time() - t0)
     torch.save({"heads": {s: h.state_dict() for s, h in heads.items()}, "cfg": cfg, "train_seconds": seconds},
                out / "checkpoint.pt")
+    resume.done()
     buffer.close()
     metrics.close()
     for prm in trainable:

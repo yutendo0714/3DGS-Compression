@@ -110,25 +110,42 @@ def flatten(prefix: str, values: dict) -> dict:
 
 
 class MetricsTailer:
-    """Forward each new line of metrics.jsonl to W&B (train/* or test/* namespace)."""
+    """Forward each new line of metrics.jsonl to W&B (train/* or test/* namespace). A training that resumes rewrites
+    the file with its records up to its last save (gsclab.fcgs_memory_train.Resume, 2026-12-20): a file replaced
+    or shorter than what was read is read again from its start, and lines already forwarded are skipped."""
 
     def __init__(self, path: Path, run, interval: float = 5.0):
         self.path, self.run, self.interval = path, run, interval
         self.offset = 0
+        self.inode = None
+        self.sent: set[str] = set()
         self.stop_event = threading.Event()
         self.thread = threading.Thread(target=self.loop, daemon=True)
 
     def poll(self):
-        if not self.path.exists():
+        try:
+            file = self.path.open("r", encoding="utf-8")
+        except FileNotFoundError:
             return
-        with self.path.open("r", encoding="utf-8") as file:
+        with file:
+            st = os.fstat(file.fileno())        # the file this poll reads, even if the path is replaced meanwhile
+            if self.inode is not None and (st.st_ino != self.inode or st.st_size < self.offset):
+                self.offset = 0
+            self.inode = st.st_ino
             file.seek(self.offset)
             while True:
                 line = file.readline()
                 if not line.endswith("\n"):
                     break  # partial line: re-read on the next poll
                 self.offset = file.tell()
-                record = json.loads(line)
+                if line in self.sent:
+                    continue
+                self.sent.add(line)
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    print(f"[gsclab] metrics.jsonl: not a record, skipped: {line[:120]!r}", flush=True)
+                    continue
                 namespace = "test" if any(k.startswith("test_") for k in record) else "train"
                 payload = flatten(f"{namespace}/", {k: v for k, v in record.items() if k != "iteration"})
                 if "iteration" in record:

@@ -8076,3 +8076,122 @@ def test_fcgs_codec_scene_arm_decodes_in_another_process(tmp_path, arm, run):
     assert r.returncode == 0, r.stderr[-3000:]
     res = C.check(out, tmp_path / "dec.pt")
     assert res["all_equal"] and res["fcgs_equal"], res
+
+
+def test_tailer_reads_a_rewritten_file_again_without_repeating_lines(tmp_path):
+    """A resumed training replaces metrics.jsonl with its records up to its last save (fcgs_memory_train.Resume)."""
+    import os
+    path = tmp_path / "metrics.jsonl"
+    run = FakeRun()
+    tailer = launch.MetricsTailer(path, run)
+    lines = [json.dumps({"iteration": i, "loss": i / 10}) + "\n" for i in (100, 200, 300, 400)]
+    path.write_text("".join(lines))
+    tailer.poll()
+    assert [p["iteration"] for p in run.logged] == [100, 200, 300, 400]
+    tmp = tmp_path / "metrics.jsonl.tmp"                  # kept up to 200, then the resumed run's 300
+    tmp.write_text("".join(lines[:2]) + json.dumps({"iteration": 300, "loss": 0.33}) + "\n")
+    os.replace(tmp, path)
+    tailer.poll()
+    assert [p["iteration"] for p in run.logged] == [100, 200, 300, 400, 300]
+    assert run.logged[-1]["train/loss"] == 0.33
+    path.write_text(lines[0] + "not json\n")              # shorter: read again; a bad line is skipped
+    tailer.poll()
+    assert len(run.logged) == 5
+    with path.open("a") as f:
+        f.write(json.dumps({"iteration": 500, "test_x": 1.0}) + "\n")
+    tailer.poll()
+    assert run.logged[-1] == {"iteration": 500, "test/test_x": 1.0}
+
+
+def _resume_case(tmp_path, steps, stop_after=None, every=3):
+    """A tiny training under fcgs_memory_train.Resume: the same data per step; stops (as a crash) after
+    `stop_after` steps; returns the heads' parameters."""
+    import torch
+    from gsclab import fcgs_memory_train as T
+    cfg = {"arm": "M", "seed": 0, "steps": steps, "lr": 1e-2, "data.model_path": str(tmp_path)}
+    torch.manual_seed(0)
+    heads = {"fea": torch.nn.Linear(4, 2), "feq": torch.nn.Linear(3, 1)}
+    trainable = [p for h in heads.values() for p in h.parameters()]
+    optimiser = torch.optim.Adam(trainable, lr=cfg["lr"])
+    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimiser, steps, eta_min=cfg["lr"] * 0.01)
+    resume = T.Resume(tmp_path, cfg, every)
+    start, before = resume.restore(resume.begin(), heads, optimiser, schedule)
+    metrics = (tmp_path / "metrics.jsonl").open("a")
+    for step in range(start, steps + 1):
+        g = torch.Generator().manual_seed(step)
+        loss = sum(h(torch.randn(8, h.in_features, generator=g)).pow(2).mean() for h in heads.values())
+        optimiser.zero_grad()
+        loss.backward()
+        optimiser.step()
+        schedule.step()
+        metrics.write(json.dumps({"iteration": step, "loss": float(loss.detach())}) + "\n")
+        metrics.flush()
+        if step == stop_after:
+            metrics.close()
+            return None, start
+        resume.save(step, heads, optimiser, schedule, before + step)
+    metrics.close()
+    resume.done()
+    return {f"{s}.{k}": v.clone() for s, h in heads.items() for k, v in h.state_dict().items()}, start
+
+
+def test_resume_goes_on_from_the_last_save_as_if_never_stopped(tmp_path):
+    import torch
+    a = tmp_path / "a"
+    a.mkdir()
+    whole, _ = _resume_case(a, 10)
+    assert not (a / "resume.pt").exists()
+    b = tmp_path / "b"
+    b.mkdir()
+    stopped, _ = _resume_case(b, 10, stop_after=8)        # saved after 3 and 6; records up to 8
+    assert stopped is None and (b / "resume.pt").exists()
+    resumed, start = _resume_case(b, 10)
+    assert start == 7
+    for k in whole:
+        assert torch.equal(whole[k], resumed[k]), k
+    lines = [json.loads(x) for x in (b / "metrics.jsonl").read_text().splitlines()]
+    assert [r["iteration"] for r in lines] == list(range(1, 11))
+    aside = sorted(b.glob("metrics.stopped_6_*.jsonl"))
+    assert len(aside) == 1 and len(aside[0].read_text().splitlines()) == 8
+    assert [r["step"] for r in json.loads((b / "resumes.json").read_text())] == [6]
+    assert not (b / "resume.pt").exists()                 # done() after the end
+
+
+def test_resume_refuses_another_config_and_sets_aside_an_earlier_attempt(tmp_path):
+    from gsclab import fcgs_memory_train as T
+    _resume_case(tmp_path, 10, stop_after=4)               # saved after 3
+    with pytest.raises(ValueError, match="lr"):
+        T.Resume(tmp_path, {"arm": "M", "seed": 0, "steps": 10, "lr": 2e-2,
+                            "data.model_path": str(tmp_path)}, 3).begin()
+    assert T.Resume(tmp_path, {"arm": "M", "seed": 0, "steps": 10, "lr": 1e-2, "data.model_path": str(tmp_path),
+                               "mode": "train"}, 3).begin()["step"] == 3      # CHECKPOINT_FREE keys may differ
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    (fresh / "metrics.jsonl").write_text(json.dumps({"iteration": 100}) + "\n" + '{"iteration": 2')
+    assert T.Resume(fresh, {"steps": 10}, 3).begin() is None
+    assert (fresh / "metrics.jsonl").read_text() == ""
+    assert len(list(fresh.glob("metrics.stopped_0_*.jsonl"))) == 1
+    assert T.resume_seed(5, 1) == 5 and T.resume_seed(5, 501) != 5
+
+
+def test_pinned_batches_fall_back_to_pageable_memory(monkeypatch):
+    import torch
+    from gsclab import fcgs_memory_train as T
+
+    class Refused:
+        def __init__(self, message):
+            self.message, self.calls = message, 0
+
+        def pin_memory(self):
+            self.calls += 1
+            raise RuntimeError(self.message)
+
+    emptied = []
+    monkeypatch.setattr(torch._C, "_host_emptyCache", lambda: emptied.append(1))
+    t = Refused("CUDA error: out of memory")
+    rows = {"fea": {"x": t}}
+    before = T.PIN_REFUSED[0]
+    assert T.pinned(rows) is rows and t.calls == 2 and emptied == [1]
+    assert T.PIN_REFUSED[0] == before + 1
+    with pytest.raises(RuntimeError, match="illegal"):
+        T.pinned({"fea": {"x": Refused("CUDA error: an illegal memory access was encountered")}})

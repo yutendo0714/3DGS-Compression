@@ -497,23 +497,26 @@ def train_scene(cfg: dict, model, extras: dict, heads: dict, scenes: dict, out: 
     """gsclab.fcgs_memory_train.train with SceneBuffer's parts; the curve on part 1 of the first `dev_scenes` dev
     scenes with more than one part (its bank: part 0). Everything it puts on the GPU is gone when it returns."""
     seed = int(cfg["seed"])
+    trainable = [p for h in heads.values() for p in h.parameters()]
+    optimiser = torch.optim.Adam(trainable, lr=cfg["lr"])
+    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimiser, cfg["steps"], eta_min=cfg["lr"] * 0.01)
+    resume = T.Resume(out, cfg, cfg.get("resume_every", T.RESUME_EVERY))      # since 2026-12-20
+    start, before = resume.restore(resume.begin(), heads, optimiser, schedule)
     metrics = (out / "metrics.jsonl").open("a")
 
     def log(record):
         metrics.write(json.dumps(record) + "\n")
         metrics.flush()
 
-    trainable = [p for h in heads.values() for p in h.parameters()]
-    optimiser = torch.optim.Adam(trainable, lr=cfg["lr"])
-    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimiser, cfg["steps"], eta_min=cfg["lr"] * 0.01)
-    buffer = SceneBuffer(scenes["train"], cfg["buffer_parts"], seed, cfg["keep"], "M", cfg["candidates"])
-    generator = torch.Generator().manual_seed(seed)
+    buffer = SceneBuffer(scenes["train"], cfg["buffer_parts"], T.resume_seed(seed, start), cfg["keep"], "M",
+                         cfg["candidates"])
+    generator = torch.Generator().manual_seed(T.resume_seed(seed, start))
     curve = multi_part(scenes["dev"], cfg["dev_scenes"])
     while len(buffer.parts) < cfg["buffer_parts"]:
         buffer.refresh(model, extras)
     buffer.start(cfg["batch"], generator, pin=True)
-    t0 = time.time()
-    for step in range(1, cfg["steps"] + 1):
+    t0 = time.time() - before
+    for step in range(start, cfg["steps"] + 1):
         if step % cfg["refresh_every"] == 0:
             buffer.refresh(model, extras)
         rows, gaussians = buffer.next()
@@ -564,9 +567,11 @@ def train_scene(cfg: dict, model, extras: dict, heads: dict, scenes: dict, out: 
                 fm += sum(t[s]["fm"] for s in STREAMS)
             log({"iteration": step, "test_dev_bits": ideal, "test_dev_fm_bits": fm,
                  "test_dev_saving": 100.0 * (1 - ideal / fm)})
+        resume.save(step, heads, optimiser, schedule, round(time.time() - t0))
     seconds = round(time.time() - t0)
     torch.save({"heads": {s: h.state_dict() for s, h in heads.items()}, "cfg": cfg, "train_seconds": seconds},
                out / "checkpoint.pt")
+    resume.done()
     buffer.close()
     metrics.close()
     for prm in trainable:
