@@ -158,6 +158,24 @@
   - 12-17 06:11にE077の評価を3.5 GBにした理由は、E085と並べて回すことだった（E077のノート）。そのときの見込みは、この規則を見落としていた。
   - 直したこと（00:45:54）：順番の状態（`logs/gpu_reservations/_queue_state.json`）のe077bの最大の枠を、残りのjobの大きさの3.5 GBにした。状態のファイルの錠の下で、`gpuroom`の更新の関数を使った。e077bのスクリプトとgpuroomのコードは変えていない。
   - その後の空き：持っている枠は、E074のlane c 4・lane d 5・e077b 3.5・E084 4・E085 4で、合わせて20.5 GB。どのキューも、前のjobを放してから次のjobを求めるので、E074のlane cの次のjob（5 GB）とe077bの次の評価（3.5 GB）は入る。
+- 2026-12-20 05:09、Sのseed 0の学び（[nstfptx7](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/nstfptx7)）が、12-20 04:30に39,400回目で止まった（4万回のうち。学びの時間は27.6時間）。結果もcheckpointも残らなかった。学びはcheckpointを最後に1回だけ書く作りだったため。
+  - 原因：batchをpinned memoryへ置くところ（`MemoryBuffer`のbatchを作るthreadの`pin_memory()`）で、CUDAが「out of memory」を返した。GPUのメモリではなく、ホスト側のpinned memoryの確保の失敗。
+    - WSL2では、全プロセスのpinned memoryの合計に上限がある（Windowsが決める。値は公開されていない）。
+    - このとき、E084のMCの学びが7.3 GBのpinned memoryを持っていた（04:40の`/proc`の`RssShmem`）。
+    - ホストのメモリ自体は足りていた。W&Bのsystemの記録では、止まる前の空きは約12 GBだった（このrunの間は7〜16 GB）。
+  - 止まるまでの曲線（判定に使わない。devの、複数のpartを持つシーン5つのpart 1）：5,000回 6.32%、10,000回 7.63%、15,000回 7.71%、20,000回 7.81%、25,000回 7.86%、30,000回 7.89%、35,000回 7.93%。
+  - キューは04:31:18に2回目を始めた（[syfx8107](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/syfx8107)）。2回目の100回目と200回目の記録は、1回目と完全に同じだった。同じseedなので、同じ行を同じ順に引くため。
+  - 直したこと（commit b159167）：
+    - pinned memoryを断られたら、そのプロセスのpinnedの空きblockを放して、もう1度試す。また断られたら、そのbatchを普通のメモリのまま使う。値は同じで、GPUへ写すときに待つだけ。
+    - 学びの状態を500回ごとに`resume.pt`へ保存する。止まった学びをキューがもう1度試すとき、最後の保存から続ける。
+      - head・optimiser・schedule・学びの秒数は、そのまま戻す。
+      - bufferのpartと行の引き方は、(seed, 再開の回)から作る別のseedで引き直す。そのため、途中から再開したrunは、止まらなかったrunとbitまで同じにはならない（同じ分布からの別の引き）。
+      - 再開したことは、runの`resumes.json`に残る。`metrics.jsonl`は保存の回までの記録だけを残し、止まった回の記録は`metrics.stopped_<回>_<時刻>.jsonl`として横に残す。
+      - 1回目から学ぶrunは、前と同じ（同じseed、同じ順）。
+    - 対象は、E085の`train_scene`、E087の`train_window`、E084・E088・E089の`fcgs_memory_train.train`。走っているE084のMCの学びは、始めたときのコードのまま。
+  - 2回目（syfx8107）は、05:05:58に私が止めた（約35分、500回まで）。前のコードで回っていて、同じ失敗でもう1度止まると、キューが止まり、GPUの枠も失うため。
+  - 05:06:10にキューを始め直し、05:06:44にSのseed 0が1回目から始まった（[kirp2em3](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/kirp2em3)）。1回目と2回目の記録は、始め直す前に`metrics.stopped_0_1797743170.jsonl`へ移した（新しいW&Bのrunへ古い記録が送られないように）。
+  - 1回目と同じ速さなら、学びは12-21の08:40ごろに終わり、その後にdevの全partの評価が続く。
 
 ## 結論
 
