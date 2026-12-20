@@ -52,3 +52,42 @@ COSA-GS（3DGS系共通）の`readColmapSceneInfo`は、`sparse/0/points3D.ply`�
 公式配布物に無いファイルは、完了マーカー、アーカイブ本体、`sparse/0/points3D.ply`（drjohnson, playroom, train, truck, bicycle）だけだった。`points3D.ply`は初期点群として読み込まれるので、COSA-GS自身の変換（`read_points3D_binary`→`storePly`）で`points3D.bin`から作り直したものと頂点配列が完全一致することを確認した。
 
 再現：`python -I scripts/data/verify_zip_against_tree.py <zip> <dir> [zip接頭辞=dir接頭辞 ...]`、`cd third_party/COSA-GS && python ../../scripts/data/verify_points3d_ply.py <scene dir> ...`
+
+## 3DGSの公式の学習済みモデル（標準のシーン、2026-12-20〜）
+
+最後の評価をDL3DV以外でも行うための、標準のシーンの入力の3DGS。FCGSもこれらのシーンで結果を出しているが、入力の3DGSは配っていない。ユーザーの許可（2026-12-20）を得て取得した。
+
+- 実体：`/datasets/3DGS-pretrained`
+  - `_archives/models.zip`：3DGSの公式の配布物。
+    - URL：`https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/datasets/pretrained/models.zip`
+    - 大きさ：14,660,630,999 B（サーバーのContent-Lengthと一致。Last-Modified 2023-07-05 22:10:27 GMT）。
+    - SHA-256：`b922a42bb4e938fe8e2ac5fbc2577724884335ada7deb3c4b86c5a4c92c5813d`（公式の値は公開されていない）。
+    - 取得：`scripts/data/fetch_3dgs_pretrained.sh`。05:20〜05:57、約6.6 MB/s。
+  - `models/<scene>/`：13シーン。どれも`cameras.json`、`cfg_args`、`input.ply`、`point_cloud/iteration_{7000,30000}/point_cloud.ply`を持つ。
+    - 展開：`python -I scripts/data/extract_3dgs_pretrained.py`。zipの中身が、この決まった117項目（ファイル65、ディレクトリ52）とちょうど一致することを確かめてから展開した。
+    - 65ファイルすべてのCRC-32を確かめた。展開後は16,755,936,764 B。
+  - `manifests/models_zip.json`：各ファイルの大きさ・CRC-32・SHA-256、PLYのヘッダ、`cfg_args`の文字。写しを`configs/reference/3dgs_pretrained_models_manifest.json`に置いた。
+- 画像と姿勢：上の表の`/datasets/mipnerf360`と`/datasets/hacpp_data/{tandt,blending}`（2026-11-02に公式の配布物と照合済み）。
+- シーンごと（`gsclab.standard_scenes inventory`。`configs/reference/standard_scenes_inventory.json`）：
+
+| シーン | データセット | 画像のフォルダ（`cfg_args`） | 30K Gaussian数 | FCGSの結果のファイルのGaussian数 | 比 | 視点 | test | 画像の大きさ |
+|---|---|---|---:|---:|---:|---:|---:|---|
+| bicycle | Mip-NeRF 360（屋外） | images_4 | 6,131,954 | 5,681,457 | 1.079 | 194 | 25 | 1237×822 |
+| flowers | Mip-NeRF 360（屋外） | images_4 | 3,636,448 | 3,394,816 | 1.071 | 173 | 22 | 1256×828 |
+| garden | Mip-NeRF 360（屋外） | images_4 | 5,834,784 | 5,623,998 | 1.037 | 185 | 24 | 1297×840 |
+| stump | Mip-NeRF 360（屋外） | images_4 | 4,961,797 | 4,423,028 | 1.122 | 125 | 16 | 1245×825 |
+| treehill | Mip-NeRF 360（屋外） | images_4 | 3,783,761 | 3,424,467 | 1.105 | 141 | 18 | 1267×832 |
+| room | Mip-NeRF 360（屋内） | images_2 | 1,593,376 | 1,480,853 | 1.076 | 311 | 39 | 1557×1038 |
+| counter | Mip-NeRF 360（屋内） | images_2 | 1,222,956 | 1,178,270 | 1.038 | 240 | 30 | 1558×1038 |
+| kitchen | Mip-NeRF 360（屋内） | images_2 | 1,852,335 | 1,746,642 | 1.061 | 279 | 35 | 1558×1039 |
+| bonsai | Mip-NeRF 360（屋内） | images_2 | 1,244,819 | 1,248,494 | 0.997 | 292 | 37 | 1559×1039 |
+| truck | Tanks and Temples | images | 2,541,226 | 2,568,661 | 0.989 | 251 | 32 | 979×546 |
+| train | Tanks and Temples | images | 1,026,508 | 1,084,643 | 0.946 | 301 | 38 | 980×545 |
+| drjohnson | Deep Blending | images | 3,405,153 | 3,279,566 | 1.038 | 263 | 33 | 1332×876 |
+| playroom | Deep Blending | images | 2,546,116 | 2,334,788 | 1.091 | 225 | 29 | 1264×832 |
+
+- `cfg_args`は、どのシーンも`eval=True`、`resolution=1`（そのフォルダの大きさのまま）、`sh_degree=3`、黒の背景。`model_path`は`./eval/<scene>`で、3DGSの著者の評価のrunのものである。
+- FCGSの結果のファイル（`third_party/FCGS/results/`）のGaussian数は、公式のモデルの0.946〜1.122倍で、どのシーンも一致しない。
+  - FCGSは、自分で学んだ3DGSを入力にしたことになる。FCGSのシーンごとの値は、公式のモデルでの私たちの値と、直接は比べられない。
+  - FCGSのhighrateのPSNRは、いくつかのシーンで3DGSの論文の値より高い（room 31.565対30.632、kitchen 31.479対30.317、train 21.916対21.097）。これも、入力の違いと合う。
+- 評価の決まりと、論文の値の再現の確かめ：[E090](experiments/E090_standard_scenes_protocol.md)。

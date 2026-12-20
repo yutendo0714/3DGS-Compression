@@ -131,3 +131,4 @@ scripts/train/tmux_run.sh baselines scripts/train/queue_E000_E001_baselines.sh
 | E087 | 復号器の窓の全体（段の区切りと、シーンの前の部分）を候補にして学んだ記憶（W）は、シーンの記憶（E085のS）より、取っておくシーンの主な記号の実バイトを減らすか | 試運転の確かめは通った（2026-12-18 02:44）。Wの学びは、GPUの空きを待つ | [E087_fcgs_window_memory.md](experiments/E087_fcgs_window_memory.md) |
 | E088 | 先に復号した近くのGaussianの記号を、写す（E084のM）のと、写さずにパラメトリックな出力の入力にする（N）のとでは、どちらがビットを減らすか（写す形の効き目） | 事前登録（GPUの空きを待つ） | [E088_fcgs_copy_vs_context.md](experiments/E088_fcgs_copy_vs_context.md) |
 | E089 | 近くの候補を個別の成分に残したまま、候補ごとに中心を学ぶと（MO）、写す形（M）より主な記号の実バイトは減るか — 中心を候補の値に固定する制約の値打ち | 事前登録（GPUの空きを待つ） | [E089_fcgs_center_offset.md](experiments/E089_fcgs_center_offset.md) |
+| E090 | 標準のシーン（3DGSの公式の学習済みモデル、13シーン）で、私たちの評価の道（画像のフォルダは`cfg_args`、8枚ごとのtest、8bitで測る）は、圧縮しないモデルで3DGSの論文の値を再現するか（最後の評価の準備） | 事前登録（GPUの空きを待つ。順番はe089の後ろ） | [E090_standard_scenes_protocol.md](experiments/E090_standard_scenes_protocol.md) |

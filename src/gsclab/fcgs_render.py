@@ -84,9 +84,12 @@ class View:
     height: int
 
 
-def views(scene_dir: Path, split: str = "test") -> list[View]:
+def views(scene_dir: Path, split: str = "test", images: str = "images") -> list[View]:
     """The scene's views ("test": every 8th by name, "train": the others, "all"), with the image size read from
-    the first image's header (all images of a scene have one size)."""
+    the first image's header (all images of a scene have one size). `images`: the folder of the images (3DGS's
+    --images; the standard scenes' models were fitted to images_4 or images_2 of Mip-NeRF 360: gsclab.standard_scenes).
+    The image's own size is used, as 3DGS's resolution -1 keeps an image under 1,600 pixels wide (a wider one, which
+    3DGS would scale down, is refused)."""
     from PIL import Image
 
     scene_dir = Path(scene_dir)
@@ -99,10 +102,11 @@ def views(scene_dir: Path, split: str = "test") -> list[View]:
             continue
         model, w, h, params = cams[cid]
         fx, fy = (params[0], params[0]) if model == "SIMPLE_PINHOLE" else (params[0], params[1])
-        path = scene_dir / "images" / Path(name).name
+        path = scene_dir / images / Path(name).name
         if size is None:
             with Image.open(path) as im:
                 size = im.size
+            assert size[0] <= 1600, f"{path}: {size[0]} pixels wide (3DGS would scale it down: not done here)"
         out.append(View(Path(name).stem, path, np.transpose(qvec2rotmat(q)), t, focal2fov(fx, w), focal2fov(fy, h),
                         size[0], size[1]))
     return out

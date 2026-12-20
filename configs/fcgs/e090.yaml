@@ -1,0 +1,5 @@
+# E090 (docs/experiments/E090_standard_scenes_protocol.md): the standard scenes' evaluation path on the official 3DGS
+# models, uncompressed (gsclab.standard_scenes, run under gsclab.launch: `launched`). Fixed before any run.
+mode: quality
+lpips: true
+scenes: [bicycle, flowers, garden, stump, treehill, room, counter, kitchen, bonsai, truck, train, drjohnson, playroom]

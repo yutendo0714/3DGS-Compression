@@ -8197,6 +8197,68 @@ def test_pinned_batches_fall_back_to_pageable_memory(monkeypatch):
         T.pinned({"fea": {"x": Refused("CUDA error: an illegal memory access was encountered")}})
 
 
+def test_standard_scenes_reference_reproduces_the_paper_s_table1_means():
+    """REFERENCE (the 3DGS paper's per-scene Ours-30K, read through a summary) must give table 1's means (read
+    verbatim): each per-scene value is rounded to 3 digits and each mean is printed to 2 (PSNR) or 3 digits."""
+    from gsclab import standard_scenes as ss
+
+    for dataset, means in ss.TABLE1.items():
+        rows = [ss.REFERENCE[s] for s, d in ss.SCENES.items() if d == dataset]
+        for k, (printed, tol) in enumerate(zip(means, (0.0055, 0.001, 0.001))):
+            mean = sum(r[k] for r in rows) / len(rows)
+            assert abs(mean - printed) <= tol, (dataset, k, mean, printed)
+    assert len(ss.REFERENCE) == len(ss.SCENES) == 13
+
+
+def test_standard_scenes_cfg_args_is_parsed_as_text(tmp_path, monkeypatch):
+    from gsclab import standard_scenes as ss
+
+    (tmp_path / "bicycle").mkdir()
+    (tmp_path / "bicycle" / "cfg_args").write_text(
+        "Namespace(data_device='cuda', eval=True, images='images_4', model_path='./eval/bicycle', resolution=-1, "
+        "sh_degree=3, source_path='/media/data/m360/bicycle', white_background=False, ratio=0.5, "
+        "note='a, (b)=c')\n")
+    monkeypatch.setattr(ss, "MODELS", tmp_path)
+    cfg = ss.cfg_args("bicycle")
+    assert cfg["images"] == "images_4" and cfg["eval"] is True and cfg["resolution"] == -1
+    assert cfg["white_background"] is False and cfg["sh_degree"] == 3 and cfg["ratio"] == 0.5
+    assert cfg["note"] == "a, (b)=c" and cfg["source_path"] == "/media/data/m360/bicycle"
+    assert ss.protocol("bicycle") == {"images": "images_4", "resolution": -1, "eval": True}
+    (tmp_path / "bicycle" / "cfg_args").write_text("Namespace(eval=False, images='images_4')")
+    with pytest.raises(AssertionError, match="eval"):
+        ss.protocol("bicycle")
+
+
+@pytest.mark.parametrize("scene,images", [("bicycle", "images_4"), ("room", "images_2"), ("truck", "images"),
+                                          ("drjohnson", "images")])
+def test_standard_scenes_views_match_3dgs_s_reader_with_the_images_folder(scene, images):
+    """fcgs_render.views with an images folder: 3DGS's readColmapSceneInfo with --images (names, split, poses, field of
+    view and the folder's image size)."""
+    import numpy as np
+
+    from gsclab import fcgs_render as fr
+    from gsclab import standard_scenes as ss
+    from gsclab.fcgs_bridge import fcgs
+
+    folder = ss.scene_dir(scene)
+    if not (folder / images).is_dir():
+        pytest.skip(f"{folder / images} is not on this machine")
+    fcgs()
+    from scene.colmap_loader import read_extrinsics_binary, read_intrinsics_binary
+    from scene.dataset_readers import readColmapCameras
+
+    infos = readColmapCameras(read_extrinsics_binary(str(folder / "sparse/0/images.bin")),
+                              read_intrinsics_binary(str(folder / "sparse/0/cameras.bin")), str(folder / images))
+    infos = sorted(infos, key=lambda x: x.image_name)
+    want = [c for i, c in enumerate(infos) if i % 8 == 0]
+    got = fr.views(folder, "test", images)
+    assert [v.name for v in got] == [c.image_name for c in want]
+    for v, c in list(zip(got, want))[:: max(1, len(got) // 5)]:
+        assert np.allclose(v.R, c.R) and np.allclose(v.T, c.T) and abs(v.fovx - c.FovX) < 1e-12
+        assert abs(v.fovy - c.FovY) < 1e-12 and (v.width, v.height) == c.image.size
+        assert v.path.parent.name == images
+
+
 def test_resume_is_off_by_default_and_sets_aside_an_earlier_save(tmp_path):
     """The plan's rule (12-19): registered loops restart a stopped run from step 1; so does a run whose earlier
     attempt left a resume.pt (E085's S seed 0 of 12-20 05:06 writes one)."""
@@ -8216,3 +8278,21 @@ def test_resume_is_off_by_default_and_sets_aside_an_earlier_save(tmp_path):
     r.save(3, heads, opt, torch.optim.lr_scheduler.CosineAnnealingLR(opt, 10), 1)
     assert not (tmp_path / "resume.pt").exists()
     assert r.restore(None, heads, opt, None) == (1, 0)
+
+
+def test_standard_scenes_verdict_applies_h90a_thresholds():
+    from gsclab import standard_scenes as ss
+
+    def run(shift):
+        return {"standard_scenes": {s: {"psnr": ref[0] + shift.get(s, 0.0), "ssim": ref[1], "lpips": ref[2]}
+                                    for s, ref in ss.REFERENCE.items()}}
+
+    assert ss.verdict(run({}))["verdict"] == "reproduced"
+    assert ss.verdict(run({"bicycle": -0.099, "train": 0.1}))["verdict"] == "reproduced"
+    v = ss.verdict(run({"bicycle": -0.2}))
+    assert v["verdict"] == "close" and v["beyond_0.10"] == ["bicycle"] and abs(v["worst_abs_db"] - 0.2) < 1e-9
+    assert ss.verdict(run({"playroom": 0.31}))["verdict"] == "not reproduced"
+    partial = run({})
+    del partial["standard_scenes"]["room"]
+    with pytest.raises(AssertionError, match="room"):
+        ss.verdict(partial)

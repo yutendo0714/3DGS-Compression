@@ -1,0 +1,327 @@
+{
+ "bicycle": {
+  "dataset": "mipnerf360",
+  "gaussians_30k": 6131954,
+  "gaussians_7k": 3616103,
+  "protocol": {
+   "images": "images_4",
+   "resolution": 1,
+   "eval": true
+  },
+  "cfg_args": {
+   "eval": true,
+   "images": "images_4",
+   "model_path": "./eval/bicycle",
+   "resolution": 1,
+   "sh_degree": 3,
+   "source_path": "f:/bkerbl/Downloads/360_v2/bicycle",
+   "white_background": false
+  },
+  "views": 194,
+  "test_views": 25,
+  "size": [
+   1237,
+   822
+  ]
+ },
+ "flowers": {
+  "dataset": "mipnerf360",
+  "gaussians_30k": 3636448,
+  "gaussians_7k": 2461555,
+  "protocol": {
+   "images": "images_4",
+   "resolution": 1,
+   "eval": true
+  },
+  "cfg_args": {
+   "eval": true,
+   "images": "images_4",
+   "model_path": "./eval/flowers",
+   "resolution": 1,
+   "sh_degree": 3,
+   "source_path": "f:/bkerbl/Downloads/360_v2/flowers",
+   "white_background": false
+  },
+  "views": 173,
+  "test_views": 22,
+  "size": [
+   1256,
+   828
+  ]
+ },
+ "garden": {
+  "dataset": "mipnerf360",
+  "gaussians_30k": 5834784,
+  "gaussians_7k": 4386142,
+  "protocol": {
+   "images": "images_4",
+   "resolution": 1,
+   "eval": true
+  },
+  "cfg_args": {
+   "eval": true,
+   "images": "images_4",
+   "model_path": "./eval/garden",
+   "resolution": 1,
+   "sh_degree": 3,
+   "source_path": "f:/bkerbl/Downloads/360_v2/garden",
+   "white_background": false
+  },
+  "views": 185,
+  "test_views": 24,
+  "size": [
+   1297,
+   840
+  ]
+ },
+ "stump": {
+  "dataset": "mipnerf360",
+  "gaussians_30k": 4961797,
+  "gaussians_7k": 3807536,
+  "protocol": {
+   "images": "images_4",
+   "resolution": 1,
+   "eval": true
+  },
+  "cfg_args": {
+   "eval": true,
+   "images": "images_4",
+   "model_path": "./eval/stump",
+   "resolution": 1,
+   "sh_degree": 3,
+   "source_path": "f:/bkerbl/Downloads/360_v2/stump",
+   "white_background": false
+  },
+  "views": 125,
+  "test_views": 16,
+  "size": [
+   1245,
+   825
+  ]
+ },
+ "treehill": {
+  "dataset": "mipnerf360",
+  "gaussians_30k": 3783761,
+  "gaussians_7k": 2399849,
+  "protocol": {
+   "images": "images_4",
+   "resolution": 1,
+   "eval": true
+  },
+  "cfg_args": {
+   "eval": true,
+   "images": "images_4",
+   "model_path": "./eval/treehill",
+   "resolution": 1,
+   "sh_degree": 3,
+   "source_path": "f:/bkerbl/Downloads/360_v2/treehill",
+   "white_background": false
+  },
+  "views": 141,
+  "test_views": 18,
+  "size": [
+   1267,
+   832
+  ]
+ },
+ "room": {
+  "dataset": "mipnerf360",
+  "gaussians_30k": 1593376,
+  "gaussians_7k": 1130125,
+  "protocol": {
+   "images": "images_2",
+   "resolution": 1,
+   "eval": true
+  },
+  "cfg_args": {
+   "eval": true,
+   "images": "images_2",
+   "model_path": "./eval/room",
+   "resolution": 1,
+   "sh_degree": 3,
+   "source_path": "f:/bkerbl/Downloads/360_v2/room",
+   "white_background": false
+  },
+  "views": 311,
+  "test_views": 39,
+  "size": [
+   1557,
+   1038
+  ]
+ },
+ "counter": {
+  "dataset": "mipnerf360",
+  "gaussians_30k": 1222956,
+  "gaussians_7k": 1029406,
+  "protocol": {
+   "images": "images_2",
+   "resolution": 1,
+   "eval": true
+  },
+  "cfg_args": {
+   "eval": true,
+   "images": "images_2",
+   "model_path": "./eval/counter",
+   "resolution": 1,
+   "sh_degree": 3,
+   "source_path": "f:/bkerbl/Downloads/360_v2/counter",
+   "white_background": false
+  },
+  "views": 240,
+  "test_views": 30,
+  "size": [
+   1558,
+   1038
+  ]
+ },
+ "kitchen": {
+  "dataset": "mipnerf360",
+  "gaussians_30k": 1852335,
+  "gaussians_7k": 1684648,
+  "protocol": {
+   "images": "images_2",
+   "resolution": 1,
+   "eval": true
+  },
+  "cfg_args": {
+   "eval": true,
+   "images": "images_2",
+   "model_path": "./eval/kitchen",
+   "resolution": 1,
+   "sh_degree": 3,
+   "source_path": "f:/bkerbl/Downloads/360_v2/kitchen",
+   "white_background": false
+  },
+  "views": 279,
+  "test_views": 35,
+  "size": [
+   1558,
+   1039
+  ]
+ },
+ "bonsai": {
+  "dataset": "mipnerf360",
+  "gaussians_30k": 1244819,
+  "gaussians_7k": 1157141,
+  "protocol": {
+   "images": "images_2",
+   "resolution": 1,
+   "eval": true
+  },
+  "cfg_args": {
+   "eval": true,
+   "images": "images_2",
+   "model_path": "./eval/bonsai",
+   "resolution": 1,
+   "sh_degree": 3,
+   "source_path": "f:/bkerbl/Downloads/360_v2/bonsai",
+   "white_background": false
+  },
+  "views": 292,
+  "test_views": 37,
+  "size": [
+   1559,
+   1039
+  ]
+ },
+ "truck": {
+  "dataset": "tandt",
+  "gaussians_30k": 2541226,
+  "gaussians_7k": 1732378,
+  "protocol": {
+   "images": "images",
+   "resolution": 1,
+   "eval": true
+  },
+  "cfg_args": {
+   "eval": true,
+   "images": "images",
+   "model_path": "./eval/truck",
+   "resolution": 1,
+   "sh_degree": 3,
+   "source_path": "f:/bkerbl/Downloads/tandt/truck",
+   "white_background": false
+  },
+  "views": 251,
+  "test_views": 32,
+  "size": [
+   979,
+   546
+  ]
+ },
+ "train": {
+  "dataset": "tandt",
+  "gaussians_30k": 1026508,
+  "gaussians_7k": 559263,
+  "protocol": {
+   "images": "images",
+   "resolution": 1,
+   "eval": true
+  },
+  "cfg_args": {
+   "eval": true,
+   "images": "images",
+   "model_path": "./eval/train",
+   "resolution": 1,
+   "sh_degree": 3,
+   "source_path": "f:/bkerbl/Downloads/tandt/train",
+   "white_background": false
+  },
+  "views": 301,
+  "test_views": 38,
+  "size": [
+   980,
+   545
+  ]
+ },
+ "drjohnson": {
+  "dataset": "blending",
+  "gaussians_30k": 3405153,
+  "gaussians_7k": 1902253,
+  "protocol": {
+   "images": "images",
+   "resolution": 1,
+   "eval": true
+  },
+  "cfg_args": {
+   "eval": true,
+   "images": "images",
+   "model_path": "./eval/drjohnson",
+   "resolution": 1,
+   "sh_degree": 3,
+   "source_path": "f:/bkerbl/Downloads/db/drjohnson",
+   "white_background": false
+  },
+  "views": 263,
+  "test_views": 33,
+  "size": [
+   1332,
+   876
+  ]
+ },
+ "playroom": {
+  "dataset": "blending",
+  "gaussians_30k": 2546116,
+  "gaussians_7k": 1734607,
+  "protocol": {
+   "images": "images",
+   "resolution": 1,
+   "eval": true
+  },
+  "cfg_args": {
+   "eval": true,
+   "images": "images",
+   "model_path": "./eval/playroom",
+   "resolution": 1,
+   "sh_degree": 3,
+   "source_path": "f:/bkerbl/Downloads/db/playroom",
+   "white_background": false
+  },
+  "views": 225,
+  "test_views": 29,
+  "size": [
+   1264,
+   832
+  ]
+ }
+}

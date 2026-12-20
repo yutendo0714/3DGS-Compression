@@ -106,6 +106,7 @@ e086
 e087
 e088
 e089
+e090
 e078
 e080
 e071
@@ -295,3 +296,8 @@ e044
 # external review proposed (6.1). It waits for E084's M checkpoints and E086's fetch of heldout100f declaring itself
 # idle, so it claims no room then; its 4 GB claim, when it waits for room, holds back only queues already behind
 # e077b, e085, e086, e087 and e088 (e078, e080 and after).
+# 2026-12-20 06:14: e090 (E090: the standard scenes' evaluation path on the official 3DGS models, uncompressed: our test
+# PSNR of 13 scenes against the 3DGS paper's Ours-30K, H90a; scripts/train/queue_E090.sh; one 6 GB job of about
+# 30 minutes, then a CPU verdict) right after e089 and before e078: it prepares the final evaluation beyond DL3DV
+# and tests no hypothesis of the theme, so the theme's queues (e085 to e089) go first; its 6 GB claim, when it
+# waits for room, holds back only queues already behind e089 (e078, e080 and after).
