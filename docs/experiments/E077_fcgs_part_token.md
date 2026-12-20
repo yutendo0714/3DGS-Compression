@@ -188,6 +188,16 @@
   - FDpT vs FM：+0.719 ± 0.020%（100/100）、全体で+0.729%。算術符号のビットでは+0.698 ± 0.020%（100/100）。
   - Tokenのビットの割合（FDpT、シーンの平均）：0.0109%。算術符号のビット／理想のビット：fea 1.0856・feq 1.0032・geo 1.0016。
   - 4本目（FDrpT、λ4e-4・seed 0）を23:22:26に始めた（[zp5r86r2](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zp5r86r2)）。H77-Dの比べのもう一方（FDpT vs FDrpT）は、これが終わってから並べる。
+- 2026-12-20 07:23、第2段の評価の4本目（FDrpT、λ4e-4・seed 0）が07:19:21に終わった（[zp5r86r2](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zp5r86r2)、23:22:26〜、7.9時間。100シーンが揃っている）。判定は24本が揃ってから行う。
+  - FDpT vs FDrpT（H77-Dの比べのもう一方：Tokenを持つ学んだ辞書と、Tokenを持つ乱数で固定した辞書）：
+    - シーンごとの平均−0.034 ± 0.003%（FDpTのほうが少ないのは9/100）、全体で−0.029%。
+    - 算術符号のビットでは−0.033 ± 0.003%（8/100）。
+    - streamごと：fea −0.018%、feq −0.015%、geo −0.048%。
+    - devでは、seed 0が−0.041 ± 0.005%（0/20）、seed 1が+0.074 ± 0.007%（20/20）だった。
+  - FDrpT vs FMpT：−0.060 ± 0.004%（7/100）。FDrpT vs FM：+0.753 ± 0.020%（100/100）、算術符号のビットでは+0.731%。
+  - Tokenのビットの割合（FDrpT、シーンの平均）は0.0109%。算術符号のビット／理想のビットは、fea 1.0856・feq 1.0032・geo 1.0016で、FDpTと同じだった。
+  - 読み（記述）：λ4e-4・seed 0では、Tokenを持つ学んだ辞書は、同じ大きさのMLP（−0.094%）にも、乱数で固定した辞書（−0.034%）にも、わずかに及ばない。E069のtest（Tokenなし）と同じ向きである。
+  - 5本目（FM、λ4e-4・seed 1）を07:21:18に始めた（[aua1bvoj](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/aua1bvoj)）。
 
 ## 結論
 
