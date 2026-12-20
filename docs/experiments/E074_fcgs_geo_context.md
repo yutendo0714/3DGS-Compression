@@ -354,6 +354,13 @@
   - VDのseed 1は、seed 0（47.207ビット/個）より0.153%少ない（シーンごとの平均+0.176 ± 0.035%、18/20）。E069のFMのgeoは、seed 1がseed 0より0.089%多い（48.635 / 48.592ビット/個）。
   - lane cは、次のjob（λ4e-4・seed 1のG0、4 GB）を12:33:29に始めた（[i63lwxe0](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/i63lwxe0)）。lane dは、λ4e-4・seed 1のVR（zx9m6yd5、12:00ごろに60,000 / 80,000回）を続けている。
   - 残りの学びはseed 1の11本で、いま2本が走っている。
+- 2026-12-20 17:59、第2段の12本目（λ4e-4・seed 1のVR、lane d）が17:56:26に終わった（[zx9m6yd5](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zx9m6yd5)、12-19 21:49:54〜、20.1時間。学習70,204秒＝19.5時間。W&Bでも`finished`）。判定はheldoutで行うので、ここは記述である。
+  - devの20シーン（全部分）のgeo：47.198ビット/個。学ぶパラメータは1,212,171個（乱数で固定した表は32,768個）。
+  - E069のFM（λ4e-4・seed 1）のgeoより2.954%少ない（シーンごとの平均+2.893 ± 0.082%、20/20）。同じseedのVDは3.085%少なかった。
+  - VDとVRを直接比べると（λ4e-4・seed 1）、VDが0.135%少ない（シーンごとの平均+0.118 ± 0.012%、VDのほうが少ないのは19/20）。seed 0の同じ比べは、VDが0.122%多かった（−0.122 ± 0.015%、0/20）。学んだ表と乱数で固定した表の差は、seedで向きが変わり、どちらも0.14%以内である。
+  - VRのseed 1は、seed 0（47.149ビット/個）より0.104%多い（シーンごとの平均−0.065 ± 0.034%、seed 1のほうが少ないのは6/20）。
+  - lane dは、次のjob（λ4e-4・seed 1のVM、4 GB）を17:57:26に始めた（[idggxzlv](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/idggxzlv)）。lane cは、λ4e-4・seed 1のG0（i63lwxe0）を続けている。
+  - 残りの学びはseed 1の10本で、いま2本が走っている。
 
 ## 結論
 
