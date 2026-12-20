@@ -206,6 +206,14 @@
   - 算術符号のビット／理想のビット（seed 1）：fea 1.0844・feq 1.0030・geo 1.0014。seed 0は1.0838・1.0031・1.0014だった。
   - 仮説の比べは、どれも同じseedのarmどうしの対である。この元のモデルのseedの差（約0.1%）は、比べに直接は入らない。ただし、同じ大きさの差がarmの比べのseedごとの揺れにも出うる。devのFDpT vs FDrpTは、seed 0が−0.041%、seed 1が+0.074%だった。
   - 6本目（FMpT、λ4e-4・seed 1）を12:14:25に始めた（[fqki5gr2](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fqki5gr2)）。
+- 2026-12-20 18:31、第2段の評価の6本目（FMpT、λ4e-4・seed 1）が18:29に終わった（[fqki5gr2](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/fqki5gr2)、12:14:25〜、6.3時間。100シーンが揃っている）。判定は24本が揃ってから行うので、ここは記述である。
+  - FMpT vs FM（H77-Tの比べ。λ4e-4・seed 1。主な記号の理想のビット＋Tokenのビット）：
+    - シーンごとの平均+0.760 ± 0.019%（100/100、最小+0.369%）、全体で+0.793%。
+    - 算術符号のビットでは+0.739 ± 0.018%（100/100）、全体で+0.771%。
+    - streamごと（シーンの平均）：fea +1.316%、feq +1.140%、geo +0.392%。
+    - seed 0は+0.813 ± 0.020%（100/100）だった。λ4e-4の2つのseedの平均は、シーンごとに+0.786 ± 0.018%（100/100）である。判定は、3つのλの6つの対で行う。
+  - Tokenのビットの割合（FMpT・seed 1、シーンの平均）：0.0109%。算術符号のビット／理想のビット：fea 1.0858・feq 1.0032・geo 1.0016。
+  - 7本目（FDpT、λ4e-4・seed 1）を18:30:00に始めた（[470de8af](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/470de8af)）。
 
 ## 結論
 
