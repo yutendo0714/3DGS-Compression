@@ -245,6 +245,34 @@
   - 上の数字のスクリプトと出力：[`e077_lambda_describe.py`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe.py)、[`e077_lambda_describe_lmb0.0004.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0004.txt)（`python -I e077_lambda_describe.py 0.0004`。CPUだけで、runの`results.json`を読む）。
   - キュー：07:59:18に、λ1e-4の1本目（FM・seed 0、[wi5d5fsb](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wi5d5fsb)）が3.5 GBで始まった。残りは16本である。
   - 見込み：1本4.9〜7.2時間なので、約4日、12-25ごろに24本が揃う。
+- 2026-12-21 10:13（UTC）λ1e-4のFM・seed 0が、符号化の途中で3.5 GBを超えて止まった。値を変えずに符号化のメモリを減らし、続きを回す。
+  - 何が起きたか：
+    - 1回目（[wi5d5fsb](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wi5d5fsb)）は07:59:18に始まり、09:43:53に止まった（開始から1.7時間、heldout100bの評価の途中）。
+    - 止まった所は、FCGSの算術符号化（`encoder_gaussian_mixed`）が確率表を作る`calculate_cdf`である。364 MiBを確保しようとした時点で、PyTorchの確保は3.26 GiB、上限は3.51 GiBだった。
+    - 登録の手順（12-17 06:11）は「足りない評価は、2回止まった後に飛ばし、後で4 GBで回し直す」である。2回目（[ke3co0l0](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ke3co0l0)）は09:45:12に始まった。同じコードで同じ記号を符号化するので、同じ所で止まるはずだった。
+  - 原因：
+    - 確率表は「記号の数×値の幅」の大きさである。FCGSの関数は、1つのファイル（`coded_rows`では100,000記号）の表を丸ごと作る。混合の成分ごとに表を作って足すので、最大で4枚を同時に持つ（足し合わせ中の表、前の成分の重みを掛けた表、次の成分の`calculate_cdf`の出力、その重みを掛けた表）。
+    - λ1e-4では値の幅が広い。止まったファイルは954段にわたり、表1枚が364 MiBになった（364 MiB ÷ (100,000記号 × 4バイト) = 954段）。4枚で1.42 GiBになる。
+    - λ4e-4の8本は、この上限で通っていた。λ1e-4の残りの7本も同じ記号を符号化する（armが違っても記号は同じ）ので、同じ所で止まる見込みだった。
+    - 12-17の試し（3.5 GBの根拠）は、λ4e-4だけで回していた。λごとに試していなかったのが見落としである。
+  - 直したこと（値は変えない。commit 43e4a24）：
+    - `gsclab.fcgs_dict.coded_rows`の符号化を、FCGSの関数と同じファイルを書く`encode_mixed`に替えた。
+    - FCGSの符号器（CUDAの`arithmetic_encode`）は、10,000記号の区切りごとに、その記号の行の表だけを使って独立に符号化し、出力を順につなぐ（`third_party/FCGS/submodules/arithmetic/arithmetic_kernel.cu`を読んで確かめた）。
+    - そこで、区切りをまとめた群（表が64 MiB以下、少なくとも1区切り）ごとに表を作って符号化し、出力を順につなぐ。群の表は、32 MiB以下の行のまとまりごとに埋める。
+    - 各行の表はその行の入力だけで決まる（`calculate_cdf`のkernel）。成分の和とclampは、FCGSと同じ順に要素ごとに計算する。だから値は1つも変わらない。
+    - 表のメモリは、値の幅によらず約160 MiB以下になる（1区切りの表が64 MiBを超える、1,677段より広いファイルでは、その1区切りの表の分）。
+  - 確かめ（GPU、1 GBの手動の確かめ、10:02〜10:09）：
+    - 乱数の混合で、FCGSの`encoder_gaussian_mixed_chunk`と比べた。成分は1〜4、刻みは1またはばらばら、値の幅は2〜約2,200段、記号は1〜230,001個である。
+    - 表の大きさの上限を3通り（既定の64 MiB、4 MiB、4 KiBまたは256 KiB）にして、群が1つ・多数、群が1区切り・複数区切り、まとまりが1つ・多数の場合を通した。
+    - 204通りすべてで、書いたファイルがバイト単位で一致し、ビット数も一致した。
+    - 幅の広いファイル（25,000記号・905段・成分4）のピーク：FCGSは345 MiB（表4.00枚分）、こちらは131 MiB（1.51枚分）。
+    - スクリプトと出力：[`encode_mixed_test.py`](../../scripts/analysis/hand_probes/E077/encode_mixed_test.py)、[`encode_mixed_test.txt`](../../scripts/analysis/hand_probes/E077/encode_mixed_test.txt)。
+  - 運用：
+    - 2回目は古いコードのまま動いていたので、10:10:18に止めた（評価のプロセスにSIGTERM）。キューは10:11:17に「2回失敗、飛ばす」と記録し、10:12:10にFMpT（λ1e-4・seed 0、[mt9g1nl4](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mt9g1nl4)、commit 43e4a24）を新しいコードで始めた。
+    - 飛ばしたFM・seed 0は、1本だけのキュー[`queue_E077c.sh`](../../scripts/train/queue_E077c.sh)で回す。順番表（`configs/gpu_order.txt`）では、e077bのすぐ後、e086より前に置いた。枠（3.5 GB）が空き次第回り、5〜6.5時間かかる見込みである。
+    - 登録は「後で4 GBで回し直す」だった。値は同じで、ピークが記号の幅で増えなくなったので、3.5 GBで回す。
+    - そのキューがe077bより後に終わったときは、そのキューが`gsclab.analysis.fcgs_token`で結果の節を書く。先に終わったときは、e077bが最後に書く。
+    - 判定の基準、arm、シーン、λ、seedは変えていない。
 
 ## 結論
 

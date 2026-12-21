@@ -102,6 +102,7 @@ e042
 e070
 e077
 e077b
+e077c
 e086
 e087
 e088
@@ -309,3 +310,8 @@ e044
 # queue's next job waits for the check). Until then it changes nothing: it holds its 4 GB jobs' slot, its largest
 # grant. When the check is granted, e085 goes back right after e077b; when the check ends, its largest grant in
 # _queue_state.json is set back to 4 GB (the 12-19 e077b fix), so its later 4 GB jobs claim nothing more.
+# 2026-12-21 10:12: e077c (scripts/train/queue_E077c.sh) right after e077b: E077's phase-2 FM evaluation at lambda 1e-4,
+# seed 0, which queue_E077b.sh skipped after two attempts ran out of their 3.5 GB in FCGS's coder (12-21 09:43, and
+# 10:10 stopped by hand as it ran the old coder; gsclab.fcgs_dict.encode_mixed since 43e4a24). One 3.5 GB job of
+# 5-6.5 hours (FM at lambda 4e-4: 4.8 and 6.4 h), run when room frees, so that E077 (started) ends before the
+# queues behind it start new work.
