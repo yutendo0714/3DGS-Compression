@@ -83,6 +83,7 @@ e069p
 e069t
 e074
 e074b
+e085
 e074c
 e081
 e082
@@ -101,7 +102,6 @@ e042
 e070
 e077
 e077b
-e085
 e086
 e087
 e088
@@ -301,3 +301,11 @@ e044
 # 30 minutes, then a CPU verdict) right after e089 and before e078: it prepares the final evaluation beyond DL3DV
 # and tests no hypothesis of the theme, so the theme's queues (e085 to e089) go first; its 6 GB claim, when it
 # waits for room, holds back only queues already behind e089 (e078, e080 and after).
+# 2026-12-21 05:25: e085 moved from right after e077b to right before e074c, for one job: E085's phase-2 decode check
+# (8 GB; scripts/train/queue_E085.sh, after S seed 1, M seed 0's dev evaluation and the fetch of heldout100e, about
+# 12-22 05:00). After e077b it would get 21.5 - (e074c 5 + e074d 5 (4 held, 1 claimed for its 5 GB jobs) + e084 4 +
+# e077b 3.5) = 4 GB, and 8 GB only once E084's queue or one of E074's lanes ends (about 12-26; E077's end alone
+# leaves 7.5). First, it takes the slot of the first of these four queues to end a job after it starts waiting (that
+# queue's next job waits for the check). Until then it changes nothing: it holds its 4 GB jobs' slot, its largest
+# grant. When the check is granted, e085 goes back right after e077b; when the check ends, its largest grant in
+# _queue_state.json is set back to 4 GB (the 12-19 e077b fix), so its later 4 GB jobs claim nothing more.
