@@ -273,6 +273,10 @@
     - 登録は「後で4 GBで回し直す」だった。値は同じで、ピークが記号の幅で増えなくなったので、3.5 GBで回す。
     - そのキューがe077bより後に終わったときは、そのキューが`gsclab.analysis.fcgs_token`で結果の節を書く。先に終わったときは、e077bが最後に書く。
     - 判定の基準、arm、シーン、λ、seedは変えていない。
+- 2026-12-21 16:16、第2段の評価の9本目（FMpT、λ1e-4・seed 0）が16:11に終わった（[mt9g1nl4](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mt9g1nl4)、10:12:10〜、6.0時間。100シーンが揃っている。W&Bでも`finished`）。
+  - `encode_mixed`（43e4a24）で符号化した最初の評価である。λ1e-4の100シーンを、3.5 GBの上限の中で最後まで符号化した。armが違っても符号化する記号は同じなので、FMが止まった954段のファイルも、ここで符号化されている。
+  - 記述（判定には使わない。同じλのFMはまだ無い）：主な記号の実際のビット＋Tokenのビットは、118.163ビット/個（λ4e-4のFMpT・seed 0は87.905）。理想のビットに対する比は、全体で1.0100、streamごとにfeaが1.0779、feqが1.0036、geoが1.0018である。
+  - e077bは、次の評価（FDpT、λ1e-4・seed 0、[m149sig9](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/m149sig9)）を16:14:53に始めた。24本のうち9本が終わった。残りは、このFDpTのほかに、e077bの13本と、e077cのFM（λ1e-4・seed 0、枠の空きを待っている）である。
 
 ## 結論
 

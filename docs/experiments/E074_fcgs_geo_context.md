@@ -376,6 +376,7 @@
   - 試運転のピーク（λ4e-4、4 GBの取り分）は、取っておくシーンの測りのコードが2.74 GiB、FMの測りが2.87 GiBだった。E077のFM（λ1e-4、同じ`fcgs_train.evaluate`）が止まった時点では、PyTorchの割り当て3.26 GiBのうち、最大3枚の表（1枚364 MiB）が符号器の分だった。
   - 復号の時間の測り（`mode=decode_time`）は、FCGSの符号器を直接呼ぶ。ただしλ4e-4だけで、試運転で通っている。
   - 同じcoded_rowsで動いているE077のFMpT（λ1e-4・seed 0、3.5 GB、[mt9g1nl4](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mt9g1nl4)）が終わったら、λ1e-4での確かめとして書き足す。
+- 2026-12-21 16:16、上の確かめの続き：E077のFMpT（λ1e-4・seed 0、[mt9g1nl4](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mt9g1nl4)）が、`encode_mixed`で100シーンを3.5 GBの上限の中で最後まで符号化した（10:12〜16:11）。FMpTの評価（`fcgs_token_train`）も、第2段の取っておくシーンの測り（`heldout`、`heldout_fm`）も、`fcgs_dict.coded_rows`で符号化する。`heldout_fm`は、E077のFMが止まった`fcgs_train.evaluate`の経路である。第2段の測りの上限は4 GBで、FMpTの3.5 GBより広い。
 
 ## 結論
 
