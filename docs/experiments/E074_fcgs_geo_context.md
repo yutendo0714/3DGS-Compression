@@ -377,6 +377,15 @@
   - 復号の時間の測り（`mode=decode_time`）は、FCGSの符号器を直接呼ぶ。ただしλ4e-4だけで、試運転で通っている。
   - 同じcoded_rowsで動いているE077のFMpT（λ1e-4・seed 0、3.5 GB、[mt9g1nl4](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mt9g1nl4)）が終わったら、λ1e-4での確かめとして書き足す。
 - 2026-12-21 16:16、上の確かめの続き：E077のFMpT（λ1e-4・seed 0、[mt9g1nl4](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mt9g1nl4)）が、`encode_mixed`で100シーンを3.5 GBの上限の中で最後まで符号化した（10:12〜16:11）。FMpTの評価（`fcgs_token_train`）も、第2段の取っておくシーンの測り（`heldout`、`heldout_fm`）も、`fcgs_dict.coded_rows`で符号化する。`heldout_fm`は、E077のFMが止まった`fcgs_train.evaluate`の経路である。第2段の測りの上限は4 GBで、FMpTの3.5 GBより広い。
+- 2026-12-21 17:39、第2段の14本目（λ4e-4・seed 1のVM、lane d）が17:36:55に終わった（[idggxzlv](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/idggxzlv)、12-20 17:57:26〜、23.7時間。学習82,658秒＝23.0時間。W&Bでも`finished`）。判定はheldoutで行うので、ここは記述である。
+  - devの20シーン（全部分）のgeo：47.107ビット/個。学ぶパラメータは1,244,868個。
+  - E069のFM（λ4e-4・seed 1）のgeoより3.142%少ない（シーンごとの平均+3.077 ± 0.083%、20/20）。同じseedのG0より3.059%少ない（+2.996 ± 0.081%、20/20）。seed 0の同じ比べ（第1段のG3eとG0）は2.964%だった。
+  - λ4e-4・seed 1の、VMに対する減り（正はVMより少ない）：VDは−0.059%（シーンごとの平均−0.071 ± 0.011%、VDのほうが少ないのは2/20）、VRは−0.194%（−0.190 ± 0.010%、0/20）。seed 0では、VDが−0.149%、VRが−0.027%だった。
+    - λ4e-4では、学んだ辞書（VD）も乱数で固定した表（VR）も、2つのseedとも、同じ大きさのMLP（VM）より少し多い（devの記述。H74-Dの判定はheldoutで、2つのseedで行う）。
+  - VMのseed 1は、seed 0（第1段のG3e、47.137ビット/個）より0.063%少ない（シーンごとの平均+0.095 ± 0.031%、16/20）。
+  - 学びの間、ほかの4つのjob（lane cのG0とVD、E077の評価、E084とE085の学び）が、GPUを分けていた。
+  - lane dは、次のjob（λ1e-4・seed 1のVR、5 GB）を17:38:02に始めた（[bis2lwzb](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bis2lwzb)）。lane cは、λ1e-4・seed 1のVD（6czylh2t）を続けている。
+  - 残りの学びはseed 1の8本で、いま2本が走っている。
 
 ## 結論
 
