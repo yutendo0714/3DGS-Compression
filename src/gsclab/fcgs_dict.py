@@ -109,20 +109,91 @@ def stream_bits(model, p: dict, stream: str, extra: nn.Module | None = None, cod
 def coded_rows(model, stream: str, r: dict, extra: nn.Module | None = None) -> int:
     """Bits FCGS's arithmetic coder writes for rows r with the same mixture (all components in its lists)."""
     import tempfile
-    from pathlib import Path
-
-    from model.encodings_cuda import encoder_gaussian_mixed_chunk
 
     comps = fcgs_components(model, stream, r)
     if extra is not None:
         comps.append(extra(r))
     probs = torch.softmax(torch.stack([c[2] for c in comps], -1), -1)
     with tempfile.TemporaryDirectory() as folder:
-        return encoder_gaussian_mixed_chunk(
-            x=r["x"].contiguous().view(-1), mean_list=[c[0].contiguous().view(-1) for c in comps],
-            scale_list=[c[1].contiguous().view(-1) for c in comps],
-            prob_list=[probs[..., k].contiguous().view(-1) for k in range(len(comps))],
-            Q=r["q"].contiguous().view(-1), file_name=str(Path(folder) / f"{stream}.b"), chunk_size=100_000)
+        return encode_mixed_chunks(
+            r["x"].contiguous().view(-1), [c[0].contiguous().view(-1) for c in comps],
+            [c[1].contiguous().view(-1) for c in comps], [probs[..., k].contiguous().view(-1) for k in range(len(comps))],
+            r["q"].contiguous().view(-1), folder, stream, chunk=100_000)
+
+
+# The CDF table of `encode_mixed` is at most this many bytes at a time (2026-12-21, value-neutral: the same bytes as
+# FCGS's encoder). FCGS's encoder_gaussian_mixed builds the table [symbols x levels] of a whole file (100,000 symbols
+# in coded_rows) and holds up to four such tables at once (the running sum, the last component's weighted table, the
+# next one's calculate_cdf output and its weighted copy); on heldout100b at lambda 1e-4 a file spanning 954 levels made
+# 364 MiB tables, and E077's FM evaluation ran out of its 3.5 GB there (12-21 09:43, W&B wi5d5fsb). Here at most one
+# group's table (whole runs of the coder, at least one) and three blocks of half this size: about 2.5 x this at most.
+CDF_BLOCK_BYTES = 64 * 2 ** 20
+
+
+@torch.no_grad()
+def encode_mixed(x: torch.Tensor, means: list, scales: list, probs: list, q: torch.Tensor, path: str) -> int:
+    """FCGS's encoder_gaussian_mixed (model/encodings_cuda.py) byte for byte: the same file and bit count, with a
+    small table. FCGS's coder (arithmetic_encode) codes each run of chunk_size_cuda symbols on its own, from those
+    symbols' rows of the table, and joins the runs' bytes and counts in order; here the runs are coded a group at a
+    time (whole runs, a table of at most CDF_BLOCK_BYTES, at least one run), each group's table filled in blocks of
+    rows, and the groups' bytes and counts joined in order. Each row's CDF depends only on that row (calculate_cdf's
+    kernel) and the mixture's sum and clamp are elementwise, in FCGS's order: no value changes."""
+    import numpy as np
+
+    import arithmetic
+    from model.encodings_cuda import chunk_size_cuda
+
+    assert x.dim() == 1 and q.shape == x.shape and all(t.shape == x.shape for t in (*means, *scales, *probs))
+    ints = torch.round(x / q)
+    hi_t, lo_t = ints.max(), ints.min()
+    lo, hi = (int(v) for v in torch.stack([lo_t, hi_t]).tolist())   # FCGS passes the tensors: int() of each
+    n, levels = x.shape[0], hi - lo + 2
+    idx = (ints - lo_t).to(torch.int16)
+    group = max(1, CDF_BLOCK_BYTES // (4 * levels) // chunk_size_cuda) * chunk_size_cuda
+    block = max(1, CDF_BLOCK_BYTES // 2 // (4 * levels))
+    streams, counts = [], []
+    for g in range(0, n, group):
+        h = min(g + group, n)
+        lower = torch.empty((h - g, levels), dtype=torch.float32, device=x.device)
+        for i in range(g, h, block):
+            j = min(i + block, h)
+            total = None
+            for m, s, w in zip(means, scales, probs):
+                part = arithmetic.calculate_cdf(m[i:j], s[i:j], q[i:j], lo, hi) * w[i:j].unsqueeze(-1)
+                if total is None:
+                    total = part
+                else:
+                    total += part
+                del part
+            torch.clamp(total, min=0.0, max=1.0, out=lower[i - g:j - g])
+            del total
+        stream, cnt = arithmetic.arithmetic_encode(idx[g:h], lower, chunk_size_cuda, h - g, levels)
+        streams.append(stream.cpu().numpy().tobytes())
+        counts.append(cnt.cpu().numpy().tobytes())
+        del lower
+    cnt_bytes = b"".join(counts)
+    stream_bytes = b"".join(streams)
+    with open(path, "wb") as f:
+        f.write(lo_t.to(torch.float32).cpu().numpy().tobytes())
+        f.write(hi_t.to(torch.float32).cpu().numpy().tobytes())
+        f.write(np.array([len(cnt_bytes)]).astype(np.int32).tobytes())
+        f.write(cnt_bytes)
+        f.write(stream_bytes)
+    return (len(stream_bytes) + len(cnt_bytes)) * 8 + 32 * 3
+
+
+@torch.no_grad()
+def encode_mixed_chunks(x: torch.Tensor, means: list, scales: list, probs: list, q: torch.Tensor, folder: str,
+                        name: str, chunk: int) -> int:
+    """FCGS's encoder_gaussian_mixed_chunk with encode_mixed: files <folder>/<name>_<c>.b of `chunk` symbols each."""
+    from pathlib import Path
+
+    total = 0
+    for c, i in enumerate(range(0, x.shape[0], chunk)):
+        j = i + chunk
+        total += encode_mixed(x[i:j], [m[i:j] for m in means], [s[i:j] for s in scales], [w[i:j] for w in probs],
+                              q[i:j], str(Path(folder) / f"{name}_{c}.b"))
+    return total
 
 
 def fcgs_components(model, stream: str, r: dict):
