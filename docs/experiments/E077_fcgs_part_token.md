@@ -223,6 +223,28 @@
   - FDpT vs FM：+0.634 ± 0.020%（100/100）、全体で+0.685%。算術符号のビットでは+0.621%。
   - Tokenのビットの割合（FDpT・seed 1、シーンの平均）：0.0109%。算術符号のビット／理想のビット：fea 1.0852・feq 1.0031・geo 1.0015。
   - 8本目（FDrpT、λ4e-4・seed 1）を01:40:33に始めた（[5gpljdzk](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5gpljdzk)）。これでλ4e-4の8本が揃う。
+- 2026-12-21 08:01、第2段の評価の8本目（FDrpT、λ4e-4・seed 1）が07:58に終わった（[5gpljdzk](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5gpljdzk)、01:40:33〜、6.3時間。100シーンが揃っている）。これで、λ4e-4の8本（4つのarm × 2つのseed）が揃った。判定は24本が揃ってから行うので、ここは記述である。
+  - 数字（heldout100bの100シーン、主な記号の理想のビット＋Tokenのビット）。シーンごとの平均 ± SEで、括弧の中は正のシーンの数である。
+    | 比べ | seed 0 | seed 1 | 2つのseedの平均 | 算術符号のビット（2つのseedの平均） |
+    |---|---|---|---|---|
+    | FMpT vs FM（H77-T） | +0.813 ± 0.020%（100/100） | +0.760 ± 0.019%（100/100） | +0.786 ± 0.018%（100/100） | +0.766 ± 0.018%（100/100） |
+    | FDpT vs FMpT（H77-D） | −0.094 ± 0.004%（1/100） | −0.127 ± 0.005%（1/100） | −0.110 ± 0.003%（0/100） | −0.107 ± 0.003%（0/100） |
+    | FDpT vs FDrpT（H77-D） | −0.034 ± 0.003%（9/100） | +0.057 ± 0.004%（94/100） | +0.012 ± 0.002%（67/100） | +0.012 ± 0.002%（67/100） |
+    | FDrpT vs FMpT | −0.060 ± 0.004%（7/100） | −0.184 ± 0.005%（0/100） | −0.122 ± 0.003%（0/100） | −0.119 ± 0.002%（0/100） |
+    | FDrpT vs FM | +0.753 ± 0.020%（100/100） | +0.577 ± 0.020%（100/100） | +0.665 ± 0.018%（100/100） | +0.648 ± 0.018%（100/100） |
+  - FDpT vs FDrpTのstreamごと（シーンの平均）：
+    - seed 1は、fea +0.664%、feq −0.029%、geo −0.039%だった。
+    - seed 0は、fea −0.018%、feq −0.015%、geo −0.048%だった。
+    - 学んだ辞書が乱数で固定した辞書より少ないのは、seed 1のfeaだけである。
+  - FDrpTのseed 1 vs seed 0：−0.058 ± 0.007%（seed 1が少ないのは20/100）。ほかのarmは、FMが+0.119%、FMpTが+0.066%、FDpTが+0.033%だった。
+  - Tokenのビットの割合（FDrpT・seed 1）：0.0109%。算術符号のビット／理想のビット：fea 1.0847・feq 1.0031・geo 1.0015。
+  - 基準との関係（判定の記録は、登録どおり24本が揃ってから、`gsclab.analysis.fcgs_token`の集計で書く）：
+    - 基準3は「各λで、シーンとseedの平均 > 0」である。FDpT vs FMpTのλ4e-4の平均は−0.110%なので、残りの16本がどうであっても、この比べで1〜4がすべて成り立つことはない。H77-D（両方の比べで1〜4）は、ここで成り立たないことが決まった。
+    - H77-T（FMpT vs FM）は、λ4e-4では、2つのseedとも100/100で、平均+0.786%である。基準3と4が成り立つかは、λ1e-4と16e-4のFMとFMpT（8本）で決まる。
+    - 学んだ辞書（FDpT）は、λ4e-4で、同じ大きさのMLP（FMpT）より0.110%多い。乱数で固定した辞書（FDrpT）との差は+0.012%で、向きはseedで変わる。12-21のresearch logの読み（学んで送る共有の表は、seedの揺れの範囲でしか違わない）と合う。
+  - 上の数字のスクリプトと出力：[`e077_lambda_describe.py`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe.py)、[`e077_lambda_describe_lmb0.0004.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0004.txt)（`python -I e077_lambda_describe.py 0.0004`。CPUだけで、runの`results.json`を読む）。
+  - キュー：07:59:18に、λ1e-4の1本目（FM・seed 0、[wi5d5fsb](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/wi5d5fsb)）が3.5 GBで始まった。残りは16本である。
+  - 見込み：1本4.9〜7.2時間なので、約4日、12-25ごろに24本が揃う。
 
 ## 結論
 
