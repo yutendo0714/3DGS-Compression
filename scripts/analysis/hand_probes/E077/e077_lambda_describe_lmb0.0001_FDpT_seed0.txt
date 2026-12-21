@@ -1,0 +1,22 @@
+lambda 0.0001: runs [('FDpT', 0), ('FMpT', 0)]
+
+FMpT vs FM
+
+FDpT vs FMpT
+  seed 0 ideal: -0.097 +- 0.005 % (2/100); total -0.090 %
+  seed 0 coded: -0.099 +- 0.005 % (2/100); total -0.091 %
+  seed 0 streams (ideal): fea +1.751 %, feq -0.192 %, geo -0.358 %
+
+FDpT vs FDrpT
+
+FDrpT vs FMpT
+
+FDrpT vs FM
+
+FDpT vs FM
+
+seed 1 vs seed 0 per arm (ideal; positive = seed 1 fewer bits)
+
+per run: token share (scene mean, %), coded / ideal per stream
+  FDpT seed 0: token 0.0081 %, coded/ideal fea 1.0793, feq 1.0036, geo 1.0019
+  FMpT seed 0: token 0.0081 %, coded/ideal fea 1.0779, feq 1.0036, geo 1.0018

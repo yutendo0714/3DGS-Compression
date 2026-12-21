@@ -277,6 +277,13 @@
   - `encode_mixed`（43e4a24）で符号化した最初の評価である。λ1e-4の100シーンを、3.5 GBの上限の中で最後まで符号化した。armが違っても符号化する記号は同じなので、FMが止まった954段のファイルも、ここで符号化されている。
   - 記述（判定には使わない。同じλのFMはまだ無い）：主な記号の実際のビット＋Tokenのビットは、118.163ビット/個（λ4e-4のFMpT・seed 0は87.905）。理想のビットに対する比は、全体で1.0100、streamごとにfeaが1.0779、feqが1.0036、geoが1.0018である。
   - e077bは、次の評価（FDpT、λ1e-4・seed 0、[m149sig9](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/m149sig9)）を16:14:53に始めた。24本のうち9本が終わった。残りは、このFDpTのほかに、e077bの13本と、e077cのFM（λ1e-4・seed 0、枠の空きを待っている）である。
+- 2026-12-21 22:41、第2段の評価の10本目（FDpT、λ1e-4・seed 0）が22:38に終わった（[m149sig9](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/m149sig9)、16:14:53〜、6.4時間。100シーンが揃っている）。
+  - 記述（判定は24本が揃ってから）。FDpT vs FMpT（λ1e-4・seed 0、正はFDpTのほうが少ない）：理想のビットで−0.097 ± 0.005%（FDpTのほうが少ないのは2/100、合計−0.090%）、実際のビットで−0.099 ± 0.005%（2/100、合計−0.091%）。
+    - streamごと（理想）：feaは+1.751%、feqは−0.192%、geoは−0.358%。学んだ辞書の表はfeaで減らし、feqとgeoで増やす。λ4e-4（2つのseedの平均−0.110 ± 0.003%）と同じ向きである。
+    - H77-Dが成り立たないことは、λ4e-4の基準3ですでに決まっている（12-21 08:01）。
+  - 実際のビット／理想のビットの比（FDpT）：feaは1.0793、feqは1.0036、geoは1.0019で、FMpT（1.0779、1.0036、1.0018）とほぼ同じである。
+  - e077bは、次の評価（FDrpT、λ1e-4・seed 0、[r9dvxgqc](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/r9dvxgqc)）を22:39:54に始めた。24本のうち10本が終わった。
+  - スクリプトと出力：[`e077_lambda_describe.py`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe.py)、[`e077_lambda_describe_lmb0.0001_FDpT_seed0.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0001_FDpT_seed0.txt)（`python -I e077_lambda_describe.py 0.0001`）。
 
 ## 結論
 
