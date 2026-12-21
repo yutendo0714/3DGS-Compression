@@ -368,6 +368,14 @@
   - G0のseed 1は、seed 0（48.577ビット/個）より0.035%多い（シーンごとの平均−0.018 ± 0.039%、12/20）。
   - lane cは、次のjob（λ1e-4・seed 1のVD、5 GB）を23:45:16に始めた（[6czylh2t](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6czylh2t)）。lane dは、λ4e-4・seed 1のVM（idggxzlv）を続けている。
   - 残りの学びはseed 1の9本で、いま2本が走っている。
+- 2026-12-21 15:15、E077のλ1e-4のFMの評価が、FCGSの算術符号器の確率表で3.5 GBの取り分を超えて止まった（[E077のノート](E077_fcgs_part_token.md)の12-21 10:13）。これを受けて、この第2段の取っておくシーンの測りを確かめた（コードを読んだだけで、GPUは使っていない）。
+  - 第2段の試運転（12-15 08:47）は、λ4e-4だけで回した。λ1e-4（値の幅が一番広い）の取っておくシーンの測りは、試していない。
+  - 取っておくシーンの測り（`mode=heldout`のgeoと、`mode=heldout_fm`のFMの3つのstream）は、どちらも[`gsclab.fcgs_dict.coded_rows`](../../src/gsclab/fcgs_dict.py)で符号化する。
+    - 43e4a24から、coded_rowsは、FCGSの`encoder_gaussian_mixed`と同じバイトを、確率表を64 MiB以内ずつ作って書く（`fcgs_dict.encode_mixed`。GPUで204通りを比べ、ファイルがすべてバイト単位で一致した。[試験](../../scripts/analysis/hand_probes/E077/encode_mixed_test.py)）。
+    - 表の大きさは、λ（値の幅）で増えなくなった。値は変わらないので、第2段の量（実際に書いたビット）は、変える前と同じである。
+  - 試運転のピーク（λ4e-4、4 GBの取り分）は、取っておくシーンの測りのコードが2.74 GiB、FMの測りが2.87 GiBだった。E077のFM（λ1e-4、同じ`fcgs_train.evaluate`）が止まった時点では、PyTorchの割り当て3.26 GiBのうち、最大3枚の表（1枚364 MiB）が符号器の分だった。
+  - 復号の時間の測り（`mode=decode_time`）は、FCGSの符号器を直接呼ぶ。ただしλ4e-4だけで、試運転で通っている。
+  - 同じcoded_rowsで動いているE077のFMpT（λ1e-4・seed 0、3.5 GB、[mt9g1nl4](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mt9g1nl4)）が終わったら、λ1e-4での確かめとして書き足す。
 
 ## 結論
 
