@@ -215,6 +215,7 @@
     - 候補の探索は、devの全部分・3つのstreamで1,960秒だった（このモジュールの実装）。E084のprobe 5では、Mが1,008秒、MSが1,874秒だった。
     - 頭のパラメータは1,516,732で、Mより1,536多い（streamごとに512）。評価のピークは3.09 GiB。
   - キュー：03:25:04に、Sのseed 1が4 GBで始まった（[h3kh87gt](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/h3kh87gt)）。新しいコード（pinned memoryの逃げ道あり、再開は既定で切った）で回る。約22時間の見込みで、その後にMのseed 0のdevの評価（MとMS）が続く。
+- 2026-12-21 03:27、上（03:26）の数字を出した集計のスクリプトと、その出力を、[`scripts/analysis/hand_probes/E085/`](../../scripts/analysis/hand_probes/E085/)へ写した（`e085_s_describe.py`、`e085_s_describe_S_seed0_40k.txt`）。CPUだけで、runの`results.json`を読む。5シーンの比べ（probe 10の5シーン）は、その場で数えた。
 
 ## 結論
 
