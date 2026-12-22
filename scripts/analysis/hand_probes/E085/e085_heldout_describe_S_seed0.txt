@@ -1,0 +1,34 @@
+runs: S_seed0
+scenes 100: 60 with 2+ parts, 40 single-part; parts 207; Gaussians 155,972,953; every run: same scenes, parts and rows
+
+=== S_seed0 (arm S, seed 0, heldout100e, coded True) ===
+checkpoint /workspace/3DGS-Compression/outputs/E085/phase1/lmb0.0004/S_seed0_40k/checkpoint.pt
+FM ideal: 86.054 bits per Gaussian
+
+S vs FM (ideal, per scene mean ± SE (positive/n, range, LOO min); total):
+  all parts fea+feq+geo  +5.453 ± 0.130 (100/100, +2.576..+8.761, LOO min +5.420) total +6.119
+  all parts fea          +8.795 ± 0.160 (100/100, +5.342..+12.833, LOO min +8.754) total +9.653
+  all parts feq          +3.348 ± 0.106 (100/100, +1.737..+6.746, LOO min +3.313) total +3.657
+  all parts geo          +5.773 ± 0.143 (100/100, +2.129..+9.733, LOO min +5.733) total +6.516
+  part 0    fea+feq+geo  +3.780 ± 0.109 (100/100, +1.165..+6.495, LOO min +3.752) total +3.639
+  part 0    fea          +6.602 ± 0.159 (100/100, +2.991..+10.673, LOO min +6.561) total +6.290
+  part 0    feq          +2.470 ± 0.092 (100/100, +0.584..+5.602, LOO min +2.438) total +2.372
+  part 0    geo          +3.914 ± 0.130 (100/100, +0.866..+6.644, LOO min +3.886) total +3.797
+  parts 1+  fea+feq+geo  +10.892 ± 0.305 (60/60, +6.478..+17.106, LOO min +10.787) total +9.553
+  parts 1+  fea          +15.335 ± 0.421 (60/60, +9.497..+23.634, LOO min +15.194) total +13.548
+  parts 1+  feq          +6.975 ± 0.308 (60/60, +3.435..+15.777, LOO min +6.826) total +6.278
+  parts 1+  geo          +11.219 ± 0.320 (60/60, +7.488..+18.220, LOO min +11.100) total +9.765
+  by stage (parts 1+ / part 0), main symbols, totals over scenes:
+    stage 0: parts 1+ +12.072 / part 0 +0.000
+    stage 1: parts 1+ +8.158 / part 0 +3.211
+    stage 2: parts 1+ +8.706 / part 0 +4.192
+    stage 3: parts 1+ +9.702 / part 0 +5.342
+  coder: 82.143 bits per Gaussian (ideal 80.789); coded / ideal 1.0168 (fea 1.1035 feq 1.0043 geo 1.0022)
+  coded over ideal per scene (%): +1.605 ± 0.024 (100/100, +1.100..+2.145, LOO min +1.599)
+  share of candidates from earlier parts (parts 1+, rows-weighted):
+    fea: stages 0-3 1.000 0.831 0.728 0.594
+    feq: stages 0-3 1.000 0.879 0.799 0.686
+    geo: stages 0-3 1.000 0.838 0.737 0.605
+  candidate search: 8,623 s
+
+parts' seconds 54,593 (15.2 h); peak 3.145 GiB
