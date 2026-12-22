@@ -1121,6 +1121,27 @@
   - キュー：22:27:19に、seed 1のM（[w8qepvl6](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/w8qepvl6)）が4 GBで始まった。
   - 見込み：残りは、seed 1の4本（M・MC・R・L）である。seed 0では、Mが約24時間、MCが約46時間、Rが約17時間、Lが約17時間だった。合わせて約104時間（4.3日）で、12-26の朝ごろになる。第1段の読み方は、その後である。
   - 上の数字のスクリプトと出力：[`e084_arm_describe.py`](../../scripts/analysis/hand_probes/E084/e084_arm_describe.py)、[`e084_arm_describe_L_seed0.txt`](../../scripts/analysis/hand_probes/E084/e084_arm_describe_L_seed0.txt)（`python -I e084_arm_describe.py outputs/E084/phase1/lmb0.0004 L 0 M R MC`）。
+- 2026-12-22 01:57、E084の算術符号化の関数（[`gsclab.fcgs_memory_train.code_group`](../../src/gsclab/fcgs_memory_train.py)）を、FCGSの`encoder_gaussian_mixed_chunk`から、同じバイトを書く`gsclab.fcgs_dict.encode_mixed_chunks`（43e4a24）に替えた。値は変えない。
+  - 理由：
+    - FCGSの関数は、1つのファイル（100,000記号）の確率表を丸ごと作り、最大4枚を同時に持つ。表の大きさは、ファイルの値の幅（段の数）に比例する。E077では、λ1e-4のheldout100bで954段のファイルが364 MiBの表を作り、3.5 GBを超えて止まった（12-21 09:43）。
+    - E085の第2段（heldout100e、λ4e-4、4 GB）は、この関数で符号化する。Sの評価のピークは、符号化しないdevの評価で3.08〜3.09 GiBで、残りは約0.9 GiBである。表4枚が0.9 GiBを超えるのは、約600段より広いファイルである。λ4e-4のheldoutのファイルの幅は測っていない。E085の試運転の符号化は、devの1シーンだけだった。
+    - E077のFMは、λ4e-4で、FCGSの関数のまま3.5 GBで通った（heldout100bの100シーン、2本）。ただし、FMの評価のピークは2.90 GiB（heldout100bの最初のシーン、符号化まで）で、E085より小さい。
+    - 同じ関数を、次の符号化でも使う：E084の第2段（`fcgs_memory_heldout`。FMとMを同じ切れで符号化する）、E086の符号化した評価（E084の混合の分`coded_m`と、posteriorを使わない行）、E087の符号化した評価（`fcgs_window_memory`）。
+  - 値が変わらない理由：
+    - `encode_mixed`は、FCGSの符号器が10,000記号の区切りごとに独立に符号化することを使い、区切りをまとめた群ごとに表を作る。各行の表はその行の入力だけで決まる。成分の和とclampは、FCGSと同じ順に要素ごとに計算する（43e4a24）。
+    - 43e4a24のGPUの試験（204通り、成分1〜4）で、ファイルはバイトごと、ビット数もすべて一致した。
+    - E084の混合は、FCGSの2〜3成分に記憶の64成分を足す。成分ごとの手順は同じで、成分の数による分かれ道はない。
+    - E077のλ1e-4のFMpTとFDpT（seed 0）は、この関数で100シーンを3.5 GBで符号化した。
+  - 表の大きさ：群の表は64 MiB以下、行のまとまりは32 MiB以下で、一度に持つのは約160 MiBまでである。成分が67個でも変わらない。
+  - 確かめ：
+    - CPUのテスト（記憶・posterior・窓・辞書・符号化に関わる47件）：41件が通り、3件は飛ばした。落ちた3件は、GPUが要るCOSAのテストである（いつものCPUでの失敗）。`fcgs_memory_heldout`のテストは、`code_group`を差し替えて測るので、今回の変更の影響を受けない。
+    - GPUの試験（E084の混合そのもの。FCGSの2〜3成分と記憶の64成分を`mixture_lists`に通し、FCGSの関数と`encode_mixed_chunks`と`code_group`の3つを比べる）は、[`code_group_test.py`](../../scripts/analysis/hand_probes/E084/code_group_test.py)に書いた。
+    - GPUの試験は、まだ回していない。いまは予約が21.5 GBのすべてを占め、GPUに空きがないためである。空きができたら回し、結果をここに書く。E084・E085・E086・E087の判定は、この試験の結果を見てから読む。
+  - これまでに`code_group`で符号化した結果は、E085の試運転（devの1シーン）だけで、判定に使う結果はない。E084の第1段は理想のビットだけである。
+    - いま回っている2本（E084のMのseed 1の学び、E085のMのseed 0のdevの評価）は、符号化しない。
+    - 新しい`code_group`は、この後に始まるjobから使われる。
+  - 変えたのは符号化のメモリの持ち方だけで、実験の値、判定の基準、キューのスクリプトは変えていない。
+  - 全体の復号の確かめ（8 GB）は、FCGSの関数のままである。E086のposteriorの分の符号化（`fcgs_posterior.GroupWriter`）も、ブロックの表を丸ごと作る（3枚まで）。ただし、ブロックは1つの切れ（2,048行）の列のまとまりで、FCGSの100,000記号のファイルより小さい（E086のノート）。
 
 ## 結論
 

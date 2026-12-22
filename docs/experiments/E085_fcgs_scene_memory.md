@@ -261,6 +261,10 @@
     - 3つ目の引数に、もう1つのseedのSを渡す形。
     - 今回の出力は`e085_s_describe_S_seed1_40k_vs_seed0.txt`である。
   - キュー：01:45:44に、Mのseed 0（4万回）のdevの評価（MとMS、4 GB）が始まった（[3g76iojr](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3g76iojr)）。この後に、heldout100eの取得と、全体の復号の確かめ（8 GB）が続く。
+- 2026-12-22 01:57、第2段の符号化した評価（heldout100e、4 GB）が使う`gsclab.fcgs_memory_train.code_group`を、同じバイトを書く`gsclab.fcgs_dict.encode_mixed_chunks`に替えた。値は変えない（[E084のノート](E084_fcgs_memory_form.md)の同じ時刻の項）。
+  - 理由：Sの評価のピーク（devで3.08〜3.09 GiB）に、FCGSの関数の確率表（最大4枚、ファイルの値の幅に比例）が足される。約600段より広いファイルがあると、4 GBを超える。heldout100eのファイルの幅は、まだ分からない。
+  - 全体の復号の確かめ（8 GB）は、FCGSの関数のままである。
+  - E084の混合（記憶の64成分）でのGPUの試験は、GPUに空きができてから回す。第2段の判定は、その結果を見てから読む。
 
 ## 結論
 

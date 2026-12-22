@@ -465,17 +465,21 @@ def mixture_lists(sub: list, mem: tuple | None) -> tuple[list, list, list]:
 
 
 def code_group(x, q, sub: list, mem: tuple | None, stream: str, g: int, i: int, j: int) -> int:
-    """Bits FCGS's arithmetic coder writes for one group's symbols of a piece of rows (one file per piece)."""
+    """Bits FCGS's arithmetic coder writes for one group's symbols of a piece of rows (one file per piece).
+
+    Written with gsclab.fcgs_dict.encode_mixed_chunks (2026-12-22, value-neutral): FCGS's encoder_gaussian_mixed_chunk
+    byte for byte (the same files and bit counts, CODER_CHUNK symbols a file), with the CDF table built a group of the
+    coder's runs at a time instead of a whole file's, up to four at once. FCGS's tables grow with the file's span of
+    levels (E077's FM evaluation at lambda 1e-4 ran out of 3.5 GB on a 954-level file, 12-21); here a mixture with
+    E084's 64 memory components holds the same at most about 160 MiB of table as one with FCGS's three."""
     import tempfile
 
-    from model.encodings_cuda import encoder_gaussian_mixed_chunk
+    from .fcgs_dict import encode_mixed_chunks
 
     means, scales, probs = mixture_lists(sub, mem)
     with tempfile.TemporaryDirectory() as folder:
-        return encoder_gaussian_mixed_chunk(x=x.contiguous().view(-1), mean_list=means, scale_list=scales,
-                                            prob_list=probs, Q=q.contiguous().view(-1),
-                                            file_name=str(Path(folder) / f"{stream}_{g}_{i}_{j}.b"),
-                                            chunk_size=CODER_CHUNK)
+        return encode_mixed_chunks(x.contiguous().view(-1), means, scales, probs, q.contiguous().view(-1), folder,
+                                   f"{stream}_{g}_{i}_{j}", CODER_CHUNK)
 
 
 def evaluate(model, extras: dict, heads: dict, scenes: list[Path], arm: str, cfg: dict, coded: bool = False,

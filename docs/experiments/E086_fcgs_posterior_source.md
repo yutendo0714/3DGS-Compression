@@ -112,6 +112,9 @@
     - 記述として並べるもの：C8 vs A（対応を崩しても減るか）、C1、streamと段ごと、実バイトでの同じ比べ、A vs Mの実バイト（塊ごとの書式の余分）、変種ごとのエントロピー。
   - GPU：3.5 GB（E086の評価と同じ）。手のprobeとして、回っているキューの次のjobの枠（いちばん大きく取った枠 − 今の枠）を残せるときに始める。今は21.5 GBのうち20.5 GBが埋まっていて、E074のlane dが次に5 GBを取りうるので、空きを待つ。
   - スクリプト：`scratchpad/e086_update_control_probe.py`（終わったら[`scripts/analysis/hand_probes/E086/`](../../scripts/analysis/hand_probes/E086/)へ写す）。
+- 2026-12-22 01:57、E086の符号化した評価が使う`gsclab.fcgs_memory_train.code_group`（E084の混合の分`coded_m`と、posteriorを使わない行の符号化）を、同じバイトを書く`gsclab.fcgs_dict.encode_mixed_chunks`に替えた。値は変えない（[E084のノート](E084_fcgs_memory_form.md)の同じ時刻の項）。
+  - posteriorの分の符号化（`GroupWriter`）は、変えていない。ブロックの確率表を丸ごと作り、3枚まで持つ。ブロックは1つの切れ（2,048行）の列のまとまりで、FCGSの100,000記号のファイルより小さい。
+  - E084の混合でのGPUの試験は、GPUに空きができてから回す。符号化した結果は、その結果を見てから読む。
 
 ## 結論
 
