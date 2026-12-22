@@ -1142,6 +1142,17 @@
     - 新しい`code_group`は、この後に始まるjobから使われる。
   - 変えたのは符号化のメモリの持ち方だけで、実験の値、判定の基準、キューのスクリプトは変えていない。
   - 全体の復号の確かめ（8 GB）は、FCGSの関数のままである。E086のposteriorの分の符号化（`fcgs_posterior.GroupWriter`）も、ブロックの表を丸ごと作る（3枚まで）。ただし、ブロックは1つの切れ（2,048行）の列のまとまりで、FCGSの100,000記号のファイルより小さい（E086のノート）。
+- 2026-12-22 03:00、上（01:57）のGPUの試験が通った。新しい`code_group`は、E084の混合でも、FCGSの関数と同じバイトを書く。
+  - 経過：02:39:18に始まり、02:58:42に終わった（19.4分）。
+    - E074のlane cのjobが02:39:03に終わったところで、空きを取った（1.5 GB、予約ファイルあり）。
+    - そのため、lane cの次のjob（4 GB）は、試験が終わるまで待った。
+  - 試験の中身：
+    - 乱数の行（8〜48チャネル）で、FCGSの2〜3成分と記憶の64成分（記憶の幅は64成分で共通）を、`mixture_lists`に通した。
+    - その混合で、3つを比べた：FCGSの`encoder_gaussian_mixed_chunk`、`encode_mixed_chunks`、新しい`code_group`。
+    - 範囲：ステップは1か乱数、値の幅は12〜1,539段、ファイルは20,000記号（試験のために`CODER_CHUNK`を小さくした）か100,000記号、表の上限は64 MiBと1 MiB。
+  - 結果：28通りすべてで、ファイルはバイトごと一致し、ビット数も3つで一致した。PyTorchのピークは0.50 GiBだった。
+  - スクリプトと出力：[`code_group_test.py`](../../scripts/analysis/hand_probes/E084/code_group_test.py)、[`code_group_test.txt`](../../scripts/analysis/hand_probes/E084/code_group_test.txt)。空きを待って回す包み：[`code_group_test_run.sh`](../../scripts/analysis/hand_probes/E084/code_group_test_run.sh)。
+  - これで、01:57の項の「判定はこの試験の結果を見てから読む」の条件は満たされた（E084・E085・E086・E087）。
 
 ## 結論
 

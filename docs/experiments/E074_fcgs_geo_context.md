@@ -386,6 +386,18 @@
   - 学びの間、ほかの4つのjob（lane cのG0とVD、E077の評価、E084とE085の学び）が、GPUを分けていた。
   - lane dは、次のjob（λ1e-4・seed 1のVR、5 GB）を17:38:02に始めた（[bis2lwzb](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/bis2lwzb)）。lane cは、λ1e-4・seed 1のVD（6czylh2t）を続けている。
   - 残りの学びはseed 1の8本で、いま2本が走っている。
+- 2026-12-22 03:04、第2段の15本目（λ1e-4・seed 1のVD、lane c）が02:39:03に終わった（[6czylh2t](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6czylh2t)、12-20 23:45:16〜、26.9時間。学習93,261秒＝25.9時間。W&Bでも`finished`）。判定はheldoutで行うので、ここは記述である。
+  - devの20シーン（全部分）のgeo：53.506ビット/個。学ぶパラメータは1,244,939個。
+  - E069のFM（λ1e-4・seed 1）のgeo（54.990ビット/個）より2.699%少ない（シーンごとの平均+2.636 ± 0.080%、20/20）。seed 0の同じ比べ（VD vs E069のFM）は2.587%（+2.518 ± 0.075%）だった。
+  - seed 0のVD（53.524ビット/個）より0.033%少ない（シーンごとの平均+0.058 ± 0.025%、15/20）。
+  - 同じλ・seedのG0・VM・VRは、まだない。VRはlane dで学んでいて、G0は下のとおり始まった。辞書の形とVMの比べは、それらが揃ってから書く。
+  - 学習は、seed 0のVD（66,029秒）より41%長かった。ほかの4つのキュー（lane d、E077、E084、E085）のjobが、ずっとGPUを分けていたためである。
+  - 集計のスクリプト：[`e074_run_describe.py`](../../scripts/analysis/hand_probes/E074/e074_run_describe.py)（`python -I e074_run_describe.py 0.0001 VD 1`。CPUだけで、runの`results.json`を読む）。出力は[`e074_run_describe_lmb0.0001_VD_seed1.txt`](../../scripts/analysis/hand_probes/E074/e074_run_describe_lmb0.0001_VD_seed1.txt)である。
+    - 前の2つの項（λ4e-4・seed 1のVM、λ1e-4・seed 0のVM）の数字が再現することを確かめた。
+  - lane cは、次のjob（λ1e-4・seed 1のG0、4 GB）を03:01:25に始めた（[v6uddjx3](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/v6uddjx3)）。
+    - VDが終わった15秒後（02:39:18）に、E084の符号化の関数のGPUの試験（手のprobe、1.5 GB、約20分）が空きを取った（E084のノートの03:00の項）。
+    - そのため、G0は約22分待った。
+  - 残りの学びはseed 1の7本で、いま2本が走っている（lane cのλ1e-4のG0、lane dのλ1e-4のVR）。
 
 ## 結論
 

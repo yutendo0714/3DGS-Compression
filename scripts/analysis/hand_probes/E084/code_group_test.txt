@@ -1,0 +1,33 @@
+[2026-12-22T01:58:35] waiting for room (1.5 GB)
+[2026-12-22T02:39:18] starts (reserved 1.5 GB)
+rows      1 x  8 =       8 symbols, components 67 (3 + 64), q ones spread    3 outlier    0 levels    14 files of 20000 budget 67108864 B: files 1/1, bits FCGS 152 / encode_mixed 152 / code_group 152 same
+rows      1 x  8 =       8 symbols, components 67 (3 + 64), q ones spread    3 outlier    0 levels    14 files of 20000 budget  1048576 B: files 1/1, bits FCGS 152 / encode_mixed 152 / code_group 152 same
+rows      1 x  8 =       8 symbols, components 67 (3 + 64), q rand spread    3 outlier    0 levels    12 files of 20000 budget 67108864 B: files 1/1, bits FCGS 152 / encode_mixed 152 / code_group 152 same
+rows      1 x  8 =       8 symbols, components 67 (3 + 64), q rand spread    3 outlier    0 levels    12 files of 20000 budget  1048576 B: files 1/1, bits FCGS 152 / encode_mixed 152 / code_group 152 same
+rows    700 x  8 =    5600 symbols, components 66 (2 + 64), q ones spread    3 outlier    0 levels    26 files of 20000 budget 67108864 B: files 1/1, bits FCGS 16152 / encode_mixed 16152 / code_group 16152 same
+rows    700 x  8 =    5600 symbols, components 66 (2 + 64), q ones spread    3 outlier    0 levels    26 files of 20000 budget  1048576 B: files 1/1, bits FCGS 16152 / encode_mixed 16152 / code_group 16152 same
+rows    700 x  8 =    5600 symbols, components 66 (2 + 64), q rand spread    3 outlier    0 levels    25 files of 20000 budget 67108864 B: files 1/1, bits FCGS 16040 / encode_mixed 16040 / code_group 16040 same
+rows    700 x  8 =    5600 symbols, components 66 (2 + 64), q rand spread    3 outlier    0 levels    25 files of 20000 budget  1048576 B: files 1/1, bits FCGS 16040 / encode_mixed 16040 / code_group 16040 same
+rows   2500 x 16 =   40000 symbols, components 67 (3 + 64), q ones spread   40 outlier    0 levels   330 files of 20000 budget 67108864 B: files 2/2, bits FCGS 122392 / encode_mixed 122392 / code_group 122392 same
+rows   2500 x 16 =   40000 symbols, components 67 (3 + 64), q ones spread   40 outlier    0 levels   330 files of 20000 budget  1048576 B: files 2/2, bits FCGS 122392 / encode_mixed 122392 / code_group 122392 same
+rows   2500 x 16 =   40000 symbols, components 67 (3 + 64), q rand spread   40 outlier    0 levels   335 files of 20000 budget 67108864 B: files 2/2, bits FCGS 122144 / encode_mixed 122144 / code_group 122144 same
+rows   2500 x 16 =   40000 symbols, components 67 (3 + 64), q rand spread   40 outlier    0 levels   335 files of 20000 budget  1048576 B: files 2/2, bits FCGS 122144 / encode_mixed 122144 / code_group 122144 same
+rows   2500 x 16 =   40000 symbols, components 66 (2 + 64), q ones spread  100 outlier  400 levels   840 files of 20000 budget 67108864 B: files 2/2, bits FCGS 114504 / encode_mixed 114504 / code_group 114504 same
+rows   2500 x 16 =   40000 symbols, components 66 (2 + 64), q ones spread  100 outlier  400 levels   840 files of 20000 budget  1048576 B: files 2/2, bits FCGS 114504 / encode_mixed 114504 / code_group 114504 same
+rows   2500 x 16 =   40000 symbols, components 66 (2 + 64), q rand spread  100 outlier  400 levels   783 files of 20000 budget 67108864 B: files 2/2, bits FCGS 114880 / encode_mixed 114880 / code_group 114880 same
+rows   2500 x 16 =   40000 symbols, components 66 (2 + 64), q rand spread  100 outlier  400 levels   783 files of 20000 budget  1048576 B: files 2/2, bits FCGS 114880 / encode_mixed 114880 / code_group 114880 same
+rows   1000 x 48 =   48000 symbols, components 67 (3 + 64), q ones spread  150 outlier  900 levels  1539 files of 20000 budget 67108864 B: files 3/3, bits FCGS 147624 / encode_mixed 147624 / code_group 147624 same
+rows   1000 x 48 =   48000 symbols, components 67 (3 + 64), q ones spread  150 outlier  900 levels  1539 files of 20000 budget  1048576 B: files 3/3, bits FCGS 147624 / encode_mixed 147624 / code_group 147624 same
+rows   1000 x 48 =   48000 symbols, components 67 (3 + 64), q rand spread  150 outlier  900 levels  1512 files of 20000 budget 67108864 B: files 3/3, bits FCGS 148088 / encode_mixed 148088 / code_group 148088 same
+rows   1000 x 48 =   48000 symbols, components 67 (3 + 64), q rand spread  150 outlier  900 levels  1512 files of 20000 budget  1048576 B: files 3/3, bits FCGS 148088 / encode_mixed 148088 / code_group 148088 same
+rows   5000 x 24 =  120000 symbols, components 67 (3 + 64), q ones spread    3 outlier    0 levels    29 files of 100000 budget 67108864 B: files 2/2, bits FCGS 365352 / encode_mixed 365352 / code_group 365352 same
+rows   5000 x 24 =  120000 symbols, components 67 (3 + 64), q ones spread    3 outlier    0 levels    29 files of 100000 budget  1048576 B: files 2/2, bits FCGS 365352 / encode_mixed 365352 / code_group 365352 same
+rows   5000 x 24 =  120000 symbols, components 67 (3 + 64), q rand spread    3 outlier    0 levels    27 files of 100000 budget 67108864 B: files 2/2, bits FCGS 364880 / encode_mixed 364880 / code_group 364880 same
+rows   5000 x 24 =  120000 symbols, components 67 (3 + 64), q rand spread    3 outlier    0 levels    27 files of 100000 budget  1048576 B: files 2/2, bits FCGS 364880 / encode_mixed 364880 / code_group 364880 same
+rows   4000 x 32 =  128000 symbols, components 66 (2 + 64), q ones spread   10 outlier    0 levels    88 files of 100000 budget 67108864 B: files 2/2, bits FCGS 364784 / encode_mixed 364784 / code_group 364784 same
+rows   4000 x 32 =  128000 symbols, components 66 (2 + 64), q ones spread   10 outlier    0 levels    88 files of 100000 budget  1048576 B: files 2/2, bits FCGS 364784 / encode_mixed 364784 / code_group 364784 same
+rows   4000 x 32 =  128000 symbols, components 66 (2 + 64), q rand spread   10 outlier    0 levels    96 files of 100000 budget 67108864 B: files 2/2, bits FCGS 365872 / encode_mixed 365872 / code_group 365872 same
+rows   4000 x 32 =  128000 symbols, components 66 (2 + 64), q rand spread   10 outlier    0 levels    96 files of 100000 budget  1048576 B: files 2/2, bits FCGS 365872 / encode_mixed 365872 / code_group 365872 same
+peak 0.50 GiB
+ALL SAME
+[2026-12-22T02:58:42] exit 0

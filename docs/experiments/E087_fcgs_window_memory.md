@@ -127,6 +127,7 @@
   - 止まった学びは、登録どおり1回目から学び直す。pinned memoryの逃げ道（値を変えない）は残す。
 - 2026-12-22 01:57、第2段の符号化した評価（heldout100e、4 GB）が使う`gsclab.fcgs_memory_train.code_group`を、同じバイトを書く`gsclab.fcgs_dict.encode_mixed_chunks`に替えた。値は変えない（[E084のノート](E084_fcgs_memory_form.md)の同じ時刻の項）。
   - E084の混合でのGPUの試験は、GPUに空きができてから回す。第2段の判定は、その結果を見てから読む。
+- 2026-12-22 03:00、E084の混合（記憶の64成分）での`code_group`のGPUの試験が通った（28通りすべてでバイトとビット数が一致。[E084のノート](E084_fcgs_memory_form.md)の同じ時刻の項）。01:57の項の条件は満たされた。
 
 ## 結論
 
