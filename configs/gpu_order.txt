@@ -83,7 +83,6 @@ e069p
 e069t
 e074
 e074b
-e085
 e074c
 e081
 e082
@@ -102,6 +101,7 @@ e042
 e070
 e077
 e077b
+e085
 e077c
 e086
 e087
@@ -315,3 +315,8 @@ e044
 # 10:10 stopped by hand as it ran the old coder; gsclab.fcgs_dict.encode_mixed since 43e4a24). One 3.5 GB job of
 # 5-6.5 hours (FM at lambda 4e-4: 4.8 and 6.4 h), run when room frees, so that E077 (started) ends before the
 # queues behind it start new work.
+# 2026-12-22 06:23: e085 back right after e077b, before e077c, as the 12-21 05:25 entry fixed: its decode check was granted
+# 8 GB at 06:20:56 (started 06:22:41) when e077b's evaluation (FDrpT, lambda 1e-4, seed 0) ended. e077c's one FM job
+# (3.5 GB) goes after e085's three heldout100e evaluations (4 GB, about 8-12 h each): E077 ends with e077b's own lane
+# (12 evaluations of 6-8 h left), which e077c's job does not lengthen as long as it ends first, while E085 is the
+# theme's axis (the memory line). When the check ends, e085's largest grant goes back to 4 GB.

@@ -284,6 +284,18 @@
   - 実際のビット／理想のビットの比（FDpT）：feaは1.0793、feqは1.0036、geoは1.0019で、FMpT（1.0779、1.0036、1.0018）とほぼ同じである。
   - e077bは、次の評価（FDrpT、λ1e-4・seed 0、[r9dvxgqc](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/r9dvxgqc)）を22:39:54に始めた。24本のうち10本が終わった。
   - スクリプトと出力：[`e077_lambda_describe.py`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe.py)、[`e077_lambda_describe_lmb0.0001_FDpT_seed0.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0001_FDpT_seed0.txt)（`python -I e077_lambda_describe.py 0.0001`）。
+- 2026-12-22 06:22、第2段の評価の11本目（FDrpT、λ1e-4・seed 0）が06:20に終わった（[r9dvxgqc](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/r9dvxgqc)、22:39:54〜、7.7時間。100シーンが揃っている。W&Bはfinished）。
+  - 記述（判定は24本が揃ってから。正は左のarmのほうが少ない。主な記号のビット＋Tokenのビット）：
+    | 比べ（λ1e-4・seed 0） | 理想のビット | 実際のビット | fea | feq | geo |
+    |---|---|---|---|---|---|
+    | FDpT vs FDrpT（H77-Dの比べのもう一方） | +0.050 ± 0.004%（86/100、合計+0.059%） | +0.047 ± 0.004%（85/100、合計+0.057%） | +1.539% | −0.033% | −0.154% |
+    | FDrpT vs FMpT | −0.147 ± 0.004%（0/100、合計−0.149%） | −0.146 ± 0.004%（0/100、合計−0.148%） | +0.215% | −0.159% | −0.204% |
+    - λ4e-4では、FDpT vs FDrpTがseed 0で−0.034%、seed 1で+0.057%（2つのseedの平均+0.012 ± 0.002%）、FDrpT vs FMpTが2つのseedの平均で−0.122 ± 0.003%（0/100）だった。
+    - λ1e-4・seed 0でも、同じ大きさのMLP（FMpT）が、学んだ表（FDpT）と乱数で固定した表（FDrpT）のどちらより少ない。学んだ表と乱数の表の差は、0.05%である。
+    - streamごとには、学んだ表はfeaで乱数の表より1.5%少なく、feqとgeoでわずかに多い。λ1e-4・seed 0のFDpT vs FMpTと同じ形である。
+  - 実際のビット／理想のビットの比（FDrpT）：feaは1.0781、feqは1.0036、geoは1.0019で、FMpTとFDpTとほぼ同じである。
+  - 24本のうち11本が終わった。e077bの次の評価（FM、λ1e-4・seed 1、3.5 GB）は、E085の全体の復号の確かめ（8 GB。GPUの順番でe077bより前）が先に空きを取るので、待っている。e077cのFM（λ1e-4・seed 0）も、空きを待っている。
+  - スクリプトと出力：[`e077_lambda_describe.py`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe.py)、[`e077_lambda_describe_lmb0.0001_FDrpT_seed0.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0001_FDrpT_seed0.txt)（`python -I e077_lambda_describe.py 0.0001`）。
 
 ## 結論
 
