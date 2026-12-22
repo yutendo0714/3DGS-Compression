@@ -1,0 +1,415 @@
+{
+ "purpose": "E080's phase 2 (final evaluation); no experiment reads these before its pre-registration names them",
+ "list": "third_party/FCGS/dataset/hash_name_train.txt",
+ "excluded": [
+  "/datasets/DL3DV-GS-960P/manifests/fcgs_official_train500_test9_seed20260917.json",
+  "heldout100 (configs/fcgs/heldout100.json)",
+  "heldout100b (configs/fcgs/heldout100b.json)"
+ ],
+ "pool": 6139,
+ "seed": 20261216,
+ "rule": "pool sorted by scene id; numpy default_rng(20261216).choice(len(pool), 100, replace=False); listed in pool order",
+ "created_utc": "2026-12-22T05:05:23+00:00",
+ "scenes": [
+  {
+   "scene_id": "0677e141c3f55dbd2068a1861c5730ab8cb7f1e89fad6fca87fb69d4694901cd",
+   "subset": "7K"
+  },
+  {
+   "scene_id": "06b9663bb3428a2c90ad22f9d81814d36a86f509dc1b582453d147d38316fe16",
+   "subset": "7K"
+  },
+  {
+   "scene_id": "0802e9d7123f0c5f8b28c0d9b2050b4d1c83f12668d37da50e702c993265df94",
+   "subset": "2K"
+  },
+  {
+   "scene_id": "08fe6f2eb691422bf138f4eb24e2e33617a85515263586cc206e14e831ba2c33",
+   "subset": "2K"
+  },
+  {
+   "scene_id": "0928a3b4d8d001ae7be2af0252d7dc6c0a412b19b71030b200abbe13f3c8353c",
+   "subset": "2K"
+  },
+  {
+   "scene_id": "0a308ec8b8546a10f0ea6eb0d89d027d3695a616864a82ab0706b7fc786feec7",
+   "subset": "6K"
+  },
+  {
+   "scene_id": "0a8121ecbbe4e105f02d70abc15f90de34e938ee3c76e71db45c9f86edb8e91d",
+   "subset": "2K"
+  },
+  {
+   "scene_id": "141ae0201928a75b1eef9222e4c4e53caada9ab4e3a30f723e3659d1ef57b35c",
+   "subset": "6K"
+  },
+  {
+   "scene_id": "1574015dfd4971be95e490d691af742364e9c3db3614c973ad1b735ebedc9bcc",
+   "subset": "4K"
+  },
+  {
+   "scene_id": "16dd6ab06fa6b47e5545d0fe719d9757b717a1df8280326992f9b561c19a8c6a",
+   "subset": "4K"
+  },
+  {
+   "scene_id": "173dfec003b2e60a029696785af3fb202810fc4796338c5d22cace9f16ce4fe3",
+   "subset": "5K"
+  },
+  {
+   "scene_id": "183a8fd6f3b792328fbee73aae6782cdfff19cb88ad74aa070c7134048491ced",
+   "subset": "6K"
+  },
+  {
+   "scene_id": "1949ba17b327781654e3100ae5474f2b99aa81dd3b0b904b13c2cae87f56aba0",
+   "subset": "2K"
+  },
+  {
+   "scene_id": "19b4d166b2636d3972d7b4594a77ad2faa55d0ddf98f3117e8e9398d8de735dc",
+   "subset": "7K"
+  },
+  {
+   "scene_id": "1df42644aa2e6929a4e7eab49a6f258aee4c678c1ce7eff5e91fee98a0c72db6",
+   "subset": "3K"
+  },
+  {
+   "scene_id": "2351044c446744e2875c50ea6898a31ad77b3cd9a3e5ae26cf196c89f35f16d1",
+   "subset": "5K"
+  },
+  {
+   "scene_id": "24b70d178abebbb0a44f1fa45dc968875890a365e9185461f82edc1cfdf222ea",
+   "subset": "1K"
+  },
+  {
+   "scene_id": "26b1a4b226e2e3509100a595ebc5d17dafd361abfdf06fcf20e36f905e138faa",
+   "subset": "2K"
+  },
+  {
+   "scene_id": "28374fad07e76ab1a8b79164c73ede990d11d9f1c4c22d650337c7f6fa99aebb",
+   "subset": "4K"
+  },
+  {
+   "scene_id": "2abb2487be2d6a68771c9428e35c6ad6664ef1810d6cc68ef898820f7e99b60e",
+   "subset": "2K"
+  },
+  {
+   "scene_id": "2b9642f2389bf0534ef97519c51af7c29d9b5b34a4139e77abc1b50659adf34f",
+   "subset": "1K"
+  },
+  {
+   "scene_id": "2c3ba718d92fd5655cfb88130c19d0fd104216392d8d697746ee544b1b9e807c",
+   "subset": "6K"
+  },
+  {
+   "scene_id": "2dc9d40d1b4f0545a7213a20d00f7dd033346743b935c87bbb8a69ba8a4a634d",
+   "subset": "2K"
+  },
+  {
+   "scene_id": "33878512a884e786c0a70b918f8cb0c6dac9285992c032753db95b172f40494c",
+   "subset": "7K"
+  },
+  {
+   "scene_id": "361bc8cba12678b0d7876ab7fc036ec9cc73b9dcecc165a5acc9555b63e046f8",
+   "subset": "7K"
+  },
+  {
+   "scene_id": "3b761a4d5cd334990828aa1007d8b971f52cb2753a57d1c5a942003877a7c2a8",
+   "subset": "3K"
+  },
+  {
+   "scene_id": "3c58b6a22bd3de74d1cc0fba110934d8faa3b8c96be0461c52b41b55db4d7a60",
+   "subset": "5K"
+  },
+  {
+   "scene_id": "41566d172f25ef7e3841ac4fbcbc83cace2df1614d699547051df02f567b8101",
+   "subset": "4K"
+  },
+  {
+   "scene_id": "421099f6e6d5c302d6a43b61ed090a98b7b33a94ce774ff6000fab8b17f2abc6",
+   "subset": "2K"
+  },
+  {
+   "scene_id": "43838c65e689f434d97c945cc850d9a1d7631578c456fd4d20f24fb3dfdd2432",
+   "subset": "2K"
+  },
+  {
+   "scene_id": "476278190c356f874b4a36d005457978b64dd70f23441f998c54c09e1f95c185",
+   "subset": "6K"
+  },
+  {
+   "scene_id": "47e55fe5c2b0886fdb6644f506aed0f811e94d1aded6b5aba8b7a129d053317b",
+   "subset": "6K"
+  },
+  {
+   "scene_id": "489f343550711f69bae40e915cf77c5ec3b6f86d88a2e42e0622f4f03038ffa5",
+   "subset": "3K"
+  },
+  {
+   "scene_id": "4d4a93a53e832670d3583948462de5f52f5cc98273be51f83ab7daf79699535d",
+   "subset": "4K"
+  },
+  {
+   "scene_id": "4df42899435d6719bee61b23cd5819bc6078384db44884ec637fe4bd706fca25",
+   "subset": "4K"
+  },
+  {
+   "scene_id": "512c1e8c926944117075ee27391052a43d63b3519c2e96059c2cbe4b7c603657",
+   "subset": "2K"
+  },
+  {
+   "scene_id": "5713059472cea331af6e98f91ec5de664c1fcbc6c810262083004733c147bf62",
+   "subset": "7K"
+  },
+  {
+   "scene_id": "5b240cc177400655866fc1ee8c6b979c7c40353ea32461c2ca388696097454bc",
+   "subset": "1K"
+  },
+  {
+   "scene_id": "5bde0bd9f87b1f3bcff1aeca5925022f4ad8abed25fa9050204521ee7eba9786",
+   "subset": "5K"
+  },
+  {
+   "scene_id": "5c691f1483296d20583bd9ab372763b4a38c51362cf624a8bb9b2c490efbd795",
+   "subset": "6K"
+  },
+  {
+   "scene_id": "5c793c6291b9e2606191a8fcb82c03e30c2f913c92323a2b5043baff3bde3221",
+   "subset": "6K"
+  },
+  {
+   "scene_id": "5d70eaeab63dead1a2edf7134f3aa04dc461824ffe191b802e74a3e332f1a3ec",
+   "subset": "2K"
+  },
+  {
+   "scene_id": "5fe9dbb105400a44f633d225bc3d28b31b9d81f0cae9f8e9caaead382aa8dde0",
+   "subset": "7K"
+  },
+  {
+   "scene_id": "675b1f5cfdc5c8e578479ac9ac6793e379784d3f370b795e7f055049e8ceba9f",
+   "subset": "6K"
+  },
+  {
+   "scene_id": "682483db6b3444c99e373a66a603971bf21327bb531b0cd27befd4849db1368b",
+   "subset": "2K"
+  },
+  {
+   "scene_id": "694f2dc22367093b286801152ed61a90f2ab20292d963af352bb7659eb13c78e",
+   "subset": "7K"
+  },
+  {
+   "scene_id": "6c74437c9bd7771623aa4728e183fb0c83eea75216d9f0085cf00422af537a18",
+   "subset": "4K"
+  },
+  {
+   "scene_id": "71408cfa11d6895560fd7dd7f16e7609f415d5f8902675fab51fbd585df66e5b",
+   "subset": "6K"
+  },
+  {
+   "scene_id": "73a1d12f38737cc342c362adcf9eaadd8e702d0d90709d0fa0f9f48cbf8be678",
+   "subset": "1K"
+  },
+  {
+   "scene_id": "76fd500495d43a96619f45ed5cc768788753284b241f076e654d27cdc92d06c9",
+   "subset": "3K"
+  },
+  {
+   "scene_id": "7b96fad1ccca1c577b7d66f8ef40748e5b7177320f4c592ed2e9ed6ac1524df9",
+   "subset": "7K"
+  },
+  {
+   "scene_id": "7c555659543da4085fd747e027eb9047392e03f2c052eed97061c8cb35cb8fa1",
+   "subset": "4K"
+  },
+  {
+   "scene_id": "7e56e9f4ad608f53bdc560d9d25da644664f9ed08cba12e0870c3bac5363f980",
+   "subset": "4K"
+  },
+  {
+   "scene_id": "8069d6f7f579f5705573aee5ae14095e3897b0000e27229ac3113d7c7e20d411",
+   "subset": "1K"
+  },
+  {
+   "scene_id": "811d2f74ddef10cd8fe3a9edd9b1c70a44a6a2454951da334e6b8d120468e80c",
+   "subset": "3K"
+  },
+  {
+   "scene_id": "81ea4cc0fb00be80615308441aa74fcdfbc3d807badeb3774a88cc43875cfe7d",
+   "subset": "4K"
+  },
+  {
+   "scene_id": "8448e0e6b3a60183b61abd3f62fb99418be0e37e446d81dd98a2c157b2adb730",
+   "subset": "7K"
+  },
+  {
+   "scene_id": "8649f8367f4a9819cc771e0ecfd5860aa8e90aa44dc905295cfcd41ffa5861fd",
+   "subset": "6K"
+  },
+  {
+   "scene_id": "8738c65b8e9d7bb5acf37cf60e206d51958fd50d378d66066ab09034e9089185",
+   "subset": "2K"
+  },
+  {
+   "scene_id": "88cdab36c8530d15258cb74231b3b6baf1f5d623894b110da132ed67bf7abf08",
+   "subset": "1K"
+  },
+  {
+   "scene_id": "898ee04e8ab9c22e90c2b1a92047aa2990547ff25498e6dc1a80b3bb82498bc7",
+   "subset": "3K"
+  },
+  {
+   "scene_id": "8bc2c4acf7eea697fcbde19256af56c24ed0783a7f15b39aecb9cdafddd7c6ef",
+   "subset": "2K"
+  },
+  {
+   "scene_id": "8be51e445ffbdd07327c613b232b02544e6cbc58d979086b544a5f6156dc6b91",
+   "subset": "1K"
+  },
+  {
+   "scene_id": "8e6321ba6de0a003324bdfeef7d0f23220a01171bc7ea5d2bb5074f59a68f49a",
+   "subset": "1K"
+  },
+  {
+   "scene_id": "9088be00110e8f5f82e7879a1b8acc76932bf4a79d4d1827eb8d92b6835cebb8",
+   "subset": "3K"
+  },
+  {
+   "scene_id": "911435f1d9c6537b890dd0b892b36a6bfa16ce79a143011a8fd28174ad75650f",
+   "subset": "3K"
+  },
+  {
+   "scene_id": "9dacd3976a4ce0a8f3312c5b3b8d6300d7ce94b69df4f50330adcb44af9af9f7",
+   "subset": "6K"
+  },
+  {
+   "scene_id": "9f0a76cd1e3ac9b5cef74c7957343979c9987783c8c2a555c1f5915e2ed5dd2d",
+   "subset": "3K"
+  },
+  {
+   "scene_id": "a3b6534930a25f9bbc088a66fbc679f6200b3ce802841cc05ba70370d56e3c1b",
+   "subset": "6K"
+  },
+  {
+   "scene_id": "a43f30f1efbf09694dbb13e88bdd622704ade0223255784812e00f0cae5e20c0",
+   "subset": "2K"
+  },
+  {
+   "scene_id": "a55e9c6566c81836ee333910d8fa923d6f86496db6dc2f44373ea52220d84b61",
+   "subset": "2K"
+  },
+  {
+   "scene_id": "a683e1452cf001a91f0ddd25f4a5025fef14465eb814366ad88aac8dbc04b525",
+   "subset": "6K"
+  },
+  {
+   "scene_id": "a87ae57fd4818c35f3b4fc75c9b48fd4605f8f5bfb62b40a11b51d7442d2c5c7",
+   "subset": "3K"
+  },
+  {
+   "scene_id": "b2f9a110eb2e56887ce5e0276409d833b8dbac56319791d041a955339d3a4946",
+   "subset": "5K"
+  },
+  {
+   "scene_id": "b2fb1a6431d62e12871de044759edd5ecc790c60341f379e3a8ff06fa1aef9bb",
+   "subset": "3K"
+  },
+  {
+   "scene_id": "b70644eb4a7943418e0d8d15d088bc60033adb93c76953291dbc6863b7ededfa",
+   "subset": "4K"
+  },
+  {
+   "scene_id": "be7713cc5d3700f9f15264c0f43082ee9efc432580680243c675c31089b9dfb0",
+   "subset": "6K"
+  },
+  {
+   "scene_id": "c1e9c5bf1000489e6b3ff61b62d34ec2d456210c23cdbe27b8ce42a37b3720ea",
+   "subset": "3K"
+  },
+  {
+   "scene_id": "c887720e691e22fff79a4671dea7edddd93fe88249c6d3fc7cc411558d731d7c",
+   "subset": "3K"
+  },
+  {
+   "scene_id": "c8c92f7fbd4b02b3e1d5a133e6794ef7f5f9a7f24be6f85e455f2216d378ab8c",
+   "subset": "2K"
+  },
+  {
+   "scene_id": "c93cba71fedb5f163f6c4f3900c3f2b7b3f9e5e7186b86cc18e472e17e8a9107",
+   "subset": "5K"
+  },
+  {
+   "scene_id": "cbcda97777e1145815b427a7c750ee5537b19abd88b484e3943875368ae9710d",
+   "subset": "6K"
+  },
+  {
+   "scene_id": "d1d0be93417fcbe8d77363c05294bd864e6909f59d2e3dcad92d4756bad26d07",
+   "subset": "5K"
+  },
+  {
+   "scene_id": "d7ebf3823e16807577471ce78de9dedbbe502b776c1a429ce7cd1e6abdb92f31",
+   "subset": "4K"
+  },
+  {
+   "scene_id": "ddfdcfdf02d53dd89a055cd9e1ed30272ab3f57c7560ac2c3761bb01d76a7882",
+   "subset": "3K"
+  },
+  {
+   "scene_id": "dfa98584ebc2541dd8b4aeb53fef991945de05b9b5223abdbe6f92e5b1d51eb4",
+   "subset": "6K"
+  },
+  {
+   "scene_id": "e1980c27ced71d6adcc9948cad113bcf0303036865d7fedaca4e84092f289ec7",
+   "subset": "6K"
+  },
+  {
+   "scene_id": "e1b6e27129473748f9f456c052a7616f2124b24e3c05c7693b7a558b1058a8d4",
+   "subset": "6K"
+  },
+  {
+   "scene_id": "e662956f58a13aed9ddaa3f99bf3fcecf269a9ad4a9ada0a8427614e2207a9f6",
+   "subset": "3K"
+  },
+  {
+   "scene_id": "e84278834624e73ebdd87da3aa0db9cdea19fda9daa387e1673e3b0b3cc682bb",
+   "subset": "5K"
+  },
+  {
+   "scene_id": "f03d3981938d5f8b3ee1825b40107fb53011b8b5d732cb681b0c744b85923cc8",
+   "subset": "3K"
+  },
+  {
+   "scene_id": "f42b60919108df4c2b1a8594d28477d3c66fc889a1beba7a85bb800d1dccc3eb",
+   "subset": "7K"
+  },
+  {
+   "scene_id": "f5023fce65ff0c7a9a17ab7ee8a3a39f7ee28c50d0767481123c513529eea66b",
+   "subset": "7K"
+  },
+  {
+   "scene_id": "f7863daecf964b60718645598de2d29f22d1abd15ca9567213d7b08db058effa",
+   "subset": "6K"
+  },
+  {
+   "scene_id": "f7e924857c04eff3f7183e3b7e7de5e4d3cf9727191de4e765f275ccd4b67fec",
+   "subset": "1K"
+  },
+  {
+   "scene_id": "f948ca842b4e64d51eff4207ef064c3c1b06126881510402124dacaaaa2c49d3",
+   "subset": "5K"
+  },
+  {
+   "scene_id": "fa73d85acffc56b6efc24bf687430abedb29a3f8bcc5710f8d469722e684c6cc",
+   "subset": "6K"
+  },
+  {
+   "scene_id": "fd069ae6132f3a415c35ce65834974a7732854e6b366e4e86d9b4f83ac5b30c8",
+   "subset": "4K"
+  },
+  {
+   "scene_id": "fe30a8657df5caa5e33f6c128dc3bc029d337395e9f3d7a17d1ce85ebe83a5c5",
+   "subset": "1K"
+  },
+  {
+   "scene_id": "ff11dc9d95f334664f4dd31502b271440dd2d07d700b2f3087e437d9d44f4913",
+   "subset": "1K"
+  }
+ ]
+}
