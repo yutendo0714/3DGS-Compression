@@ -296,6 +296,11 @@
   - 実際のビット／理想のビットの比（FDrpT）：feaは1.0781、feqは1.0036、geoは1.0019で、FMpTとFDpTとほぼ同じである。
   - 24本のうち11本が終わった。e077bの次の評価（FM、λ1e-4・seed 1、3.5 GB）は、E085の全体の復号の確かめ（8 GB。GPUの順番でe077bより前）が先に空きを取るので、待っている。e077cのFM（λ1e-4・seed 0）も、空きを待っている。
   - スクリプトと出力：[`e077_lambda_describe.py`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe.py)、[`e077_lambda_describe_lmb0.0001_FDrpT_seed0.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0001_FDrpT_seed0.txt)（`python -I e077_lambda_describe.py 0.0001`）。
+- 2026-12-22 11:15、第2段の評価の12本目（FM、λ1e-4・seed 1）が11:13に終わった（[kd7ziba5](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/kd7ziba5)、06:44:15〜、4.5時間。100シーンが揃っている。W&Bはfinished）。
+  - `encode_mixed`で符号化したλ1e-4のFMの、最初の評価である。3.5 GBの上限の中で最後まで符号化した（seed 0のFMは、FCGSの関数のときに12-21に2回止まった。e077cで回し直す）。
+  - 記述（同じseedのTokenのarmはまだ無いので、比べはない）：主な記号の実際のビットは119.055ビット/個、理想のビットは117.903ビット/個である。実際のビット／理想のビットの比は、feaが1.0778、feqが1.0034、geoが1.0016で、seed 0のTokenのarm（FMpT・FDpT・FDrpT）とほぼ同じである。
+  - 24本のうち12本が終わった。e077bの次は、FMpT（λ1e-4・seed 1）である。e077cのFM（λ1e-4・seed 0）は、まだ空きを待っている。
+  - スクリプトと出力：[`e077_lambda_describe_lmb0.0001_FM_seed1.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0001_FM_seed1.txt)（`python -I e077_lambda_describe.py 0.0001`）。
 
 ## 結論
 
