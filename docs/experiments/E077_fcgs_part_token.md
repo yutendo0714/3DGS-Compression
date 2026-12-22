@@ -301,6 +301,15 @@
   - 記述（同じseedのTokenのarmはまだ無いので、比べはない）：主な記号の実際のビットは119.055ビット/個、理想のビットは117.903ビット/個である。実際のビット／理想のビットの比は、feaが1.0778、feqが1.0034、geoが1.0016で、seed 0のTokenのarm（FMpT・FDpT・FDrpT）とほぼ同じである。
   - 24本のうち12本が終わった。e077bの次は、FMpT（λ1e-4・seed 1）である。e077cのFM（λ1e-4・seed 0）は、まだ空きを待っている。
   - スクリプトと出力：[`e077_lambda_describe_lmb0.0001_FM_seed1.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0001_FM_seed1.txt)（`python -I e077_lambda_describe.py 0.0001`）。
+- 2026-12-22 18:18、第2段の評価の13本目（FMpT、λ1e-4・seed 1）が18:15に終わった（[h539xh0y](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/h539xh0y)、11:16:30〜、7.0時間。100シーンが揃っている。W&Bはfinished）。
+  - 記述（判定は24本が揃ってから）。FMpT vs FM（H77-Tの比べ。λ1e-4・seed 1。正はFMpTのほうが少ない）：
+    - 理想のビットで+0.768 ± 0.022%（100/100、合計+0.798%）、実際のビットで+0.748 ± 0.022%（100/100、合計+0.775%）。
+    - streamごと（理想）：feaが+1.279%、feqが+1.084%、geoが+0.352%。
+    - λ4e-4では、seed 1が+0.760 ± 0.019%（理想）、2つのseedの平均が+0.786 ± 0.018%（実際のビットで+0.766%）だった。λ1e-4でも、Tokenの効き目はほぼ同じ大きさである。
+  - FMpTのseed 1 vs seed 0（λ1e-4、同じ行の理想のビット。正はseed 1のほうが少ない）：+0.029 ± 0.006%（66/100、合計+0.025%）。
+  - 実際のビット／理想のビットの比（FMpT・seed 1）：feaが1.0790、feqが1.0036、geoが1.0018。
+  - 24本のうち13本が終わった。e077bの次は、FDpT（λ1e-4・seed 1）である。e077cのFM（λ1e-4・seed 0）は、まだ空きを待っている。
+  - 出力：[`e077_lambda_describe_lmb0.0001_FMpT_seed1.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0001_FMpT_seed1.txt)（`python -I e077_lambda_describe.py 0.0001`）。
 
 ## 結論
 
