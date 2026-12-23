@@ -1,0 +1,7 @@
+E074 VR lambda 0.0001 seed 1: dev 20 scenes, geo 53.501 bits per Gaussian; parameters {'learnt': 1212171, 'fixed': 32768}; train_seconds 134964
+against (positive = this run fewer geo bits):
+  E069 FM      +2.643 ± 0.083 (20/20, +1.587..+3.126) total +2.709 (ref 54.990 bits per Gaussian)
+  G0           +2.596 ± 0.079 (20/20, +1.586..+3.088) total +2.657 (ref 54.961 bits per Gaussian)
+  VM           no results (E074/phase2/lmb0.0001/VM_seed1)
+  VD           +0.007 ± 0.005 (13/20, -0.050..+0.050) total +0.010 (ref 53.506 bits per Gaussian)
+  VR seed 0    +0.072 ± 0.025 (16/20, -0.161..+0.292) total +0.048 (ref 53.526 bits per Gaussian)
