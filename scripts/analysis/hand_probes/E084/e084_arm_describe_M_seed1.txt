@@ -1,0 +1,26 @@
+FM bits vs M: largest relative difference 0; rows equal: True; scenes 20
+
+| 比べ | fea | feq | geo | 主な記号 | 正のシーン | 範囲 | 合計 |
+|---|---|---|---|---|---|---|---|
+| M vs FM | +6.488 ± 0.208% | +2.400 ± 0.193% | +4.653 ± 0.259% | +4.215 ± 0.194% | 20/20 | +3.285〜+6.493% | +4.226% |
+| M vs M | +0.000 ± 0.000% | +0.000 ± 0.000% | +0.000 ± 0.000% | +0.000 ± 0.000% | 0/20 | +0.000〜+0.000% | +0.000% |
+| M vs M | +0.000 ± 0.000% | +0.000 ± 0.000% | +0.000 ± 0.000% | +0.000 ± 0.000% | 0/20 | +0.000〜+0.000% | +0.000% |
+| M vs FM | +6.488 ± 0.208% | +2.400 ± 0.193% | +4.653 ± 0.259% | +4.215 ± 0.194% | 20/20 | +3.285〜+6.493% | +4.226% |
+
+M: saved bits by stream fea 21.3% (FM share 14.1%), feq 16.2% (FM share 30.7%), geo 62.4% (FM share 55.2%); saved in total 17.45 MB
+
+M seed 1: train_seconds 83,386, head parameters 1,515,196 {'fea': 561796, 'feq': 483876, 'geo': 469524}, train_chunk 2048, dev peak 3.078 GiB
+
+(The rows "M vs M" above compare the run with itself: the reference must be a run of the same seed, and M is the only
+seed-1 run so far. The seed comparison below is an inline script, archived as printed.)
+FM bits seed 1 vs seed 0: largest relative difference 0.0184; rows equal True
+ideal seed 1 vs seed 0 (+ = seed 1 fewer bits) fea+feq+geo  +0.028 ± 0.023 (12/20, -0.112..+0.225) total +0.042
+ideal seed 1 vs seed 0 (+ = seed 1 fewer bits) fea          +0.607 ± 0.060 (20/20, +0.152..+1.147) total +0.609
+ideal seed 1 vs seed 0 (+ = seed 1 fewer bits) feq          -0.101 ± 0.044 (5/20, -0.514..+0.296) total -0.084
+ideal seed 1 vs seed 0 (+ = seed 1 fewer bits) geo          -0.016 ± 0.026 (11/20, -0.240..+0.206) total -0.029
+fm    seed 1 vs seed 0 (+ = seed 1 fewer bits) fea+feq+geo  +0.067 ± 0.031 (14/20, -0.198..+0.289) total +0.079
+fm    seed 1 vs seed 0 (+ = seed 1 fewer bits) fea          +1.027 ± 0.111 (20/20, +0.252..+1.839) total +0.995
+fm    seed 1 vs seed 0 (+ = seed 1 fewer bits) feq          -0.061 ± 0.051 (7/20, -0.556..+0.312) total -0.044
+fm    seed 1 vs seed 0 (+ = seed 1 fewer bits) geo          -0.069 ± 0.041 (9/20, -0.464..+0.216) total -0.089
+M seed 0 vs its FM: +4.252 ± 0.194 (20/20, +3.283..+6.518)
+M seed 1 vs its FM: +4.215 ± 0.194 (20/20, +3.285..+6.493)

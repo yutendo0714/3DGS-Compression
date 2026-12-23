@@ -332,6 +332,23 @@
     - 比べの部分は、このrunから作った架空のrunで試した（M＝1.02×S、MS＝1.005×S、seed 1＝0.999×S）。S vs Mは+1.961%、MS vs Mは+1.471%、S vs MSは+0.498%で、期待どおりだった。
     - `gsclab.analysis.fcgs_scene_memory`の第2段の表も、同じ架空のrunで同じ値を出した。
   - キュー：22:04:30に、Sのseed 1のheldout100eの評価（4 GB、[csyehi4j](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/csyehi4j)）が始まった。その後に、Mのseed 0のheldout100eの評価が続く。
+- 2026-12-23 00:17、E084のMのseed 1（[w8qepvl6](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/w8qepvl6)）が00:12:48に終わった（[E084のノート](E084_fcgs_memory_form.md)の00:16の項）。これで、Sのseed 1と同じseedのMを、devの理想のビットで比べられる。記述で、判定には使わない。
+  - 第1段の表（集計の節）は、この実験が自分で回すMのseed 1のdevの評価（MとMS）を読むので、まだ空欄である。その評価は、heldout100eの評価の後に回る。
+  - 確かめ：FMのビットは、E084のMのseed 1と一致した（相対差1.87e-15）。行の数も同じだった。
+  - S vs M（同じseed、devの20シーン、主な記号の理想のビット。シーンごとの平均 ± SE（正のシーンの数）、合計）：
+    | | seed 1 | seed 0（05:08の項） |
+    |---|---|---|
+    | 全シーン | +1.417 ± 0.262%（19/20）、合計+2.017% | +1.418 ± 0.262%（19/20）、合計+2.017% |
+    | 部分が2つ以上（14） | +2.017 ± 0.226%（14/14） | +2.016 ± 0.228%（14/14） |
+    | 部分が1つ（6） | +0.018 ± 0.010%（5/6） | +0.024 ± 0.011%（5/6） |
+    - streamごと（全シーン、seed 1）：feaが+2.172%、feqが+0.928%、geoが+1.481%だった（seed 0は+2.271%、+0.931%、+1.455%）。
+    - 2つのseedをシーンごとに平均すると、+1.418 ± 0.262%（19/20）で、1つ抜きの最小は+1.298%だった。seed 1からseed 0を引いた差は、−0.001 ± 0.009ポイント（−0.084〜+0.085）である。
+    - devでは、SのMに対する節約は、seedでほとんど変わらなかった。第2段の判定は、heldout100eの実バイトで、この差の大きさが学びに使っていないシーンでも残るかを読む。
+  - Sのseed 1のFMに対する節約は、全部分で+5.571 ± 0.337%、部分1以降で+10.125 ± 0.585%だった（seed 0は+5.608%、+10.175%）。
+  - スクリプトと出力：[`e085_s_describe.py`](../../scripts/analysis/hand_probes/E085/e085_s_describe.py)（`python -I e085_s_describe.py outputs/E085/phase1/lmb0.0004/S_seed1_40k outputs/E084/phase1/lmb0.0004/M_seed1_40k outputs/E085/phase1/lmb0.0004/S_seed0_40k`）。出力は`e085_s_describe_S_seed1_40k.txt`である。2つのseedの平均は、その場で書いたスクリプトで出した。
+  - キュー：`queue_E085.sh`の5番目の段階は、E084のMのseed 1の結果を待つ（`wait_for`）。その結果は、もうある。
+    - Mのseed 0のheldout100eの評価が終わると、待たずに、Mのseed 1のdevの評価とheldout100eの評価に進む。
+    - そのため、e085が待つあいだに取り置き（4 GB）を持ち続けて、後ろのキュー（e077cなど）をふさぐことはない。`wait_for`は`gsclab.gpuroom --idle`を呼ばないので、待つ時間が長ければ起こりえた。
 
 ## 結論
 

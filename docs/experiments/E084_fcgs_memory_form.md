@@ -1153,6 +1153,25 @@
   - 結果：28通りすべてで、ファイルはバイトごと一致し、ビット数も3つで一致した。PyTorchのピークは0.50 GiBだった。
   - スクリプトと出力：[`code_group_test.py`](../../scripts/analysis/hand_probes/E084/code_group_test.py)、[`code_group_test.txt`](../../scripts/analysis/hand_probes/E084/code_group_test.txt)。空きを待って回す包み：[`code_group_test_run.sh`](../../scripts/analysis/hand_probes/E084/code_group_test_run.sh)。
   - これで、01:57の項の「判定はこの試験の結果を見てから読む」の条件は満たされた（E084・E085・E086・E087）。
+- 2026-12-23 00:16、Mのseed 1（[w8qepvl6](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/w8qepvl6)、W&Bはfinished）が00:12:48に終わった。12-21 22:27:19からの25.8時間で、学習は83,386秒＝23.2時間、devの評価は約2.6時間だった。seed 1の最初のarmである。
+  - 読み方は、8本が揃ってからである。以下は記述で、判定に使わない。
+  - 確かめ：
+    - 行の数は、seed 0のMと、20シーン・3つのstreamのすべてで同じだった。
+    - FMのビットは、seed 0と最大1.84%違った（シーン・streamごと）。各seedは、同じseedのE069のFM（λ4e-4、8万回のcheckpoint）を使うためである。合計では、seed 1のFMはfeaが0.995%少なく、主な記号では0.079%少ない。
+    - armの比べは、これまでどおり同じseedのFMとrunに対して行う。
+  - 数字（devの20シーンの全部分、主な記号の理想のビット）。シーンごとは「平均 ± SE」で、正の値はビットの減りである。
+    | 比べ | fea | feq | geo | 主な記号 | 正のシーン | 範囲 | 合計 |
+    |---|---|---|---|---|---|---|---|
+    | M vs FM（seed 1） | +6.488 ± 0.208% | +2.400 ± 0.193% | +4.653 ± 0.259% | +4.215 ± 0.194% | 20/20 | +3.285〜+6.493% | +4.226% |
+    | M vs FM（seed 0、再掲） | +6.884 ± 0.208% | +2.439 ± 0.197% | +4.602 ± 0.256% | +4.252 ± 0.194% | 20/20 | +3.283〜+6.518% | +4.261% |
+    - 2つのseedのMを、同じ行の絶対のビットで比べた。seed 1はseed 0より+0.028 ± 0.023%（12/20）少なく、合計では+0.042%だった。feaは+0.607%（20/20）少なく、feqは−0.101%、geoは−0.016%だった。
+    - feaの差には、FMの差（seed 1のFMはfeaが1.0%少ない）が含まれる。
+  - 減ったビットのstreamごとの割合：feaが21.3%、feqが16.2%、geoが62.4%だった（FMのビットの割合はそれぞれ14.1%、30.7%、55.2%）。減った量は合計で17.45 MBである。seed 0は、feaが22.6%、feqが16.4%、geoが61.1%で、17.61 MBだった。
+  - 頭のパラメータは1,515,196（seed 0と同じ）、学びの切れは2,048行、devの評価のピークは3.078 GiBだった。
+  - スクリプトと出力：[`e084_arm_describe.py`](../../scripts/analysis/hand_probes/E084/e084_arm_describe.py)（`python -I e084_arm_describe.py outputs/E084/phase1/lmb0.0004 M 1 M`）、[`e084_arm_describe_M_seed1.txt`](../../scripts/analysis/hand_probes/E084/e084_arm_describe_M_seed1.txt)。seed 1のrunはまだMだけなので、基準のrunにM自身を渡した。seedの比べは、その場で書いたスクリプトで出し、出力を同じファイルの末尾に残した。
+  - キュー：00:14:36に、seed 1のMC（[6y9m3i8s](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6y9m3i8s)）が4 GBで始まった。
+  - 見込み：残りは、seed 1のMC・R・Lの3本である。seed 0では、MCが約46時間、Rが約17時間、Lが約17時間だった。合わせて約80時間で、12-26の朝ごろになる。第1段の読み方は、その後である。
+  - E085は、このrunをseed 1の比べの基準に使う（[E085のノート](E085_fcgs_scene_memory.md)の同じ時刻ごろの項）。
 
 ## 結論
 
