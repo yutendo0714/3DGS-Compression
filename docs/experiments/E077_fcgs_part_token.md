@@ -338,6 +338,12 @@
   - 評価は10.1時間で、同じλ・seedのFDpT（7.4時間）より長かった。
   - 24本のうち15本が終わった。λ1e-4は、e077cのFM（seed 0）だけが残っている。e077bの次は、λ16e-4・seed 0のFM（3.5 GB）で、いま空きの確かめをしている。
   - 出力：[`e077_lambda_describe_lmb0.0001_FDrpT_seed1.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0001_FDrpT_seed1.txt)（`python -I e077_lambda_describe.py 0.0001`）。
+- 2026-12-23 18:42、第2段の評価の16本目（FM、λ16e-4・seed 0）が18:38に終わった（[sbv4jw1a](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/sbv4jw1a)、12:00:22〜、6.7時間。100シーンが揃っている。W&Bはfinished）。λ16e-4の最初の評価で、`encode_mixed`で3.5 GBの上限の中で最後まで符号化した。
+  - 記述（同じλのTokenのarmはまだ無いので、比べはない）：主な記号の実際のビットは63.470ビット/個、理想のビットは62.152ビット/個である。
+  - 実際のビット／理想のビットの比は1.0212（feaが1.0944、feqが1.0031、geoが1.0013）だった。FMのλ4e-4（2つのseedとも1.0137）とλ1e-4（seed 1、1.0098）より大きい。
+    - 上乗せの大部分（94%）はfeaから来る。feaの上乗せが9.4%と大きく（λ4e-4のseed 0で8.4%、λ1e-4のseed 1で7.8%）、理想のビットに占めるfeaの割合も21.1%と大きい（λ4e-4で14.3%、λ1e-4で9.7%）。
+  - 24本のうち16本が終わった。e077bの次は、FMpT（λ16e-4・seed 0）で、いま空きの確かめをしている。e077cのFM（λ1e-4・seed 0）は、まだ空きを待っている。
+  - 出力：[`e077_lambda_describe_lmb0.0016_FM_seed0.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0016_FM_seed0.txt)（`python -I e077_lambda_describe.py 0.0016`。FMのrunのビット/個の表は、その場のスクリプトで足した）。
 
 ## 結論
 

@@ -1,0 +1,25 @@
+lambda 0.0016: runs [('FM', 0)]
+
+FMpT vs FM
+
+FDpT vs FMpT
+
+FDpT vs FDrpT
+
+FDrpT vs FMpT
+
+FDrpT vs FM
+
+FDpT vs FM
+
+seed 1 vs seed 0 per arm (ideal; positive = seed 1 fewer bits)
+
+per run: token share (scene mean, %), coded / ideal per stream
+  FM seed 0: token 0.0000 %, coded/ideal fea 1.0944, feq 1.0031, geo 1.0013
+
+bits per Gaussian of the FM runs (inline, 2026-12-23 18:42: sums over scenes of each stream's ideal and coded bits
+over the sum of Gaussians, from each run's results.json; stream share = the stream's ideal bits over all ideal bits)
+  lambda 0.0016 FM seed 0: 100 scenes, ideal 62.152, coded 63.470, coded / ideal 1.0212 {'fea': 1.0944, 'feq': 1.0031, 'geo': 1.0013}, share (%) {'fea': 21.1, 'feq': 13.0, 'geo': 65.9}
+  lambda 0.0004 FM seed 0: 100 scenes, ideal 87.412, coded 88.609, coded / ideal 1.0137 {'fea': 1.0838, 'feq': 1.0031, 'geo': 1.0014}, share (%) {'fea': 14.3, 'feq': 30.1, 'geo': 55.6}
+  lambda 0.0004 FM seed 1: 100 scenes, ideal 87.343, coded 88.540, coded / ideal 1.0137 {'fea': 1.0844, 'feq': 1.003, 'geo': 1.0014}, share (%) {'fea': 14.2, 'feq': 30.1, 'geo': 55.7}
+  lambda 0.0001 FM seed 1: 100 scenes, ideal 117.903, coded 119.055, coded / ideal 1.0098 {'fea': 1.0778, 'feq': 1.0034, 'geo': 1.0016}, share (%) {'fea': 9.7, 'feq': 43.7, 'geo': 46.7}
