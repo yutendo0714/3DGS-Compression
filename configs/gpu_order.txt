@@ -103,6 +103,7 @@ e077
 e077b
 e085
 e077c
+e077d
 e086
 e087
 e088
@@ -320,3 +321,9 @@ e044
 # (3.5 GB) goes after e085's three heldout100e evaluations (4 GB, about 8-12 h each): E077 ends with e077b's own lane
 # (12 evaluations of 6-8 h left), which e077c's job does not lengthen as long as it ends first, while E085 is the
 # theme's axis (the memory line). When the check ends, e085's largest grant goes back to 4 GB.
+# 2026-12-24 12:02: e077d (scripts/train/queue_E077d.sh) right after e077c: E077's phase-2 FDpT evaluation at lambda 16e-4,
+# seed 0, which queue_E077b.sh skipped after its first attempt ran out of its 3.5 GB in gsclab.fcgs_entropy.prepare's
+# one-pass quantize (12-24 11:32; the second, on the same code, stopped by hand at 11:57; prepare quantizes piece by
+# piece since 3223451, the same values). One 3.5 GB job (FDpT at lambda 4e-4 and 1e-4: 6.4-7.7 h; longer while five
+# queues share the GPU), run when room frees, like e077c's, so that E077 (started) ends before the queues behind it
+# start new work.

@@ -360,6 +360,27 @@
   - 評価は11.2時間で、これまでのFMpT（6.0〜8.5時間）より長かった。e074c・e074d・e084・e085（E085のMの評価は16:53〜）の4つのqueueと一緒に動いた。
   - 24本のうち17本が終わった。e077bの次は、FDpT（λ16e-4・seed 0）で、06:06:48に始まった（[7apijj2w](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7apijj2w)）。e077cのFM（λ1e-4・seed 0）は、まだ空きを待っている（06:09:07の確かめはwait）。
   - 出力：[`e077_lambda_describe_lmb0.0016_FMpT_seed0.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0016_FMpT_seed0.txt)（`python -I e077_lambda_describe.py 0.0016`。FMとFMpTのビット/個の表は、その場のスクリプトで足した）。
+- 2026-12-24 12:05、FDpT（λ16e-4・seed 0）の評価が、2回とも結果を出さずに終わった。queue_E077b.shはこれを飛ばして、次のFDrpT（λ16e-4・seed 0）へ進んだ。
+  - 1回目（[7apijj2w](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7apijj2w)、06:06:48〜11:32）：3.5 GBの上限を超えて止まった（CUDA out of memory）。
+    - 止まった所：`gsclab.fcgs_entropy.prepare`の中の、feaの潜在の量子化（FCGSの`quantize`）である。PyTorchが2.48 GiBを持っている所へ、さらに960 MiBを求めた。960 MiBは、N×256のfloatの配列で、Nは約983,040（その部分のfeaの行）にあたる。
+    - FCGSの`quantize`は、入力と、入力/Qと、丸めた値の3つのN×256の配列を、同時に持つ（この部分で約2.8 GiB）。
+    - λ16e-4では、feaの行の割合が大きい（シーンの平均で88.9%、最大で98.0%。λ4e-4では74.1%と90.0%）。そのため、1つの部分のfeaの行が約98万になる。
+    - feaとfeqの行数は、同じλなら、armとseedによらず、100シーンすべてで同じである（maskは公開のネットワークのもの）。FMとFMpTは、同じ部分を3.5 GBで通った。FDpTは、その他に持つもののぶん多く、上限を超えたと見ている（確かめてはいない）。
+  - 2回目（[0npcqr2t](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0npcqr2t)、11:38:49〜）：同じコードなので、同じ部分でまた止まるはずだった。直しを入れた後、11:57:42に手で止めた（SIGTERM。台帳ではrc −15）。12-21のFM（λ1e-4・seed 0）の2回目（ke3co0l0）と同じ扱いである。
+  - 直し（値を変えない頑健さの直し。3223451）：`prepare`の量子化を、`_quantize_rows`に変えた。lat_qと、3つのhyperpriorの記号に使う。
+    - 網と丸め（round(x/Q)·Q。値ごとの計算）を、行の塊（NET_CHUNK＝131,072行）ごとに、1つの配列へ書く。
+    - FCGSのclamp（丸めた値すべての平均±15,000Q）は、配列全体から出した上下限で、塊ごとに当てる。
+    - 値は一字一句同じである。2つの確かめをした：
+      - CPUのテスト：FCGS自身のquantizeとclampと比べた。複数の塊、ちょうど1つの塊、0行、Qが1と0.37、clampが効く値を含む。塊ごとの平均でclampする素朴な形は、このテストで落ちる。
+      - GPUの確かめ：FCGSのλ16e-4のネットワークで、値が一致した。
+    - メモリ：GPUの確かめで、12万行（32,768行の塊）での山が、360.7 MiBから181.2 MiBに下がった。983,040行（131,072行の塊）なら、約2.95 GiBから約1.19 GiBになる見込みである。
+    - E074・E084・E085のqueueの次のjobも、この`prepare`を使う（値は同じ）。
+  - 回し直し：12-17 06:11の決まりは「上限を超えた評価はもう1回試し、それでもだめなら飛ばして、後で4 GBで回し直す」だった。12-21のFMのとき（e077c）と同じく、上限を超えた所の山がなくなったので、3.5 GBで回し直す。
+    - 新しいqueue `e077d`（[`scripts/train/queue_E077d.sh`](../../scripts/train/queue_E077d.sh)）が、queue_E077b.shと同じ命令と設定（gsclab.launch、3.5 GB、2回まで）で、FDpT（λ16e-4・seed 0）を回す。GPUの順番では、e077cのすぐ後ろに置いた。
+    - e077dは、終わったときにqueue_E077b.shとqueue_E077c.shのどちらも動いていなければ、ノートの集計の節を書く。
+  - queue_E077b.shの次のFDrpT（λ16e-4・seed 0）は、直したコードで12:02:13に始まった（[nef05rm5](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/nef05rm5)。launch.jsonのcommitは3223451）。止まった部分を通れば、直しが本番の大きさで効いたことになる。
+  - 24本のうち17本が終わった。残りは7本：e077bの5本（FDrpTのseed 0と、λ16e-4のseed 1の4本）、e077cのFM（λ1e-4・seed 0）、e077dのFDpT（λ16e-4・seed 0）。
+  - 出力：[`qrows_gpu_check.txt`](../../scripts/analysis/hand_probes/E077/qrows_gpu_check.txt)（[`qrows_gpu_check.py`](../../scripts/analysis/hand_probes/E077/qrows_gpu_check.py)。上限1 GB、予約は`logs/gpu_reservations/qrows.json`）。
 
 ## 結論
 
