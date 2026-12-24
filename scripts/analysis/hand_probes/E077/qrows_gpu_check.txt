@@ -1,0 +1,4 @@
+# python -I scripts/analysis/hand_probes/E077/qrows_gpu_check.py 0.0417 (1 GB of the 23.99 GiB card; reservation logs/gpu_reservations/qrows.json), 2026-12-24 11:55 (the output's mtime 11:55:46)
+Encoder_fea: n 120000, Q 1, equal True, output 117.2 MiB, peak above start: one pass 360.7 MiB, pieces 181.2 MiB
+Encoder_fea_hyp: n 120000, Q 1, equal True, output 29.3 MiB, peak above start: one pass 87.9 MiB, pieces 61.3 MiB
+Encoder_fea one piece: n 30000, Q 1, equal True, output 29.3 MiB, peak above start: one pass 87.9 MiB, pieces 87.9 MiB

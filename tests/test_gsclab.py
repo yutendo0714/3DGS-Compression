@@ -8296,3 +8296,43 @@ def test_standard_scenes_verdict_applies_h90a_thresholds():
     del partial["standard_scenes"]["room"]
     with pytest.raises(AssertionError, match="room"):
         ss.verdict(partial)
+
+
+def test_fcgs_entropy_quantize_rows_gives_fcgs_quantize_s_values(monkeypatch):
+    """prepare's piecewise quantize (2026-12-24, value-neutral): bit for bit the tensor FCGS's quantize gives for the
+    whole fn(x) as prepare computed it before (model.quantize(_rows_apply(fn, x), model.Q, True)): several pieces with
+    a short last one, exactly one piece, one short piece, no rows, a step other than 1, and values the clamp cuts.
+    FCGS's own quantize and clamp on a stand-in (FCGS's constructor needs the GPU), networks of prepare's shapes."""
+    import torch
+
+    from gsclab import fcgs_bridge as fb
+    from gsclab import fcgs_entropy as fe
+
+    fm = fb.fcgs()
+
+    class Model:
+        quantize = fm.FCGS.quantize
+        clamp = fm.FCGS.clamp
+
+    model = Model()
+    torch.manual_seed(0)
+    enc = torch.nn.Sequential(torch.nn.Linear(56, 256), torch.nn.LeakyReLU(), torch.nn.Linear(256, 256))
+    hyp = torch.nn.Sequential(torch.nn.Linear(256, 64), torch.nn.LeakyReLU(), torch.nn.Linear(64, 64))
+    monkeypatch.setattr(fe, "NET_CHUNK", 7)
+    gen = torch.Generator().manual_seed(3)
+    cut = 0
+    for q in (1, 0.37):
+        model.Q = q
+        for n in (0, 5, 7, 50):
+            x56 = torch.randn(n, 56, generator=gen) * 3
+            x256 = torch.randn(n, 256, generator=gen)
+            cases = ((enc, x56), (hyp, x256), (lambda t: enc(t) * 1e5 + (t[:, :1] > 1) * 4e4, x56))
+            for fn, x in cases:
+                with torch.no_grad():
+                    ref = model.quantize(fe._rows_apply(fn, x), model.Q, True)
+                    got = fe._quantize_rows(model, fn, x)
+                    raw = torch.round(fe._rows_apply(fn, x) / model.Q) * model.Q
+                assert got.shape == ref.shape and got.dtype == ref.dtype
+                assert torch.equal(got, ref), (q, n)
+                cut += int(not torch.equal(raw, ref))
+    assert cut >= 2                                         # the clamp did cut values (pieces and one pass)

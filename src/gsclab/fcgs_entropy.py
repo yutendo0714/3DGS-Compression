@@ -43,7 +43,7 @@ def prepare(model, xyz: torch.Tensor, fea: torch.Tensor, determ: bool = True) ->
     mask_fea = (_rows_apply(model.Encoder_mask, fea) > 0.01)[:, 0]
     mask_feq = ~mask_fea
 
-    lat_q = model.quantize(_rows_apply(model.Encoder_fea, fea[mask_fea]), model.Q, True)
+    lat_q = _quantize_rows(model, model.Encoder_fea, fea[mask_fea])
 
     def decode(z):
         out = model.Decoder_fea(z)
@@ -72,9 +72,9 @@ def prepare(model, xyz: torch.Tensor, fea: torch.Tensor, determ: bool = True) ->
         "sn": sn, "kn": [int(mask_fea[:s].sum()) for s in sn], "tn": [int(mask_feq[:s].sum()) for s in sn],
         "lat_q": lat_q, "fe_q": fe_q, "geo_q": geo_q, "fe_final": fe_final, "q_fe": q_fe,
         "q_geo": torch.cat([q_op, q_sc, q_ro], -1),
-        "lat_hyp_q": model.quantize(_rows_apply(model.Encoder_fea_hyp, lat_q), model.Q, True),
-        "fe_hyp_q": model.quantize(_rows_apply(model.Encoder_feq_hyp, fe_q), model.Q, True),
-        "geo_hyp_q": model.quantize(_rows_apply(model.Encoder_geo_hyp, geo_q), model.Q, True),
+        "lat_hyp_q": _quantize_rows(model, model.Encoder_fea_hyp, lat_q),
+        "fe_hyp_q": _quantize_rows(model, model.Encoder_feq_hyp, fe_q),
+        "geo_hyp_q": _quantize_rows(model, model.Encoder_geo_hyp, geo_q),
         "determ": determ, "xyz_sorted": xyz_sorted,
     }
 
@@ -88,6 +88,30 @@ def _rows_apply(fn, x: torch.Tensor) -> torch.Tensor:
     if x.shape[0] <= NET_CHUNK:
         return fn(x)
     return torch.cat([fn(x[i: i + NET_CHUNK]) for i in range(0, x.shape[0], NET_CHUNK)])
+
+
+def _quantize_rows(model, fn, x: torch.Tensor) -> torch.Tensor:
+    """model.quantize(_rows_apply(fn, x), model.Q, True), the same values (checked in the tests), without its
+    full-size temporaries. FCGS's quantize rounds (STE_multistep: round(x / Q) * Q, value by value) and then clamps
+    to the mean of all the rounded values +- 15,000 Q (FCGS_model.clamp); here fn and the rounding run in NET_CHUNK
+    pieces written into one buffer, and the clamp, with its bounds from the whole buffer, piece by piece. In one pass
+    a part of 983,040 fea rows held three N x 256 float tensors (2.8 GiB) at once: E077's FDpT at lambda 16e-4
+    (seed 0) ran out of its 3.5 GB there on 2026-12-24 (W&B 7apijj2w)."""
+    if x.shape[0] <= NET_CHUNK:
+        return model.quantize(fn(x), model.Q, True)
+    Q = model.Q
+    out = None
+    for i in range(0, x.shape[0], NET_CHUNK):
+        q = torch.round(fn(x[i: i + NET_CHUNK]) / Q) * Q
+        if out is None:
+            out = q.new_empty((x.shape[0],) + tuple(q.shape[1:]))
+        out[i: i + q.shape[0]] = q
+        del q
+    x_mean = out.mean()
+    x_min, x_max = x_mean - 15_000 * Q, x_mean + 15_000 * Q
+    for i in range(0, x.shape[0], NET_CHUNK):
+        out[i: i + NET_CHUNK] = torch.clamp(out[i: i + NET_CHUNK], min=x_min, max=x_max)
+    return out
 
 
 class Grids:
