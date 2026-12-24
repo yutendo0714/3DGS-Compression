@@ -344,6 +344,22 @@
     - 上乗せの大部分（94%）はfeaから来る。feaの上乗せが9.4%と大きく（λ4e-4のseed 0で8.4%、λ1e-4のseed 1で7.8%）、理想のビットに占めるfeaの割合も21.1%と大きい（λ4e-4で14.3%、λ1e-4で9.7%）。
   - 24本のうち16本が終わった。e077bの次は、FMpT（λ16e-4・seed 0）で、いま空きの確かめをしている。e077cのFM（λ1e-4・seed 0）は、まだ空きを待っている。
   - 出力：[`e077_lambda_describe_lmb0.0016_FM_seed0.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0016_FM_seed0.txt)（`python -I e077_lambda_describe.py 0.0016`。FMのrunのビット/個の表は、その場のスクリプトで足した）。
+- 2026-12-24 06:10、第2段の評価の17本目（FMpT、λ16e-4・seed 0）が06:03に終わった（[mkgv1nf2](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/mkgv1nf2)、2026-12-23 18:48:11〜、11.2時間。100シーンが揃っている。W&Bはfinished）。
+  - 記述（判定は24本が揃ってから）。正はFMpTのほうが少ない。主な記号のビット＋Tokenのビット：
+    | FMpT vs FM（H77-Tの比べ） | 理想のビット | 実際のビット | fea / feq / geo（理想） |
+    |---|---|---|---|
+    | λ16e-4・seed 0 | +0.821 ± 0.018%（100/100、合計+0.818%） | +0.795 ± 0.018%（100/100、合計+0.791%） | +1.170% / +1.434% / +0.569% |
+    | λ4e-4・seed 0 | +0.813 ± 0.020%（100/100、合計+0.816%） | +0.792 ± 0.020%（100/100、合計+0.795%） | +1.234% / +1.192% / +0.481% |
+    | λ4e-4・seed 1 | +0.760 ± 0.019%（100/100、合計+0.793%） | +0.739 ± 0.018%（100/100、合計+0.771%） | +1.316% / +1.140% / +0.392% |
+    | λ1e-4・seed 1 | +0.768 ± 0.022%（100/100、合計+0.798%） | +0.748 ± 0.022%（100/100、合計+0.775%） | +1.279% / +1.084% / +0.352% |
+    - λ4e-4とλ1e-4の行は、前の出力（[`e077_lambda_describe_lmb0.0004.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0004.txt)と[`e077_lambda_describe_lmb0.0001_FDrpT_seed1.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0001_FDrpT_seed1.txt)）から写した。
+    - FMpTの減り方は、ここまでの3つのλで同じくらい（0.76〜0.82%）。λ16e-4では、feqとgeoの減りが大きく、feaの減りが小さい。
+  - ビット/個：FMpTは、主な記号の理想のビットが61.636、実際のビットが62.960、Tokenが0.0082で、合わせて理想が61.644、実際が62.968である（FMは62.152と63.470）。
+    - Tokenのビット/個は、λ4e-4のFMpTと同じ0.0082である。Tokenのビットの割合（シーンの平均）は0.0153%で、主な記号のビットが少ないぶん、λ4e-4（0.0109%）とλ1e-4（0.0081%）より大きい。
+  - 実際のビット／理想のビットの比：feaが1.0957、feqが1.0032、geoが1.0014だった（同じλ・seedのFMで1.0944、1.0031、1.0013）。
+  - 評価は11.2時間で、これまでのFMpT（6.0〜8.5時間）より長かった。e074c・e074d・e084・e085（E085のMの評価は16:53〜）の4つのqueueと一緒に動いた。
+  - 24本のうち17本が終わった。e077bの次は、FDpT（λ16e-4・seed 0）で、06:06:48に始まった（[7apijj2w](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/7apijj2w)）。e077cのFM（λ1e-4・seed 0）は、まだ空きを待っている（06:09:07の確かめはwait）。
+  - 出力：[`e077_lambda_describe_lmb0.0016_FMpT_seed0.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0016_FMpT_seed0.txt)（`python -I e077_lambda_describe.py 0.0016`。FMとFMpTのビット/個の表は、その場のスクリプトで足した）。
 
 ## 結論
 
