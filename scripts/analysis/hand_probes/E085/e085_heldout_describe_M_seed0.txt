@@ -1,0 +1,218 @@
+runs: S_seed0, S_seed1, M_seed0
+scenes 100: 60 with 2+ parts, 40 single-part; parts 207; Gaussians 155,972,953; every run: same scenes, parts and rows
+seed 0: FM bits, S run vs M run: max relative difference 0.00e+00
+
+=== S_seed0 (arm S, seed 0, heldout100e, coded True) ===
+checkpoint /workspace/3DGS-Compression/outputs/E085/phase1/lmb0.0004/S_seed0_40k/checkpoint.pt
+FM ideal: 86.054 bits per Gaussian
+
+S vs FM (ideal, per scene mean ± SE (positive/n, range, LOO min); total):
+  all parts fea+feq+geo  +5.453 ± 0.130 (100/100, +2.576..+8.761, LOO min +5.420) total +6.119
+  all parts fea          +8.795 ± 0.160 (100/100, +5.342..+12.833, LOO min +8.754) total +9.653
+  all parts feq          +3.348 ± 0.106 (100/100, +1.737..+6.746, LOO min +3.313) total +3.657
+  all parts geo          +5.773 ± 0.143 (100/100, +2.129..+9.733, LOO min +5.733) total +6.516
+  part 0    fea+feq+geo  +3.780 ± 0.109 (100/100, +1.165..+6.495, LOO min +3.752) total +3.639
+  part 0    fea          +6.602 ± 0.159 (100/100, +2.991..+10.673, LOO min +6.561) total +6.290
+  part 0    feq          +2.470 ± 0.092 (100/100, +0.584..+5.602, LOO min +2.438) total +2.372
+  part 0    geo          +3.914 ± 0.130 (100/100, +0.866..+6.644, LOO min +3.886) total +3.797
+  parts 1+  fea+feq+geo  +10.892 ± 0.305 (60/60, +6.478..+17.106, LOO min +10.787) total +9.553
+  parts 1+  fea          +15.335 ± 0.421 (60/60, +9.497..+23.634, LOO min +15.194) total +13.548
+  parts 1+  feq          +6.975 ± 0.308 (60/60, +3.435..+15.777, LOO min +6.826) total +6.278
+  parts 1+  geo          +11.219 ± 0.320 (60/60, +7.488..+18.220, LOO min +11.100) total +9.765
+  by stage (parts 1+ / part 0), main symbols, totals over scenes:
+    stage 0: parts 1+ +12.072 / part 0 +0.000
+    stage 1: parts 1+ +8.158 / part 0 +3.211
+    stage 2: parts 1+ +8.706 / part 0 +4.192
+    stage 3: parts 1+ +9.702 / part 0 +5.342
+  coder: 82.143 bits per Gaussian (ideal 80.789); coded / ideal 1.0168 (fea 1.1035 feq 1.0043 geo 1.0022)
+  coded over ideal per scene (%): +1.605 ± 0.024 (100/100, +1.100..+2.145, LOO min +1.599)
+  share of candidates from earlier parts (parts 1+, rows-weighted):
+    fea: stages 0-3 1.000 0.831 0.728 0.594
+    feq: stages 0-3 1.000 0.879 0.799 0.686
+    geo: stages 0-3 1.000 0.838 0.737 0.605
+  candidate search: 8,623 s
+
+parts' seconds 54,593 (15.2 h); peak 3.145 GiB
+
+=== S_seed1 (arm S, seed 1, heldout100e, coded True) ===
+checkpoint /workspace/3DGS-Compression/outputs/E085/phase1/lmb0.0004/S_seed1_40k/checkpoint.pt
+FM ideal: 85.967 bits per Gaussian
+
+S vs FM (ideal, per scene mean ± SE (positive/n, range, LOO min); total):
+  all parts fea+feq+geo  +5.409 ± 0.131 (100/100, +2.675..+8.752, LOO min +5.375) total +6.091
+  all parts fea          +8.333 ± 0.161 (100/100, +4.928..+12.165, LOO min +8.294) total +9.241
+  all parts feq          +3.280 ± 0.103 (100/100, +1.801..+6.769, LOO min +3.245) total +3.604
+  all parts geo          +5.849 ± 0.146 (100/100, +2.180..+9.918, LOO min +5.807) total +6.606
+  part 0    fea+feq+geo  +3.741 ± 0.106 (100/100, +1.290..+6.418, LOO min +3.714) total +3.601
+  part 0    fea          +6.157 ± 0.153 (100/100, +2.919..+10.360, LOO min +6.115) total +5.852
+  part 0    feq          +2.403 ± 0.088 (100/100, +0.670..+5.436, LOO min +2.373) total +2.304
+  part 0    geo          +3.998 ± 0.129 (100/100, +1.055..+6.740, LOO min +3.970) total +3.884
+  parts 1+  fea+feq+geo  +10.852 ± 0.306 (60/60, +6.443..+17.031, LOO min +10.747) total +9.539
+  parts 1+  fea          +14.870 ± 0.422 (60/60, +8.986..+23.516, LOO min +14.724) total +13.163
+  parts 1+  feq          +6.920 ± 0.302 (60/60, +3.606..+15.945, LOO min +6.767) total +6.258
+  parts 1+  geo          +11.292 ± 0.325 (60/60, +7.532..+18.256, LOO min +11.174) total +9.856
+  by stage (parts 1+ / part 0), main symbols, totals over scenes:
+    stage 0: parts 1+ +12.196 / part 0 +0.000
+    stage 1: parts 1+ +8.161 / part 0 +3.187
+    stage 2: parts 1+ +8.665 / part 0 +4.147
+    stage 3: parts 1+ +9.628 / part 0 +5.282
+  coder: 82.085 bits per Gaussian (ideal 80.730); coded / ideal 1.0168 (fea 1.1040 feq 1.0043 geo 1.0022)
+  coded over ideal per scene (%): +1.609 ± 0.023 (100/100, +1.102..+2.159, LOO min +1.604)
+  share of candidates from earlier parts (parts 1+, rows-weighted):
+    fea: stages 0-3 1.000 0.831 0.728 0.594
+    feq: stages 0-3 1.000 0.879 0.799 0.686
+    geo: stages 0-3 1.000 0.838 0.737 0.605
+  candidate search: 8,974 s
+
+parts' seconds 66,934 (18.6 h); peak 3.145 GiB
+
+=== M_seed0 (arm M, seed 0, heldout100e, coded True) ===
+checkpoint /workspace/3DGS-Compression/outputs/E084/phase1/lmb0.0004/M_seed0_40k/checkpoint.pt
+FM ideal: 86.054 bits per Gaussian
+
+M vs FM (ideal, per scene mean ± SE (positive/n, range, LOO min); total):
+  all parts fea+feq+geo  +4.421 ± 0.078 (100/100, +2.530..+6.433, LOO min +4.400) total +4.286
+  all parts fea          +7.176 ± 0.116 (100/100, +4.408..+10.467, LOO min +7.143) total +6.706
+  all parts feq          +2.630 ± 0.081 (100/100, +1.087..+5.482, LOO min +2.602) total +2.461
+  all parts geo          +4.745 ± 0.093 (100/100, +2.118..+7.183, LOO min +4.720) total +4.632
+  part 0    fea+feq+geo  +3.769 ± 0.108 (100/100, +1.171..+6.433, LOO min +3.742) total +3.630
+  part 0    fea          +6.537 ± 0.158 (100/100, +2.954..+10.467, LOO min +6.498) total +6.228
+  part 0    feq          +2.437 ± 0.088 (100/100, +0.637..+5.482, LOO min +2.406) total +2.343
+  part 0    geo          +3.931 ± 0.130 (100/100, +0.860..+6.649, LOO min +3.904) total +3.814
+  parts 1+  fea+feq+geo  +5.643 ± 0.171 (60/60, +3.066..+8.335, LOO min +5.597) total +5.195
+  parts 1+  fea          +7.671 ± 0.216 (60/60, +3.864..+11.443, LOO min +7.607) total +7.260
+  parts 1+  feq          +2.809 ± 0.127 (60/60, +1.233..+5.549, LOO min +2.763) total +2.701
+  parts 1+  geo          +6.159 ± 0.191 (60/60, +3.200..+9.139, LOO min +6.109) total +5.610
+  by stage (parts 1+ / part 0), main symbols, totals over scenes:
+    stage 0: parts 1+ +0.000 / part 0 +0.000
+    stage 1: parts 1+ +4.313 / part 0 +3.218
+    stage 2: parts 1+ +5.936 / part 0 +4.185
+    stage 3: parts 1+ +7.816 / part 0 +5.319
+  coder: 83.716 bits per Gaussian (ideal 82.366); coded / ideal 1.0164 (fea 1.1002 feq 1.0043 geo 1.0021)
+  coded over ideal per scene (%): +1.584 ± 0.022 (100/100, +1.090..+2.128, LOO min +1.578)
+  candidate search: 5,264 s
+
+MS vs FM (ideal, per scene mean ± SE (positive/n, range, LOO min); total):
+  all parts fea+feq+geo  +5.272 ± 0.117 (100/100, +2.548..+8.342, LOO min +5.241) total +5.833
+  all parts fea          +8.516 ± 0.146 (100/100, +5.394..+12.493, LOO min +8.476) total +9.226
+  all parts feq          +3.207 ± 0.096 (100/100, +1.734..+6.224, LOO min +3.177) total +3.461
+  all parts geo          +5.602 ± 0.131 (100/100, +2.118..+9.365, LOO min +5.564) total +6.220
+  part 0    fea+feq+geo  +3.769 ± 0.108 (100/100, +1.171..+6.433, LOO min +3.742) total +3.630
+  part 0    fea          +6.537 ± 0.158 (100/100, +2.954..+10.467, LOO min +6.498) total +6.228
+  part 0    feq          +2.437 ± 0.088 (100/100, +0.637..+5.482, LOO min +2.406) total +2.343
+  part 0    geo          +3.931 ± 0.130 (100/100, +0.860..+6.649, LOO min +3.904) total +3.814
+  parts 1+  fea+feq+geo  +10.080 ± 0.280 (60/60, +6.104..+15.892, LOO min +9.982) total +8.884
+  parts 1+  fea          +14.260 ± 0.379 (60/60, +9.014..+21.761, LOO min +14.133) total +12.698
+  parts 1+  feq          +6.400 ± 0.277 (60/60, +3.304..+14.161, LOO min +6.268) total +5.740
+  parts 1+  geo          +10.389 ± 0.298 (60/60, +6.689..+16.790, LOO min +10.281) total +9.094
+  by stage (parts 1+ / part 0), main symbols, totals over scenes:
+    stage 0: parts 1+ +9.831 / part 0 +0.000
+    stage 1: parts 1+ +7.812 / part 0 +3.218
+    stage 2: parts 1+ +8.388 / part 0 +4.185
+    stage 3: parts 1+ +9.399 / part 0 +5.319
+  coder: 82.389 bits per Gaussian (ideal 81.035); coded / ideal 1.0167 (fea 1.1030 feq 1.0043 geo 1.0022)
+  coded over ideal per scene (%): +1.603 ± 0.023 (100/100, +1.099..+2.143, LOO min +1.597)
+  share of candidates from earlier parts (parts 1+, rows-weighted):
+    fea: stages 0-3 1.000 0.831 0.728 0.594
+    feq: stages 0-3 1.000 0.879 0.799 0.686
+    geo: stages 0-3 1.000 0.838 0.737 0.605
+  candidate search: 5,703 s
+
+parts' seconds 94,623 (26.3 h); peak 3.145 GiB
+
+=== seed 0: S vs M (the same seed) ===
+
+S vs M, coded (per scene: 100 (B_M_coded - B_S_coded) / B_M_coded):
+  fea+feq+geo  all      +1.059 ± 0.113 (95/100, -0.034..+4.528, LOO min +1.024) total +1.880
+  fea+feq+geo  2+ parts +1.751 ± 0.123 (60/60, +0.340..+4.528, LOO min +1.704) total +2.261
+  fea+feq+geo  1 part   +0.022 ± 0.003 (35/40, -0.034..+0.064, LOO min +0.021) total +0.020
+  fea+feq+geo  parts 1+ +5.428 ± 0.326 (60/60, +2.719..+13.881, LOO min +5.285) total +4.501
+  fea          all      +1.576 ± 0.158 (95/100, -0.066..+6.453, LOO min +1.527) total +2.869
+  fea          2+ parts +2.575 ± 0.166 (60/60, +0.491..+6.453, LOO min +2.510) total +3.321
+  fea          1 part   +0.078 ± 0.012 (35/40, -0.066..+0.282, LOO min +0.073) total +0.073
+  fea          parts 1+ +7.430 ± 0.447 (60/60, +3.554..+18.521, LOO min +7.242) total +6.120
+  feq          all      +0.731 ± 0.083 (100/100, +0.005..+4.057, LOO min +0.697) total +1.218
+  feq          2+ parts +1.179 ± 0.103 (60/60, +0.231..+4.057, LOO min +1.130) total +1.525
+  feq          1 part   +0.058 ± 0.006 (40/40, +0.005..+0.159, LOO min +0.056) total +0.054
+  feq          parts 1+ +4.254 ± 0.274 (60/60, +1.958..+13.395, LOO min +4.099) total +3.651
+  geo          all      +1.074 ± 0.115 (64/100, -0.064..+4.575, LOO min +1.039) total +1.967
+  geo          2+ parts +1.802 ± 0.122 (60/60, +0.309..+4.575, LOO min +1.755) total +2.337
+  geo          1 part   -0.017 ± 0.003 (4/40, -0.064..+0.030, LOO min -0.018) total -0.016
+  geo          parts 1+ +5.346 ± 0.332 (60/60, +2.579..+14.647, LOO min +5.188) total +4.381
+
+MS vs M, coded (per scene: 100 (B_M_coded - B_MS_coded) / B_M_coded):
+  fea+feq+geo  all      +0.872 ± 0.097 (60/100, +0.000..+4.084, LOO min +0.840) total +1.585
+  fea+feq+geo  2+ parts +1.454 ± 0.109 (60/60, +0.299..+4.084, LOO min +1.409) total +1.910
+  fea+feq+geo  1 part   +0.000 ± 0.000 (0/40, +0.000..+0.000, LOO min +0.000) total +0.000
+  fea+feq+geo  parts 1+ +4.582 ± 0.302 (60/60, +1.884..+12.646, LOO min +4.446) total +3.807
+  fea          all      +1.303 ± 0.140 (60/100, +0.000..+5.825, LOO min +1.258) total +2.452
+  fea          2+ parts +2.172 ± 0.150 (60/60, +0.433..+5.825, LOO min +2.110) total +2.849
+  fea          1 part   +0.000 ± 0.000 (0/40, +0.000..+0.000, LOO min +0.000) total +0.000
+  fea          parts 1+ +6.382 ± 0.409 (60/60, +2.764..+16.740, LOO min +6.207) total +5.290
+  feq          all      +0.587 ± 0.071 (60/100, +0.000..+3.522, LOO min +0.558) total +1.017
+  feq          2+ parts +0.979 ± 0.088 (60/60, +0.184..+3.522, LOO min +0.936) total +1.286
+  feq          1 part   +0.000 ± 0.000 (0/40, +0.000..+0.000, LOO min +0.000) total +0.000
+  feq          parts 1+ +3.665 ± 0.250 (60/60, +1.581..+11.750, LOO min +3.528) total +3.100
+  geo          all      +0.894 ± 0.098 (60/100, +0.000..+4.093, LOO min +0.862) total +1.654
+  geo          2+ parts +1.490 ± 0.108 (60/60, +0.289..+4.093, LOO min +1.446) total +1.963
+  geo          1 part   +0.000 ± 0.000 (0/40, +0.000..+0.000, LOO min +0.000) total +0.000
+  geo          parts 1+ +4.460 ± 0.307 (60/60, +1.597..+13.167, LOO min +4.313) total +3.668
+
+S vs MS, coded (per scene: 100 (B_MS_coded - B_S_coded) / B_MS_coded):
+  fea+feq+geo  all      +0.190 ± 0.019 (95/100, -0.034..+0.671, LOO min +0.186) total +0.300
+  fea+feq+geo  2+ parts +0.303 ± 0.021 (60/60, +0.031..+0.671, LOO min +0.297) total +0.358
+  fea+feq+geo  1 part   +0.022 ± 0.003 (35/40, -0.034..+0.064, LOO min +0.021) total +0.020
+  fea+feq+geo  parts 1+ +0.892 ± 0.040 (60/60, +0.394..+1.978, LOO min +0.874) total +0.722
+  fea          all      +0.279 ± 0.022 (95/100, -0.066..+0.894, LOO min +0.273) total +0.427
+  fea          2+ parts +0.414 ± 0.024 (60/60, +0.040..+0.894, LOO min +0.406) total +0.486
+  fea          1 part   +0.078 ± 0.012 (35/40, -0.066..+0.282, LOO min +0.073) total +0.073
+  fea          parts 1+ +1.132 ± 0.056 (60/60, +0.491..+2.616, LOO min +1.107) total +0.876
+  feq          all      +0.145 ± 0.014 (100/100, +0.003..+0.620, LOO min +0.140) total +0.202
+  feq          2+ parts +0.203 ± 0.020 (60/60, +0.003..+0.620, LOO min +0.196) total +0.242
+  feq          1 part   +0.058 ± 0.006 (40/40, +0.005..+0.159, LOO min +0.056) total +0.054
+  feq          parts 1+ +0.616 ± 0.048 (60/60, +0.016..+1.864, LOO min +0.595) total +0.568
+  geo          all      +0.184 ± 0.022 (64/100, -0.064..+0.709, LOO min +0.178) total +0.318
+  geo          2+ parts +0.318 ± 0.023 (60/60, +0.015..+0.709, LOO min +0.311) total +0.381
+  geo          1 part   -0.017 ± 0.003 (4/40, -0.064..+0.030, LOO min -0.018) total -0.016
+  geo          parts 1+ +0.932 ± 0.046 (60/60, +0.391..+1.953, LOO min +0.915) total +0.740
+
+S vs M, ideal (per scene: 100 (B_M - B_S) / B_M):
+  fea+feq+geo  all      +1.080 ± 0.115 (95/100, -0.037..+4.611, LOO min +1.044) total +1.914
+  fea+feq+geo  2+ parts +1.785 ± 0.126 (60/60, +0.345..+4.611, LOO min +1.737) total +2.303
+  fea+feq+geo  1 part   +0.021 ± 0.003 (35/40, -0.037..+0.066, LOO min +0.020) total +0.020
+  fea+feq+geo  parts 1+ +5.551 ± 0.334 (60/60, +2.776..+14.201, LOO min +5.405) total +4.596
+  fea          all      +1.735 ± 0.174 (96/100, -0.073..+7.147, LOO min +1.681) total +3.159
+  fea          2+ parts +2.835 ± 0.183 (60/60, +0.540..+7.147, LOO min +2.762) total +3.655
+  fea          1 part   +0.086 ± 0.014 (36/40, -0.073..+0.300, LOO min +0.080) total +0.080
+  fea          parts 1+ +8.270 ± 0.499 (60/60, +3.919..+20.564, LOO min +8.062) total +6.780
+  feq          all      +0.736 ± 0.083 (100/100, +0.004..+4.086, LOO min +0.702) total +1.226
+  feq          2+ parts +1.187 ± 0.104 (60/60, +0.232..+4.086, LOO min +1.138) total +1.536
+  feq          1 part   +0.058 ± 0.006 (40/40, +0.004..+0.160, LOO min +0.056) total +0.054
+  feq          parts 1+ +4.289 ± 0.277 (60/60, +1.974..+13.534, LOO min +4.132) total +3.676
+  geo          all      +1.079 ± 0.116 (64/100, -0.067..+4.587, LOO min +1.044) total +1.976
+  geo          2+ parts +1.811 ± 0.122 (60/60, +0.310..+4.587, LOO min +1.764) total +2.348
+  geo          1 part   -0.019 ± 0.003 (4/40, -0.067..+0.030, LOO min -0.020) total -0.018
+  geo          parts 1+ +5.381 ± 0.335 (60/60, +2.595..+14.790, LOO min +5.221) total +4.403
+
+MS vs M, ideal (per scene: 100 (B_M - B_MS) / B_M):
+  fea+feq+geo  all      +0.890 ± 0.099 (60/100, +0.000..+4.161, LOO min +0.857) total +1.616
+  fea+feq+geo  2+ parts +1.484 ± 0.111 (60/60, +0.304..+4.161, LOO min +1.439) total +1.948
+  fea+feq+geo  1 part   +0.000 ± 0.000 (0/40, +0.000..+0.000, LOO min +0.000) total +0.000
+  fea+feq+geo  parts 1+ +4.691 ± 0.309 (60/60, +1.927..+12.944, LOO min +4.551) total +3.891
+  fea          all      +1.436 ± 0.154 (60/100, +0.000..+6.451, LOO min +1.385) total +2.701
+  fea          2+ parts +2.393 ± 0.165 (60/60, +0.480..+6.451, LOO min +2.324) total +3.136
+  fea          1 part   +0.000 ± 0.000 (0/40, +0.000..+0.000, LOO min +0.000) total +0.000
+  fea          parts 1+ +7.107 ± 0.456 (60/60, +3.045..+18.616, LOO min +6.912) total +5.864
+  feq          all      +0.592 ± 0.072 (60/100, +0.000..+3.548, LOO min +0.562) total +1.025
+  feq          2+ parts +0.986 ± 0.088 (60/60, +0.185..+3.548, LOO min +0.943) total +1.296
+  feq          1 part   +0.000 ± 0.000 (0/40, +0.000..+0.000, LOO min +0.000) total +0.000
+  feq          parts 1+ +3.695 ± 0.253 (60/60, +1.592..+11.875, LOO min +3.556) total +3.123
+  geo          all      +0.900 ± 0.098 (60/100, +0.000..+4.106, LOO min +0.868) total +1.665
+  geo          2+ parts +1.500 ± 0.109 (60/60, +0.291..+4.106, LOO min +1.456) total +1.976
+  geo          1 part   +0.000 ± 0.000 (0/40, +0.000..+0.000, LOO min +0.000) total +0.000
+  geo          parts 1+ +4.496 ± 0.311 (60/60, +1.613..+13.300, LOO min +4.347) total +3.691
+
+=== S: seed 1 vs seed 0 (positive = seed 1 fewer bits; rows equal) ===
+  S         +0.064 ± 0.012 (69/100, -0.172..+0.438, LOO min +0.060) total +0.072
+  fm        +0.110 ± 0.016 (75/100, -0.191..+0.460, LOO min +0.107) total +0.102
+  S_coded   +0.059 ± 0.012 (70/100, -0.173..+0.431, LOO min +0.056) total +0.070
