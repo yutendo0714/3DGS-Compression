@@ -1,0 +1,16 @@
+[probe 12, far] fea group 0 fold 0: 44.2 s
+[probe 12, far] fea group 0 fold 1: 28.5 s
+[probe 12, far] fea group 1 fold 0: 29.0 s
+[probe 12, far] fea group 1 fold 1: 31.7 s
+[probe 12, far] fea group 2 fold 0: 30.2 s
+[probe 12, far] fea group 2 fold 1: 21.4 s
+[probe 12, far] fea group 3 fold 0: 35.0 s
+[probe 12, far] fea group 3 fold 1: 35.0 s
+[probe 12, far] feq group 0 fold 0: 83.5 s
+[probe 12, far] feq group 0 fold 1: 99.5 s
+[probe 12, far] feq group 1 fold 0: 97.4 s
+[probe 12, far] feq group 1 fold 1: 119.7 s
+[probe 12, far] feq group 2 fold 0: 88.0 s
+[probe 12, far] feq group 2 fold 1: 115.8 s
+[probe 12, far] geo group 0 fold 0: 51.6 s
+[probe 12, far] geo group 0 fold 1: 55.7 s

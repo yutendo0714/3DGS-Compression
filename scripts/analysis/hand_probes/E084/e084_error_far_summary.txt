@@ -1,0 +1,7 @@
+check: F:multi fitted again against probe 12's, points of a stream's bits: largest 0.0000
+points of FM's bits                       main                       fea                       feq                       geo
+F:3 vs F:M             +0.112 +- 0.012 (20/20)   +0.150 +- 0.012 (20/20)   +0.238 +- 0.027 (20/20)   +0.011 +- 0.002 (18/20)
+F:4 vs F:3             +0.012 +- 0.002 (19/20)   +0.044 +- 0.005 (20/20)   +0.014 +- 0.005 (13/20)   +0.001 +- 0.001 (15/20)
+F:multi vs F:4          -0.005 +- 0.004 (7/20)    -0.004 +- 0.003 (7/20)    -0.007 +- 0.009 (8/20)   -0.004 +- 0.004 (10/20)
+F:multi vs F:M         +0.119 +- 0.015 (20/20)   +0.190 +- 0.017 (20/20)   +0.245 +- 0.033 (20/20)   +0.008 +- 0.005 (17/20)
+fixed reading: ranges up to the 64 nearest are enough

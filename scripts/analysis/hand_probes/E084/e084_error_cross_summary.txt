@@ -1,0 +1,22 @@
+check: fm against probe 12's fm: +0.0000 points (largest 0.0000)
+check: K against probe 12's K: -0.0000 points (largest 0.0000)
+check: own against probe 12's F:n16: -0.0004 points (largest 0.0023)
+points of FM's bits (mean +- SE over scenes; scenes with fewer bits)
+                                        main                       fea                       feq                       geo
+  own vs K           +0.501 +- 0.032 (20/20)   +0.372 +- 0.014 (20/20)   +1.171 +- 0.069 (20/20)   +0.050 +- 0.005 (20/20)
+  group vs own        -0.003 +- 0.001 (3/20)    -0.009 +- 0.001 (1/20)    -0.003 +- 0.002 (6/20)    -0.000 +- 0.000 (9/20)
+  all vs own          -0.008 +- 0.001 (0/20)    -0.019 +- 0.002 (0/20)    -0.015 +- 0.003 (1/20)    -0.000 +- 0.000 (9/20)
+  self vs own         -0.007 +- 0.003 (6/20)    -0.013 +- 0.005 (6/20)    -0.015 +- 0.007 (7/20)    +0.000 +- 0.000 (0/20)
+  all+self vs own     -0.013 +- 0.003 (3/20)    -0.023 +- 0.006 (4/20)    -0.028 +- 0.008 (4/20)    -0.000 +- 0.000 (9/20)
+R^2 of the row's own clamp(z), held-out scenes, mean over the channels and folds
+  fea group 0: group 0.0060, all 0.0062
+  fea group 1: group 0.0230, all 0.0291, self 0.0222, all+self 0.0298
+  fea group 2: group 0.0886, all 0.0888, self 0.0983, all+self 0.1012
+  fea group 3: group 0.0566, all 0.0636, self 0.0653, all+self 0.0681
+  feq group 0: group 0.0292, all 0.0287
+  feq group 1: group 0.0361, all 0.0357, self 0.0343, all+self 0.0338
+  feq group 2: group 0.0404, all 0.0401, self 0.0411, all+self 0.0402
+  geo group 0: group 0.0363, all 0.0363
+fixed readings
+  (d) every channel's errors at the neighbours: not read (< 0.1 points or not clear)
+  (e) the row's own errors at its earlier channel groups: not read (< 0.1 points or not clear)

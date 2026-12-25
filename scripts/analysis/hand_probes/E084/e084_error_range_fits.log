@@ -1,0 +1,20 @@
+[probe 12] fea group 0 fold 0: 60.7 s
+[probe 12] fea group 0 fold 1: 42.0 s
+[probe 12] fea group 1 fold 0: 47.8 s
+[probe 12] fea group 1 fold 1: 50.5 s
+[probe 12] fea group 2 fold 0: 61.2 s
+[probe 12] fea group 2 fold 1: 44.2 s
+[probe 12] fea group 3 fold 0: 47.4 s
+[probe 12] fea group 3 fold 1: 46.5 s
+[probe 12] fea done; 425 s
+[probe 12] feq group 0 fold 0: 132.5 s
+[probe 12] feq group 0 fold 1: 161.9 s
+[probe 12] feq group 1 fold 0: 166.5 s
+[probe 12] feq group 1 fold 1: 165.0 s
+[probe 12] feq group 2 fold 0: 140.7 s
+[probe 12] feq group 2 fold 1: 175.4 s
+[probe 12] feq done; 1397 s
+[probe 12] geo group 0 fold 0: 108.6 s
+[probe 12] geo group 0 fold 1: 78.7 s
+[probe 12] geo done; 1606 s
+[probe 12] done 1606 s; peak 0.46 GiB

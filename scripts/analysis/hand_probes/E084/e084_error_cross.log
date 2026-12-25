@@ -1,0 +1,23 @@
+[probe 13] fea group 0 fold 0: 58.8 s
+[probe 13] fea group 0 fold 1: 12.7 s
+[probe 13] fea group 1 fold 0: 29.4 s
+[probe 13] fea group 1 fold 1: 37.6 s
+[probe 13] fea group 2 fold 0: 30.2 s
+[probe 13] fea group 2 fold 1: 26.9 s
+[probe 13] fea group 3 fold 0: 26.5 s
+[probe 13] fea group 3 fold 1: 21.7 s
+[probe 13] fea done; 255 s
+[probe 13] feq group 0 fold 0: 48.6 s
+[probe 13] feq group 0 fold 1: 62.0 s
+giving way: e091_trial let go of the card
+[probe 13] fea done; 0 s
+[probe 13] feq group 1 fold 0: 117.6 s
+[probe 13] feq group 1 fold 1: 87.4 s
+[probe 13] feq group 2 fold 0: 80.5 s
+[probe 13] feq group 2 fold 1: 79.8 s
+[probe 13] feq done; 371 s
+[probe 13] fea done; 0 s
+[probe 13] feq done; 0 s
+[probe 13] geo group 0 fold 0: 64.0 s
+[probe 13] geo group 0 fold 1: 21.3 s
+[probe 13] geo done; 88 s
