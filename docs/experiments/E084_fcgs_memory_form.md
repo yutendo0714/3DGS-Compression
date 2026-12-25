@@ -1201,6 +1201,14 @@
   - スクリプトと出力：[`e084_arm_describe.py`](../../scripts/analysis/hand_probes/E084/e084_arm_describe.py)（`python -I e084_arm_describe.py outputs/E084/phase1/lmb0.0004 MC 1 M`）、[`e084_arm_describe_MC_seed1.txt`](../../scripts/analysis/hand_probes/E084/e084_arm_describe_MC_seed1.txt)。2つのseedの平均、seedの比べ、学びの曲線の値は、その場で書いたスクリプトで出し、出力を同じファイルの末尾に残した。
   - キュー：02:30:56に、seed 1のR（[gkjubn03](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/gkjubn03)）が4 GBで始まった。
   - 見込み：残りは、seed 1のRとLの2本である。seed 0では、どちらも約17時間だった。合わせて約35〜40時間で、12-26の夕方から夜ごろになる。第1段の読み方は、その後である。
+- 2026-12-25 07:26、見込みの直し：seed 1のRの学びは、seed 0の半分以下の速さで進んでいる。
+  - 4,500 / 40,000回まで15,709秒（4.4時間）で、約1,030回/時である（100回ごとに約900〜2,300回/時で揺れる）。seed 0のRは、同じ4,100回まで5,171秒（約2,500回/時）だった。
+  - 確かめたこと：
+    - 学びのコードは、seed 0のR（8b1f2d8）と比べて、prepareの量子化を塊ごとにした変更（3223451、値は同じ）だけが違う。この変更は、GPUとCPUの同期を足さない。
+    - pinned memoryの切り替えの知らせ（stderr）は出ていない。
+    - 同時に回っているキューの組み（E074の2本、E077b、E085）は、seed 0のRのときと同じである。ただし中身は違う：いまはE077がλ16e-4の評価（FMのseed 1は6.7時間。λ4e-4のseed 1は4.8時間）、E085が算術符号つきのheldout100eの評価である。seed 0のRのときは、E077がλ4e-4の評価、E085がSの学びだった。
+    - MCのseed 1でも、同時のjobが変わるたびに速さが変わった（約1,000回/時から、E085のheldout100eの評価が始まった後は約870回/時、12-24の未明からは約730回/時）。原因は分けて確かめていない。
+  - この速さが続くと、Rの学びは12-26の夕方に終わり、同じrunでdevの評価が続く。Lのseed 1も同じ速さなら、8本が揃うのは12-28ごろになる。前の項の「12-26の夕方から夜ごろ」を、これで直す。
 
 ## 結論
 
