@@ -47,6 +47,7 @@ from .fcgs_dict import STREAMS, _rows, _stream_tensors, channel_groups
 from .fcgs_entropy import Grids, prepare
 from .fcgs_memory import (EVAL_ROWS, STATS, MemoryHead, Positions, distance_features, group_bits, group_slices)
 from .fcgs_train import parts_of, scene_id, splits
+from .scene_store import SceneStore
 
 BANK_GAP = 3               # gap index (stage gap - 1) of a candidate from an earlier part (0 .. 2: within the part)
 BANK_STAGE = 3             # stage index of a stage-0 row with candidates (1 .. 3 -> 0 .. 2 as E084)
@@ -768,9 +769,14 @@ def evaluate_run(cfg: dict) -> dict:
         scenes = [ply for ply in scenes if gaussians_in(ply) > fb.STEP]
     if cfg.get("max_scenes"):
         scenes = scenes[: int(cfg["max_scenes"])]
+    missing = [str(ply) for ply in scenes if not ply.exists()]
+    assert not missing, f"missing scenes {missing[:3]}"
+    store = SceneStore(cfg["data.model_path"], cfg, scenes, [cfg["checkpoint"]])
     for ply in scenes:
-        assert ply.exists(), f"missing scene {ply}"
-        result["scenes"][scene_id(ply)] = scene_bits(model, extras, variants, ply, cfg, coded=coded, peaks=True)
+        if not store.has(ply):
+            store.keep(ply, scene_bits(model, extras, variants, ply, cfg, coded=coded, peaks=True))
+    result["scenes"] = store.records_of(scenes)
+    result["scenes_kept_from_earlier_attempts"] = store.reused
     return result
 
 

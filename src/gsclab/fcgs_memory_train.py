@@ -483,11 +483,14 @@ def code_group(x, q, sub: list, mem: tuple | None, stream: str, g: int, i: int, 
 
 
 def evaluate(model, extras: dict, heads: dict, scenes: list[Path], arm: str, cfg: dict, coded: bool = False,
-             first_part_only: bool = False, peaks: bool = False) -> dict:
+             first_part_only: bool = False, peaks: bool = False, store=None) -> dict:
     """{scene: per stream the bits of part_bits summed over the scene's parts, "gaussians"; with `peaks`, the
-    largest of its parts' peaks of GPU memory ("peak_gib")}."""
+    largest of its parts' peaks of GPU memory ("peak_gib")}. With `store` (gsclab.scene_store): the scenes it holds
+    are not measured again, the others are kept in it."""
     out = {}
     for ply in scenes:
+        if store is not None and store.has(ply):
+            continue
         xyz, fea, count = parts_of(ply, device="cpu")
         parts = [part_bits(model, extras, heads, xyz, fea, k, arm, cfg, f"{scene_id(ply)}/{k}", coded, peaks)
                  for k in range(1 if first_part_only else count)]
@@ -495,9 +498,11 @@ def evaluate(model, extras: dict, heads: dict, scenes: list[Path], arm: str, cfg
         out[scene_id(ply)]["gaussians"] = sum(p["gaussians"] for p in parts)
         if peaks:
             out[scene_id(ply)]["peak_gib"] = max(p["peak_gib"] for p in parts)
+        if store is not None:
+            store.keep(ply, out[scene_id(ply)])
         del xyz, fea
         torch.cuda.empty_cache()
-    return out
+    return out if store is None else store.records_of(scenes)
 
 
 def _lazy_features(symbols, q, found: dict, offsets, device, store):

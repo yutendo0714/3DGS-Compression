@@ -31,6 +31,7 @@ from pathlib import Path
 import torch
 
 from . import fcgs_memory_train as T
+from .scene_store import SceneStore
 
 
 def check_ids(ids: list[str], rule: list[str], others: dict[str, set[str]], count: int = 100) -> None:
@@ -114,10 +115,11 @@ def heldout(cfg: dict) -> dict:
     own ("fm"), "rows", the bits FCGS's coder writes for the arm's mixture ("coded") and for FM's ("coded_fm")."""
     name, scenes = scenes_of(cfg)
     model, extras, heads = T.trained_heads(cfg)
+    store = SceneStore(cfg["data.model_path"], cfg, scenes, [cfg["checkpoint"]])
     with fm_coded_beside():
-        out = T.evaluate(model, extras, heads, scenes, cfg["arm"], cfg, coded=True, peaks=True)
+        out = T.evaluate(model, extras, heads, scenes, cfg["arm"], cfg, coded=True, peaks=True, store=store)
     return {"arm": cfg["arm"], "lam": 0.0004, "seed": int(cfg["seed"]), "checkpoint": str(cfg["checkpoint"]),
-            "set": name, "scenes": out}
+            "set": name, "scenes": out, "scenes_kept_from_earlier_attempts": store.reused}
 
 
 def main(argv=None) -> int:

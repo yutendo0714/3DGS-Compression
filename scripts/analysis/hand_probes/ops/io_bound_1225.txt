@@ -1,0 +1,10 @@
+phase2_lmb0.0001_VM_seed1_reboot_1225: 480 training files, mean 390 MB; 713 records
+  from (UTC)     n   s per 100 steps   = a + b x MB read      R^2   1/b MB/s   MB read per s
+  12-23 06:40   305          281      240.0 + 0.0301 x      0.02      33.2        2.8
+  12-24 06:40   295          294      255.1 + 0.0282 x      0.01      35.5        2.7
+  12-25 06:40   112          323      313.5 + -0.0084 x      0.00       inf        2.5
+phase2_lmb0.0016_VD_seed1_reboot_1225: 480 training files, mean 390 MB; 598 records
+  from (UTC)     n   s per 100 steps   = a + b x MB read      R^2   1/b MB/s   MB read per s
+  12-23 08:52   260          331      291.3 + 0.0296 x      0.01      33.7        2.3
+  12-24 08:52   262          330      304.9 + 0.0050 x      0.00     199.5        2.5
+  12-25 08:52    75          378      364.8 + -0.0017 x      0.00       inf        2.1

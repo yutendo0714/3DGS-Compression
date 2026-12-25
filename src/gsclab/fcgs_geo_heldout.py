@@ -43,6 +43,7 @@ from .fcgs_dict import ROW_CHUNK, fcgs_components
 from .fcgs_entropy import Grids, prepare
 from .fcgs_geo import CODER_CHUNK, GROUPS, geo_rows
 from .fcgs_train import parts_of, scene_id, splits
+from .scene_store import SceneStore
 
 FORMS = {"VM": "mlp", "VD": "dict", "VR": "dict_frozen"}
 CONTEXT_ARMS = ("G1", "G1e", "G2", "G3", "G3e")
@@ -98,10 +99,11 @@ def heldout(cfg: dict) -> dict:
     model, extra = base.trained(cfg)
     use_geometry = base.arm_spec(cfg)[2]
     scenes = scene_list(cfg)
-    result = base.evaluate(model, extra, scenes, use_geometry, cfg["threads"], coded=True)
+    store = SceneStore(cfg["data.model_path"], cfg, scenes, [cfg["checkpoint"]])
+    result = base.evaluate(model, extra, scenes, use_geometry, cfg["threads"], coded=True, store=store)
     return {"arm": cfg["arm"], "v_star": cfg.get("v_star"), "lam": float(cfg["lam"]), "seed": int(cfg["seed"]),
             "checkpoint": str(cfg["checkpoint"]), "scene_set": cfg.get("scene_set", "heldout"),
-            "total": totals(result), "heldout": result}
+            "total": totals(result), "heldout": result, "scenes_kept_from_earlier_attempts": store.reused}
 
 
 def heldout_fm(cfg: dict) -> dict:
@@ -109,9 +111,11 @@ def heldout_fm(cfg: dict) -> dict:
 
     model, extras = ft.trained(dict(cfg, arm="FM"))
     scenes = scene_list(cfg)
-    result = ft.evaluate(model, extras, scenes, coded=True)
+    store = SceneStore(cfg["data.model_path"], cfg, scenes, [cfg["checkpoint"]])
+    result = ft.evaluate(model, extras, scenes, coded=True, store=store)
     return {"arm": "FM", "lam": float(cfg["lam"]), "seed": int(cfg["seed"]), "checkpoint": str(cfg["checkpoint"]),
-            "scene_set": cfg.get("scene_set", "heldout"), "total": totals(result), "heldout": result}
+            "scene_set": cfg.get("scene_set", "heldout"), "total": totals(result), "heldout": result,
+            "scenes_kept_from_earlier_attempts": store.reused}
 
 
 # ---------------------------------------------------------------- the decoder, timed

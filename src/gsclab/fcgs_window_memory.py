@@ -48,6 +48,7 @@ from .fcgs_dict import CODER_CHUNK, STREAMS, _decode_fea_colours, _rows, _stream
 from .fcgs_entropy import Grids, prepare
 from .fcgs_memory import EVAL_ROWS, NEAR, Positions, candidate_features, group_bits, group_slices
 from .fcgs_train import parts_of, scene_id, splits
+from .scene_store import SceneStore
 
 OWN_GAP = 4                # gap index of a candidate of the row's own stage (0 .. 2: earlier stages, 3: the bank)
 GAPS = 5
@@ -706,10 +707,15 @@ def evaluate_run(cfg: dict) -> dict:
     scenes = scenes_of(cfg["scenes"])
     if cfg.get("max_scenes"):
         scenes = scenes[: int(cfg["max_scenes"])]
+    missing = [str(ply) for ply in scenes if not ply.exists()]
+    assert not missing, f"missing scenes {missing[:3]}"
+    store = SceneStore(cfg["data.model_path"], cfg, scenes,
+                       [cfg[key] for key in ("checkpoint", "ref_m", "ref_s") if cfg.get(key)])
     for ply in scenes:
-        assert ply.exists(), f"missing scene {ply}"
-        result["scenes"][scene_id(ply)] = scene_bits_window(model, extras, variants, ply, cfg, coded=coded,
-                                                            peaks=True, plan=plan)
+        if not store.has(ply):
+            store.keep(ply, scene_bits_window(model, extras, variants, ply, cfg, coded=coded, peaks=True, plan=plan))
+    result["scenes"] = store.records_of(scenes)
+    result["scenes_kept_from_earlier_attempts"] = store.reused
     return result
 
 

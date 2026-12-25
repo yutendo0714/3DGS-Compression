@@ -34,6 +34,7 @@ from .fcgs_dict import STREAMS, decode_check, effective_entries, parameter_count
 from .fcgs_entropy import prepare
 from .fcgs_token import FixedToken, TokenExtra, part_tokens, token_bits
 from .fcgs_train import TRAINED, Buffer, cpu_rows, parts_of, scene_id, splits
+from .scene_store import SceneStore
 
 ARMS = {"FMt": "mlp", "FDt": "dict", "FDrt": "dict_frozen",
         "FMpT": "mlp", "FDpT": "dict", "FDrpT": "dict_frozen"}
@@ -129,10 +130,13 @@ def part_eval(model, extras: dict, xyz, fea, part: int, generator: torch.Generat
 
 
 def evaluate(model, extras: dict, scenes: list[Path], seed: int, coded: bool = False, first_part_only: bool = False,
-             steps: int = 300, rows: int = 32768) -> dict:
-    """Per scene and stream: ideal (and coded) bits and token bits summed over its parts; the parts' tokens."""
+             steps: int = 300, rows: int = 32768, store=None) -> dict:
+    """Per scene and stream: ideal (and coded) bits and token bits summed over its parts; the parts' tokens. With
+    `store` (gsclab.scene_store): the scenes it holds are not measured again, the others are kept in it."""
     out = {}
     for index, ply in enumerate(scenes):
+        if store is not None and store.has(ply):
+            continue
         xyz, fea, count = parts_of(ply, device="cpu")
         parts = []
         for k in range(1 if first_part_only else count):
@@ -143,9 +147,11 @@ def evaluate(model, extras: dict, scenes: list[Path], seed: int, coded: bool = F
                         + (("coded",) if coded else ())} for s in STREAMS}
         out[sid]["gaussians"] = sum(p["gaussians"] for p in parts)
         out[sid]["tokens"] = [{s: p[s]["token"] for s in STREAMS} for p in parts]
+        if store is not None:
+            store.keep(ply, out[sid])
         del xyz, fea
         torch.cuda.empty_cache()
-    return out
+    return out if store is None else store.records_of(scenes)
 
 
 def load_config(path: str, overrides: list[str]) -> dict:
@@ -252,15 +258,20 @@ def run(cfg: dict) -> dict:
     return info
 
 
+def checkpoint_of(cfg: dict) -> str:
+    """The weights `trained` loads."""
+    if cfg["arm"] in POSTHOC and not cfg.get("checkpoint"):
+        return str(E069 / f"lmb{cfg['lam']}" / f"{POSTHOC[cfg['arm']]}_seed{int(cfg['seed'])}_80k" / "checkpoint.pt")
+    return cfg["checkpoint"]
+
+
 def trained(cfg: dict):
     """(model, extras) as the arm's checkpoint left them (a post-hoc arm: E069's arm of the seed at 80,000 steps)."""
     arm, lam, seed = cfg["arm"], float(cfg["lam"]), int(cfg["seed"])
     model = fb.codec(lam)
     extras = make_extras(cfg)
     if arm in POSTHOC:
-        path = cfg.get("checkpoint") or str(E069 / f"lmb{cfg['lam']}" / f"{POSTHOC[arm]}_seed{seed}_80k"
-                                            / "checkpoint.pt")
-        state = torch.load(path, map_location="cuda", weights_only=False)
+        state = torch.load(checkpoint_of(cfg), map_location="cuda", weights_only=False)
         for s, e in extras.items():
             missing, unexpected = e.load_state_dict(state["extras"][s], strict=False)
             assert not unexpected and all(k.startswith("token_in") for k in missing), (missing, unexpected)
@@ -293,10 +304,12 @@ def evaluate_mode(cfg: dict) -> dict:
     scenes = scene_list(cfg)
     missing = [str(p) for p in scenes if not p.exists()]
     assert not missing, f"scenes missing: {missing}"
+    store = SceneStore(cfg["data.model_path"], cfg, scenes, [checkpoint_of(cfg)])
     return {"arm": cfg["arm"], "lam": float(cfg["lam"]), "seed": int(cfg["seed"]), "scene_set": cfg.get("scene_set"),
             "checkpoint": cfg.get("checkpoint"),
             "scenes": evaluate(model, extras, scenes, int(cfg["seed"]), coded=bool(cfg.get("coded", True)),
-                               steps=cfg["fit_steps"], rows=cfg["fit_rows"])}
+                               steps=cfg["fit_steps"], rows=cfg["fit_rows"], store=store),
+            "scenes_kept_from_earlier_attempts": store.reused}
 
 
 def decode_checks(cfg: dict) -> dict:

@@ -430,6 +430,10 @@
     - lane c：VM（λ1e-4・seed 1）を17:15:17に始めた（[86u1lgps](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/86u1lgps)）。
     - lane d：VD（λ1.6e-3・seed 1）を17:15:55に始めた（[czqujide](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/czqujide)）。
   - 前と同じ速さなら、VMは12-28の昼前、VDは12-28の夜に終わる。残りの学びは、この2本のほかに3本（λ1.6e-3・seed 1のVR、G0、VM）である。
+- 2026-12-25 18:02 の追記（始め直した学びの確かめと、見込みの直し。記述。判定には使わない）：
+  - 始め直した2本の記録（100回ごと）は、止まったrunと、18:02までのすべてで最後の桁まで同じだった（VMは4,800回まで48個、VDは3,900回まで39個）。
+  - 学びの速さは、起動からの時間とともに落ち、再起動で戻った（1回あたり、起動から12時間以内で0.55秒、120時間以後で約3.3秒、再起動の後はVMが0.53秒、VDが0.63秒）。原因は、まだ分からない（[研究ログ](../research_log/2026-12-25_reboot_speed.md)）。
+  - いまの速さが続けば、VMは12-26の5時ごろ、VDは7時半ごろに学び終わる。前の項の「12-28」を、これで直す（速さが落ちれば、遅れる）。
 
 ## 結論
 

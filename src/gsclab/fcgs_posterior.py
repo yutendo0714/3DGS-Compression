@@ -395,11 +395,14 @@ def part_bits(T, model, extras: dict, heads: dict, xyz, fea, part: int, cfg: dic
 
 
 def evaluate(T, model, extras: dict, heads: dict, scenes: list, cfg: dict, plan: dict, coded: bool,
-             log=None) -> dict:
+             log=None, store=None) -> dict:
+    """With `store` (gsclab.scene_store): the scenes it holds are not measured again, the others are kept in it."""
     from .fcgs_train import parts_of, scene_id
 
     out = {}
     for ply in scenes:
+        if store is not None and store.has(ply):
+            continue
         xyz, fea, count = parts_of(ply, device="cpu")
         parts = [part_bits(T, model, extras, heads, xyz, fea, k, cfg, f"{scene_id(ply)}/{k}", plan, coded)
                  for k in range(count)]
@@ -407,11 +410,13 @@ def evaluate(T, model, extras: dict, heads: dict, scenes: list, cfg: dict, plan:
         out[scene_id(ply)] = {s: {k: sum(p[s][k] for p in parts) for k in keys} for s in STREAMS}
         out[scene_id(ply)]["gaussians"] = sum(p["gaussians"] for p in parts)
         out[scene_id(ply)]["peak_gib"] = max(p["peak_gib"] for p in parts)
+        if store is not None:
+            store.keep(ply, out[scene_id(ply)])
         if log is not None:
             log(scene_id(ply), out[scene_id(ply)])
         del xyz, fea
         torch.cuda.empty_cache()
-    return out
+    return out if store is None else store.records_of(scenes)
 
 
 # ---------------------------------------------------------------- the decode check
@@ -533,6 +538,7 @@ def scene_list(cfg: dict) -> list:
 
 def run_evaluate(cfg: dict) -> dict:
     from . import fcgs_memory_train as T
+    from .scene_store import SceneStore
 
     plan = plan_of(cfg)
     model, extras, heads = T.trained_heads(cfg)
@@ -544,9 +550,11 @@ def run_evaluate(cfg: dict) -> dict:
         line = {s: {k: round(100 * (1 - v[s][k] / v[s]["fm"]), 3) for k in ("ideal", "m")} for s in STREAMS}
         print(f"[fcgs_posterior] {sid[:12]} saving vs FM (%): {line}", flush=True)
 
+    store = SceneStore(cfg["data.model_path"], cfg, scenes, [cfg["checkpoint"]])
     return {"plan": plan_record(plan), "seed": int(cfg["seed"]), "checkpoint": cfg["checkpoint"],
             "scene_set": cfg.get("scene_set", "dev"),
-            "scenes": evaluate(T, model, extras, heads, scenes, cfg, plan, bool(cfg.get("coded", True)), log)}
+            "scenes": evaluate(T, model, extras, heads, scenes, cfg, plan, bool(cfg.get("coded", True)), log, store),
+            "scenes_kept_from_earlier_attempts": store.reused}
 
 
 def run_decode_check(cfg: dict) -> dict:

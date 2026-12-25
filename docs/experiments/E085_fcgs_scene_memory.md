@@ -453,6 +453,9 @@
   - 出力は`logs/failed_runs/E085/`へ移した。
   - 17:22:42に、同じcheckpointと設定で始め直した（[12wsts98](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/12wsts98)）。同じ速さなら、12-26の20時ごろに終わり、集計（判定）が続く。
   - 始め直したキューが、第1段の4本が揃った後の集計を、下の節に書いた（2つのseedの平均で、S vs M +1.418%、MS vs M +1.197%、S vs MS +0.225%）。seedごとの記述（12-23と12-25 00:11の項など）の値と合う。
+- 2026-12-25 18:02 の追記（評価の仕組みの変更。数字は変わらない）：
+  - 取っておくシーンの評価は、終わったシーンの記録を`scenes.jsonl`に残し、止まっても次のシーンから続くようにした（`gsclab.scene_store`。[研究ログ](../research_log/2026-12-25_reboot_speed.md)）。いまのMのseed 1（12wsts98）は、前のコードで始まったので、この仕組みはない。
+  - Mのseed 0と同じ時間（26.5時間）なら、12-26の20時ごろに終わり、判定に進む。
 
 ## 結論
 

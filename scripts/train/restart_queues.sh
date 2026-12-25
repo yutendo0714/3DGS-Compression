@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# After the machine restarted (12-03, 12-11, 12-18 and 12-25: every tmux queue and its job is gone), start the queues again
+# in configs/gpu_order.txt order, each once the one before it has asked for room (its line in the gpuroom log): started
+# all at once, queues ranked lower take the card while higher ones still check their finished runs.
+#
+#   scripts/train/tmux_run.sh restart scripts/train/restart_queues.sh ["group" ...]
+#
+# A group is one queue, or several that start together ("e077b e085": both check their fetched scenes for minutes first,
+# and their needs fit beside the lanes before them whatever their order). Without arguments: the groups below, the queues
+# alive at the last stop; queues that ended since then are to be taken out of the list (a finished queue only finds its
+# results and ends). Before this: move the folders of stopped trainings to logs/failed_runs (E074's trainer adds to an old
+# metrics.jsonl); leave a stopped evaluation's folder where it is (its scenes.jsonl spares the finished scenes).
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+DEC=logs/gpu_reservations/_decisions.log
+GROUPS_=("e074c" "e084" "e074d" "e077b e085" "e077c" "e077d" "e086" "e087" "e088" "e089" "e090" "e078" "e080" "e071"
+         "e043b" "e072" "e046a" "e046b" "e048a" "e048b" "e044")
+[[ $# -gt 0 ]] && GROUPS_=("$@")
+# reservations of jobs that are gone: written before this start, or by a process that no longer lives
+.venv/bin/python - <<'PY'
+import sys
+sys.path.insert(0, "src")
+import json
+
+from gsclab import gpuroom as G
+
+started = G._start_time(1)
+for f in sorted(G.RESERVATIONS.glob("[!_]*.json")):
+    entry = json.loads(f.read_text())
+    if f.stat().st_mtime < started or not G.alive(int(entry["pid"])):
+        print(f"stale reservation removed: {f.name} {entry}")
+        f.unlink()
+PY
+start() {
+    local q=$1 args=()
+    case ${q} in e074c|e074d) args=(G3e) ;; e069t) args=(80k) ;; esac      # e074c/d: V*, phase 1's rule
+    if tmux has-session -t "=${q}" 2>/dev/null; then echo "${q}: its session exists; left alone"; return 1; fi
+    scripts/train/tmux_run.sh "${q}" "scripts/train/queue_E${q#e}.sh" "${args[@]}"
+}
+wait_decision() {  # queue, byte offset, seconds (0: no limit)
+    local q=$1 off=$2 limit=$3 t0; t0=$(date +%s)
+    until tail -c +$((off + 1)) "${DEC}" | grep -a -q " ${q} need"; do
+        [[ ${limit} -gt 0 && $(( $(date +%s) - t0 )) -gt ${limit} ]] && break
+        if ! tmux list-panes -t "=${q}" -F '#{pane_dead}' 2>/dev/null | grep -q 0; then
+            echo "[$(date -u +%FT%T)] ${q}: its script ended before asking for room"; return 1
+        fi
+        sleep 5
+    done
+    echo "[$(date -u +%FT%T)] ${q}: first decision: $(tail -c +$((off + 1)) "${DEC}" | grep -a " ${q} need" | head -n 1 | cut -c1-70)"
+}
+for group in "${GROUPS_[@]}"; do
+    off=$(stat -c %s "${DEC}")
+    started=()
+    for q in ${group}; do start "${q}" && started+=("${q}"); done
+    # e046b waits for other runs before it asks: at most 300 s for it
+    for q in "${started[@]}"; do wait_decision "${q}" "${off}" "$([[ ${q} == e046b ]] && echo 300 || echo 0)"; done
+done
+echo "[$(date -u +%FT%T)] all restarted"

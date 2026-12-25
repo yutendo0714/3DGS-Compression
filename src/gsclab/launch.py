@@ -22,6 +22,7 @@ import threading
 import time
 from pathlib import Path
 
+from .gpuroom import _start_time
 from .paths import COSA_ROOT, LOGS, PYTHON, REGISTRY, ROOT
 
 WANDB_PROJECT = "3dgs-compression-cosa"  # dedicated to this repository
@@ -53,7 +54,9 @@ def acquire_lock(output: Path) -> bool:
 
     Lets several queues share one run list (e.g. a spare GPU slot helping a long queue from
     the other end): a run that another live launcher is training is skipped, and a lock left
-    by a process that died (killed queue) is taken over.
+    by a process that died (killed queue) is taken over. So is a lock written before the machine
+    last started, whatever process has its pid now (a stopped evaluation's folder stays in place
+    since 2026-12-25, for its scenes.jsonl, with the lock of a launcher the reboot ended).
     """
     lock = output / LOCK_NAME
     for _ in range(2):
@@ -65,7 +68,11 @@ def acquire_lock(output: Path) -> bool:
             except (OSError, ValueError):
                 holder = 0
             alive = False
-            if holder > 0:
+            try:
+                before = lock.stat().st_mtime < _start_time(1) - 60       # process 1: the last start
+            except OSError:
+                before = False
+            if holder > 0 and not before:
                 try:
                     os.kill(holder, 0)
                     alive = True
@@ -234,6 +241,8 @@ def start_run(launch: dict):
         dir=str(ROOT),
         config={"launch": {k: v for k, v in launch.items() if k != "wandb"},
                 "overrides": parse_overrides(launch["overrides"])},
+        # the machine's records once a minute (W&B's own: every 15 s; each asks the GPU driver, from every run)
+        settings=wandb.Settings(x_stats_sampling_interval=60.0),
     )
     run.define_metric("iteration")
     run.define_metric("train/*", step_metric="iteration")

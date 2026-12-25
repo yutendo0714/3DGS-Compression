@@ -30,6 +30,11 @@ until it declares itself idle (--idle: it waits for something other than the GPU
 Before 2026-12-01 a queue between two jobs claimed only its last grant and a queue with a reservation claimed
 nothing: while e049 ran its 1.5 GB probes between runs, e052, ranked after it, took four turns (11-30).
 
+A check that the reservations alone refuse does not ask nvidia-smi (since 2026-12-25): whatever the card reports, it is
+refused, and about 20 waiting queues asked it more than ten thousand times a day while every GPU call was getting slower
+with the machine's uptime. Its line in _decisions.log then shows the last value on file (_gpu_used.json, at most ten
+minutes old). A grant always rests on a value read at that moment.
+
 The caller is found in the process tree (the queue script above this process). Anything else is a probe started
 by hand: short, so no queue's claim refuses it (only the budget does), and it claims nothing. Grants and refusals
 are kept in logs/gpu_reservations/_queue_state.json.
@@ -50,6 +55,8 @@ from .pool import gpu_state, read_jobs
 RESERVATIONS = LOGS / "gpu_reservations"
 ORDER = CONFIGS / "gpu_order.txt"
 STATE_NAME = "_queue_state.json"
+USED_NAME = "_gpu_used.json"
+USED_AGE_S = 600.0
 WAITING_S = 600.0
 QUEUE_SCRIPT = re.compile(r"scripts/(?:train|analysis)/queue_(E\d+[a-z]?)\.sh")
 
@@ -198,8 +205,34 @@ def _with_state(directory: Path, update) -> dict:
     return before
 
 
-def decide(caller, need, held, used, budget, directory, ranking, running, now, pool=None) -> tuple[bool, dict]:
+def gpu_used(refused: bool, directory: Path = RESERVATIONS, now: float | None = None) -> float:
+    """GB in use on the GPU: read now, or, for a check the reservations already refuse, the last value read if it is
+    at most USED_AGE_S old (only the log shows it)."""
+    path = directory / USED_NAME
+    now = time.time() if now is None else now
+    if refused:
+        try:
+            last = json.loads(path.read_text())
+            if 0 <= now - float(last["at"]) <= USED_AGE_S:
+                return float(last["used"])
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    used, _ = gpu_state()
+    try:
+        temporary = path.with_name(f"{USED_NAME}.{os.getpid()}.tmp")
+        temporary.write_text(json.dumps({"at": now, "used": used}))
+        os.replace(temporary, path)
+    except OSError:
+        pass                                  # the file only spares calls
+    return used
+
+
+def decide(caller, need, held, used, budget, directory, ranking, running, now, pool=None,
+           fresh: bool = True) -> tuple[bool, dict]:
     """(granted, the claims ahead that refused it), recording the grant or the refusal for `caller`.
+
+    Not `fresh`: `used` was not read for this check (the reservations refused it before the lock), so it is never
+    granted here, even if a reservation ended in between: the caller's next check reads the GPU.
 
     With `pool` (the GB of the pool's own running jobs), `held` is counted again under the state's lock: `pool` plus
     the live reservation files, the same files the claims are read against. A queue that writes its reservation
@@ -216,7 +249,7 @@ def decide(caller, need, held, used, budget, directory, ranking, running, now, p
             held = pool + sum(live.values())
         claimed = claims(state, live, running, now)
         ahead = ahead_of(caller, ranking, claimed)
-        ok = fits(held, used, need, budget) and held + need + sum(ahead.values()) <= budget
+        ok = fresh and fits(held, used, need, budget) and held + need + sum(ahead.values()) <= budget
         decision.update(ok=ok, ahead=ahead if fits(held, used, need, budget) else {})
         if caller is not None:
             state.setdefault("waiting", {}).pop(caller, None)
@@ -289,9 +322,10 @@ def main(argv=None) -> int:
     while True:
         pool = reserved(args.jobs)
         held = pool + external(args.reservations)
-        used, _ = gpu_state()
+        refused = held + args.need > args.budget
+        used = gpu_used(refused, args.reservations)
         ok, ahead = decide(caller, args.need, held, used, args.budget, args.reservations, order(args.order),
-                           running_queues(), time.time(), pool=pool)
+                           running_queues(), time.time(), pool=pool, fresh=not refused)
         state = f"pool and long jobs reserve {held:.1f} GB, GPU {used:.1f} GB in use, need {args.need:.1f} GB"
         if ok:
             print(f"gpuroom: fits ({state}; asked by {caller or 'a probe'})")

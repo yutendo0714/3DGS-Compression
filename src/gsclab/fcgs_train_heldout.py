@@ -24,6 +24,7 @@ import torch
 from .dl3dv_gs_heldout import plys
 from .fcgs_train import evaluate, load_config, trained
 from .paths import ROOT
+from .scene_store import SceneStore
 
 
 def scene_list(cfg: dict) -> list[Path]:
@@ -36,9 +37,11 @@ def run(cfg: dict) -> dict:
     missing = [str(p) for p in scenes if not p.exists()]
     assert not missing, f"scenes missing: {missing}"
     model, extras = trained(cfg)
+    store = SceneStore(cfg["data.model_path"], cfg, scenes, [cfg["checkpoint"]] if cfg.get("checkpoint") else [])
     return {"arm": cfg["arm"], "lam": float(cfg["lam"]), "seed": int(cfg["seed"]), "checkpoint": cfg.get("checkpoint"),
             "scene_set": cfg["scene_set"],
-            "scenes": evaluate(model, extras, scenes, coded=bool(cfg.get("coded", True)))}
+            "scenes": evaluate(model, extras, scenes, coded=bool(cfg.get("coded", True)), store=store),
+            "scenes_kept_from_earlier_attempts": store.reused}
 
 
 def main(argv=None) -> int:

@@ -1242,6 +1242,8 @@ def test_launch_lock_skips_live_holders_and_takes_over_stale_locks(tmp_path):
     import subprocess
     import sys
 
+    from gsclab import gpuroom
+
     assert launch.acquire_lock(tmp_path)
     assert (tmp_path / launch.LOCK_NAME).read_text() == str(os.getpid())
     assert not launch.acquire_lock(tmp_path)                    # held by a live process (this one)
@@ -1255,6 +1257,10 @@ def test_launch_lock_skips_live_holders_and_takes_over_stale_locks(tmp_path):
     (tmp_path / launch.LOCK_NAME).write_text("1")               # someone else's live process (init)
     launch.release_lock(tmp_path)                               # never removes a lock it does not hold
     assert (tmp_path / launch.LOCK_NAME).exists() and not launch.acquire_lock(tmp_path)
+    start = gpuroom._start_time(1)                              # a lock from before the last boot: its pid is another's
+    os.utime(tmp_path / launch.LOCK_NAME, (start - 3600, start - 3600))
+    assert launch.acquire_lock(tmp_path)
+    assert (tmp_path / launch.LOCK_NAME).read_text() == str(os.getpid())
 
 
 def _prefix_model_with_random_state(n=300, seed=0, **cfg):
@@ -2204,6 +2210,37 @@ def test_gpuroom_counts_the_reservations_of_live_long_jobs_only(tmp_path):
     (tmp_path / "broken.json").write_text("{")
     assert gpuroom.external(tmp_path) == 3.0
     assert gpuroom.external(tmp_path / "missing") == 0.0
+
+
+def test_gpuroom_asks_the_card_only_when_the_reservations_leave_room(tmp_path, monkeypatch):
+    import os
+
+    from gsclab import gpuroom
+
+    calls = []
+    monkeypatch.setattr(gpuroom, "gpu_state", lambda: (calls.append(1), (12.5, []))[1])
+    monkeypatch.setattr(gpuroom, "running_queues", lambda: {})
+    monkeypatch.setattr(gpuroom, "reserved", lambda jobs: 0.0)
+    room = tmp_path / "res"
+    room.mkdir()
+    (room / "long.json").write_text(json.dumps({"pid": os.getpid(), "gb": 20.5}))
+    ask = lambda need: gpuroom.main(["--jobs", str(tmp_path / "none"), "--need", str(need), "--reservations", str(room),
+                                     "--order", str(tmp_path / "none")])
+    assert ask(4) == 1 and len(calls) == 1                      # refused by the reservations; nothing on file yet
+    assert ask(4) == 1 and ask(9) == 1 and len(calls) == 1      # refused again: the value on file is enough
+    assert ask(1) == 0 and len(calls) == 2                      # room: read now
+    last = json.loads((room / gpuroom.USED_NAME).read_text())
+    assert last["used"] == 12.5
+    (room / gpuroom.USED_NAME).write_text(json.dumps({"at": last["at"] - gpuroom.USED_AGE_S - 1, "used": 3.0}))
+    assert ask(4) == 1 and len(calls) == 3                      # the value on file is too old
+    (room / gpuroom.USED_NAME).write_text("{")
+    assert ask(4) == 1 and len(calls) == 4                      # and a broken file is read again
+    assert set(gpuroom.live_reservations(room)) == {"long"}     # the file on use is no reservation
+    lines = (room / gpuroom.DECISIONS_NAME).read_text().splitlines()
+    assert len(lines) == 6 and all(" used 12.5 " in line for line in lines)
+    # a reservation that ends between the count and the lock: no grant on a value read for another check
+    assert gpuroom.decide(None, 4.0, 20.5, 12.5, 21.5, room, [], {}, 5.0, pool=-10.0, fresh=False) == (False, {})
+    assert gpuroom.decide(None, 4.0, 20.5, 12.5, 21.5, room, [], {}, 5.0, pool=-10.0) == (True, {})
 
 
 def test_gpuroom_serves_queues_in_their_order_while_others_wait_or_are_between_jobs(tmp_path):
@@ -8336,3 +8373,219 @@ def test_fcgs_entropy_quantize_rows_gives_fcgs_quantize_s_values(monkeypatch):
                 assert torch.equal(got, ref), (q, n)
                 cut += int(not torch.equal(raw, ref))
     assert cut >= 2                                         # the clamp did cut values (pieces and one pass)
+
+
+class _Stopped(Exception):
+    """Stands for a reboot in the middle of an evaluation."""
+
+
+class _Rows:
+    """Stands for a scene's tensors in the evaluations' loops (any slice, any device): the scene's id and the part."""
+
+    def __init__(self, sid, k=None):
+        self.sid, self.k = sid, k
+
+    def __getitem__(self, k):
+        return _Rows(self.sid, k if isinstance(k, int) else self.k)
+
+    def cuda(self):
+        return self
+
+
+def _kept_scenes(tmp_path, count=5):
+    plys = []
+    for i in range(count):
+        ply = tmp_path / "scenes" / f"{i:064x}" / "a" / "b" / "point_cloud.ply"
+        ply.parent.mkdir(parents=True, exist_ok=True)
+        ply.write_bytes(b"x" * (10 + i))
+        plys.append(ply)
+    return plys
+
+
+EVALUATIONS = ("fcgs_train_heldout", "fcgs_token_train", "fcgs_memory_heldout", "fcgs_neighbor_context",
+               "fcgs_center_offset", "fcgs_posterior", "fcgs_geo_heldout", "fcgs_geo_heldout_fm", "fcgs_scene_memory",
+               "fcgs_window_memory")
+
+
+def _evaluation(name, monkeypatch, scenes, state):
+    """The held-out evaluation `name` as its module runs it, on made-up per-part numbers (floats that need all their
+    digits; E077's also drawn from the part's generator); state["calls"] lists the parts measured, and the part
+    state["stop"] raises."""
+    import hashlib
+
+    from gsclab import fcgs_geo_heldout as GH
+    from gsclab import fcgs_geo_train as G
+    from gsclab import fcgs_memory_heldout as MH
+    from gsclab import fcgs_memory_train as T
+    from gsclab import fcgs_posterior as PO
+    from gsclab import fcgs_scene_memory as SM
+    from gsclab import fcgs_token_train as TT
+    from gsclab import fcgs_train as F
+    from gsclab import fcgs_train_heldout as FH
+    from gsclab import fcgs_window_memory as WM
+
+    streams = ("fea", "feq", "geo")
+
+    def number(*key):
+        return int(hashlib.sha256(repr(key).encode()).hexdigest()[:12], 16)
+
+    def measured(sid, k):
+        state["calls"].append((sid, k))
+        if (sid, k) == state["stop"]:
+            raise _Stopped
+
+    def part(sid, k, keys, extra=0.0):
+        measured(sid, k)
+        out = {s: {key: number(sid, k, s, key) % 10 ** 6 if key in ("rows", "coded", "coded_m")
+                   else number(sid, k, s, key) / 7.0 + extra for key in keys} for s in streams}
+        return {**out, "gaussians": 10 + k, "peak_gib": number(sid, k) % 1000 / 1000}
+
+    def scene(ply):
+        return {k: part(F.scene_id(ply), k, ("fm", "M", "MS", "coded")) for k in range(2)}
+
+    def fake_token_part(model, extras, xyz, fea, k, generator, coded, steps, rows):
+        import torch
+        out = part(xyz.sid, k, ("ideal", "rows", "token_bits", "coded"), torch.rand(1, generator=generator).item())
+        return {**out, **{s: {**out[s], "token": [k, 1, -2]} for s in streams}}
+
+    ideal = ("ideal", "fm", "rows", "coded")
+    monkeypatch.setattr(F, "parts_of", lambda ply, device="cuda": (_Rows(F.scene_id(ply)), _Rows(F.scene_id(ply)), 2))
+    for module in (T, TT, G):
+        monkeypatch.setattr(module, "parts_of", F.parts_of)
+    monkeypatch.setattr(F, "part_bits", lambda model, extras, xyz, fea, k, coded, side: part(xyz.sid, k, ideal))
+    monkeypatch.setattr(T, "part_bits", lambda model, extras, heads, xyz, fea, k, arm, cfg, key, coded, peaks:
+                        part(xyz.sid, k, ideal))
+    monkeypatch.setattr(T, "trained_heads", lambda cfg: (None, {}, {}))
+    monkeypatch.setattr(PO, "part_bits", lambda T, model, extras, heads, xyz, fea, k, cfg, key, plan, coded:
+                        part(xyz.sid, k, ideal + ("m", "coded_m")))
+    monkeypatch.setattr(PO, "plan_of", lambda cfg: {})
+    monkeypatch.setattr(PO, "plan_record", lambda plan: {})
+    monkeypatch.setattr(TT, "part_eval", fake_token_part)
+    monkeypatch.setattr(G, "part_rows", lambda xyz, k: k)
+    monkeypatch.setattr(G, "prepare", lambda model, xyz, fea: xyz)
+    monkeypatch.setattr(G, "geo_bits", lambda model, p, extra, g, coded: part(p.sid, p.k, ideal)["geo"])
+    monkeypatch.setattr(G, "arm_spec", lambda cfg: (None, None, False))
+    for module in (F, FH, TT, G):
+        monkeypatch.setattr(module, "trained", lambda cfg: (None, None))
+    for module in (FH, TT, GH, PO):
+        monkeypatch.setattr(module, "scene_list", lambda cfg: scenes)
+    monkeypatch.setattr(MH, "scenes_of", lambda cfg: ("set", scenes))
+    for module, bits in ((SM, "scene_bits"), (WM, "scene_bits_window")):
+        monkeypatch.setattr(module, "scenes_of", lambda name: scenes)
+        monkeypatch.setattr(module, bits, lambda model, extras, variants, ply, cfg, **kw: scene(ply))
+    monkeypatch.setattr(SM, "loaded_heads", lambda cfg: (None, {}, {}))
+    monkeypatch.setattr(WM, "loaded_variants", lambda cfg: (None, {}, {}))
+    if name in ("fcgs_neighbor_context", "fcgs_center_offset"):
+        import importlib
+
+        from gsclab import dl3dv_gs_heldout_late as late
+
+        monkeypatch.setattr(late, "plys", lambda name: scenes)
+        monkeypatch.setattr(T, "heads_of", T.heads_of)      # importing these two replaces it: put back afterwards
+        return importlib.import_module(f"gsclab.{name}").heldout
+    return {"fcgs_train_heldout": FH.run, "fcgs_token_train": TT.evaluate_mode, "fcgs_memory_heldout": MH.heldout,
+            "fcgs_posterior": PO.run_evaluate, "fcgs_geo_heldout": GH.heldout, "fcgs_geo_heldout_fm": GH.heldout_fm,
+            "fcgs_scene_memory": SM.evaluate_run, "fcgs_window_memory": WM.evaluate_run}[name]
+
+
+def _evaluation_config(tmp_path, out):
+    checkpoint = tmp_path / "checkpoint.pt"
+    if not checkpoint.exists():
+        checkpoint.write_bytes(b"weights")
+    return {"data.model_path": str(out), "arm": "FMpT", "lam": 0.0016, "seed": 1, "checkpoint": str(checkpoint),
+            "scene_set": "a set", "scenes": "a set", "coded": True, "fit_steps": 3, "fit_rows": 4, "threads": 1,
+            "sub_stages": 4, "candidates": 64}
+
+
+@pytest.mark.parametrize("name", EVALUATIONS)
+def test_a_stopped_evaluation_goes_on_from_its_next_scene_with_the_same_numbers(name, monkeypatch, tmp_path):
+    """gsclab.scene_store in every held-out evaluation: stopped in the middle of its third scene (and of a line of
+    its store), an evaluation run again measures the third scene from its first part on, not the first two, and its
+    results.json is an uninterrupted run's to the letter (but the count of kept scenes)."""
+    scenes = _kept_scenes(tmp_path)
+    ids = [p.parents[2].name for p in scenes]
+    state = {"calls": [], "stop": None}
+    evaluation = _evaluation(name, monkeypatch, scenes, state)
+    whole, cut = tmp_path / "whole", tmp_path / "cut"
+    whole.mkdir(), cut.mkdir()
+    reference = evaluation(_evaluation_config(tmp_path, whole))
+    assert state["calls"] == [(sid, k) for sid in ids for k in range(2)]
+    assert reference.pop("scenes_kept_from_earlier_attempts") == 0
+
+    state.update(calls=[], stop=(ids[2], 1))
+    with pytest.raises(_Stopped):
+        evaluation(_evaluation_config(tmp_path, cut))
+    store = cut / "scenes.jsonl"
+    assert len(store.read_text().splitlines()) == 2
+    with open(store, "ab") as f:                          # the line a stop cut while it was written
+        f.write(store.read_bytes().splitlines()[0][:200])
+
+    state.update(calls=[], stop=None)
+    resumed = evaluation(_evaluation_config(tmp_path, cut))
+    assert state["calls"] == [(sid, k) for sid in ids[2:] for k in range(2)]
+    assert resumed.pop("scenes_kept_from_earlier_attempts") == 2
+    assert json.dumps(resumed, indent=1) == json.dumps(reference, indent=1)
+    assert [json.loads(line)["scene"] for line in store.read_text().splitlines()] == ids
+
+    state.update(calls=[])
+    again = evaluation(_evaluation_config(tmp_path, cut))    # stopped after its last scene: nothing is measured again
+    assert state["calls"] == [] and again.pop("scenes_kept_from_earlier_attempts") == 5
+    assert json.dumps(again, indent=1) == json.dumps(reference, indent=1)
+
+
+def test_scene_store_never_mixes_settings_weights_scenes_or_code(monkeypatch, tmp_path, capsys):
+    """Records of an earlier attempt are used only if the config (but the output folder), the scenes' list, the
+    weights' content and the loaded code are the same; otherwise they are set aside, and the reason is printed."""
+    from gsclab import scene_store as ss
+
+    scenes = _kept_scenes(tmp_path)
+    weights = tmp_path / "w.pt"
+    weights.write_bytes(b"1")
+    code = {"src/gsclab/x.py": "a"}
+    monkeypatch.setattr(ss, "loaded_modules", lambda: dict(code))
+    cfg = {"data.model_path": "here", "arm": "M", "lam": 0.0004}
+
+    def fresh(folder):
+        out = tmp_path / folder
+        out.mkdir()
+        ss.SceneStore(out, cfg, scenes, [weights]).keep(scenes[0], {"v": 0.1 + 0.2, "parts": {0: 1}})
+        return out
+
+    out = fresh("same")
+    store = ss.SceneStore(out, {**cfg, "data.model_path": "there"}, scenes, [weights])
+    assert store.reused == 1 and store.has(scenes[0]) and not store.has(scenes[1])
+    assert store.records[scenes[0].parents[2].name] == {"v": 0.1 + 0.2, "parts": {"0": 1}}
+
+    def set_aside(folder, reason, cfg2=cfg, scenes2=scenes):
+        out = fresh(folder)
+        yield out
+        capsys.readouterr()
+        store = ss.SceneStore(out, cfg2, scenes2, [weights])
+        assert store.reused == 0 and not store.has(scenes[0]) and not (out / ss.NAME).exists()
+        assert len(list(out.glob("scenes.unused_*.jsonl"))) == 1
+        assert f"differ in {reason}:" in capsys.readouterr().out
+        yield None
+
+    for folder, reason, kw in (("config", "config", {"cfg2": {**cfg, "lam": 0.0001}}),
+                               ("order", "scenes", {"scenes2": scenes[::-1]})):
+        list(set_aside(folder, reason, **kw))
+    steps = set_aside("weights", "weights")
+    next(steps)
+    weights.write_bytes(b"2")
+    next(steps)
+    steps = set_aside("code", "code")
+    next(steps)
+    code["src/gsclab/x.py"] = "b"
+    next(steps)
+    steps = set_aside("size", "scenes")
+    next(steps)
+    scenes[3].write_bytes(b"another")
+    next(steps)
+
+
+def test_scene_store_names_the_code_an_evaluation_loaded():
+    from gsclab import fcgs_scene_memory, scene_store  # noqa: F401  (loads FCGS's modules too)
+
+    names = scene_store.loaded_modules()
+    assert {"src/gsclab/fcgs_scene_memory.py", "src/gsclab/fcgs_entropy.py"} <= set(names)
+    assert "src/gsclab/scene_store.py" not in names and all(len(v) == 64 for v in names.values())

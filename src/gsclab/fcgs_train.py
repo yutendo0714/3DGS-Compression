@@ -142,18 +142,23 @@ def part_bits(model, extras: dict, xyz, fea, part: int, coded: bool = False, sid
 
 
 def evaluate(model, extras: dict, scenes: list[Path], coded: bool = False, first_part_only: bool = False,
-             side: bool = False) -> dict:
+             side: bool = False, store=None) -> dict:
+    """With `store` (gsclab.scene_store): the scenes it holds are not measured again, the others are kept in it."""
     out = {}
     for ply in scenes:
+        if store is not None and store.has(ply):
+            continue
         xyz, fea, count = parts_of(ply, device="cpu")
         parts = [part_bits(model, extras, xyz, fea, k, coded, side) for k in range(1 if first_part_only else count)]
         out[scene_id(ply)] = {s: {key: sum(p[s][key] for p in parts) for key in parts[0][s]} for s in STREAMS}
         out[scene_id(ply)]["gaussians"] = sum(p["gaussians"] for p in parts)
         if side:
             out[scene_id(ply)]["side"] = {key: sum(p["side"][key] for p in parts) for key in parts[0]["side"]}
+        if store is not None:
+            store.keep(ply, out[scene_id(ply)])
         del xyz, fea
         torch.cuda.empty_cache()
-    return out
+    return out if store is None else store.records_of(scenes)
 
 
 # ---------------------------------------------------------------- one run

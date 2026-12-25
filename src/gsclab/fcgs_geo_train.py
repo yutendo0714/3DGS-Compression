@@ -112,10 +112,13 @@ class GeoBuffer:
 
 @torch.no_grad()
 def evaluate(model, extra, scenes: list[Path], use_geometry: bool, threads: int, first_part_only: bool = False,
-             coded: bool = False) -> dict:
-    """geo's ideal bits (and coded bits) of every part of every scene."""
+             coded: bool = False, store=None) -> dict:
+    """geo's ideal bits (and coded bits) of every part of every scene. With `store` (gsclab.scene_store): the scenes
+    it holds are not measured again, the others are kept in it."""
     out = {}
     for ply in scenes:
+        if store is not None and store.has(ply):
+            continue
         xyz, fea, count = parts_of(ply, device="cpu")
         total = {"ideal": 0.0, "rows": 0, **({"coded": 0} if coded else {})}
         for k in range(1 if first_part_only else count):
@@ -128,7 +131,9 @@ def evaluate(model, extra, scenes: list[Path], use_geometry: bool, threads: int,
             del p
             torch.cuda.empty_cache()
         out[scene_id(ply)] = {"geo": total, "gaussians": total["rows"]}
-    return out
+        if store is not None:
+            store.keep(ply, out[scene_id(ply)])
+    return out if store is None else store.records_of(scenes)
 
 
 def load_config(path: str, overrides: list[str]) -> dict:

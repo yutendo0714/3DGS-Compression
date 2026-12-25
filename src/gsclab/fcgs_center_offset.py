@@ -147,6 +147,7 @@ def heldout(cfg: dict) -> dict:
     ("coded_fm", descriptive)."""
     from .dl3dv_gs_heldout_late import plys          # registers the later sets (heldout100f) in this process
     from .fcgs_memory_heldout import fm_coded_beside
+    from .scene_store import SceneStore
 
     name = str(cfg["scene_set"])
     scenes = T.splits()["dev"] if name == "dev" else plys(name)
@@ -156,10 +157,11 @@ def heldout(cfg: dict) -> dict:
     missing = [str(p) for p in scenes if not p.exists()]
     assert scenes and not missing, f"{name}: no scenes or missing plys {missing[:3]}"
     model, extras, heads = T.trained_heads(cfg)
+    store = SceneStore(cfg["data.model_path"], cfg, scenes, [cfg["checkpoint"]])
     with fm_coded_beside():
-        out = T.evaluate(model, extras, heads, scenes, cfg["arm"], cfg, coded=True, peaks=True)
+        out = T.evaluate(model, extras, heads, scenes, cfg["arm"], cfg, coded=True, peaks=True, store=store)
     return {"arm": cfg["arm"], "lam": 0.0004, "seed": int(cfg["seed"]), "checkpoint": str(cfg["checkpoint"]),
-            "set": name, "scenes": out}
+            "set": name, "scenes": out, "scenes_kept_from_earlier_attempts": store.reused}
 
 
 def main(argv=None) -> int:

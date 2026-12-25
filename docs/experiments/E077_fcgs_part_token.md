@@ -412,6 +412,9 @@
     - 17:22:43に、FM（λ1e-4・seed 0、[6dmbztam](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6dmbztam)）が始まった。続きは、FDpT（λ16e-4・seed 0）、FMpT・FDpT・FDrpT（λ16e-4・seed 1）の順である。
     - この2本はe077cとe077dの仕事と同じである。同じ出力を2つのランチャーが同時に回すことは、`launch.lock`で防がれている。e077cとe077dは、結果があれば、枠を取った後にすぐ終わる。
   - 残りは5本で、前と同じ速さなら、12-27の夜に揃う。
+- 2026-12-25 18:02 の追記（評価の仕組みの変更。数字は変わらない）：
+  - 取っておくシーンの評価は、終わったシーンの記録を、出力のフォルダの`scenes.jsonl`に残し、止まっても次のシーンから続くようにした（`gsclab.scene_store`。確かめたことは[研究ログ](../research_log/2026-12-25_reboot_speed.md)）。
+  - キューの2本目（FDpT、λ16e-4・seed 0）から、この仕組みで走る。いまのFM（λ1e-4・seed 0、6dmbztam）は、前のコードで始まった。設定・コード・重み・シーンの一覧が違えば、前の記録は使わない。
 
 ## 結論
 

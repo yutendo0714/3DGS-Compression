@@ -112,6 +112,7 @@ def heldout(cfg: dict) -> dict:
     with the head ("ideal") and FM's own ("fm"), "rows", and the bits FCGS's arithmetic coder writes for the arm's
     mixture ("coded"): fcgs_memory_train.evaluate, E084's code."""
     from .dl3dv_gs_heldout_late import plys          # registers the later sets (heldout100f) in this process
+    from .scene_store import SceneStore
 
     name = str(cfg["scene_set"])
     scenes = T.splits()["dev"] if name == "dev" else plys(name)
@@ -121,8 +122,11 @@ def heldout(cfg: dict) -> dict:
     missing = [str(p) for p in scenes if not p.exists()]
     assert not missing, f"{name}: scenes missing: {missing[:3]}"
     model, extras, heads = T.trained_heads(cfg)
+    store = SceneStore(cfg["data.model_path"], cfg, scenes, [cfg["checkpoint"]])
     return {"arm": cfg["arm"], "lam": 0.0004, "seed": int(cfg["seed"]), "checkpoint": str(cfg["checkpoint"]),
-            "set": name, "scenes": T.evaluate(model, extras, heads, scenes, cfg["arm"], cfg, coded=True, peaks=True)}
+            "set": name, "scenes": T.evaluate(model, extras, heads, scenes, cfg["arm"], cfg, coded=True, peaks=True,
+                                              store=store),
+            "scenes_kept_from_earlier_attempts": store.reused}
 
 
 def main(argv=None) -> int:
