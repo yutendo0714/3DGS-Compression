@@ -1,0 +1,37 @@
+lambda 0.0016: runs [('FDrpT', 0), ('FM', 0), ('FMpT', 0)]
+
+FMpT vs FM
+  seed 0 ideal: +0.821 +- 0.018 % (100/100); total +0.818 %
+  seed 0 coded: +0.795 +- 0.018 % (100/100); total +0.791 %
+  seed 0 streams (ideal): fea +1.170 %, feq +1.434 %, geo +0.569 %
+
+FDpT vs FMpT
+
+FDpT vs FDrpT
+
+FDrpT vs FMpT
+  seed 0 ideal: -0.031 +- 0.012 % (32/100); total +0.015 %
+  seed 0 coded: -0.027 +- 0.012 % (34/100); total +0.018 %
+  seed 0 streams (ideal): fea +1.110 %, feq -0.242 %, geo -0.342 %
+
+FDrpT vs FM
+  seed 0 ideal: +0.791 +- 0.021 % (100/100); total +0.833 %
+  seed 0 coded: +0.768 +- 0.020 % (100/100); total +0.809 %
+  seed 0 streams (ideal): fea +2.268 %, feq +1.195 %, geo +0.230 %
+
+FDpT vs FM
+
+seed 1 vs seed 0 per arm (ideal; positive = seed 1 fewer bits)
+
+per run: token share (scene mean, %), coded / ideal per stream
+  FDrpT seed 0: token 0.0153 %, coded/ideal fea 1.0969, feq 1.0032, geo 1.0014
+  FM seed 0: token 0.0000 %, coded/ideal fea 1.0944, feq 1.0031, geo 1.0013
+  FMpT seed 0: token 0.0153 %, coded/ideal fea 1.0957, feq 1.0032, geo 1.0014
+
+bits per Gaussian, FM, FMpT and FDrpT, and the rows (inline, 2026-12-25 00:32: sums over scenes of the main symbols' ideal and coded
+bits and of the tokens' bits, over the sum of Gaussians, from each run's results.json; rows per scene and stream vs FM's)
+  lmb0.0016/FM_seed0: 100 scenes, 160619761 Gaussians, main ideal 62.152, main coded 63.470, token 0.0000, ideal + token 62.152, coded + token 63.470
+  lmb0.0016/FMpT_seed0: 100 scenes, 160619761 Gaussians, main ideal 61.636, main coded 62.960, token 0.0082, ideal + token 61.644, coded + token 62.968
+  lmb0.0016/FDrpT_seed0: 100 scenes, 160619761 Gaussians, main ideal 61.627, main coded 62.949, token 0.0082, ideal + token 61.635, coded + token 62.957
+  FMpT_seed0: rows equal to FM_seed0's in every scene and stream: True
+  FDrpT_seed0: rows equal to FM_seed0's in every scene and stream: True

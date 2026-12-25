@@ -381,6 +381,21 @@
   - queue_E077b.shの次のFDrpT（λ16e-4・seed 0）は、直したコードで12:02:13に始まった（[nef05rm5](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/nef05rm5)。launch.jsonのcommitは3223451）。止まった部分を通れば、直しが本番の大きさで効いたことになる。
   - 24本のうち17本が終わった。残りは7本：e077bの5本（FDrpTのseed 0と、λ16e-4のseed 1の4本）、e077cのFM（λ1e-4・seed 0）、e077dのFDpT（λ16e-4・seed 0）。
   - 出力：[`qrows_gpu_check.txt`](../../scripts/analysis/hand_probes/E077/qrows_gpu_check.txt)（[`qrows_gpu_check.py`](../../scripts/analysis/hand_probes/E077/qrows_gpu_check.py)。上限1 GB、予約は`logs/gpu_reservations/qrows.json`）。
+- 2026-12-25 00:33、第2段の評価の18本目（FDrpT、λ16e-4・seed 0）が00:28に終わった（[nef05rm5](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/nef05rm5)、12-24 12:02:13〜、12.4時間。100シーンが揃っている。W&Bはfinished）。
+  - 直しの本番の大きさでの確かめ：直したコード（3223451）で、FDpTが止まった部分を含む100シーンすべてを、3.5 GBの枠の中で通った。fea・feq・geoの行数は、100シーンすべてでFMと同じだった（FMpTも同じ）。
+  - 記述（判定は24本が揃ってから）。正は左のarmのほうが少ない。主な記号のビット＋Tokenのビット：
+    | 比べ（λ16e-4・seed 0） | 理想のビット | 実際のビット | fea / feq / geo（理想） |
+    |---|---|---|---|
+    | FDrpT vs FMpT | −0.031 ± 0.012%（32/100、合計+0.015%） | −0.027 ± 0.012%（34/100、合計+0.018%） | +1.110% / −0.242% / −0.342% |
+    | FDrpT vs FM | +0.791 ± 0.021%（100/100、合計+0.833%） | +0.768 ± 0.020%（100/100、合計+0.809%） | +2.268% / +1.195% / +0.230% |
+    - FDrpT vs FMpTは、λ4e-4（2つのseedの平均−0.122%）やλ1e-4（−0.149%）より0に近い。シーンの平均は少し負で、合計は少し正である。ビットの多いシーンほど、FDrpTの節約が大きい。
+    - streamごとでは、FDrpTはfeaで1.110%少なく、feqとgeoで多い。feaの形は、λとseedで違う（λ1e-4のseed 0は+0.215%、seed 1は−0.485%）。
+    - FDpTを含む比べ（H77-DのFDpT vs FMpTとFDpT vs FDrpT）は、e077dのFDpT（λ16e-4・seed 0）が終わってから出る。
+  - ビット/個：FDrpTは、主な記号の理想のビットが61.627、実際のビットが62.949、Tokenが0.0082で、合わせて理想が61.635、実際が62.957である（FMpTは61.644と62.968、FMは62.152と63.470）。
+  - 実際のビット／理想のビットの比：feaが1.0969、feqが1.0032、geoが1.0014だった（FMpTは1.0957、1.0032、1.0014、FMは1.0944、1.0031、1.0013）。Tokenのビットの割合（シーンの平均）は0.0153%で、FMpTと同じである。
+  - 評価は12.4時間だった（λ16e-4のFMpTは11.2時間）。
+  - 24本のうち18本が終わった。e077bの次は、FM（λ16e-4・seed 1）で、00:31:05に始まった（[rzjp15uw](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rzjp15uw)）。e077c（FM、λ1e-4・seed 0）とe077d（FDpT、λ16e-4・seed 0）は、空きを待っている。
+  - 出力：[`e077_lambda_describe_lmb0.0016_FDrpT_seed0.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0016_FDrpT_seed0.txt)（`python -I e077_lambda_describe.py 0.0016`。ビット/個の表と、FMとの行の一致は、その場のスクリプトで足した）。
 
 ## 結論
 
