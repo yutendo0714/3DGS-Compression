@@ -1,0 +1,52 @@
+run outputs/E085/phase2/lmb0.0004/M_seed0: 100 scenes, 207 parts; parts k >= 1: 107 (in 60 scenes); coded True
+parts k >= 1 by the scene's number of parts: {2: 34, 3: 34, 4: 12, 5: 8, 6: 10, 10: 9}
+
+by k (the number of earlier parts); per part mean +- SE, and totals over the parts (MS vs M, ideal):
+  k = 1   n  60: s +4.201 +- 0.341 % (60/60); total +2.927 %; bank / rows median 1.40; bank share 0.687; last parts 34; coded s +4.106 +- 0.333 % (60/60)
+           streams (per part mean): fea +6.460 %, feq +3.331 %, geo +4.006 %
+  k = 2   n  26: s +5.987 +- 0.670 % (26/26); total +4.399 %; bank / rows median 3.80; bank share 0.804; last parts 17; coded s +5.845 +- 0.652 % (26/26)
+           streams (per part mean): fea +8.822 %, feq +4.741 %, geo +5.694 %
+  k = 3   n   9: s +6.433 +- 1.176 % (9/9); total +4.922 %; bank / rows median 3.00; bank share 0.841; last parts 4; coded s +6.272 +- 1.146 % (9/9)
+           streams (per part mean): fea +9.168 %, feq +5.536 %, geo +5.994 %
+  k >= 4  n  12: s +7.716 +- 0.794 % (12/12); total +6.639 %; bank / rows median 7.00; bank share 0.902; last parts 5; coded s +7.540 +- 0.773 % (12/12)
+           streams (per part mean): fea +10.880 %, feq +6.260 %, geo +7.389 %
+
+within the scenes with 3+ parts, part 2 vs part 1 (paired; s_2 - s_1, ideal):
+  26 scenes: s_2 - s_1 +3.459 +- 0.616 % (26/26); part 2 is the last part in 17
+  part 2 not the last (both full-size parts): 9 scenes, s_2 - s_1 +1.267 +- 0.143 % (9/9)
+  bank share part 1 -> part 2 (rows-weighted): 0.666 -> 0.804
+
+across all parts k >= 1, rank correlation (Spearman) of s with:
+  k               +0.486
+  bank / rows     +0.943
+  bank share      +0.895
+  rows            -0.726
+  last part (0/1) +0.552
+
+full-size parts only (not the scene's last part; their rows are comparable):
+  k = 1   n  26: s +2.528 +- 0.107 % (26/26); total +2.520 %; rows median 2,000,000; bank share 0.666
+  k = 2   n   9: s +3.518 +- 0.270 % (9/9); total +3.510 %; rows median 2,000,000; bank share 0.786
+  k = 3   n   5: s +4.529 +- 0.392 % (5/5); total +4.553 %; rows median 2,000,000; bank share 0.837
+  k >= 4  n   7: s +5.976 +- 0.385 % (7/7); total +5.941 %; rows median 2,000,000; bank share 0.896
+
+are later parts different without the bank? full-size parts (and part 0 of the scenes with 2+ parts): FM bits per Gaussian, M vs FM (100 (B_FM - B_M) / B_FM, the part's own earlier stages), MS vs M
+  k = 0   n  60: FM 91.712 bits/G; M vs FM +3.300 +- 0.126 % (60/60); MS vs M 0 (no bank)
+  k = 1   n  26: FM 81.711 bits/G; M vs FM +4.756 +- 0.334 % (26/26); MS vs M +2.528 +- 0.107 % (26/26)
+  k = 2   n   9: FM 79.100 bits/G; M vs FM +4.639 +- 0.604 % (9/9); MS vs M +3.518 +- 0.270 % (9/9)
+  k = 3   n   5: FM 78.592 bits/G; M vs FM +5.013 +- 1.043 % (5/5); MS vs M +4.529 +- 0.392 % (5/5)
+  k >= 4  n   7: FM 77.237 bits/G; M vs FM +4.616 +- 0.699 % (7/7); MS vs M +5.976 +- 0.385 % (7/7)
+
+scenes with 5+ parts, s_k by k (ideal %; * = the last part) and bank share:
+  55485d8b153e (10 parts): +1.94 +2.64 +3.60 +4.22 +4.97 +6.22 +6.96 +6.95 +14.08*
+                bank share: 0.714 0.821 0.870 0.896 0.906 0.915 0.911 0.898 0.981
+  80cac4675db5 (6 parts): +2.62 +3.67 +5.07 +6.35 +7.15*
+                bank share: 0.708 0.806 0.855 0.881 0.895
+  c96a1ebdf5fa (6 parts): +2.20 +3.91 +5.25 +6.16 +8.87*
+                bank share: 0.704 0.812 0.848 0.863 0.921
+  23b302449ad9 (5 parts): +2.29 +3.63 +5.18 +10.27*
+                bank share: 0.706 0.797 0.830 0.943
+  34171819eb7d (5 parts): +1.61 +2.41 +3.55 +10.39*
+                bank share: 0.716 0.795 0.782 0.930
+  k               +0.800 (n 47)
+  bank / rows     +0.800 (n 47)
+  bank share      +0.657 (n 47)
