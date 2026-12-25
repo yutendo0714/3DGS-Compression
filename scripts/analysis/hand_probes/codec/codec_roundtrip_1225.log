@@ -1,0 +1,16 @@
+F0 {"all_equal": true, "fcgs_equal": true, "bytes": 586840, "encode_rc": 0, "decode_rc": 0, "encode_peak_gib": 1.2510766983032227, "decode_peak_gib": 1.2267169952392578}
+FM {"all_equal": true, "fcgs_equal": true, "bytes": 568235, "encode_rc": 0, "decode_rc": 0, "encode_peak_gib": 1.2675414085388184, "decode_peak_gib": 1.2431817054748535}
+E084:M {"all_equal": true, "fcgs_equal": true, "bytes": 562199, "encode_rc": 0, "decode_rc": 0, "encode_peak_gib": 1.2551689147949219, "decode_peak_gib": 1.230809211730957}
+E086:P {"all_equal": true, "fcgs_equal": true, "bytes": 560621, "encode_rc": 0, "decode_rc": 0, "encode_peak_gib": 1.2551689147949219, "decode_peak_gib": 1.230809211730957}
+E085:S {"all_equal": true, "fcgs_equal": true, "bytes": 1032411, "encode_rc": 0, "decode_rc": 0, "encode_peak_gib": 1.2709369659423828, "decode_peak_gib": 1.2478795051574707}
+E087:W {"all_equal": true, "fcgs_equal": true, "bytes": 1032392, "encode_rc": 0, "decode_rc": 0, "encode_peak_gib": 1.270939826965332, "decode_peak_gib": 1.24788236618042}
+E087:WP {"all_equal": true, "fcgs_equal": true, "bytes": 1032768, "encode_rc": 0, "decode_rc": 0, "encode_peak_gib": 1.270939826965332, "decode_peak_gib": 1.24788236618042}
+F0/fea65536 {"all_equal": true, "fcgs_equal": true, "bytes": 586195, "encode_rc": 0, "decode_rc": 0, "encode_peak_gib": 1.2510766983032227, "decode_peak_gib": 1.2267169952392578}
+E084:M/fea65536 {"all_equal": true, "fcgs_equal": true, "bytes": 561570, "encode_rc": 0, "decode_rc": 0, "encode_peak_gib": 1.2551689147949219, "decode_peak_gib": 1.230809211730957}
+F0 coded/ideal {"fea": 1.0170505593609835, "feq": 1.0004736576571773, "geo": 0.9962429629016395}
+FM coded/ideal {"fea": 1.027319568848229, "feq": 1.0017106179170296, "geo": 1.0008032060879222}
+E084:M coded/ideal {"fea": 1.0289041870375406, "feq": 1.002099410272692, "geo": 1.0008395266935588}
+E086:P coded/ideal {"fea": 1.0289041870375406, "feq": 1.0023507703280705, "geo": 1.001484362253562}
+F0/fea65536 coded/ideal {"fea": 1.0003143171278226, "feq": 1.0004736576571773, "geo": 0.9962429629016395}
+E084:M/fea65536 coded/ideal {"fea": 1.0110918257989474, "feq": 1.002099410272692, "geo": 1.0008395266935588}
+all arms equal: True
