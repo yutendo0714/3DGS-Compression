@@ -1,0 +1,40 @@
+[probe 11] fea group 0 base M fold 0: 55.5 s
+[probe 11] fea group 0 base M fold 1: 29.7 s
+[probe 11] fea group 1 base M fold 0: 30.2 s
+[probe 11] fea group 1 base M fold 1: 19.8 s
+[probe 11] fea group 2 base M fold 0: 43.5 s
+[probe 11] fea group 2 base M fold 1: 32.3 s
+[probe 11] fea group 3 base M fold 0: 31.2 s
+[probe 11] fea group 3 base M fold 1: 29.0 s
+[probe 11] base M fea done; 274 s
+[probe 11] feq group 0 base M fold 0: 96.7 s
+[probe 11] feq group 0 base M fold 1: 87.5 s
+[probe 11] feq group 1 base M fold 0: 96.7 s
+[probe 11] feq group 1 base M fold 1: 95.1 s
+[probe 11] feq group 2 base M fold 0: 152.0 s
+[probe 11] feq group 2 base M fold 1: 83.0 s
+[probe 11] base M feq done; 895 s
+[probe 11] geo group 0 base M fold 0: 66.0 s
+[probe 11] geo group 0 base M fold 1: 63.2 s
+[probe 11] base M geo done; 1026 s
+[probe 11] fea group 0 base G fold 0: 36.5 s
+[probe 11] fea group 0 base G fold 1: 36.2 s
+[probe 11] fea group 1 base G fold 0: 41.3 s
+[probe 11] fea group 1 base G fold 1: 48.5 s
+[probe 11] fea group 2 base G fold 0: 35.0 s
+[probe 11] fea group 2 base G fold 1: 37.3 s
+[probe 11] fea group 3 base G fold 0: 39.6 s
+[probe 11] fea group 3 base G fold 1: 38.8 s
+[probe 11] base G fea done; 1348 s
+[probe 11] feq group 0 base G fold 0: 120.5 s
+[probe 11] feq group 0 base G fold 1: 127.9 s
+[probe 11] feq group 1 base G fold 0: 108.6 s
+[probe 11] feq group 1 base G fold 1: 126.5 s
+[probe 11] feq group 2 base G fold 0: 128.6 s
+[probe 11] feq group 2 base G fold 1: 107.7 s
+[probe 11] base G feq done; 2071 s
+[probe 11] geo group 0 base G fold 0: 80.3 s
+[probe 11] geo group 0 base G fold 1: 64.8 s
+[probe 11] base G geo done; 2217 s
+[probe 11] done 2221 s; peak 0.44 GiB
+[W1225 22:40:54.200516202 AllocatorConfig.cpp:28] Warning: PYTORCH_CUDA_ALLOC_CONF is deprecated, use PYTORCH_ALLOC_CONF instead (function operator())
