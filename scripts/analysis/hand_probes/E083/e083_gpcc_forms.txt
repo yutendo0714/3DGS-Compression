@@ -1,0 +1,65 @@
+[E083 probe 1] fea group 0 G fold 0: 211.4 s
+[E083 probe 1] fea group 0 G fold 1: 193.4 s
+[E083 probe 1] fea group 0 GA fold 0: 80.6 s
+[E083 probe 1] fea group 0 GA fold 1: 60.5 s
+[E083 probe 1] fea group 0 G1 fold 0: 15.0 s
+[E083 probe 1] fea group 0 G1 fold 1: 17.2 s
+[E083 probe 1] fea group 0 done: peak 1.99 GiB, 0.00 GiB left on the card
+[E083 probe 1] fea group 1 G fold 0: 200.7 s
+[E083 probe 1] fea group 1 G fold 1: 196.5 s
+[E083 probe 1] fea group 1 GA fold 0: 63.6 s
+[E083 probe 1] fea group 1 GA fold 1: 60.0 s
+[E083 probe 1] fea group 1 G1 fold 0: 16.6 s
+[E083 probe 1] fea group 1 G1 fold 1: 15.6 s
+[E083 probe 1] fea group 1 done: peak 1.99 GiB, 0.00 GiB left on the card
+[E083 probe 1] fea group 2 G fold 0: 204.0 s
+[E083 probe 1] fea group 2 G fold 1: 211.5 s
+[E083 probe 1] fea group 2 GA fold 0: 65.5 s
+[E083 probe 1] fea group 2 GA fold 1: 82.2 s
+[E083 probe 1] fea group 2 G1 fold 0: 17.8 s
+[E083 probe 1] fea group 2 G1 fold 1: 17.8 s
+[E083 probe 1] fea group 2 done: peak 1.99 GiB, 0.00 GiB left on the card
+[E083 probe 1] fea group 3 G fold 0: 213.1 s
+[E083 probe 1] fea group 3 G fold 1: 204.7 s
+[E083 probe 1] fea group 3 GA fold 0: 56.8 s
+[E083 probe 1] fea group 3 GA fold 1: 53.1 s
+[E083 probe 1] fea group 3 G1 fold 0: 13.6 s
+[E083 probe 1] fea group 3 G1 fold 1: 16.7 s
+[E083 probe 1] fea group 3 done: peak 1.99 GiB, 0.00 GiB left on the card
+[E083 probe 1] fea done; G against E083's report 9.0e-08; distances nearest first (largest inversion 0.0e+00); 2309 s
+[E083 probe 1] feq group 0 G fold 0: 69.2 s
+[E083 probe 1] feq group 0 G fold 1: 45.1 s
+[E083 probe 1] feq group 0 GA fold 0: 19.5 s
+[E083 probe 1] feq group 0 GA fold 1: 20.7 s
+[E083 probe 1] feq group 0 G1 fold 0: 5.7 s
+[E083 probe 1] feq group 0 G1 fold 1: 5.6 s
+[E083 probe 1] feq group 0 done: peak 1.99 GiB, 0.00 GiB left on the card
+[E083 probe 1] feq group 1 G fold 0: 51.1 s
+[E083 probe 1] feq group 1 G fold 1: 76.6 s
+[E083 probe 1] feq group 1 GA fold 0: 21.6 s
+[E083 probe 1] feq group 1 GA fold 1: 21.8 s
+[E083 probe 1] feq group 1 G1 fold 0: 4.9 s
+[E083 probe 1] feq group 1 G1 fold 1: 5.8 s
+[E083 probe 1] feq group 1 done: peak 1.99 GiB, 0.00 GiB left on the card
+[E083 probe 1] feq group 2 G fold 0: 54.8 s
+[E083 probe 1] feq group 2 G fold 1: 52.6 s
+[E083 probe 1] feq group 2 GA fold 0: 33.0 s
+[E083 probe 1] feq group 2 GA fold 1: 30.3 s
+[E083 probe 1] feq group 2 G1 fold 0: 5.8 s
+[E083 probe 1] feq group 2 G1 fold 1: 5.6 s
+[E083 probe 1] feq group 2 done: peak 1.99 GiB, 0.00 GiB left on the card
+[E083 probe 1] feq done; G against E083's report 6.7e-06; distances nearest first (largest inversion 0.0e+00); 2843 s
+[E083 probe 1] geo group 0 G fold 0: 30.5 s
+[E083 probe 1] geo group 0 G fold 1: 30.3 s
+[E083 probe 1] geo group 0 GA fold 0: 14.7 s
+[E083 probe 1] geo group 0 GA fold 1: 13.8 s
+[E083 probe 1] geo group 0 G1 fold 0: 6.1 s
+[E083 probe 1] geo group 0 G1 fold 1: 6.6 s
+[E083 probe 1] geo group 0 done: peak 1.99 GiB, 0.00 GiB left on the card
+[E083 probe 1] geo done; G against E083's report 3.0e-06; distances nearest first (largest inversion 0.0e+00); 2946 s
+G vs FM: +1.194 ± 0.094 % (20/20)
+GA vs FM: +0.827 ± 0.083 % (20/20)
+G1 vs FM: +0.792 ± 0.079 % (20/20)
+G - GA: +0.368 ± 0.025 points of FM (20/20)
+G - G1: +0.402 ± 0.027 points of FM (20/20)
+done 2946 s
