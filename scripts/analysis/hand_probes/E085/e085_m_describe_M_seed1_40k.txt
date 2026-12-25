@@ -1,0 +1,106 @@
+seed 1; checkpoint /workspace/3DGS-Compression/outputs/E084/phase1/lmb0.0004/M_seed1_40k/checkpoint.pt
+FM bits vs S's run: max relative difference 0.00e+00; rows, bank rows and MS's candidate shares equal to S's
+vs E084's final evaluation (M_seed1_40k): M max relative difference 2.27e-15, FM 1.87e-15
+scenes 20: 14 with 2+ parts, 6 single-part; parts 49
+
+per scene saving 100 (B_base - B_arm) / B_base (ideal; mean ± SE (positive/n, range); total):
+  M vs FM:
+    all parts fea+feq+geo  +4.215 ± 0.194 (20/20, +3.285..+6.493) total +4.226
+    all parts fea          +6.488 ± 0.208 (20/20, +5.220..+8.825) total +6.394
+    all parts feq          +2.400 ± 0.193 (20/20, +1.229..+3.651) total +2.236
+    all parts geo          +4.653 ± 0.259 (20/20, +2.658..+7.391) total +4.778
+    part 0    fea+feq+geo  +3.268 ± 0.255 (20/20, +1.503..+6.493) total +3.185
+    part 0    fea          +5.455 ± 0.314 (20/20, +3.018..+8.825) total +5.283
+    part 0    feq          +2.114 ± 0.217 (20/20, +0.841..+3.668) total +2.036
+    part 0    geo          +3.486 ± 0.312 (20/20, +1.562..+7.391) total +3.483
+    parts 1+  fea+feq+geo  +5.259 ± 0.384 (14/14, +1.571..+7.656) total +5.364
+    parts 1+  fea          +7.202 ± 0.473 (14/14, +2.449..+9.986) total +7.395
+    parts 1+  feq          +2.571 ± 0.277 (14/14, +0.837..+4.503) total +2.564
+    parts 1+  geo          +5.875 ± 0.428 (14/14, +1.861..+8.117) total +5.975
+  MS vs FM:
+    all parts fea+feq+geo  +5.356 ± 0.307 (20/20, +3.366..+7.882) total +5.873
+    all parts fea          +8.322 ± 0.381 (20/20, +5.672..+11.765) total +9.133
+    all parts feq          +3.136 ± 0.232 (20/20, +1.577..+6.006) total +3.226
+    all parts geo          +5.826 ± 0.377 (20/20, +2.658..+8.174) total +6.512
+    part 0    fea+feq+geo  +3.268 ± 0.255 (20/20, +1.503..+6.493) total +3.185
+    part 0    fea          +5.455 ± 0.314 (20/20, +3.018..+8.825) total +5.283
+    part 0    feq          +2.114 ± 0.217 (20/20, +0.841..+3.668) total +2.036
+    part 0    geo          +3.486 ± 0.312 (20/20, +1.562..+7.391) total +3.483
+    parts 1+  fea+feq+geo  +9.423 ± 0.527 (14/14, +6.863..+14.473) total +8.814
+    parts 1+  fea          +13.392 ± 0.667 (14/14, +10.531..+20.456) total +12.603
+    parts 1+  feq          +5.899 ± 0.672 (14/14, +3.391..+11.977) total +5.178
+    parts 1+  geo          +9.901 ± 0.550 (14/14, +6.911..+14.763) total +9.309
+  S vs FM:
+    all parts fea+feq+geo  +5.571 ± 0.337 (20/20, +3.401..+8.497) total +6.157
+    all parts fea          +8.521 ± 0.416 (20/20, +5.685..+12.294) total +9.422
+    all parts feq          +3.306 ± 0.255 (20/20, +1.601..+6.658) total +3.439
+    all parts geo          +6.062 ± 0.404 (20/20, +2.676..+8.660) total +6.835
+    part 0    fea+feq+geo  +3.269 ± 0.258 (20/20, +1.464..+6.515) total +3.183
+    part 0    fea          +5.411 ± 0.317 (20/20, +2.922..+8.820) total +5.231
+    part 0    feq          +2.137 ± 0.225 (20/20, +0.826..+3.725) total +2.054
+    part 0    geo          +3.483 ± 0.312 (20/20, +1.522..+7.373) total +3.479
+    parts 1+  fea+feq+geo  +10.125 ± 0.585 (14/14, +7.462..+15.789) total +9.412
+    parts 1+  fea          +14.148 ± 0.778 (14/14, +10.773..+22.597) total +13.199
+    parts 1+  feq          +6.487 ± 0.738 (14/14, +3.864..+13.030) total +5.708
+    parts 1+  geo          +10.633 ± 0.590 (14/14, +7.646..+16.064) total +9.936
+  MS vs M:
+    all parts fea+feq+geo  +1.193 ± 0.227 (14/20, +0.000..+3.028) total +1.720
+    all parts fea          +1.959 ± 0.366 (14/20, +0.000..+4.922) total +2.927
+    all parts feq          +0.753 ± 0.156 (14/20, +0.000..+2.666) total +1.013
+    all parts geo          +1.233 ± 0.234 (14/20, +0.000..+3.208) total +1.820
+    part 0    fea+feq+geo  +0.000 ± 0.000 (0/20, +0.000..+0.000) total +0.000
+    part 0    fea          +0.000 ± 0.000 (0/20, +0.000..+0.000) total +0.000
+    part 0    feq          +0.000 ± 0.000 (0/20, +0.000..+0.000) total +0.000
+    part 0    geo          +0.000 ± 0.000 (0/20, +0.000..+0.000) total +0.000
+    parts 1+  fea+feq+geo  +4.370 ± 0.715 (14/14, +2.265..+13.108) total +3.645
+    parts 1+  fea          +6.621 ± 0.980 (14/14, +3.877..+18.459) total +5.624
+    parts 1+  feq          +3.413 ± 0.669 (14/14, +1.643..+11.234) total +2.682
+    parts 1+  geo          +4.250 ± 0.724 (14/14, +1.965..+13.147) total +3.546
+  S vs M:
+    all parts fea+feq+geo  +1.417 ± 0.262 (19/20, -0.026..+3.675) total +2.017
+    all parts fea          +2.172 ± 0.406 (16/20, -0.133..+5.412) total +3.235
+    all parts feq          +0.928 ± 0.185 (20/20, +0.024..+3.341) total +1.230
+    all parts geo          +1.481 ± 0.272 (17/20, -0.053..+3.509) total +2.160
+    part 0    fea+feq+geo  +0.001 ± 0.007 (12/20, -0.057..+0.052) total -0.002
+    part 0    fea          -0.047 ± 0.011 (3/20, -0.140..+0.053) total -0.055
+    part 0    feq          +0.024 ± 0.010 (12/20, -0.059..+0.141) total +0.019
+    part 0    geo          -0.003 ± 0.008 (12/20, -0.063..+0.056) total -0.004
+    parts 1+  fea+feq+geo  +5.111 ± 0.770 (14/14, +2.893..+14.445) total +4.278
+    parts 1+  fea          +7.431 ± 1.090 (14/14, +4.137..+20.654) total +6.268
+    parts 1+  feq          +4.016 ± 0.729 (14/14, +2.157..+12.296) total +3.227
+    parts 1+  geo          +5.027 ± 0.768 (14/14, +2.796..+14.473) total +4.212
+  S vs MS:
+    all parts fea+feq+geo  +0.228 ± 0.043 (19/20, -0.026..+0.667) total +0.302
+    all parts fea          +0.220 ± 0.048 (16/20, -0.133..+0.599) total +0.318
+    all parts feq          +0.176 ± 0.034 (20/20, +0.024..+0.694) total +0.219
+    all parts geo          +0.253 ± 0.051 (17/20, -0.053..+0.677) total +0.346
+    part 0    fea+feq+geo  +0.001 ± 0.007 (12/20, -0.057..+0.052) total -0.002
+    part 0    fea          -0.047 ± 0.011 (3/20, -0.140..+0.053) total -0.055
+    part 0    feq          +0.024 ± 0.010 (12/20, -0.059..+0.141) total +0.019
+    part 0    geo          -0.003 ± 0.008 (12/20, -0.063..+0.056) total -0.004
+    parts 1+  fea+feq+geo  +0.781 ± 0.087 (14/14, +0.376..+1.539) total +0.656
+    parts 1+  fea          +0.887 ± 0.151 (14/14, +0.271..+2.692) total +0.682
+    parts 1+  feq          +0.631 ± 0.088 (14/14, +0.212..+1.355) total +0.560
+    parts 1+  geo          +0.817 ± 0.090 (14/14, +0.419..+1.527) total +0.690
+
+by stage, main symbols, totals over scenes (parts 1+ / part 0):
+  M vs FM   stage 0 +0.000 / +0.000; stage 1 +4.468 / +2.760; stage 2 +6.141 / +3.638; stage 3 +8.071 / +4.716
+  MS vs FM  stage 0 +9.547 / +0.000; stage 1 +7.667 / +2.760; stage 2 +8.336 / +3.638; stage 3 +9.467 / +4.716
+  S vs FM   stage 0 +11.638 / +0.000; stage 1 +7.953 / +2.729; stage 2 +8.598 / +3.629; stage 3 +9.720 / +4.735
+  MS vs M   stage 0 +9.547 / +0.000; stage 1 +3.348 / +0.000; stage 2 +2.338 / +0.000; stage 3 +1.518 / +0.000
+  S vs M    stage 0 +11.638 / +0.000; stage 1 +3.648 / -0.032; stage 2 +2.617 / -0.010; stage 3 +1.793 / +0.019
+  S vs MS   stage 0 +2.312 / +0.000; stage 1 +0.310 / -0.032; stage 2 +0.286 / -0.010; stage 3 +0.279 / +0.019
+
+scenes with one part / with two or more (main symbols, all parts):
+  M vs FM   1 part +4.100 ± 0.487 (6/6, +3.366..+6.493); 2+ parts +4.264 ± 0.198 (14/14, +3.285..+6.015)
+  MS vs FM  1 part +4.100 ± 0.487 (6/6, +3.366..+6.493); 2+ parts +5.895 ± 0.288 (14/14, +4.422..+7.882)
+  S vs FM   1 part +4.118 ± 0.486 (6/6, +3.401..+6.515); 2+ parts +6.194 ± 0.313 (14/14, +4.703..+8.497)
+  MS vs M   1 part +0.000 ± 0.000 (0/6, +0.000..+0.000); 2+ parts +1.704 ± 0.201 (14/14, +0.264..+3.028)
+  S vs M    1 part +0.018 ± 0.010 (5/6, -0.026..+0.036); 2+ parts +2.017 ± 0.226 (14/14, +0.323..+3.675)
+  S vs MS   1 part +0.018 ± 0.010 (5/6, -0.026..+0.036); 2+ parts +0.319 ± 0.041 (14/14, +0.060..+0.667)
+
+candidate search seconds (all parts / parts 1+):
+  M  1,284 / 743
+  MS 1,620 / 1,266
+  S  2,044 / 1,528
+evaluation: 16,185 s over the parts; peak 2.596 GiB

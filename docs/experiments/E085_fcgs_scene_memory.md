@@ -401,6 +401,33 @@
     - この探索の時間は、GPUの同期を取らずに`perf_counter`で測っている（[`fcgs_scene_memory.py`](../../src/gsclab/fcgs_scene_memory.py)の評価のループ）。前の処理の待ちを含むので、符号化する評価（MSの探索は、Mの符号化が書いたバイト数を返してから始まる）と、符号化しないdevの評価（MSがMより62%長かった）とは、比べられない。
   - 出力：[`e085_heldout_describe_M_seed0.txt`](../../scripts/analysis/hand_probes/E085/e085_heldout_describe_M_seed0.txt)（`python -I e085_heldout_describe.py`。Sの2本とMのseed 0を読む）。
   - キュー：19:30:31に、Mのseed 1（E084の[w8qepvl6](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/w8qepvl6)のcheckpoint）のdevの評価（4 GB、[19ovvctx](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/19ovvctx)）が始まった。devのseed 0は3.3時間だった。その後に、heldout100eの評価（seed 0は26.5時間）と、`gsclab.analysis.fcgs_scene_memory`の集計（判定）が続く。
+- 2026-12-25 00:11、Mのseed 1（E084のcheckpoint、4万回）のdevの評価（MとMS）が00:06:19に終わった（[19ovvctx](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/19ovvctx)、12-24 19:30:31〜00:06:19、4.6時間、W&Bはfinished）。第1段の記述で、判定には使わない。これで、第1段の4本（Sの2本と、Mのdevの評価の2本）が揃った。
+  - 確かめ：
+    - FMのビットは、Sのseed 1のrunと完全に一致した（差0）。行の数、前の部分の行の数、MSの候補のうち前の部分から来た割合も、Sと同じだった。
+    - Mのビットは、E084の最後の評価（w8qepvl6）と一致した（相対差2.27e-15）。
+  - シーンごとの節約（主な記号の理想のビット。平均 ± SE（正のシーンの数）。部分1以降は、部分が2つ以上の14シーン）。全部分の括弧内は、seed 0（12-22 05:08の項）である：
+    | 比べ | 全部分 | 部分0 | 部分1以降 | 合計（全部分） |
+    |---|---|---|---|---|
+    | M vs FM | +4.215 ± 0.194%（20/20）（+4.252%） | +3.268 ± 0.255%（20/20） | +5.259 ± 0.384%（14/14） | +4.226% |
+    | MS vs FM | +5.356 ± 0.307%（20/20）（+5.401%） | +3.268 ± 0.255%（20/20） | +9.423 ± 0.527%（14/14） | +5.873% |
+    | S vs FM | +5.571 ± 0.337%（20/20）（+5.608%） | +3.269 ± 0.258%（20/20） | +10.125 ± 0.585%（14/14） | +6.157% |
+    | MS vs M | +1.193 ± 0.227%（14/20）（+1.201%） | 0（部分0ではMSの候補はMと同じ） | +4.370 ± 0.715%（14/14） | +1.720% |
+    | S vs M | +1.417 ± 0.262%（19/20）（+1.418%） | +0.001 ± 0.007%（12/20） | +5.111 ± 0.770%（14/14） | +2.017% |
+    | S vs MS | +0.228 ± 0.043%（19/20）（+0.221%） | +0.001 ± 0.007%（12/20） | +0.781 ± 0.087%（14/14） | +0.302% |
+  - 読み（devのseed 1の記述）：
+    - 学び直さないMSが、SのMに対する節約の約84%を得た（seed 0は約85%）。学び直しの分（S vs MS）は+0.228%だった。
+    - 部分1以降の段ごと（シーンの和）のS vs MSは、段0が2.312%、段1〜3が0.310%、0.286%、0.279%だった（seed 0は2.196%、0.302%、0.278%、0.272%）。学び直しの分は、2つのseedとも主に段0にある。
+    - 部分0のS vs Mは+0.001 ± 0.007%（合計−0.002%。feaが−0.047%、feqが+0.024%、geoが−0.003%）だった。seed 0（feaが+0.044%、geoが−0.022%）と同じく、ほぼ0である。
+    - 部分が1つのシーン（6）では、MS vs Mは0、S vs Mは+0.018 ± 0.010%（5/6）だった。
+    - 部分が2つ以上のシーン（14）では、MS vs Mが+1.704 ± 0.201%、S vs Mが+2.017 ± 0.226%、S vs MSが+0.319 ± 0.041%だった。
+    - devでは、3つの比べのどれも、2つのseedでほとんど同じだった。
+  - 時間：
+    - 候補の探索（devの全部分・3つのstream）は、Mが1,284秒、MSが1,620秒、Sが2,044秒（Sのrun）だった。
+    - 評価の時間は部分の和で16,185秒（seed 0は11,626秒）、ピークは2.596 GiBである。
+    - 時間は同期を取らずに測っているので（12-24 19:33の項）、armの比べには使わない。
+  - 第1段の表（集計の節）は、キューの最後（heldout100eのMのseed 1の後）に、`gsclab.analysis.fcgs_scene_memory`が書く。
+  - 出力：[`e085_m_describe_M_seed1_40k.txt`](../../scripts/analysis/hand_probes/E085/e085_m_describe_M_seed1_40k.txt)（`python -I e085_m_describe.py outputs/E085/phase1/lmb0.0004/M_seed1_40k_dev outputs/E085/phase1/lmb0.0004/S_seed1_40k outputs/E084/phase1/lmb0.0004/M_seed1_40k`）。
+  - キュー：00:08:35に、Mのseed 1のheldout100eの評価（4 GB、[dyhugufa](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/dyhugufa)）が始まった。seed 0は26.5時間だった。その後に、集計（判定）が続く。
 
 ## 結論
 
