@@ -99,6 +99,14 @@ def release_lock(output: Path):
         pass
 
 
+def set_earlier_launch_aside(output: Path):
+    """An earlier attempt's launch.json (with its W&B run) stays beside the new one, as launch.earlier_<time>.json."""
+    earlier = output / "launch.json"
+    if earlier.exists():
+        stamp = time.strftime("%Y%m%dT%H%M%S", time.gmtime(earlier.stat().st_mtime))
+        os.replace(earlier, output / f"launch.earlier_{stamp}.json")
+
+
 def parse_overrides(overrides: list[str]) -> dict[str, str]:
     return dict(item.split("=", 1) for item in overrides)
 
@@ -337,6 +345,7 @@ def run_locked(args, output: Path) -> int:
                   notes=args.notes, float_codec=args.float_codec, no_ledger=args.no_ledger)
     if args.offline:
         os.environ["WANDB_MODE"] = "offline"
+    set_earlier_launch_aside(output)
     run = start_run(launch)
     (output / "launch.json").write_text(json.dumps(launch, indent=2))
 

@@ -1263,6 +1263,18 @@ def test_launch_lock_skips_live_holders_and_takes_over_stale_locks(tmp_path):
     assert (tmp_path / launch.LOCK_NAME).read_text() == str(os.getpid())
 
 
+def test_an_earlier_attempt_s_launch_record_is_kept(tmp_path):
+    import os
+
+    launch.set_earlier_launch_aside(tmp_path)                                          # nothing to keep
+    assert not list(tmp_path.iterdir())
+    (tmp_path / "launch.json").write_text("first")
+    os.utime(tmp_path / "launch.json", (1798218917, 1798218917))
+    launch.set_earlier_launch_aside(tmp_path)
+    assert not (tmp_path / "launch.json").exists()
+    assert (tmp_path / "launch.earlier_20261225T171517.json").read_text() == "first"
+
+
 def _prefix_model_with_random_state(n=300, seed=0, **cfg):
     import torch
     from gsclab.bitstream import ensure_cosa_importable
@@ -8589,3 +8601,201 @@ def test_scene_store_names_the_code_an_evaluation_loaded():
     names = scene_store.loaded_modules()
     assert {"src/gsclab/fcgs_scene_memory.py", "src/gsclab/fcgs_entropy.py"} <= set(names)
     assert "src/gsclab/scene_store.py" not in names and all(len(v) == 64 for v in names.values())
+
+
+# ---------------------------------------------------------------- going on with a stopped training (gsclab.exact_resume)
+
+def _geo_training(monkeypatch, state):
+    """E074's trainer (gsclab.fcgs_geo_train.run) on the CPU with made-up scenes and small networks; its bits also draw
+    from the global generator. state["steps"] lists the steps trained; the step state["stop"] raises, and so does the
+    last evaluation if state["stop"] is "evaluation"."""
+    import hashlib
+
+    import torch
+    from torch import nn
+
+    from gsclab import exact_resume
+    from gsclab import fcgs_geo_train as G
+    from gsclab.scene_store import digest
+
+    # the identity without reading every loaded module (test_scene_store_never_mixes_... has the real one)
+    monkeypatch.setattr(exact_resume, "identity", lambda cfg, scenes: {
+        "config": digest(json.dumps({k: v for k, v in cfg.items() if k != "data.model_path"}, sort_keys=True)),
+        "code": "this"})
+    monkeypatch.setattr(torch.Tensor, "cuda", lambda self, *a, **k: self)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
+    scenes = [Path(f"/scenes/s{i:02d}/point_cloud/iteration_1/point_cloud.ply") for i in range(12)]
+    monkeypatch.setattr(G, "splits", lambda: {"train": scenes[2:], "dev": scenes[:2]})
+    monkeypatch.setattr(G.fb, "STEP", 40)
+
+    def parts_of(ply, device):
+        seed = int(hashlib.sha256((str(ply) + state.get("files", "")).encode()).hexdigest()[:8], 16)
+        g = torch.Generator().manual_seed(seed)
+        n = 30 + seed % 120
+        return torch.randn(n, 3, generator=g), torch.randn(n, 5, generator=g), -(-n // 40)
+
+    def prepare(model, xyz, fea):
+        torch.manual_seed(1)                                             # as FCGS's order of a part's Gaussians
+        order = torch.randperm(len(xyz))
+        return {"xyz": xyz[order], "fea": fea[order]}
+
+    class Grids:
+        def __init__(self, model, p, stream):
+            self.xyz, self.n = p["xyz"], len(p["xyz"])
+
+        def context(self, rows):
+            return torch.sin(self.xyz[rows])
+
+    class Net(nn.Module):
+        def __init__(self, seed):
+            super().__init__()
+            g = torch.Generator().manual_seed(seed)
+            self.context_analyzer_geo, self.Decoder_geo_hyp, self.fixed = nn.Linear(3, 2), nn.Linear(5, 2), nn.Linear(2, 2)
+            self.read = nn.Linear(3, 2)
+            with torch.no_grad():
+                for p in self.parameters():
+                    p.copy_(torch.randn(p.shape, generator=g))
+
+    def bits(model, stream, r, extra):
+        step = state["steps"][-1] + 1 if state["steps"] else 1
+        if step == state["stop"]:
+            raise _Stopped
+        state["steps"].append(step)
+        out = model.context_analyzer_geo(r["ctx"]) * model.Decoder_geo_hyp(r["x"]) + extra.read(r["ctx"])
+        return ((out - r["x"][:, :2]) ** 2).sum(1) + 0.01 * torch.rand(len(out))
+
+    def evaluate(model, extra, scenes, use_geometry, threads, first_part_only=False, **_):
+        if not first_part_only and state["stop"] == "evaluation":
+            raise _Stopped
+        total = sum(float(p.detach().double().sum()) for p in [*model.parameters(), *extra.parameters()])
+        return {G.scene_id(p): {"geo": {"ideal": total + i}} for i, p in enumerate(scenes)}
+
+    monkeypatch.setattr(G, "parts_of", parts_of)
+    monkeypatch.setattr(G, "part_geometry", lambda xyz, threads: xyz * 2)
+    monkeypatch.setattr(G, "prepare", prepare)
+    monkeypatch.setattr(G, "Grids", Grids)
+    monkeypatch.setattr(G, "geo_rows", lambda p, grids, rows, ctx, g: {
+        "ctx": ctx, "x": p["fea"][rows], "q": p["fea"][rows] * 0 + 1, "g": g[rows]})
+    monkeypatch.setattr(G.fb, "codec", lambda lam: Net(int(1e6 * lam)))
+    monkeypatch.setattr(G, "make_extra", lambda cfg: Net(100 + cfg["seed"]))
+    monkeypatch.setattr(G, "parameter_counts", lambda extra: {})
+    monkeypatch.setattr(G, "row_bits", bits)
+    monkeypatch.setattr(G, "evaluate", evaluate)
+    cfg = {"arm": "G3e", "lam": 0.0004, "seed": 1, "steps": 100, "batch": 32, "lr": 0.01, "clip": 1.0, "buffer_parts": 4,
+           "keep": 0.5, "refresh_every": 7, "log_every": 5, "dev_every": 30, "dev_scenes": 1, "final_eval": True,
+           "threads": 1}
+
+    def run(out, stop=None, **more):
+        state.update(stop=stop, steps=[] if stop != "keep" else state["steps"])
+        out.mkdir(parents=True, exist_ok=True)
+        saved = out / "resume.pt"
+        if saved.exists() and not more.get("fresh"):
+            state["steps"] = [torch.load(saved, weights_only=False)["step"]]        # the step count goes on
+        try:
+            return G.run({**cfg, "data.model_path": str(out), **{k: v for k, v in more.items() if k != "fresh"}})
+        except _Stopped:
+            return None
+
+    return run
+
+
+def _same_training(a, b):
+    """The checkpoints' weights bit for bit, and every record of metrics.jsonl but its seconds."""
+    import torch
+
+    x, y = (torch.load(p / "checkpoint.pt", weights_only=False) for p in (a, b))
+    flat = lambda s: {**{f"{n}.{k}": v for n, d in s["fcgs"].items() for k, v in d.items()}, **s["extra"]}
+    x, y = flat(x), flat(y)
+    lines = [[{k: v for k, v in json.loads(line).items() if k != "seconds"}
+              for line in (p / "metrics.jsonl").read_text().splitlines()] for p in (a, b)]
+    return x.keys() == y.keys() and all(torch.equal(x[k], y[k]) for k in x) and lines[0] == lines[1] and len(lines[0]) == 24
+
+
+def test_a_stopped_geo_training_goes_on_with_the_same_bits(tmp_path, monkeypatch):
+    from gsclab import fcgs_geo_train as G
+
+    monkeypatch.setattr(G.ExactResume.__init__, "__defaults__", (20,))                 # a save every 20 steps
+    state = {}
+    run = _geo_training(monkeypatch, state)
+    whole = run(tmp_path / "whole")
+    assert state["steps"] == list(range(1, 101)) and "earlier_attempt" not in whole
+    assert not (tmp_path / "whole" / "resume.pt").exists()
+    # stopped before the first save: from step 1, and its records repeat
+    out = tmp_path / "early"
+    assert run(out, stop=18) is None and not (out / "resume.pt").exists()
+    r = run(out)
+    assert state["steps"] == list(range(1, 101)) and r["dev"] == whole["dev"]
+    assert r["earlier_attempt"] == {"resumed_after_step": 0, "records_compared": 3, "records_unequal": []}
+    assert _same_training(out, tmp_path / "whole")
+    # stopped twice: from the last save each time (40, then 80), the records after it repeated
+    out = tmp_path / "twice"
+    assert run(out, stop=58) is None and run(out, stop=93) is None
+    assert state["steps"] == list(range(40, 93))
+    with open(out / "metrics.jsonl", "a") as f:
+        f.write('{"iteration": 95, "bits_g')                             # a line the stop cut
+    r = run(out)
+    assert state["steps"] == list(range(80, 101)) and r["dev"] == whole["dev"] and not (out / "resume.pt").exists()
+    assert r["earlier_attempt"] == {"resumed_after_step": 80, "records_compared": 3, "records_unequal": []}      # 85, 90, 90's dev
+    assert _same_training(out, tmp_path / "whole")
+    assert len(list(out.glob("metrics.stopped_*"))) == 2
+    # stopped in the last evaluation: no step is trained again
+    out = tmp_path / "evaluation"
+    assert run(out, stop="evaluation") is None and (out / "checkpoint.pt").exists()
+    r = run(out)
+    assert state["steps"] == [] and r["dev"] == whole["dev"] and _same_training(out, tmp_path / "whole")
+
+
+def test_a_geo_training_that_cannot_go_on_exactly_starts_from_step_1(tmp_path, monkeypatch):
+    import torch
+
+    from gsclab import fcgs_geo_train as G
+    from gsclab.exact_resume import NotExact, digest_of
+
+    monkeypatch.setattr(G.ExactResume.__init__, "__defaults__", (20,))
+    state = {}
+    run = _geo_training(monkeypatch, state)
+    run(tmp_path / "whole")
+
+    def stopped(name):
+        out = tmp_path / name
+        assert run(out, stop=58) is None and (out / "resume.pt").exists()
+        return out
+
+    # another setting, a damaged file, other code: set aside before anything is trained
+    for name in ("setting", "damaged", "code"):
+        out, more = stopped(name), {}
+        if name == "setting":
+            more = {"threads": 2}
+        elif name == "damaged":
+            (out / "resume.pt").write_bytes((out / "resume.pt").read_bytes()[:500])
+        else:
+            saved = torch.load(out / "resume.pt", weights_only=False)
+            saved["key"]["code"] = "0" * 64
+            torch.save(saved, out / "resume.pt")
+        r = run(out, fresh=True, **more)
+        assert state["steps"] == list(range(1, 101)) and len(list(out.glob("resume.unused_*"))) == 1
+        assert r["earlier_attempt"] == {"resumed_after_step": 0, "records_compared": 12, "records_unequal": []}, name
+        assert _same_training(out, tmp_path / "whole")
+    # a record or a part that does not come out the same: the attempt ends, the next one starts from step 1
+    for name in ("record", "part"):
+        out = stopped(name)
+        if name == "record":
+            lines = (out / "metrics.jsonl").read_text().splitlines()
+            last = json.loads(lines[-1])
+            assert last["iteration"] == 55
+            last["bits_geo"] *= 1 + 1e-9
+            (out / "metrics.jsonl").write_text("\n".join([*lines[:-1], json.dumps(last)]) + "\n")
+        else:
+            state["files"] = "changed"
+        with pytest.raises(NotExact):
+            run(out)
+        state.pop("files", None)
+        assert not (out / "resume.pt").exists()
+        r = run(out)
+        assert state["steps"] == list(range(1, 101)) and r["earlier_attempt"]["resumed_after_step"] == 0
+        assert _same_training(out, tmp_path / "whole")
+    a = {"x": torch.tensor([0.0, 1.0]), "n": 3}
+    assert digest_of(a) == digest_of({"n": 3, "x": torch.tensor([0.0, 1.0])})
+    assert len({digest_of(b) for b in (a, {**a, "n": 4}, {**a, "x": torch.tensor([-0.0, 1.0])},
+                                       {**a, "x": torch.tensor([[0.0, 1.0]])}, {**a, "x": torch.tensor([0, 1])})}) == 5

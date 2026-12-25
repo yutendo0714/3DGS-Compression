@@ -20,10 +20,13 @@ prepared parts (12.5 % of their rows), 16,384 Gaussians a step, Adam 1e-4 with a
 of a seed draws the same scenes, parts and rows (each draw has its own generator seeded from the seed alone; the
 geometry features are computed in the loader thread and draw nothing).
 Outputs (mode=train): metrics.jsonl (train geo bits per Gaussian, dev geo bits), results.json (every dev scene, every
-part: geo's ideal bits), checkpoint.pt. mode=decode_check: geo coded and decoded on the first part of the first
-`dev_scenes` dev scenes (gsclab.fcgs_geo.decode_check). Never a test scene of E069.
+part: geo's ideal bits), checkpoint.pt. A training the machine stops goes on from its last save when its queue tries it
+again (since 2026-12-25, gsclab.exact_resume: the same bits as without the stop, or it starts from step 1).
+mode=decode_check: geo coded and decoded on the first part of the first `dev_scenes` dev scenes
+(gsclab.fcgs_geo.decode_check). Never a test scene of E069.
 """
 import json
+import os
 import queue
 import random
 import sys
@@ -35,6 +38,7 @@ import torch
 import yaml
 
 from . import fcgs_bridge as fb
+from .exact_resume import ExactResume, digest_of, random_state, set_random_state
 from .fcgs_dict import effective_entries, parameter_counts, row_bits
 from .fcgs_entropy import Grids, prepare
 from .fcgs_geo import GeoExtra, decode_check, geo_bits, geo_rows, geometry, voxels
@@ -59,29 +63,38 @@ def part_geometry(xyz: torch.Tensor, threads: int) -> torch.Tensor:
 
 class GeoBuffer:
     """Prepared parts of training scenes on the CPU (geo's rows only); a loader thread reads the next scenes and,
-    for arms with the geometry features, computes them for the drawn part."""
+    for arms with the geometry features, computes them for the drawn part. `made_of` lists, beside `parts`, the scene,
+    the part and the generator's state each came from: `state` saves that, `restore` makes the same parts again."""
 
     def __init__(self, scenes: list[Path], size: int, seed: int, keep: float, use_geometry: bool, threads: int):
         self.scenes, self.size, self.keep, self.use_geometry, self.threads = scenes, size, keep, use_geometry, threads
         self.rng = random.Random(seed)
         self.generator = torch.Generator().manual_seed(seed + 1)
         self.parts: list[dict] = []
+        self.made_of: list[dict] = []
+        self.drawn = None                      # rng's state after the draws of the last scene `refresh` took
         self.loaded: queue.Queue = queue.Queue(maxsize=2)
         self.reader = threading.Thread(target=self.read, daemon=True)
+
+    def start(self):
+        """The loader thread begins (after `restore`, if there is one: it goes on with the draws from there)."""
         self.reader.start()
+
+    def load(self, ply: Path, part: int | None = None) -> tuple:
+        xyz, fea, count = parts_of(ply, device="cpu")
+        part = self.rng.randrange(count) if part is None else part
+        rows = part_rows(xyz, part)
+        xyz, fea = xyz[rows].clone(), fea[rows].clone()
+        return part, xyz, fea, part_geometry(xyz, self.threads) if self.use_geometry else None
 
     def read(self):
         while True:
             ply = self.rng.choice(self.scenes)
-            xyz, fea, count = parts_of(ply, device="cpu")
-            rows = part_rows(xyz, self.rng.randrange(count))
-            xyz, fea = xyz[rows].clone(), fea[rows].clone()
-            g = part_geometry(xyz, self.threads) if self.use_geometry else None
-            self.loaded.put((xyz, fea, g))
+            part, *tensors = self.load(ply)
+            self.loaded.put((ply, part, self.rng.getstate(), tensors))
 
     @torch.no_grad()
-    def refresh(self, model):
-        xyz, fea, g = self.loaded.get()
+    def prepared(self, model, xyz: torch.Tensor, fea: torch.Tensor, g: torch.Tensor | None) -> dict:
         p = prepare(model, xyz.cuda(), fea.cuda())
         grids = Grids(model, p, "geo")
         keep = torch.randperm(grids.n, generator=self.generator)[: int(round(self.keep * grids.n))]
@@ -90,11 +103,39 @@ class GeoBuffer:
         part = {k: v.float().cpu() for k, v in r.items() if k != "q"}
         part["q"] = r["q"][:1].float().cpu()
         part["gaussians"] = len(keep)
-        self.parts.append(part)
-        del p, grids, r
+        return part
+
+    def refresh(self, model):
+        ply, k, drawn, tensors = self.loaded.get()
+        origin = {"ply": str(ply), "part": k, "generator": self.generator.get_state()}
+        self.parts.append(self.prepared(model, *tensors))
+        self.made_of.append(origin)
+        self.drawn = drawn
+        del tensors
         torch.cuda.empty_cache()
         if len(self.parts) > self.size:
             self.parts.pop(0)
+            self.made_of.pop(0)
+
+    def state(self) -> dict:
+        """What the parts were made of, with their digests, and both generators: all that the next steps need."""
+        for origin, part in zip(self.made_of, self.parts):
+            if "digest" not in origin:
+                origin["digest"] = digest_of(part)
+        return {"made_of": list(self.made_of), "generator": self.generator.get_state(), "drawn": self.drawn}
+
+    def restore(self, model, state: dict, require):
+        """The parts of `state` made again, each checked against its digest (`require`: ExactResume's)."""
+        for origin in state["made_of"]:
+            _, *tensors = self.load(Path(origin["ply"]), origin["part"])
+            self.generator.set_state(origin["generator"])
+            self.parts.append(self.prepared(model, *tensors))
+            require(digest_of(self.parts[-1]) == origin["digest"], f"part {origin['part']} of {origin['ply']}")
+            self.made_of.append(origin)
+            torch.cuda.empty_cache()
+        self.generator.set_state(state["generator"])
+        self.drawn = state["drawn"]
+        self.rng.setstate(state["drawn"])
 
     def batch(self, gaussians: int, generator: torch.Generator) -> dict:
         """Rows of `gaussians` Gaussians drawn uniformly over the buffer (one geo row per Gaussian)."""
@@ -159,26 +200,68 @@ def run(cfg: dict) -> dict:
         prm.requires_grad_(False)
     extra = make_extra(cfg)
     scenes = splits()
-    metrics = (out / "metrics.jsonl").open("a")
-
-    def log(record):
-        metrics.write(json.dumps(record) + "\n")
-        metrics.flush()
-
     info = {"arm": cfg["arm"], "lam": lam, "seed": seed, "form": form, "groups": groups, "geometry": use_geometry,
             "extra_parameters": parameter_counts(extra)}
     for name in TRAINED:
         for prm in getattr(model, name).parameters():
             prm.requires_grad_(True)
+    resume = ExactResume(out, cfg)
+    ended = resume.finished()
+    if ended is None:
+        info["train_seconds"] = train(cfg, model, extra, scenes, out, resume)
+    else:
+        load_networks(model, extra, ended)
+        info["train_seconds"] = ended["train_seconds"]
+        del ended
+    info.update(resume.summary())
+    if cfg["final_eval"]:                       # every dev scene, every part; never a test scene
+        info["dev"] = evaluate(model, extra, scenes["dev"], use_geometry, cfg["threads"])
+    return info
+
+
+def networks(model, extra) -> dict:
+    return {"fcgs": {name: getattr(model, name).state_dict() for name in TRAINED}, "extra": extra.state_dict()}
+
+
+def load_networks(model, extra, state: dict):
+    for name in TRAINED:
+        getattr(model, name).load_state_dict(state["fcgs"][name])
+    extra.load_state_dict(state["extra"])
+
+
+def train(cfg: dict, model, extra, scenes: dict, out: Path, resume: ExactResume) -> int:
+    """The arm's training (metrics.jsonl; checkpoint.pt after the last step); its seconds. Everything it puts on the GPU
+    is gone when it returns (the final evaluation follows in the same process)."""
+    seed, use_geometry = int(cfg["seed"]), arm_spec(cfg)[2]
     trainable = [p for p in model.parameters() if p.requires_grad] + [p for p in extra.parameters() if p.requires_grad]
     optimiser = torch.optim.Adam(trainable, lr=cfg["lr"])
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimiser, cfg["steps"], eta_min=cfg["lr"] * 0.01)
     buffer = GeoBuffer(scenes["train"], cfg["buffer_parts"], seed, cfg["keep"], use_geometry, cfg["threads"])
     generator = torch.Generator().manual_seed(seed)
-    while len(buffer.parts) < cfg["buffer_parts"]:
-        buffer.refresh(model)
-    t0 = time.time()
-    for step in range(1, cfg["steps"] + 1):
+    start, before, saved = 1, 0, resume.begin()
+    metrics = (out / "metrics.jsonl").open("a")
+
+    def log(record):
+        resume.check(record)
+        metrics.write(json.dumps(record) + "\n")
+        metrics.flush()
+
+    if saved is None:
+        buffer.start()
+        while len(buffer.parts) < cfg["buffer_parts"]:
+            buffer.refresh(model)
+    else:
+        load_networks(model, extra, saved)
+        optimiser.load_state_dict(saved["optimiser"])
+        schedule.load_state_dict(saved["schedule"])
+        buffer.restore(model, saved["buffer"], resume.require)
+        buffer.start()
+        generator.set_state(saved["generator"])
+        set_random_state(saved["random"])
+        start, before = saved["step"] + 1, saved["seconds"]
+        del saved
+    t0 = time.time() - before
+    for step in range(start, cfg["steps"] + 1):
         if step % cfg["refresh_every"] == 0:
             buffer.refresh(model)
         rows = buffer.batch(cfg["batch"], generator)
@@ -198,27 +281,28 @@ def run(cfg: dict) -> dict:
             dev = evaluate(model, extra, scenes["dev"][: cfg["dev_scenes"]], use_geometry, cfg["threads"],
                            first_part_only=True)
             log({"iteration": step, "test_dev_geo_bits": sum(v["geo"]["ideal"] for v in dev.values())})
-    info["train_seconds"] = round(time.time() - t0)
-    state = {name: getattr(model, name).state_dict() for name in TRAINED}
-    torch.save({"fcgs": state, "extra": extra.state_dict(), "cfg": cfg}, out / "checkpoint.pt")
+        if resume.due(step, cfg["steps"]):
+            os.fsync(metrics.fileno())
+            resume.save(step, round(time.time() - t0),
+                        {**networks(model, extra), "optimiser": optimiser.state_dict(),
+                         "schedule": schedule.state_dict(), "generator": generator.get_state(),
+                         "buffer": buffer.state(), "random": random_state()})
+    seconds = round(time.time() - t0)
+    torch.save({**networks(model, extra), "cfg": cfg, "key": resume.key, "train_seconds": seconds}, out / "checkpoint.pt")
+    resume.done()
+    metrics.close()
     del optimiser, schedule, buffer, rows, bits
     for prm in trainable:
         prm.grad = None
     torch.cuda.empty_cache()
-    if cfg["final_eval"]:                       # every dev scene, every part; never a test scene
-        info["dev"] = evaluate(model, extra, scenes["dev"], use_geometry, cfg["threads"])
-    metrics.close()
-    return info
+    return seconds
 
 
 def trained(cfg: dict):
     """The arm's network as its checkpoint left it: (model, extra), no gradients."""
     model = fb.codec(float(cfg["lam"]))
     extra = make_extra(cfg)
-    state = torch.load(cfg["checkpoint"], map_location="cuda", weights_only=False)
-    for name in TRAINED:
-        getattr(model, name).load_state_dict(state["fcgs"][name])
-    extra.load_state_dict(state["extra"])
+    load_networks(model, extra, torch.load(cfg["checkpoint"], map_location="cuda", weights_only=False))
     for prm in list(model.parameters()) + list(extra.parameters()):
         prm.requires_grad_(False)
     return model, extra.eval()
@@ -245,8 +329,6 @@ def decode_checks(cfg: dict) -> dict:
 
 def main(argv=None) -> int:
     """GSCLAB_GPU_FRACTION caps the process's GPU memory (beside the other queues), as the COSA modules do."""
-    import os
-
     argv = sys.argv[1:] if argv is None else argv
     fraction = os.environ.get("GSCLAB_GPU_FRACTION")
     if fraction:

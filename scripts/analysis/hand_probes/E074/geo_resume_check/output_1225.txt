@@ -1,0 +1,20 @@
+gpuroom: fits (pool and long jobs reserve 20.5 GB, GPU 16.7 GB in use, need 1.0 GB; asked by a probe)
+[18:22:54] VM old exit 0
+[18:26:59] VM new exit 0
+[18:30:13] VM killed after: {"iteration": 330, "bits_geo": 48.717834
+[18:32:26] VM second attempt exit 0
+[18:35:53] VD old exit 0
+[18:40:00] VD new exit 0
+[18:43:47] VD killed after: {"iteration": 330, "bits_geo": 48.720619
+[18:45:52] VD second attempt exit 0
+VM old 42 records; last {'iteration': 400, 'test_dev_geo_bits': 5702146.712627411} ; seconds 149 ; earlier attempt: None
+VM new 42 records; last {'iteration': 400, 'test_dev_geo_bits': 5702146.712627411} ; seconds 160 ; earlier attempt: None
+VM stopped 42 records; last {'iteration': 400, 'test_dev_geo_bits': 5702146.712627411} ; seconds 155 ; earlier attempt: {'resumed_after_step': 300, 'records_compared': 3, 'records_unequal': []}
+VM: new vs old: weights equal (46 tensors), records equal, dev bits equal
+VM: stopped vs old: weights equal (46 tensors), records equal, dev bits equal
+VD old 42 records; last {'iteration': 400, 'test_dev_geo_bits': 5702047.062789917} ; seconds 159 ; earlier attempt: None
+VD new 42 records; last {'iteration': 400, 'test_dev_geo_bits': 5702047.062789917} ; seconds 172 ; earlier attempt: None
+VD stopped 42 records; last {'iteration': 400, 'test_dev_geo_bits': 5702047.062789917} ; seconds 164 ; earlier attempt: {'resumed_after_step': 300, 'records_compared': 3, 'records_unequal': []}
+VD: new vs old: weights equal (52 tensors), records equal, dev bits equal
+VD: stopped vs old: weights equal (52 tensors), records equal, dev bits equal
+ALL SAME

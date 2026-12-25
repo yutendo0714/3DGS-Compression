@@ -8,8 +8,11 @@
 # A group is one queue, or several that start together ("e077b e085": both check their fetched scenes for minutes first,
 # and their needs fit beside the lanes before them whatever their order). Without arguments: the groups below, the queues
 # alive at the last stop; queues that ended since then are to be taken out of the list (a finished queue only finds its
-# results and ends). Before this: move the folders of stopped trainings to logs/failed_runs (E074's trainer adds to an old
-# metrics.jsonl); leave a stopped evaluation's folder where it is (its scenes.jsonl spares the finished scenes).
+# results and ends). Before this, leave the stopped jobs' folders where they are: a stopped evaluation goes on from its
+# next scene (scenes.jsonl), E074's training from its last save (resume.pt, gsclab.exact_resume; without one it starts
+# from step 1 and keeps the old records as metrics.stopped_0_<time>.jsonl), and the memory trainers (E084-E089) start
+# from step 1 and keep the old records the same way. Only a stopped training of gsclab.fcgs_train's kind (E069, E078,
+# E080) adds to an old metrics.jsonl: move its folder to logs/failed_runs.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 DEC=logs/gpu_reservations/_decisions.log
