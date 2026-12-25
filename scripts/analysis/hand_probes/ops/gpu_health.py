@@ -9,8 +9,12 @@ card. This keeps what is needed to say when that starts and what goes with it:
 - nvidia-smi over 10 s: memory in use, use, clock, power, PCIe traffic; the reservations of the running queues;
 - the machine: uptime, load, memory, the largest kernel caches, a fixed loop on one CPU core, how many processes have the
   GPU device open;
-- a new process on the GPU: seconds to start, the memory the driver offers it (torch.cuda.mem_get_info), a tiny kernel
-  with a wait for it, many tiny kernels, copies to the card, a matrix product;
+- a new process on the GPU: seconds to start, the memory the driver offers it (torch.cuda.mem_get_info; since 2026-12-25
+  18:45 also 40 times in 20 s: Windows gives a process a budget that moves, and freezes or pages out what is above it:
+  22.5 GB offered in most records, 9.1 GB in one, next to the 9.5 GB in use of the slow days), a tiny kernel
+  with a wait for it, many tiny kernels, copies to the card, a matrix product; since 2026-12-25 18:40 also 64 MB taken
+  from the driver and given back, with PyTorch's usual allocator and with the jobs' (expandable segments): every refresh of
+  a training's buffer does that for gigabytes (torch.cuda.empty_cache());
 - the speed of the running trainings from their metrics.jsonl (steps per hour between the last two records), what their
   main threads wait for, and the dataset drive's speed.
 
@@ -206,6 +210,10 @@ import torch
 out = {"import_s": round(time.time() - t0, 1)}
 t = time.time(); x = torch.ones(8, device="cuda"); torch.cuda.synchronize(); out["start_s"] = round(time.time() - t, 2)
 free, total = torch.cuda.mem_get_info(); out["driver_free_total_gb"] = [round(free / 2**30, 2), round(total / 2**30, 2)]
+offered = []                                   # the same number twice a second for 20 s: Windows' memory budget moves
+for _ in range(40):
+    offered.append(round(torch.cuda.mem_get_info()[0] / 2**30, 1)); time.sleep(0.5)
+out["driver_free_20s_gb"] = {str(v): offered.count(v) for v in sorted(set(offered))}
 def timed(f, n):
     v = []
     for _ in range(n):
@@ -224,6 +232,11 @@ def mm():
     for _ in range(20): b = (a @ b) * 1e-3
     torch.cuda.synchronize()
 out["matmul2048x20_ms"] = timed(mm, 5)
+def churn():
+    y = torch.empty(16 * 2**20, device="cuda"); del y; torch.cuda.empty_cache()
+out["alloc_free64mb_ms"] = timed(churn, 20)
+torch.cuda.memory._set_allocator_settings("expandable_segments:True")                 # as the jobs run
+out["map_unmap64mb_ms"] = timed(churn, 20)
 print(json.dumps(out))
 """
 

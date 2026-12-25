@@ -59,3 +59,8 @@ for group in "${GROUPS_[@]}"; do
     for q in "${started[@]}"; do wait_decision "${q}" "${off}" "$([[ ${q} == e046b ]] && echo 300 || echo 0)"; done
 done
 echo "[$(date -u +%FT%T)] all restarted"
+# the records of the machine's state (hourly, and of Windows' video memory manager every minute; no GPU memory held)
+recorder() { tmux has-session -t "=$1" 2>/dev/null || tmux new-session -d -s "$1" "cd $(pwd) && $2 >> logs/$3.log 2>&1"; }
+OPS=scripts/analysis/hand_probes/ops
+recorder health ".venv/bin/python ${OPS}/gpu_health.py --every 3600" gpu_health
+recorder vidmm "python3 ${OPS}/gpu_vidmm.py" gpu_vidmm
