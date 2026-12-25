@@ -13,14 +13,22 @@ import sys
 from pathlib import Path
 
 FOLDER = Path(__file__).resolve().parents[4] / "logs" / "gpu_reservations"
+ORDER = Path(__file__).resolve().parents[4] / "configs" / "gpu_order.txt"
 AGAIN = 75                                  # EX_TEMPFAIL
 
 
+def queues(path: Path = ORDER) -> set[str]:
+    """The queues' names (gsclab.gpuroom.order; this file imports nothing of the project's)."""
+    names = (line.split("#", 1)[0].strip().lower() for line in path.read_text().splitlines())
+    return {n for n in names if n}
+
+
 def holding(folder: Path = FOLDER) -> set[str]:
-    """The names whose reservation belongs to a live process."""
-    out = set()
+    """The queues whose reservation belongs to a live process. Other hand probes' reservations do not count (2026-12-25:
+    a probe gave way because another one had ended)."""
+    out, known = set(), queues()
     for f in folder.glob("*.json"):
-        if f.name.startswith("_"):
+        if f.name.startswith("_") or f.stem not in known:
             continue
         try:
             pid = int(json.loads(f.read_text())["pid"])
