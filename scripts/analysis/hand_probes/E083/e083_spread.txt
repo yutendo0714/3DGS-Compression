@@ -1,0 +1,25 @@
+[E083 probe 2] fea group 0 GS fold 0: 167.1 s, kappa median 1.000
+[E083 probe 2] fea group 0 GS fold 1: 132.6 s, kappa median 1.000
+[E083 probe 2] fea group 1 GS fold 0: 153.5 s, kappa median 1.000
+[E083 probe 2] fea group 1 GS fold 1: 125.4 s, kappa median 1.000
+[E083 probe 2] fea group 2 GS fold 0: 143.0 s, kappa median 1.000
+[E083 probe 2] fea group 2 GS fold 1: 149.5 s, kappa median 1.000
+[E083 probe 2] fea group 3 GS fold 0: 145.9 s, kappa median 1.000
+[E083 probe 2] fea group 3 GS fold 1: 127.2 s, kappa median 1.000
+[E083 probe 2] fea done; 1168 s
+[E083 probe 2] feq group 0 GS fold 0: 51.2 s, kappa median 0.980
+[E083 probe 2] feq group 0 GS fold 1: 32.7 s, kappa median 0.971
+[E083 probe 2] feq group 1 GS fold 0: 39.9 s, kappa median 0.513
+[E083 probe 2] feq group 1 GS fold 1: 39.6 s, kappa median 0.478
+[E083 probe 2] feq group 2 GS fold 0: 36.3 s, kappa median 0.589
+[E083 probe 2] feq group 2 GS fold 1: 58.3 s, kappa median 0.520
+[E083 probe 2] feq done; 1431 s
+[E083 probe 2] geo group 0 GS fold 0: 25.0 s, kappa median 0.868
+[E083 probe 2] geo group 0 GS fold 1: 25.0 s, kappa median 0.510
+[E083 probe 2] geo done; 1482 s
+all saving vs FM (%): {'G': '+1.194 ± 0.094 (20/20)', 'GS': '+1.280 ± 0.094 (20/20)', 'GA': '+0.827 ± 0.083 (20/20)', 'G1': '+0.792 ± 0.079 (20/20)'} G fewer than GS, points of FM: -0.086 ± 0.016 (2/20) GS fewer than GA: +0.454 ± 0.027 (20/20)
+fea saving vs FM (%): {'G': '+1.430 ± 0.109 (20/20)', 'GS': '+1.082 ± 0.101 (20/20)', 'GA': '+0.980 ± 0.099 (20/20)', 'G1': '+0.965 ± 0.097 (20/20)'} G fewer than GS, points of FM: +0.348 ± 0.047 (18/20) GS fewer than GA: +0.102 ± 0.022 (17/20)
+feq saving vs FM (%): {'G': '+0.962 ± 0.091 (20/20)', 'GS': '+1.294 ± 0.100 (20/20)', 'GA': '+0.628 ± 0.082 (20/20)', 'G1': '+0.587 ± 0.075 (20/20)'} G fewer than GS, points of FM: -0.333 ± 0.021 (0/20) GS fewer than GA: +0.666 ± 0.041 (20/20)
+geo saving vs FM (%): {'G': '+1.670 ± 0.145 (20/20)', 'GS': '+1.309 ± 0.130 (20/20)', 'GA': '+1.243 ± 0.135 (20/20)', 'G1': '+1.219 ± 0.137 (20/20)'} G fewer than GS, points of FM: +0.361 ± 0.042 (20/20) GS fewer than GA: +0.066 ± 0.056 (13/20)
+FM against probe 1: largest relative difference 1.3160968508159248e-15 ; done 1482 s
+[W1225 21:32:14.708932095 AllocatorConfig.cpp:28] Warning: PYTORCH_CUDA_ALLOC_CONF is deprecated, use PYTORCH_ALLOC_CONF instead (function operator())
