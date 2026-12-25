@@ -1,0 +1,41 @@
+lambda 0.0016: runs [('FDrpT', 0), ('FM', 0), ('FM', 1), ('FMpT', 0)]
+
+FMpT vs FM
+  seed 0 ideal: +0.821 +- 0.018 % (100/100); total +0.818 %
+  seed 0 coded: +0.795 +- 0.018 % (100/100); total +0.791 %
+  seed 0 streams (ideal): fea +1.170 %, feq +1.434 %, geo +0.569 %
+
+FDpT vs FMpT
+
+FDpT vs FDrpT
+
+FDrpT vs FMpT
+  seed 0 ideal: -0.031 +- 0.012 % (32/100); total +0.015 %
+  seed 0 coded: -0.027 +- 0.012 % (34/100); total +0.018 %
+  seed 0 streams (ideal): fea +1.110 %, feq -0.242 %, geo -0.342 %
+
+FDrpT vs FM
+  seed 0 ideal: +0.791 +- 0.021 % (100/100); total +0.833 %
+  seed 0 coded: +0.768 +- 0.020 % (100/100); total +0.809 %
+  seed 0 streams (ideal): fea +2.268 %, feq +1.195 %, geo +0.230 %
+
+FDpT vs FM
+
+seed 1 vs seed 0 per arm (ideal; positive = seed 1 fewer bits)
+  FM: +0.318 +- 0.020 % (96/100); total +0.267 %
+
+per run: token share (scene mean, %), coded / ideal per stream
+  FDrpT seed 0: token 0.0153 %, coded/ideal fea 1.0969, feq 1.0032, geo 1.0014
+  FM seed 0: token 0.0000 %, coded/ideal fea 1.0944, feq 1.0031, geo 1.0013
+  FM seed 1: token 0.0000 %, coded/ideal fea 1.0961, feq 1.0030, geo 1.0012
+  FMpT seed 0: token 0.0153 %, coded/ideal fea 1.0957, feq 1.0032, geo 1.0014
+
+bits per Gaussian of the FM runs at lambda 0.0016, the rows, and FM seed 1 vs seed 0 per stream (inline, 2026-12-25 07:15: sums over scenes
+of each stream's ideal and coded bits over the sum of Gaussians, from each run's results.json; stream share = the stream's ideal
+bits over all ideal bits; rows and Gaussians per scene and stream vs FM seed 0's; per stream s_i = 100 (B_s0 - B_s1) / B_s0)
+  lmb0.0016/FM_seed0: 100 scenes, 160619761 Gaussians, ideal 62.152, coded 63.470, coded / ideal 1.0212 {'fea': 1.0944, 'feq': 1.0031, 'geo': 1.0013}, share (%) {'fea': 21.1, 'feq': 13.0, 'geo': 65.9}
+  lmb0.0016/FM_seed1: 100 scenes, 160619761 Gaussians, ideal 61.986, coded 63.301, coded / ideal 1.0212 {'fea': 1.0961, 'feq': 1.003, 'geo': 1.0012}, share (%) {'fea': 20.8, 'feq': 13.0, 'geo': 66.2}
+  FM_seed1: rows and Gaussians equal to FM_seed0's in every scene and stream: True
+  FM seed 1 vs seed 0, fea (ideal, positive = seed 1 fewer bits): scene mean +1.760 %, positive 100/100, total +1.608 %
+  FM seed 1 vs seed 0, feq (ideal, positive = seed 1 fewer bits): scene mean +0.012 %, positive 41/100, total -0.001 %
+  FM seed 1 vs seed 0, geo (ideal, positive = seed 1 fewer bits): scene mean -0.044 %, positive 38/100, total -0.109 %

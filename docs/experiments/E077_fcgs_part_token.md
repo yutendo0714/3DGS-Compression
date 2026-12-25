@@ -396,6 +396,16 @@
   - 評価は12.4時間だった（λ16e-4のFMpTは11.2時間）。
   - 24本のうち18本が終わった。e077bの次は、FM（λ16e-4・seed 1）で、00:31:05に始まった（[rzjp15uw](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rzjp15uw)）。e077c（FM、λ1e-4・seed 0）とe077d（FDpT、λ16e-4・seed 0）は、空きを待っている。
   - 出力：[`e077_lambda_describe_lmb0.0016_FDrpT_seed0.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0016_FDrpT_seed0.txt)（`python -I e077_lambda_describe.py 0.0016`。ビット/個の表と、FMとの行の一致は、その場のスクリプトで足した）。
+- 2026-12-25 07:17、第2段の評価の19本目（FM、λ16e-4・seed 1）が07:11に終わった（[rzjp15uw](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rzjp15uw)、00:31:05〜、6.7時間。100シーンが揃っている。W&Bはfinished）。
+  - 記述（λ16e-4・seed 1のTokenのarmはまだ無いので、armどうしの比べはない）：主な記号の理想のビットは61.986ビット/個、実際のビットは63.301ビット/個である（seed 0は62.152と63.470）。
+  - FMのseed 1 vs seed 0（λ16e-4、同じ行の理想のビット。正はseed 1のほうが少ない）：+0.318 ± 0.020%（96/100、合計+0.267%）。
+    - streamごとでは、feaが+1.760%（100/100、合計+1.608%）、feqが+0.012%（41/100）、geoが−0.044%（38/100）である。seedの違いは、ほとんどfeaから来る。
+    - 同じ比べは、λ4e-4で+0.119 ± 0.018%（77/100、合計+0.079%）だった。判定はarmどうしを同じseedで比べるので、この違いはarmの比べには直接入らない。
+  - 行の数とガウシアンの数は、全シーン・全streamでseed 0のFMと同じだった。
+  - 実際のビット／理想のビットの比は1.0212で、seed 0と同じだった（feaが1.0961、feqが1.0030、geoが1.0012。seed 0は1.0944、1.0031、1.0013）。
+  - 評価は6.7時間だった（seed 0も6.7時間）。
+  - 24本のうち19本が終わった。e077bの次はFMpT（λ16e-4・seed 1）で、いま空きの確かめをしている（07:15:10に1回目を通った）。そのあと、FDpTとFDrpT（λ16e-4・seed 1）が続く。e077c（FM、λ1e-4・seed 0）とe077d（FDpT、λ16e-4・seed 0）は、空きを待っている。
+  - 出力：[`e077_lambda_describe_lmb0.0016_FM_seed1.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0016_FM_seed1.txt)（`python -I e077_lambda_describe.py 0.0016`。FMのrunのビット/個の表、行の一致、streamごとのseedの違いは、その場のスクリプトで足した）。
 
 ## 結論
 
