@@ -2230,7 +2230,7 @@ def test_gpuroom_asks_the_card_only_when_the_reservations_leave_room(tmp_path, m
     from gsclab import gpuroom
 
     calls = []
-    monkeypatch.setattr(gpuroom, "gpu_state", lambda: (calls.append(1), (12.5, []))[1])
+    monkeypatch.setattr(gpuroom, "gpu_memory", lambda: (calls.append(1), 12.5)[1])
     monkeypatch.setattr(gpuroom, "running_queues", lambda: {})
     monkeypatch.setattr(gpuroom, "reserved", lambda jobs: 0.0)
     room = tmp_path / "res"
@@ -2253,6 +2253,35 @@ def test_gpuroom_asks_the_card_only_when_the_reservations_leave_room(tmp_path, m
     # a reservation that ends between the count and the lock: no grant on a value read for another check
     assert gpuroom.decide(None, 4.0, 20.5, 12.5, 21.5, room, [], {}, 5.0, pool=-10.0, fresh=False) == (False, {})
     assert gpuroom.decide(None, 4.0, 20.5, 12.5, 21.5, room, [], {}, 5.0, pool=-10.0) == (True, {})
+
+
+def test_memory_in_use_is_read_from_the_host_and_from_nvidia_smi_only_without_it(monkeypatch):
+    from types import SimpleNamespace
+
+    from gsclab import pool, wddm
+
+    launches = []
+    monkeypatch.setattr(pool.subprocess, "run", lambda args, **_: (launches.append(args), SimpleNamespace(stdout="2048\n"))[1])
+
+    class Host:
+        own, resident = 1, 17.25
+
+        def segment(self, i):
+            assert i == self.own
+            return {"limit": 23.6, "resident": self.resident}
+
+    monkeypatch.setattr(wddm, "Card", Host)
+    assert pool.gpu_memory() == 17.25 and not launches
+    assert pool.gpu_state()[0] == 17.25 and len(launches) == 1 and "--query-compute-apps=pid" in launches[0]
+    for nonsense in (0.0, 99.0):                                 # nothing in use, or more than the card has
+        monkeypatch.setattr(Host, "resident", nonsense)
+        assert wddm.in_use() is None and pool.gpu_memory() == 2.0
+
+    def refused():
+        raise OSError("libdxcore.so: cannot open shared object file")
+
+    monkeypatch.setattr(wddm, "Card", refused)
+    assert wddm.in_use() is None and pool.gpu_memory() == 2.0 and len(launches) == 4
 
 
 def test_gpuroom_serves_queues_in_their_order_while_others_wait_or_are_between_jobs(tmp_path):

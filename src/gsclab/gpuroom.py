@@ -30,10 +30,11 @@ until it declares itself idle (--idle: it waits for something other than the GPU
 Before 2026-12-01 a queue between two jobs claimed only its last grant and a queue with a reservation claimed
 nothing: while e049 ran its 1.5 GB probes between runs, e052, ranked after it, took four turns (11-30).
 
-A check that the reservations alone refuse does not ask nvidia-smi (since 2026-12-25): whatever the card reports, it is
+A check that the reservations alone refuse does not ask the card (since 2026-12-25): whatever the card reports, it is
 refused, and about 20 waiting queues asked it more than ten thousand times a day while every GPU call was getting slower
 with the machine's uptime. Its line in _decisions.log then shows the last value on file (_gpu_used.json, at most ten
-minutes old). A grant always rests on a value read at that moment.
+minutes old). A grant always rests on a value read at that moment; under WSL it is read without nvidia-smi, whose every
+launch leaks in Windows' driver (gsclab.wddm).
 
 The caller is found in the process tree (the queue script above this process). Anything else is a probe started
 by hand: short, so no queue's claim refuses it (only the budget does), and it claims nothing. Grants and refusals
@@ -50,7 +51,7 @@ import time
 from pathlib import Path
 
 from .paths import CONFIGS, LOGS
-from .pool import gpu_state, read_jobs
+from .pool import gpu_memory, read_jobs
 
 RESERVATIONS = LOGS / "gpu_reservations"
 ORDER = CONFIGS / "gpu_order.txt"
@@ -217,7 +218,7 @@ def gpu_used(refused: bool, directory: Path = RESERVATIONS, now: float | None = 
                 return float(last["used"])
         except (OSError, ValueError, KeyError, TypeError):
             pass
-    used, _ = gpu_state()
+    used = gpu_memory()
     try:
         temporary = path.with_name(f"{USED_NAME}.{os.getpid()}.tmp")
         temporary.write_text(json.dumps({"at": now, "used": used}))

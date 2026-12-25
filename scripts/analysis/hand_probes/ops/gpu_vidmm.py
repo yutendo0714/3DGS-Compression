@@ -18,84 +18,17 @@ with more than 0.5 GB evicted. --events prints every change of the budget and ev
     python3 scripts/analysis/hand_probes/ops/gpu_vidmm.py [--minutes N] [--events]
 """
 import argparse
-import ctypes as C
 import json
-import struct
+import sys
 import time
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parents[4] / "logs" / "gpu_vidmm.jsonl"
-GB = 2.0 ** 30
+ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / "src"))
+from gsclab.wddm import Card                                     # noqa: E402
+
+OUT = ROOT / "logs" / "gpu_vidmm.jsonl"
 LOW = 15.0                       # GB: a budget below this counts as low
-
-
-class Luid(C.Structure):
-    _fields_ = [("low", C.c_uint32), ("high", C.c_int32)]
-
-
-class AdapterInfo(C.Structure):
-    _fields_ = [("handle", C.c_uint32), ("luid", Luid), ("sources", C.c_uint32), ("precise", C.c_uint32)]
-
-
-class EnumAdapters2(C.Structure):
-    _fields_ = [("count", C.c_uint32), ("adapters", C.POINTER(AdapterInfo))]
-
-
-class MemoryInfo(C.Structure):
-    _fields_ = [("process", C.c_void_p), ("adapter", C.c_uint32), ("group", C.c_uint32), ("budget", C.c_uint64),
-                ("usage", C.c_uint64), ("reservation", C.c_uint64), ("available", C.c_uint64), ("physical", C.c_uint32)]
-
-
-class Statistics(C.Structure):
-    _fields_ = [("type", C.c_uint32), ("luid", Luid), ("process", C.c_void_p), ("result", C.c_ubyte * 0x308),
-                ("query", C.c_uint32 * 2)]
-
-
-assert C.sizeof(Statistics) == 0x328
-
-
-class Card:
-    """The discrete card: the adapter with both its own memory and a budget in the machine's."""
-
-    def __init__(self):
-        self.lib = C.CDLL("libdxcore.so")
-        count = EnumAdapters2(0, None)
-        self._ok(self.lib.D3DKMTEnumAdapters2(C.byref(count)))
-        found = (AdapterInfo * count.count)()                       # room for more than there are
-        filled = EnumAdapters2(count.count, found)
-        self._ok(self.lib.D3DKMTEnumAdapters2(C.byref(filled)))
-        self.adapter = max((a for a in found[: filled.count] if self._budget(a.handle, 1) > 0),
-                           key=lambda a: self._budget(a.handle, 0))
-        limits = {i: self.segment(i) for i in range(self._segments())}
-        self.own = max((i for i, s in limits.items() if not s["aperture"]), key=lambda i: limits[i]["limit"])
-
-    @staticmethod
-    def _ok(status: int):
-        if status & 0xFFFFFFFF:
-            raise OSError(f"D3DKMT status {status & 0xFFFFFFFF:#x}")
-
-    def _budget(self, handle: int, group: int) -> float:
-        m = MemoryInfo(None, handle, group, 0, 0, 0, 0, 0)
-        self._ok(self.lib.D3DKMTQueryVideoMemoryInfo(C.byref(m)))
-        return m.budget / GB
-
-    def budget(self) -> float:
-        return self._budget(self.adapter.handle, 0)
-
-    def _query(self, kind: int, sub: int = 0) -> bytes:
-        s = Statistics()
-        s.type, s.luid = kind, self.adapter.luid
-        s.query[0] = sub
-        self._ok(self.lib.D3DKMTQueryStatistics(C.byref(s)))
-        return bytes(s.result)
-
-    def _segments(self) -> int:
-        return struct.unpack("<I", self._query(0)[:4])[0]
-
-    def segment(self, i: int) -> dict:
-        limit, committed, resident, evicted, allocations, there, aperture = struct.unpack("<4Q3I", self._query(3, i)[:44])
-        return {"limit": limit / GB, "committed": committed / GB, "resident": resident / GB, "evicted": evicted / GB,
-                "allocations": allocations, "aperture": aperture}
 
 
 def minute(card: Card, events: bool) -> dict:

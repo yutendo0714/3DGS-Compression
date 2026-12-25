@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import wddm
 from .paths import LOGS, ROOT
 
 GB = 2 ** 30
@@ -74,13 +75,22 @@ def read_jobs(path: Path) -> list[Spec]:
     return jobs
 
 
+def gpu_memory() -> float:
+    """Memory in use on GPU 0 in GB. Under WSL Windows is asked directly: every launch of nvidia-smi there leaks in the
+    host's driver and slows the card down until the next reboot (gsclab.wddm; since 2026-12-25)."""
+    used = wddm.in_use()
+    if used is not None:
+        return used
+    out = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits", "-i", "0"],
+                         capture_output=True, text=True, check=True).stdout.split()[0]
+    return float(out) * 2 ** 20 / GB
+
+
 def gpu_state() -> tuple[float, list[int]]:
     """(memory in use on GPU 0 in GB, pids of the processes holding it)."""
-    used = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits", "-i", "0"],
-                          capture_output=True, text=True, check=True).stdout.split()[0]
     apps = subprocess.run(["nvidia-smi", "--query-compute-apps=pid", "--format=csv,noheader"],
                           capture_output=True, text=True, check=True).stdout.split()
-    return float(used) * 2 ** 20 / GB, [int(p) for p in apps if p.strip().isdigit()]
+    return gpu_memory(), [int(p) for p in apps if p.strip().isdigit()]
 
 
 def ancestors(pid: int) -> set[int]:
@@ -180,7 +190,7 @@ def main(argv=None) -> int:
         if time.time() - last_status > 600:
             last_status = time.time()
             try:
-                log(f"status: GPU {gpu_state()[0]:.1f} GB; running {sorted(running)}; {len(pending)} pending")
+                log(f"status: GPU {gpu_memory():.1f} GB; running {sorted(running)}; {len(pending)} pending")
             except (OSError, subprocess.SubprocessError, ValueError, IndexError) as error:
                 log(f"status: nvidia-smi failed ({error})")
         if pending:
