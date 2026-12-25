@@ -1,0 +1,4 @@
+2026-12-25T19:46:20 1137 readings, 1101 with a low budget; card limit 23.57 GB
+budget high: committed up to 17.48 GB (99 %: 17.48)
+budget low: committed from 17.53 GB (1 %: 18.16); budget + committed 26.50 to 28.05, median 28.03
+resident / committed: least 1.0000
