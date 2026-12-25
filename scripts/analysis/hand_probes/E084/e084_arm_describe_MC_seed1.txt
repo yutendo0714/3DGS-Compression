@@ -1,0 +1,38 @@
+FM bits vs M: largest relative difference 0; rows equal: True; scenes 20
+
+| 比べ | fea | feq | geo | 主な記号 | 正のシーン | 範囲 | 合計 |
+|---|---|---|---|---|---|---|---|
+| MC vs FM | +6.716 ± 0.211% | +2.540 ± 0.208% | +4.699 ± 0.262% | +4.317 ± 0.196% | 20/20 | +3.370〜+6.625% | +4.317% |
+| MC vs M | +0.244 ± 0.007% | +0.144 ± 0.020% | +0.048 ± 0.003% | +0.107 ± 0.007% | 20/20 | +0.052〜+0.170% | +0.096% |
+| M vs MC | -0.245 ± 0.007% | -0.144 ± 0.020% | -0.048 ± 0.003% | -0.107 ± 0.007% | 0/20 | -0.170〜-0.052% | -0.096% |
+| M vs FM | +6.488 ± 0.208% | +2.400 ± 0.193% | +4.653 ± 0.259% | +4.215 ± 0.194% | 20/20 | +3.285〜+6.493% | +4.226% |
+
+MC: saved bits by stream fea 21.6% (FM share 14.1%), feq 16.7% (FM share 30.7%), geo 61.7% (FM share 55.2%); saved in total 17.83 MB
+M: saved bits by stream fea 21.3% (FM share 14.1%), feq 16.2% (FM share 30.7%), geo 62.4% (FM share 55.2%); saved in total 17.45 MB
+
+MC seed 1: train_seconds 165,045, head parameters 1,564,348 {'fea': 578180, 'feq': 500260, 'geo': 485908}, train_chunk 1024, dev peak 3.078 GiB
+M seed 1: train_seconds 83,386, head parameters 1,515,196 {'fea': 561796, 'feq': 483876, 'geo': 469524}, train_chunk 2048, dev peak 3.078 GiB
+
+two seeds (inline, 2026-12-25 02:27): MC vs M per scene (main symbols' ideal bits, 100 (B_M - B_MC) / B_M) for each seed and the
+per-scene mean of the two seeds; MC seed 1 vs seed 0 on the same rows (absolute bits); the learning curve's dev check at 40,000
+  MC vs M, main: seed 0 +0.068 ± 0.004 (20/20, +0.043..+0.108, LOO min +0.066, mean/2SE 9.2)
+  MC vs M, main: seed 1 +0.107 ± 0.007 (20/20, +0.052..+0.170, LOO min +0.104, mean/2SE 7.4)
+  MC vs M, main: two seeds' mean +0.088 ± 0.005 (20/20, +0.053..+0.129, LOO min +0.085, mean/2SE 8.7)
+  MC vs M, fea: seed 0 +0.284 ± 0.011 (20/20, +0.193..+0.367, LOO min +0.280, mean/2SE 13.4)
+  MC vs M, fea: seed 1 +0.244 ± 0.007 (20/20, +0.182..+0.329, LOO min +0.240, mean/2SE 16.5)
+  MC vs M, fea: two seeds' mean +0.264 ± 0.008 (20/20, +0.187..+0.348, LOO min +0.260, mean/2SE 15.6)
+  MC vs M, feq: seed 0 +0.059 ± 0.008 (20/20, +0.004..+0.126, LOO min +0.055, mean/2SE 3.7)
+  MC vs M, feq: seed 1 +0.144 ± 0.020 (19/20, -0.002..+0.369, LOO min +0.132, mean/2SE 3.6)
+  MC vs M, feq: two seeds' mean +0.101 ± 0.013 (20/20, +0.016..+0.244, LOO min +0.094, mean/2SE 3.8)
+  MC vs M, geo: seed 0 +0.019 ± 0.002 (20/20, +0.002..+0.039, LOO min +0.018, mean/2SE 4.6)
+  MC vs M, geo: seed 1 +0.048 ± 0.003 (20/20, +0.023..+0.082, LOO min +0.046, mean/2SE 7.4)
+  MC vs M, geo: two seeds' mean +0.034 ± 0.002 (20/20, +0.014..+0.056, LOO min +0.033, mean/2SE 9.1)
+  MC rows, seed 1 == seed 0: True
+  MC seed 1 vs seed 0 (positive = seed 1 fewer), main: +0.068 ± 0.024 (13/20, -0.098..+0.280, LOO min +0.057, mean/2SE 1.4) total +0.075
+  MC seed 1 vs seed 0 (positive = seed 1 fewer), fea: +0.567 ± 0.057 (20/20, +0.153..+1.088, LOO min +0.539, mean/2SE 5.0) total +0.576
+  MC seed 1 vs seed 0 (positive = seed 1 fewer), feq: -0.016 ± 0.042 (8/20, -0.400..+0.348, LOO min -0.035, mean/2SE -0.2) total -0.015
+  MC seed 1 vs seed 0 (positive = seed 1 fewer), geo: +0.013 ± 0.026 (11/20, -0.222..+0.262, LOO min -0.000, mean/2SE 0.2) total +0.001
+  learning curve's dev check at 40,000: M seed 0 saving vs FM 2.592 %
+  learning curve's dev check at 40,000: M seed 1 saving vs FM 2.563 %
+  learning curve's dev check at 40,000: MC seed 0 saving vs FM 2.645 %
+  learning curve's dev check at 40,000: MC seed 1 saving vs FM 2.636 %
