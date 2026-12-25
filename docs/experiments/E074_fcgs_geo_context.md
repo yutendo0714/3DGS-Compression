@@ -421,6 +421,15 @@
   - lane dの次のjobは、λ1.6e-3・seed 1のVD（5 GB）である。いま、空きの確かめをしている。
   - 出力：[`e074_run_describe_lmb0.0001_VR_seed1.txt`](../../scripts/analysis/hand_probes/E074/e074_run_describe_lmb0.0001_VR_seed1.txt)（`python -I e074_run_describe.py 0.0001 VR 1`）。
   - 残りの学びは、seed 1の5本である。1本（lane cのλ1e-4のVM）が走っていて、4本（λ1.6e-3の4本）がまだ始まっていない。
+- 2026-12-25 17:25、12-25の17:02から17:09の間に、マシンが再起動した（12-03、12-11、12-18に続いて4回目）。第2段のseed 1の学びが2本止まり、最初からやり直す。
+  - lane c：VM（λ1e-4・seed 1、12-23 06:40:05〜、[0c6s1ojc](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0c6s1ojc)）が、71,300 / 80,000回（208,870秒、58.0時間）で止まった。
+  - lane d：VD（λ1.6e-3・seed 1、12-23 08:52:02〜、[d8jyq4nb](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/d8jyq4nb)）が、59,800 / 80,000回（201,018秒、55.8時間）で止まった。このrunの始まりは、ここで初めて記録する。
+  - 学びの途中のcheckpointはない（計画の12-19 04:29の追記：再開は、登録済みの実験には入れない）。
+  - 止まったrunの出力（metrics.jsonl・launch.json・stdout.log）は、`logs/failed_runs/E074/`へ移した。
+  - 2つのlaneを、同じV*（G3e）で始め直した。
+    - lane c：VM（λ1e-4・seed 1）を17:15:17に始めた（[86u1lgps](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/86u1lgps)）。
+    - lane d：VD（λ1.6e-3・seed 1）を17:15:55に始めた（[czqujide](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/czqujide)）。
+  - 前と同じ速さなら、VMは12-28の昼前、VDは12-28の夜に終わる。残りの学びは、この2本のほかに3本（λ1.6e-3・seed 1のVR、G0、VM）である。
 
 ## 結論
 

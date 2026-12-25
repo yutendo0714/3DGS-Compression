@@ -406,6 +406,12 @@
   - 評価は6.7時間だった（seed 0も6.7時間）。
   - 24本のうち19本が終わった。e077bの次はFMpT（λ16e-4・seed 1）で、いま空きの確かめをしている（07:15:10に1回目を通った）。そのあと、FDpTとFDrpT（λ16e-4・seed 1）が続く。e077c（FM、λ1e-4・seed 0）とe077d（FDpT、λ16e-4・seed 0）は、空きを待っている。
   - 出力：[`e077_lambda_describe_lmb0.0016_FM_seed1.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0016_FM_seed1.txt)（`python -I e077_lambda_describe.py 0.0016`。FMのrunのビット/個の表、行の一致、streamごとのseedの違いは、その場のスクリプトで足した）。
+- 2026-12-25 17:25、12-25の17:02から17:09の間に、マシンが再起動した（12-03、12-11、12-18に続いて4回目）。07:17:49に始まったFMpT（λ16e-4・seed 1、[1ryl3vhd](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1ryl3vhd)）が、約9.7時間で止まった（seed 0は11.2時間）。評価の途中の結果は残っていない。
+  - 出力（launch.json・stdout.log）は、`logs/failed_runs/E077/`へ移した。24本のうち終わった19本には、影響がない。
+  - e077bは、始め直すと一覧を最初から見直し、結果の無い評価を順に回す。前に2回失敗して飛ばした2本も、直したコード（43e4a24の`encode_mixed`、3223451の塊ごとの量子化）でここに入る。
+    - 17:22:43に、FM（λ1e-4・seed 0、[6dmbztam](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/6dmbztam)）が始まった。続きは、FDpT（λ16e-4・seed 0）、FMpT・FDpT・FDrpT（λ16e-4・seed 1）の順である。
+    - この2本はe077cとe077dの仕事と同じである。同じ出力を2つのランチャーが同時に回すことは、`launch.lock`で防がれている。e077cとe077dは、結果があれば、枠を取った後にすぐ終わる。
+  - 残りは5本で、前と同じ速さなら、12-27の夜に揃う。
 
 ## 結論
 
