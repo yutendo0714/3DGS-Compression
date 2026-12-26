@@ -278,6 +278,30 @@ class GroupWriter:
                 f.write(part)
 
 
+class GroupCounter:
+    """GroupWriter's bits without its files (2026-12-26, value-neutral): each block's intervals from gsclab.fcgs_coded_sizes,
+    the blocks of a group through FCGS's coder together when `bits` is read."""
+
+    def __init__(self, x: torch.Tensor, q: torch.Tensor):
+        from .fcgs_coded_sizes import Sizes
+
+        lo, hi = torch.round(x / q).aminmax()
+        self.lo, self.hi, self.files, self.sizes = lo, hi, 0, Sizes(CODER_CHUNK)
+
+    def block(self, cols, xb: torch.Tensor, qb: torch.Tensor, lists: tuple):
+        from .fcgs_coded_sizes import intervals
+
+        q = qb.contiguous().view(-1)
+        v = torch.round(xb.contiguous().view(-1) / q)
+        self.sizes.add("", *intervals(v, self.lo, self.hi, q, *(torch.stack(t, -1) for t in lists)))
+        self.files += -(-v.shape[0] // CODER_CHUNK)
+        return None
+
+    @property
+    def bits(self) -> int:
+        return self.sizes.flush().get("", 0) + 96 * (1 - self.files)      # one head for the group, none per block
+
+
 class GroupReader:
     """The decoder's side of GroupWriter: the range first, then each block in turn."""
 
@@ -361,7 +385,7 @@ def stream_bits(T, model, extra, head, p: dict, s: str, cfg: dict, part_key: str
                         written["coded"] += cm
                     continue
                 match = torch.gather(match_all, 1, tops[j]).double() if match_all is not None else None
-                writer = GroupWriter(x, q) if coded else None
+                writer = GroupCounter(x, q) if coded else None
                 bits, state, _ = group_posterior(post, x, q, sub, mem[j], feats["values"][:, :, sl], tops[j], state,
                                                  match, writer.block if coded else None)
                 acc["ideal"] += bits.sum()

@@ -308,7 +308,7 @@ def stream_bits_window(model, extra, variants: dict, p: dict, s: str, cfg: dict,
                             coded_bits[v] += T.code_group(x, qq, subs[j], mem[j], s, g, i, j)
                         if post is None:
                             continue
-                        writer = PO.GroupWriter(x, qq) if coded else None
+                        writer = PO.GroupCounter(x, qq) if coded else None
                         bits, state, _ = PO.group_posterior(post, x, qq, subs[j], mem[j], feats["values"][:, :, sl],
                                                             tops[j], state, None, writer.block if coded else None)
                         acc[f"{v}P"] += bits.sum()

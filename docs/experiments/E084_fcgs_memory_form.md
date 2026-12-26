@@ -1342,6 +1342,10 @@
   - 経過：probe 13は、途中で2回止まって続きから回した。1回目（23:13）は、別の手の測定が終わったのを「キューが場所を空けた」と取り違えて譲ったため（[`ops/give_way.py`](../../scripts/analysis/hand_probes/ops/give_way.py)が、キューだけを見るように直した）。2回目（23:23）は、手の測定を3つ同時に回してカードが23.1 GBに達し、見張りが止めたため。以後、手の測定は同時に2つまでにする。
   - 次：この読みで、[E091](E091_fcgs_error_memory.md)の頭を決めた。同じチャネルの外れを、Mの候補・近い16行・64行の範囲で読む（注意つきの形は、64行への注意を足す）。
   - ファイル：[`e084_error_range_summary.txt`](../../scripts/analysis/hand_probes/E084/e084_error_range_summary.txt)、[`e084_error_cross_summary.txt`](../../scripts/analysis/hand_probes/E084/e084_error_cross_summary.txt)、[`e084_error_far_summary.txt`](../../scripts/analysis/hand_probes/E084/e084_error_far_summary.txt)と、同じ名前のjson・log。
+- 2026-12-26 01:04、評価で「FCGSの算術符号器が書くビット」を数える所を、値を変えずに速くした（`fcgs_memory_train.code_group`。[E091](E091_fcgs_error_memory.md)の準備で作った[`gsclab.fcgs_coded_sizes`](../../src/gsclab/fcgs_coded_sizes.py)を使う）。
+  - 符号器が1つの記号について読むのは、確率の表の2つの数（その記号の下の端と上の端の累積確率）だけである。その2つだけを計算して、FCGSの符号器にそのまま渡す。表を作らないので、GPUを待つ回数が、feaでは1回の呼び出しで約50回から1回になる。
+  - 確かめ：devのいちばん小さいシーン（309,030個）のE086の評価で、すべての呼び出しを、新しい数え方と、これまでの数え方（`encode_mixed_chunks`。ファイルを書く）で2回ずつ数えた。`code_group`は714回（Mの混合。同じ所でFMの混合も714回）。塊ごとの符号化は334の群。1ビットの違いもなかった。このシーンでの時間は、`code_group`（Mの混合）が82.6秒から27.0秒、塊ごとの符号化が106.7秒から18.7秒になった。MはE084のseed 0の20,000回のcheckpointを使った（[`e091_count_check.py`](../../scripts/analysis/hand_probes/E091/e091_count_check.py)、[`e091_count_check.txt`](../../scripts/analysis/hand_probes/E091/e091_count_check.txt)）。
+  - 使うのは、これから始まる評価：E084の第2段、E086〜E089。走っているjob（E084のRのseed 1、E085のMのheldout100e）は、始めたときのコードのまま終わる。値が同じなので、比べ方は変わらない。
 
 ## 結論
 

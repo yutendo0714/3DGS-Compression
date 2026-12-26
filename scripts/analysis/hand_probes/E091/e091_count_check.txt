@@ -1,0 +1,7 @@
+held over 30 s: at most 15.39 GB, now 11.82
+[2026-12-26T00:55:15] e091_count starts (2.5 GB)
+{"fea": {"ideal": 3065497.0034296047, "m": 3065497.0034296047, "fm": 3270437.3163031335, "rows": 190282, "coded": 3353496, "coded_m": 3353496}, "feq": {"ideal": 12465472.430884428, "m": 12835066.716906682, "fm": 13262408.419143897, "rows": 118748, "coded": 12524080, "coded_m": 12893168}, "geo": {"ideal": 14447793.354156595, "m": 14574036.198631719, "fm": 14947156.027300477, "rows": 309030, "coded": 14486304, "coded_m": 14600992}} peak GiB 1.517
+every count equal: {"one file": {"calls": 714, "bits": 30847656, "old_s": 82.6, "new_s": 27.0}, "blocks": {"calls": 334, "bits": 27010384, "old_s": 106.7, "new_s": 18.7}}
+guard: the most the card held was 19.27 GB
+[2026-12-26T01:04:04] e091_count exit 0
+rc=0

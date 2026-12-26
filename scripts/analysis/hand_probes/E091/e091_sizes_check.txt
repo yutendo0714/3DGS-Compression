@@ -1,0 +1,20 @@
+held over 30 s: at most 18.61 GB, now 18.61
+[2026-12-26T00:58:24] e091_sizes starts (1.5 GB)
+case 0: n 131072 K 20 spread 1: 250360 bits, new 250360 250360, off 0; 349 -> 218 ms (two)
+case 1: n 32768 K 21 spread 3: 94200 bits, new 94200 94200, off 0; 78 -> 44 ms (two)
+case 2: n 16384 K 25 spread 30: 112680 bits, new 112680 112680, off 0; 90 -> 43 ms (two)
+case 3: n 100000 K 4 spread 200: 1360056 bits, new 1360056 1360056, off 0; 1081 -> 64 ms (two)
+case 4: n 200000 K 21 spread 0.3: 282880 bits, new 282880 282880, off 0; 123 -> 46 ms (two)
+case 5: n 9999 K 3 spread 5: 54560 bits, new 54560 54560, off 0; 54 -> 39 ms (two)
+case 6: n 10000 K 20 spread 5: 35912 bits, new 35912 35912, off 0; 61 -> 29 ms (two)
+case 7: n 10001 K 21 spread 5: 35576 bits, new 35576 35576, off 0; 67 -> 58 ms (two)
+case 8: n 1 K 21 spread 5: 136 bits, new 136 136, off 0; 50 -> 44 ms (two)
+case 9: n 131072 K 68 spread 2: 305216 bits, new 305216 305216, off 0; 3149 -> 65 ms (two)
+case 10: n 50000 K 21 spread 400: 668736 bits, new 668736 668736, off 0; 3006 -> 89 ms (two)
+case 11: n 131072 K 21 spread 0.0: 62176 bits, new 62176 62176, off 0; 123 -> 32 ms (two)
+case 12: n 32768 K 21 spread 1500: 491440 bits, new 491440 491440, off 0; 14640 -> 91 ms (two)
+case 13: n 131072 K 5 spread 1: 273432 bits, new 273432 273432, off 0; 101 -> 40 ms (two)
+all equal: True
+guard: the most the card held was 19.27 GB
+[2026-12-26T00:59:08] e091_sizes exit 0
+rc=0
