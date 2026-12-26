@@ -9914,9 +9914,11 @@ def test_fcgs_reach_gives_what_a_reader_without_the_head_reads(stream):
 def test_fcgs_scene_errors_stream_bits_of_a_made_up_part(stream, monkeypatch):
     """The whole-scene measurement over a memory without a head, piece by piece as the decoder goes, gives every arm the bits of its
     mixtures over all rows at once; arms that share a reader get the same record; with a share, the arms on it are measured on its files
-    only, everyone's bits there beside; the coder's bits follow the ideal ones."""
+    only, everyone's bits there beside; the coder's bits follow the ideal ones; the stream's grids are gone when it returns."""
+    import gc
     import sys
     import types
+    import weakref
 
     import numpy as np
     import torch
@@ -9942,8 +9944,11 @@ def test_fcgs_scene_errors_stream_bits_of_a_made_up_part(stream, monkeypatch):
               torch.randn(n, channels, generator=g)) for _ in range(3 if stream == "geo" else 4)]
     ys, col = [torch.randn(n, 512, generator=g) for _ in EM.channel_groups(stream)], EM.Columns(stream)
 
+    alive = weakref.WeakSet()
+
     class Part:
         def __init__(self, *_):
+            alive.add(self)
             self.s, self.col, self.cum, self.dev, self.x_all, self.q = stream, col, cum, "cpu", sym * q, q
             self.grids = types.SimpleNamespace(xyz=xyz, n=n, cum=cum)
 
@@ -9971,7 +9976,12 @@ def test_fcgs_scene_errors_stream_bits_of_a_made_up_part(stream, monkeypatch):
     a, b, c = reader("att", True, 1), reader("net", False, 2), reader("const", True, 3)
     readers = {k: {stream: r} for k, r in {"a": a, "b": b, "same": a, "c": c}.items()}
     head, names = SE.Reach(stream, bank=False, chunk=60), ["R", *readers]
-    out, kept = SE.stream_bits(None, None, head, readers, None, stream, names, "R", file_rows=60)
+    gc.disable()                                                        # (a cycle would keep the grids on the card for the next stream)
+    try:
+        out, kept = SE.stream_bits(None, None, head, readers, None, stream, names, "R", file_rows=60)
+        assert not len(alive)
+    finally:
+        gc.enable()
     # every arm over all rows at once
     x, rows = torch.round(sym[:, col.live]), np.arange(n)
     pos = SE.positions(head, types.SimpleNamespace(xyz=xyz), cum, None)

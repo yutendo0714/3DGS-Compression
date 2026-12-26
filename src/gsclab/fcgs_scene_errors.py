@@ -447,6 +447,28 @@ class Share:
         return row // self.rows % self.every == first
 
 
+class Tally:
+    """The bits of one stream's names over the rows given to it: FM's, the memory's own (`base`) and the readers', ideal and, for those in
+    `coded`, the coder's. (Not a class inside stream_bits: its reference to the stream's grids kept them on the card until the garbage
+    collector came by, 2026-12-26.)"""
+
+    def __init__(self, st: Stream, base: str, readers: dict, coded: list[str], file_rows: int):
+        self.readers, self.rows = readers, 0
+        self.ideal = {k: torch.zeros((), dtype=torch.float64, device=st.dev) for k in ("FM", base, *readers)}
+        self.sizes, self.coded = Sizes(CODER_CHUNK), [k for k in coded if k in self.ideal]
+        self.blocked = {a: readers[a] for a in self.coded if a in readers and readers[a].blocked}
+        self.files = BlockFiles(self.sizes, st.s, st.col, st.q, self.blocked, file_rows) if self.blocked else None
+
+    def done(self, first: dict, arms: list[str], names: list[str]) -> dict:
+        """The record of all `arms` (first: the arm whose reader an arm shares) and of the coder's `names`."""
+        if self.files is not None:
+            self.files.write()
+        self.sizes.flush()
+        ideal = {k: first.get(k, k) for k in (*(k for k in self.ideal if k not in arms), *arms)}
+        return {"ideal": {k: self.ideal[of].item() for k, of in ideal.items() if of in self.ideal},
+                "coded": {k: self.sizes.bits.get(first.get(k, k), 0) for k in names if first.get(k, k) in self.coded}, "rows": self.rows}
+
+
 def mixtures(reader, f: dict, x: torch.Tensor, units: int = 12) -> tuple:
     """A reader's mixtures of a piece's rows (fcgs_error_train.in_parts)."""
     got = ET.in_parts(reader, f, x, reader, units)
@@ -469,25 +491,8 @@ def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[
     everywhere = {first[a] for a in arms if share is None or a not in on_share}                    # (the readers asked at every row)
     readers, coded = {a: readers[a] for a in arms if first[a] == a}, list(dict.fromkeys(first.get(k, k) for k in names))
     kept = Kept(read_rows(head, cum, keep), len(col.live), st.dev)
-
-    class Sums:
-        """The bits of the names in `who` over the rows given to it."""
-
-        def __init__(self, who):
-            self.who, self.rows = [a for a in readers if a in who], 0
-            self.ideal = {k: torch.zeros((), dtype=torch.float64, device=st.dev) for k in ("FM", base, *self.who)}
-            self.sizes, self.coded = Sizes(CODER_CHUNK), [k for k in coded if k in (base, "FM", *self.who)]
-            self.blocked = {a: readers[a][s] for a in self.coded if a in readers and readers[a][s].blocked}
-            self.files = BlockFiles(self.sizes, s, col, st.q, self.blocked, file_rows) if self.blocked else None
-
-        def done(self) -> dict:
-            if self.files is not None:
-                self.files.write()
-            self.sizes.flush()
-            return {"ideal": {k: self.ideal[first.get(k, k)].item() for k in ("FM", base, *arms) if first.get(k, k) in self.ideal},
-                    "coded": {k: self.sizes.bits.get(first.get(k, k), 0) for k in names if first.get(k, k) in self.coded}, "rows": self.rows}
-
-    whole, some = Sums(everywhere), Sums(readers) if share is not None else None
+    whole = Tally(st, base, {a: per[s] for a, per in readers.items() if a in everywhere}, coded, file_rows)
+    some = Tally(st, base, {a: per[s] for a, per in readers.items()}, coded, file_rows) if share is not None else None
     for g, rows, found, offsets in ET.searched(positions(head, st.grids, cum, view), cum):
         idx = torch.from_numpy(rows).to(st.dev)
         r = st.rows(g, idx)
@@ -498,7 +503,7 @@ def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[
         has = bool(found["valid"].all())
         assert has or not found["valid"].any(), (s, g, int(rows[0]))
         into = [whole, some] if some is not None and share.takes(part, s, g, int(rows[0]) - cum[g]) else [whole]
-        asked = {a: per for a, per in readers.items() if a in into[-1].who}
+        asked = {a: readers[a] for a in into[-1].readers}
         got = {}
         if has:
             f, mem = features(s, col, head, comps, ys, st.x_all, st.q, found, offsets, kept, view, earlier)
@@ -534,9 +539,9 @@ def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[
                 sums.files.add(g, r["x"], comps, mem, {a: got[a] for a in sums.blocked if a in got})
         f = None                                                        # (the next stage's grids are built before the next features)
         del r, comps, ys, mem, got
-    out = whole.done()
+    out = whole.done(first, arms, names)
     assert out["rows"] == st.grids.n
-    return {**out, **({"on_share": some.done()} if some is not None else {})}, kept
+    return {**out, **({"on_share": some.done(first, arms, names)} if some is not None else {})}, kept
 
 
 @torch.no_grad()

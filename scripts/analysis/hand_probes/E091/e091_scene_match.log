@@ -1,0 +1,27 @@
+[2026-12-26T06:32:32] e091_match starts (1.2 GB)
+fea: searched, 350 s, peak 0.64 GiB
+fea near: +0.037 +- 0.008 % of FM's bits less than EPA (18/20), 785 s
+fea far: +0.078 +- 0.011 % of FM's bits less than EPA (18/20), 785 s
+fea both: +0.110 +- 0.014 % of FM's bits less than EPA (19/20), 785 s
+done, 785 s
+guard: the most the card held was 21.02 GB
+[2026-12-26T06:46:32] e091_match exit 0
+rc=0
+[2026-12-26T06:10:32] e091_match starts (1.2 GB)
+feq: searched, 412 s, peak 0.68 GiB
+feq near: +0.031 +- 0.006 % of FM's bits less than EPA (17/20), 778 s
+feq far: +0.220 +- 0.014 % of FM's bits less than EPA (20/20), 778 s
+feq both: +0.235 +- 0.012 % of FM's bits less than EPA (20/20), 778 s
+done, 778 s
+guard: the most the card held was 18.77 GB
+[2026-12-26T06:24:07] e091_match exit 0
+rc=0
+[2026-12-26T05:57:10] e091_match starts (1.2 GB)
+geo: searched, 318 s, peak 0.62 GiB
+geo near: +0.069 +- 0.010 % of FM's bits less than EPA (20/20), 684 s
+geo far: +0.032 +- 0.006 % of FM's bits less than EPA (17/20), 684 s
+geo both: +0.081 +- 0.012 % of FM's bits less than EPA (19/20), 684 s
+done, 684 s
+guard: the most the card held was 19.34 GB
+[2026-12-26T06:09:17] e091_match exit 0
+rc=0
