@@ -487,6 +487,21 @@
   - FMに対しては、EPAD attが +17.309 ± 0.353、EPADK attが +18.191 ± 0.366。復号した色を読む得（K）は、Rの上でも残る（+0.881 ± 0.042。geoだけで +1.639 ± 0.069）。
   - 表：[`e091_reach_summary.txt`](../../scripts/analysis/hand_probes/E091/e091_reach_summary.txt)、行ごとの和：[`e092_reach_Rn.json`](../../scripts/analysis/hand_probes/E092/e092_reach_Rn.json)。
   - 残っているビットのありか（読み方のない記述。10:36、[`e092_channel_bits.txt`](../../scripts/analysis/hand_probes/E092/e092_channel_bits.txt)。probe 13のT3の頭、記憶M、devの6シーン）：feqは、あとのチャネルほど、FMより大きく減る（19〜38%）。geoは、どのチャネルにも5.1〜5.7ビット残り、4〜14%しか減っていない。
+- 2026-12-26 11:25、手のprobe 14の結果（近い行を探す空間）。3つの記憶で、同じ頭（EPAD attとEPADK att）を、同じ学習の道・同じ行で学んだ：R（[5e5g11j5](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5e5g11j5)）、Rn（[4xl3wcmt](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4xl3wcmt)）、M（[nmj5a9ok](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/nmj5a9ok)）。
+  - **EPADK att（R）はEPADK att（Rn）より +0.274 ± 0.047ポイント少ない（19/20シーン）**。08:26に固定した読み方2：2 SEより大きい → **E092の記憶は、本当の空間で探す**（作っている行ファイルは、この形である）。
+
+    | 比べ（EPADK att） | 主な記号 | fea | feq | geo |
+    |---|---|---|---|---|
+    | R vs FM | +18.464 ± 0.375 | +19.256 ± 0.419 | +25.753 ± 0.744 | +13.720 ± 0.463 |
+    | R vs E084のM | +14.215 ± 0.284 | +12.370 ± 0.336 | +23.329 ± 0.635 | +9.114 ± 0.268 |
+    | R vs Rn（空間） | +0.274 ± 0.047 | +0.425 ± 0.070 | +0.190 ± 0.049 | +0.287 ± 0.041 |
+    | R vs 同じ頭のM（届く範囲と空間） | +4.942 ± 0.251 | +6.417 ± 0.309 | +5.349 ± 0.314 | +4.285 ± 0.236 |
+    | 同じ頭のM vs FM | +13.522 ± 0.330 | +12.839 ± 0.262 | +20.403 ± 0.682 | +9.435 ± 0.317 |
+
+  - 見込み（0.8ポイント）の3分の1だった。得は、軸の縮尺の違いとも、箱の端に切られる行の割合とも、弱くしか並ばない（20シーンの順位の相関 +0.22と+0.25。[表](../../scripts/analysis/hand_probes/E092/e092_space_describe.txt)）。いちばん大きいのは、縮尺が4.6倍違い、7.5%の行が切られるe4ef095fの +0.89。
+  - 段ごと（EPADK att、RがRnより）：段0 +0.176 ± 0.038、段1 +0.256 ± 0.040、段2 +0.295 ± 0.052、段3 +0.316 ± 0.053。
+  - 同じ学習の道で学んだMと、probe 7のM（EPAD att）：段1〜3では −0.102 ± 0.004で、ほとんど同じ（この道のほうが、行の引き方と読む順が違う）。段0では、記憶を隠した頭がFMより +2.861 ± 0.096%少ない（probe 7ではFMのまま）。
+  - 表：[`e092_space_summary.txt`](../../scripts/analysis/hand_probes/E092/e092_space_summary.txt)。行ごとの和：[R](../../scripts/analysis/hand_probes/E092/e092_reach_R.json)、[Rn](../../scripts/analysis/hand_probes/E092/e092_reach_Rn.json)、[M](../../scripts/analysis/hand_probes/E092/e092_reach_M.json)。
 
 ## 結論
 
