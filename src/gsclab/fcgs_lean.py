@@ -2,8 +2,10 @@
 for a part whose 1,000,000 Gaussians are all fea's, and their hyperprior's [rows, 64]) are made piece by piece and stay on the CPU; the card
 gets the rows a pass asks for.
 
-    prepared     what fcgs_entropy.prepare returns, the streams' tensors on the CPU already (fcgs_memory_train.parked moves the rest);
-    stream_view  fcgs_memory_train.stream_view with fea's two tensors as OnCall;
+    prepared     what fcgs_entropy.prepare returns, the streams' tensors on the CPU already (parked moves the rest);
+    parked       fcgs_memory_train.parked with the frequencies (108 MB a part) on the CPU too: a scene keeps the parts it has seen;
+    stream_view  a parked part for one stream: on the card whole only the frequencies and what the grids are built from (feq: every row's
+                 colours, geo: its symbols), the stream's other tensors as OnCall and its steps as the one row they are;
     OnCall       a tensor on the CPU whose rows arrive on the card: rows are all fcgs_dict._rows, fcgs_entropy.Grids and the candidates'
                  features ask of a stream's symbols;
     Some         some columns of such a tensor (or of any), the same way: a memory without a head of its own reads the channels that move only.
@@ -57,11 +59,27 @@ class Some:
         return self.x[rows] if self.whole else self.x[rows[..., None], self.which]
 
 
+WHOLE = {"fe_final", "geo_q"}                                           # what fcgs_entropy.Grids.build reads row by row for feq and geo
+STEPS = {"q_fe", "q_geo"}
+
+
+def parked(p: dict) -> dict:
+    """A part of `prepared` with nothing on the card but its positions and the two masks."""
+    return {**T.parked(p), "freq": p["freq"].cpu()}
+
+
+def one_row(steps: torch.Tensor, device) -> torch.Tensor:
+    """[rows, channels] steps that are the same in every row, as one row on `device` that every row reads."""
+    assert bool((steps == steps[:1]).all()), "the rows' steps differ"
+    return steps[:1].to(device).expand(len(steps), -1)
+
+
 def stream_view(p: dict, stream: str, device="cuda") -> dict:
-    """The parked part with the stream's own tensors on `device`, fea's as OnCall."""
-    if stream != "fea":
-        return T.stream_view(p, stream, device)
-    return {**p, **{k: OnCall(p[k], device) for k in T.STREAM_KEYS["fea"]}}
+    """The parked part with the stream's own tensors within reach of `device`, the values unchanged (the module's text)."""
+    def view(k: str):
+        return p[k].to(device) if k in WHOLE else one_row(p[k], device) if k in STEPS else OnCall(p[k].cpu(), device)
+
+    return {**p, "freq": p["freq"].to(device), **{k: view(k) for k in T.STREAM_KEYS[stream]}}
 
 
 class Clamped(Exception):

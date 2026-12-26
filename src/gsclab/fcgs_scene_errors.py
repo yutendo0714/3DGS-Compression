@@ -675,7 +675,7 @@ def scene_record(model, extras: dict, heads: dict, readers: dict, ply: Path, cod
         if lies:
             around[part] = around[part].result()
             same_places(around[part], frame)
-        whole = T.parked(p)
+        whole = lean.parked(p)
         del p
         torch.cuda.empty_cache()
         out, kept = {}, {}

@@ -10171,6 +10171,40 @@ def test_fcgs_lean_rows_are_the_tensor_s(stream):
         assert torch.equal(f["v"], want)
 
 
+@pytest.mark.parametrize("stream", ["fea", "feq", "geo"])
+def test_fcgs_lean_view_gives_a_stream_its_rows(stream):
+    """What Grids, _rows and Stream ask of a parked part is the same through the lean view as through fcgs_memory_train's, for a part with
+    rows of the stream and for one without; the lean one puts whole on the card only what the grids are built from, and one row of steps."""
+    import torch
+
+    from gsclab import fcgs_lean as lean
+    from gsclab import fcgs_memory_train as T
+    from gsclab.fcgs_dict import _stream_tensors
+
+    g = torch.Generator().manual_seed(1)
+    for n, n_fea in ((60, 25), (60, 0), (60, 60)):
+        n_feq = n - n_fea
+        mask = torch.randperm(n, generator=g) < n_fea
+        p = {"n": n, "norm_xyz": torch.rand(n, 3, generator=g), "freq": torch.rand(n, 27, generator=g), "mask_fea": mask, "mask_feq": ~mask,
+             "lat_q": torch.randn(n_fea, 256, generator=g), "lat_hyp_q": torch.randn(n_fea, 64, generator=g), "fe_final": torch.randn(n, 48, generator=g),
+             "fe_q": torch.randn(n_feq, 48, generator=g), "fe_hyp_q": torch.randn(n_feq, 24, generator=g), "q_fe": torch.rand(1, 1, generator=g).repeat(n_feq, 48),
+             "geo_q": torch.randn(n, 8, generator=g), "geo_hyp_q": torch.randn(n, 16, generator=g), "q_geo": torch.rand(1, 8, generator=g).repeat(n, 1)}
+        whole = lean.parked(p)
+        assert set(whole) == set(p) and all(torch.equal(whole[k], p[k]) for k in p if k != "n")
+        old, new = T.stream_view(T.parked(p), stream, "cpu"), lean.stream_view(whole, stream, "cpu")
+        assert set(new) == set(old) and torch.equal(new["freq"], p["freq"])
+        rows = torch.randint(0, max({"fea": n_fea, "feq": n_feq, "geo": n}[stream], 1), (40, 6), generator=g)
+        for k in T.STREAM_KEYS[stream]:
+            assert new[k].shape == old[k].shape and new[k].dtype == old[k].dtype, k
+            if len(old[k]):
+                assert torch.equal(new[k][rows], old[k][rows]) and torch.equal(new[k][3:20], old[k][3:20]), k
+            assert isinstance(new[k], lean.OnCall) == (k not in ("fe_final", "geo_q", "q_fe", "q_geo")), k
+        steps = _stream_tensors(new, stream)[2]
+        assert steps is None or len(steps) < 2 or steps.stride(0) == 0   # (one row, read by all)
+    with pytest.raises(AssertionError, match="differ"):
+        lean.one_row(torch.tensor([[1.0, 2.0], [1.0, 3.0]]), "cpu")
+
+
 def test_fcgs_scene_errors_draws_the_rows_of_two_memories_at_once(monkeypatch):
     """The row files of a memory without a head (over the scene's earlier part too), near in the scene and in FCGS's frame, and of E084's M
     from one pass over a made-up scene are those each of them gives alone: rows without candidates (`bare`) and geo's colours included."""

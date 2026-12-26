@@ -193,7 +193,7 @@ def make_rows(cfg: dict) -> dict:
             frames.append(SM.part_frame(model, p))
             if lie is not None:
                 SE.same_places(lie[part], frames[part])
-            parts.append(T.parked(p))
+            parts.append(lean.parked(p))
             del p
             torch.cuda.empty_cache()
             if part not in want:
