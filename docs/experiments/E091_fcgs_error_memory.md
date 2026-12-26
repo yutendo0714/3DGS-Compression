@@ -502,6 +502,10 @@
   - 段ごと（EPADK att、RがRnより）：段0 +0.176 ± 0.038、段1 +0.256 ± 0.040、段2 +0.295 ± 0.052、段3 +0.316 ± 0.053。
   - 同じ学習の道で学んだMと、probe 7のM（EPAD att）：段1〜3では −0.102 ± 0.004で、ほとんど同じ（この道のほうが、行の引き方と読む順が違う）。段0では、記憶を隠した頭がFMより +2.861 ± 0.096%少ない（probe 7ではFMのまま）。
   - 表：[`e092_space_summary.txt`](../../scripts/analysis/hand_probes/E092/e092_space_summary.txt)。行ごとの和：[R](../../scripts/analysis/hand_probes/E092/e092_reach_R.json)、[Rn](../../scripts/analysis/hand_probes/E092/e092_reach_Rn.json)、[M](../../scripts/analysis/hand_probes/E092/e092_reach_M.json)。
+- 2026-12-26 11:56、位置の並びも読む頭の、GPUでの確かめ（結果の数字は、学んでいないに等しい24歩の頭のもので、判定にも読み方にも使わない）。
+  - 小さく切ったシーン（40,000個ずつ、多くて3部分）で、行ファイル作り → 学び → シーン全体の測定（[`e092_small_trial.py`](../../scripts/analysis/hand_probes/E092/e092_small_trial.py)、[出力](../../scripts/analysis/hand_probes/E092/e092_small_lie.txt)。幅256、記憶R（本当の空間）、3つの腕）。途中で止めて再開した学びは、頭・記録・devのビットが全部同じ。全部の行で測った得と、引いた行で測った得の差は0.07ポイント以内（行ファイルの行の引き方の揺れ）。
+  - ファイルに書いて、別のプロセスで復号する（devの最初のシーンの、30,000個ずつの2部分。[json](../../scripts/analysis/hand_probes/E092/e092_codec_roundtrip_lie.json)）：EPADKG attとFAKG attで、全部の記号・位置・属性が一致した。EPADKG attのファイルは1,011,728バイトで、主な記号は理想のビットの1.032（fea）・1.009（feq）・1.003（geo）倍。
+  - これで、本当の空間で探すこと（probe 14）と、位置の並び（probe 15で判定する）の両方が、行ファイル・学び・測定・復号器の4つの道で、同じ計算になっていることを確かめた。
 
 ## 結論
 
