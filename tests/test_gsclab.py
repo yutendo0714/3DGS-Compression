@@ -11195,6 +11195,25 @@ def test_fcgs_replay_takes_more_steps_on_the_decoded_rows(arm, learn):
         assert moved > 1e-3
         for a, b in zip(got, want):
             assert (a - b).abs().mean() < 0.02 * moved, float((a - b).abs().mean() / moved)
+    # two learners that share the decoded rows take the steps they take alone
+    if many:
+        store = RP.Decoded(kept)
+        ways = (learn, {**learn, "replay": many + 1})
+        make = lambda way, **kw: RP.ReplayingReader(start, way, file, step=step, rows=16, heads_out=out, **kw)  # noqa: E731
+        together, alone = [make(way, known=RP.Shared(store)) for way in ways], [make(way, kept=kept) for way in ways]
+        for scene in range(2):
+            for r in (*together, *alone):
+                r.begin_stream(0, q)
+            first = 0
+            for stage in stages:
+                for a in range(0, stage, file):
+                    k = slice(first + a, first + min(a + file, stage))
+                    for r in (*together, *alone):
+                        r.follow({k_: v[k] for k_, v in f.items()}, x[k], a, stage)
+                first += stage
+            assert store.n == kept
+            for a, b in zip(together, alone):
+                assert all(torch.equal(u, v) for u, v in zip(a.state_dict().values(), b.state_dict().values())), scene
     # the codec's way of asking goes by the same weights as the bits
     ev = learning.begin(len(x), "cpu")
     slow = copy.deepcopy(learning.reader)

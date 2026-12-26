@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from . import fcgs_combined_train as CT
 from . import fcgs_passes, fcgs_replay, fcgs_third_stage
+from .fcgs_error_memory import STREAMS
 from .fcgs_head_learning import split
 from .fcgs_refined_train import reader_of
 
@@ -23,20 +24,20 @@ def asked_readers(path: str, arms: list[str], everywhere: list[str], share: int,
     names = {a: split(a) for a in arms}
     trained, cfg = CT.load_readers(path, list(dict.fromkeys(base for base, _ in names.values())))
     frozen = extras_of(cfg)
-    out = {}
+    out, known = {}, {s: fcgs_replay.Decoded() for s in STREAMS}        # (the decoded rows, once for all arms)
     for a, (base, learn) in names.items():
         assert not learn or not share or a in everywhere, f"{a} learns on every file: it cannot be measured on a share of them"
-        out[a] = learning(trained[base], learn, frozen[1], cfg, base) if learn else trained[base]
+        out[a] = learning(trained[base], learn, frozen[1], cfg, base, known) if learn else trained[base]
     return out, cfg, frozen
 
 
-def learning(readers: dict, learn: dict, extras: dict, cfg: dict, base: str) -> dict:
+def learning(readers: dict, learn: dict, extras: dict, cfg: dict, base: str, known: dict | None = None) -> dict:
     """The trained readers of the arm `base` as readers that go on learning."""
     def fresh(stream: str):
         r = reader_of(base, stream, cfg["memory"], int(cfg["seed"]), cfg)
         return r.to(next(readers[stream].parameters()).device).eval().requires_grad_(False)
 
-    return fcgs_replay.learning(readers, learn, extras, cfg, CT.file_rows_of(cfg), fresh)
+    return fcgs_replay.learning(readers, learn, extras, cfg, CT.file_rows_of(cfg), fresh, known)
 
 
 def install() -> None:

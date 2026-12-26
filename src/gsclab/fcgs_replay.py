@@ -44,29 +44,53 @@ class Decoded:
                 t[: m - first] = v[first:]
             self.at, self.n = (self.at + m) % self.most, min(self.n + m, self.most)
 
-    def draw(self, n: int, device) -> tuple[dict, torch.Tensor]:
-        i = torch.randint(self.n, (n,), generator=self.gen)
+    def draw(self, n: int, device, gen: torch.Generator | None = None) -> tuple[dict, torch.Tensor]:
+        i = torch.randint(self.n, (n,), generator=gen or self.gen)
         out = {k: t[i].to(device).to(self.types[k]) for k, t in self.rows.items()}
         return out, out.pop("_x")
 
 
-def learning(readers: dict, learn: dict, extras: dict, cfg: dict, file_rows: int, fresh=None) -> dict:
-    """fcgs_head_learning.learning for names that may hold the words above. `fresh` (stream -> an untrained reader of the arm): asked if `learn` says fresh."""
+class Shared:
+    """One learner's way to a `Decoded` that several use (the arms of a measurement see the same files): whoever comes first puts a file in, each has draws of its own."""
+
+    def __init__(self, of: Decoded):
+        self.of, self.files = of, 0
+        self.clear()
+
+    def clear(self) -> None:
+        if self.files:                                                  # (all begin a stream before any of them is shown its first file)
+            self.of.clear()
+            self.of.files = 0
+        self.files, self.gen = 0, torch.Generator().manual_seed(self.of.seed)
+
+    def add(self, f: dict, x: torch.Tensor) -> None:
+        if self.files == getattr(self.of, "files", 0):
+            self.of.add(f, x)
+            self.of.files = self.files + 1
+        self.files += 1
+
+    def draw(self, n: int, device) -> tuple[dict, torch.Tensor]:
+        return self.of.draw(n, device, self.gen)
+
+
+def learning(readers: dict, learn: dict, extras: dict, cfg: dict, file_rows: int, fresh=None, known: dict | None = None) -> dict:
+    """fcgs_head_learning.learning for names that may hold the words above. `fresh` (stream -> an untrained reader of the arm): asked if `learn` says fresh. `known`: {stream: Decoded}
+    that the arms of a run share (some GB of main memory each)."""
     pool = torch.cuda.graph_pool_handle() if torch.cuda.is_available() else None
     if not learn.keys() & set(OWN):
         return HL.learning(readers, learn, extras, cfg, file_rows)
     return {s: ReplayingReader(fresh(s) if learn.get("fresh") else r, learn, file_rows, float(cfg["constants_lr"]), float(cfg["clip"]), pool=pool,
-                               heads_out=extras[s].heads_out if learn.get("fm") else None) for s, r in readers.items()}
+                               heads_out=extras[s].heads_out if learn.get("fm") else None, known=Shared(known[s]) if known else None) for s, r in readers.items()}
 
 
 class ReplayingReader(HL.LearningReader):
     """`kept`: how many decoded rows wait for further steps. With `mean` the reader that is asked (`reader`, `fm`) has the running mean of the weights and a copy of it learns
     (`fast`, `fast_fm`); without, they are one."""
 
-    def __init__(self, reader, learn: dict, file_rows: int, *args, kept: int = KEPT, **kw):
+    def __init__(self, reader, learn: dict, file_rows: int, *args, kept: int = KEPT, known: Shared | None = None, **kw):
         super().__init__(reader, {k: v for k, v in learn.items() if k not in OWN}, file_rows, *args, **kw)
-        self.replay, self.known, self.taken = int(learn.get("replay", 0)), Decoded(kept), 0
-        self.way = f"replay {self.replay} of {kept}, mean {bool(learn.get('mean'))}, fresh {bool(learn.get('fresh'))}"                 # (for the codec's identity)
+        self.replay, self.known, self.taken = int(learn.get("replay", 0)), known or Decoded(kept), 0
+        self.way = f"replay {self.replay} of {known.of.most if known else kept}, mean {bool(learn.get('mean'))}, fresh {bool(learn.get('fresh'))}"                 # (for the codec's identity)
         self.share = torch.zeros((), device=self.device)                 # of the learning weights in the mean's next value
         if learn.get("mean"):
             self.fast, self.fast_fm = self.reader, self.fm
@@ -87,11 +111,12 @@ class ReplayingReader(HL.LearningReader):
 
     def _steps(self, f: dict, x: torch.Tensor) -> None:
         """The steps on a file's rows, `replay` more after each on rows drawn from the decoded ones (this file's among them)."""
-        if self.replay:
+        many = self.replay if self.warmed else 0                          # (the first steps only wake CUDA's libraries)
+        if many:
             self.known.add(f, x)
         for i in range(0, len(x), self.step):
             super()._steps({k: v[i: i + self.step] for k, v in f.items()}, x[i: i + self.step])
-            for _ in range(self.replay):
+            for _ in range(many):
                 super()._steps(*self.known.draw(self.step, self.device))
 
     def _do(self, key: str, work) -> None:
