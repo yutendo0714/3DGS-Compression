@@ -1,0 +1,41 @@
+# the record before the captured graphs (first number) and after (second): dev's 23a1c810, nine untrained arms, share 4
+seconds 237 89 peak 1.451 1.453 gaussians 309030 309030
+fea all rows 190282 coded bits off {} of {'R': 3558512, 'EPADKG.att': 3406640, 'EPADG.att': 3406640}
+fea on_share rows 48003 coded bits off {} of {'R': 892600, 'EPADKG.att': 848704, 'FAKG.att': 878048, 'EADKG.att': 904488, 'VPADKG.att': 848696, 'CPADKG.att': 878032, 'EPADG.att': 848704, 'EPDKG.att': 848704, 'EPADK.att': 848704, 'EPADKG.net': 848008}
+feq all rows 118748 coded bits off {} of {'R': 13319976, 'EPADKG.att': 12302680, 'EPADG.att': 12302680}
+feq on_share rows 19812 coded bits off {} of {'R': 2164936, 'EPADKG.att': 1979672, 'FAKG.att': 2164632, 'EADKG.att': 2167864, 'VPADKG.att': 1979688, 'CPADKG.att': 2164624, 'EPADG.att': 1979672, 'EPDKG.att': 1979672, 'EPADK.att': 1979672, 'EPADKG.net': 2000128}
+geo all rows 309030 coded bits off {} of {'R': 14974472, 'EPADKG.att': 14267232}
+geo on_share rows 76081 coded bits off {} of {'R': 3709192, 'EPADKG.att': 3516416, 'FAKG.att': 3707088, 'EADKG.att': 3549136, 'VPADKG.att': 3516432, 'CPADKG.att': 3707096, 'EPADG.att': 3516416, 'EPDKG.att': 3516416, 'EPADK.att': 3516416, 'EPADKG.net': 3515136}
+ideal bits: largest relative difference 2.038134831898363e-12 ; coded: largest difference in bits 0
+
+# the clock
+[scenes] 23a1c8101358: 1 parts, 89 s, peak 1.453 GiB; ideal bits, points of FM's: R +0.000; less than R: EPADKG.att +5.782, FAKG.att +0.001, EADKG.att +1.971, VPADKG.att +6.116, CPADKG.att +0.002, EPADG.att +6.117, EPDKG.att +6.117, EPADK.att +6.117, EPADKG.net +5.830
+as it is: 99.2 s
+[scenes] 23a1c8101358: 1 parts, 84 s, peak 1.452 GiB; ideal bits, points of FM's: R +0.000; less than R: EPADKG.att +5.782, FAKG.att +0.001, EADKG.att +1.971, VPADKG.att +6.116, CPADKG.att +0.002, EPADG.att +6.117, EPDKG.att +6.117, EPADK.att +6.117, EPADKG.net +5.830
+with the clock: 93.0 s
+    24.3 s    309 calls  Answers.__call__
+    15.4 s    297 calls  fcgs_scene_errors.features
+     7.7 s    309 calls  fcgs_memory_train.base_components
+     6.9 s    309 calls  fcgs_scene_errors.told
+     4.2 s    714 calls  fcgs_scene_errors.group_intervals
+     3.7 s    309 calls  Stream.rows
+     3.5 s      1 calls  fcgs_scene_errors.part_sites
+     2.9 s    309 calls  fcgs_scene_errors.group_bits
+     2.3 s      1 calls  fcgs_lean.prepared
+     1.7 s    574 calls  Answers._show
+     1.6 s   1305 calls  Sizes.add
+     1.4 s     83 calls  BlockFiles.write
+     0.8 s    309 calls  fcgs_error_train.rounded
+     0.7 s    309 calls  BlockFiles.add
+     0.5 s    309 calls  fcgs_scene_errors.moments
+     0.5 s     26 calls  Sizes.flush
+     0.4 s    312 calls  searched (waiting)
+     0.1 s     12 calls  fcgs_scene_errors.bare_features
+     0.1 s      3 calls  fcgs_scene_errors.cue_makers
+     0.1 s      3 calls  fcgs_lean.stream_view
+     0.1 s      3 calls  fcgs_scene_errors.positions
+     0.0 s      3 calls  Stream.__init__
+     0.0 s      1 calls  fcgs_lean.parked
+    14.3 s outside
+guard: the most the card held was 18.06 GB
+[2026-12-26T12:47:16] e092_scenes exit 0

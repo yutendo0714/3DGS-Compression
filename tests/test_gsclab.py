@@ -9888,6 +9888,7 @@ def test_fcgs_scene_errors_block_files_are_the_posterior_coder_s(stream, block):
     from gsclab.fcgs_combined_reader import CombinedReader
     from gsclab.fcgs_dict import CODER_CHUNK
     from gsclab.fcgs_memory import group_slices
+    from gsclab.fcgs_passes import answer
 
     d = _error_memory_rows(stream, seed=5)
     col, q, comps, n = d["col"], d["q"], d["comps"], len(d["rows"])
@@ -9897,16 +9898,18 @@ def test_fcgs_scene_errors_block_files_are_the_posterior_coder_s(stream, block):
     assert r.blocked and not CombinedReader(stream, "const", True, False, block=block).blocked
     with torch.no_grad():
         whole = r(f, d["x"])
+        _, edges = answer(r, f, d["x"], q[col.live])
     sizes = Sizes(CODER_CHUNK)
-    files, qs = SE.BlockFiles(sizes, stream, col, q, {"a": r}, 4 * SE.ET.PIECE), q.expand(n, -1)
+    files, qs = SE.BlockFiles(sizes, stream, col, q, {"a": r, "b": r}, 4 * SE.ET.PIECE), q.expand(n, -1)
     pieces = [slice(a, min(a + 200, n)) for a in range(0, n, 200)]
-    for at in pieces:                                                   # one stage: one file
-        files.add(1, x[at], [tuple(t[at] for t in c) for c in comps], [tuple(t[at] for t in m) for m in mem], {"a": tuple(t[at] for t in whole)})
+    for at in pieces:                                                   # one stage: one file, counted twice for the one reader that is asked
+        files.add(1, x[at], [tuple(t[at] for t in c) for c in comps], [tuple(t[at] for t in m) for m in mem], {"a": edges[:, at]}, ("a",), ("", "again"))
     assert not sizes.held
     first = slice(0, 100)
-    files.add(2, x[first], [tuple(t[first] for t in c) for c in comps], [tuple(t[first] for t in m) for m in mem], {})
-    blocks = len(sizes.held)
+    files.add(2, x[first], [tuple(t[first] for t in c) for c in comps], [tuple(t[first] for t in m) for m in mem], {}, ("a", "b"))
+    blocks, there = torch.cat(sizes.held), dict(sizes.bits)
     files.write()
+    rest = sizes.held[-len(col.here):]
     held, bits = [], 0
     for j, c in enumerate(group_slices(stream)):
         columns = torch.arange(len(q))[c]
@@ -9925,13 +9928,13 @@ def test_fcgs_scene_errors_block_files_are_the_posterior_coder_s(stream, block):
                 counter.block(here, x[:, col.live[here]], qs[:, col.live[here]], lists)
         held += counter.sizes.held
         bits += counter.sizes.bits[""] + 96 * (1 - counter.files)
-    assert blocks == len(held) and all(torch.equal(a, b) for a, b in zip(held, sizes.held))
+    assert torch.equal(torch.cat(held), blocks) and there == {("", "a"): bits, ("again", "a"): bits}
     for j, c in enumerate(group_slices(stream)):                        # the second stage's file: the memory's own mixture
         counter = PO.GroupCounter(x[first][:, c], qs[first][:, c])
         counter.block(c, x[first][:, c], qs[first][:, c], T.mixture_lists([tuple(t[first][:, c] for t in one) for one in comps], tuple(t[first] for t in mem[j])))
-        assert len(counter.sizes.held) == 1 and torch.equal(counter.sizes.held[0], sizes.held[blocks + j])
-        bits += counter.sizes.bits[""]
-    assert sizes.bits["a"] == bits
+        assert len(counter.sizes.held) == 1 and torch.equal(counter.sizes.held[0], rest[j])
+        bits += counter.sizes.bits[""] + 96 * (1 - counter.files)
+    assert sizes.bits["", "a"] == bits and sizes.bits["", "b"] == bits - there["", "a"] and sizes.bits["again", "a"] == there["", "a"]
 
 
 def test_fcgs_reach_candidates_are_the_nearest_of_everything_decoded_before():
@@ -10360,7 +10363,7 @@ def test_fcgs_scene_errors_stream_bits_of_a_made_up_part(stream, monkeypatch):
 
         def __init__(self, *_):
             alive.add(self)
-            self.s, self.col, self.cum, self.dev, self.x_all, self.q = stream, col, cum, "cpu", type(self).symbols(), q
+            self.s, self.col, self.cum, self.dev, self.x_all, self.q, self.ql = stream, col, cum, "cpu", type(self).symbols(), q, q[col.live]
             self.grids = types.SimpleNamespace(xyz=xyz, n=n, cum=cum)
 
         def rows(self, stage, idx):
@@ -10441,16 +10444,26 @@ def test_fcgs_scene_errors_stream_bits_of_a_made_up_part(stream, monkeypatch):
     monkeypatch.setattr(Part, "symbols", lambda: SE.lean.OnCall(whole, "cpu"), raising=False)
     again, _ = SE.stream_bits(None, None, head, readers, None, stream, names, "R", file_rows=60, makers=makers)
     assert again == out
+    # a reader that learns on the rows once they are decoded is shown each piece after its bits were taken, with the features it was asked with
+    seen = []
+    c.follow = lambda f_, x_, at, rows_: (seen.append((f_, x_, at, rows_)), c.temper.data.add_(0.5) if len(seen) == 2 else None)
+    later, _ = SE.stream_bits(None, None, head, readers, None, stream, names, "R", file_rows=60, makers=makers)
+    assert [(at, r) for *_, at, r in seen] == [(i - cum[s], cum[s + 1] - cum[s]) for s in range(4) for i in range(cum[s], cum[s + 1], 30)]
+    assert torch.equal(torch.cat([v[1] for v in seen]), x)
+    assert torch.equal(torch.cat([v[0]["v"] for v in seen[4:]]), EM.unpack(EM.pack(f), "cpu")["v"])
+    assert {k: v for k, v in later["ideal"].items() if k != "c"} == {k: v for k, v in out["ideal"].items() if k != "c"}
+    assert later["ideal"]["c"] != out["ideal"]["c"]                     # (the first two pieces under the old weights, the others under the new ones)
 
 
 @pytest.mark.parametrize("stream", ["feq", "fea"])
 def test_fcgs_scene_errors_mixtures_of_many_blocks_come_in_parts(stream):
-    """The measurement gives a reader with many blocks a part of the rows at a time: the mixtures are those of all rows at once."""
+    """The measurement gives a reader with many blocks a part of the rows at a time: the answers are those of all rows at once."""
     import torch
 
     from gsclab import fcgs_error_memory as EM
     from gsclab import fcgs_scene_errors as SE
     from gsclab.fcgs_combined_reader import CombinedReader
+    from gsclab.fcgs_passes import Answers, answer
 
     d = _error_memory_rows(stream, seed=6)
     f, _ = EM.features(stream, d["col"], d["head"], d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
@@ -10462,12 +10475,27 @@ def test_fcgs_scene_errors_mixtures_of_many_blocks_come_in_parts(stream):
         with torch.no_grad():
             for p in r.parameters():
                 p.add_(0.05 * torch.randn(p.shape, generator=d["g"]))
-            whole = r(f, x)
+            q = d["q"][d["col"].live]
+            bits, edges = answer(r, f, x, q)
+            assert torch.equal(bits, r.bits(f, x)) and edges.shape == (2, *x.shape) and bool((edges[1] >= edges[0]).all())
+            assert torch.allclose(-torch.log2((edges[1] - edges[0]).clamp_min(EM.FLOOR)), bits, atol=2e-2)         # (the symbols' mass, both ways)
             r.register_forward_hook(lambda _, args, out: seen.append(len(args[1])))
-            parts = SE.mixtures(r, f, x)
+            parts = Answers(False)({"a": r, "b": r}, f, x, q)
         rows = {("feq", 1): 512, ("fea", 1): 1024}.get((stream, block), 2048)
-        assert sum(seen) == len(x) and max(seen) == min(rows, len(x)) and all(n == rows for n in seen[:-1]), seen
-        assert all(torch.allclose(a, b, rtol=1e-4, atol=1e-5) for a, b in zip(parts, whole))
+        assert sum(seen) == 2 * len(x) and max(seen) == min(rows, len(x)) and all(n == rows for n in seen[:-2]), seen
+        for name in ("a", "b"):
+            assert torch.allclose(parts[name][0], bits, rtol=1e-4, atol=1e-4) and torch.allclose(parts[name][1], edges, atol=1e-5)
+
+
+def test_fcgs_combined_points_of_an_arm_on_the_share():
+    """What the measurement prints of an arm: its saving on the rows where it was measured, the share's for one that has a head there only."""
+    from gsclab import fcgs_combined_train as CT
+
+    every = {"FM": 100.0, "R": 90.0, "full": 80.0, "same": 80.0}
+    rec = {s: {"ideal": dict(every), "on_share": {"ideal": {"FM": 10.0, "R": 9.0, "full": 7.0, "same": 7.0, "less": 8.0}}} for s in ("fea", "feq", "geo")}
+    del rec["geo"]["ideal"]["same"]                                     # (its geo head is one of its own)
+    assert CT.points(rec, "R", "FM") == pytest.approx(10) and CT.points(rec, "full", "R") == pytest.approx(10)
+    assert CT.points(rec, "less", "R") == pytest.approx(10) and CT.points(rec, "same", "R") == pytest.approx(20)
 
 
 def test_fcgs_coded_sizes_give_the_coder_the_same_intervals():

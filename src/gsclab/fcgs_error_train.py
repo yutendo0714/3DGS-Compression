@@ -351,8 +351,9 @@ def in_parts(reader, f: dict, x: torch.Tensor, call, units: int = 12) -> list:
 
 
 @torch.no_grad()
-def file_bits(readers: dict, item: dict, device="cuda", chunk: int = PIECE) -> dict:
-    """{stream: {FM, M and every arm: bits on the live channels of the file's rows, by stage; and what scales them}}."""
+def file_bits(readers: dict, item: dict, device="cuda", chunk: int = PIECE, answers=None) -> dict:
+    """{stream: {FM, M and every arm: bits on the live channels of the file's rows, by stage; and what scales them}}. `answers`: the
+    way the readers are asked (gsclab.fcgs_passes.Answers; None: one after another, part by part)."""
     out = {}
     for s in STREAMS:
         v = item[s]
@@ -365,7 +366,11 @@ def file_bits(readers: dict, item: dict, device="cuda", chunk: int = PIECE) -> d
             for name, memory in (("FM", False), ("M", True)):
                 rows[name] = sum(mixture_bits(x[:, here], *model_mixture(f, j, col, memory)).double().sum(-1)
                                  for j, here in enumerate(col.here))
-            each = {r: torch.cat(in_parts(r, f, x, r.bits)).double().sum(-1) for r in dict.fromkeys(per[s] for per in readers.values())}
+            once = dict.fromkeys(per[s] for per in readers.values())
+            if answers is None:
+                each = {r: torch.cat(in_parts(r, f, x, r.bits)).double().sum(-1) for r in once}
+            else:
+                each = {r: bits.double().sum(-1) for r, (bits, _) in answers({r: r for r in once}, f, x, torch.ones(x.shape[1], device=device)).items()}
             rows.update({name: each[per[s]] for name, per in readers.items()})
             stage = torch.nn.functional.one_hot(f["stage"], 4).double()
             for name, b in rows.items():
@@ -399,10 +404,10 @@ def guest(cfg: dict):
     return GiveWay(str(cfg["give_way"]))
 
 
-def fit(cfg: dict, readers: dict, out: Path, resume: ExactResume, device: str, passes=None) -> int:
+def fit(cfg: dict, readers: dict, out: Path, resume: ExactResume, device: str, passes=None, answers=None) -> int:
     """The arms' training, side by side on the same batches; its seconds. The loop repeats bit for bit, so a stopped one goes on
     from its last save (gsclab.exact_resume), and a guest beside the queues gives way to them between two steps. `passes`
-    (gsclab.fcgs_passes.Passes): the way over a batch, a part of its rows at a time (None: the whole batch at once)."""
+    (gsclab.fcgs_passes.Passes): the way over a batch, a part of its rows at a time (None: the whole batch at once). `answers`: of `file_bits`, for the curve."""
     seed, steps, log_every, curve_every = (int(cfg[k]) for k in ("seed", "steps", "log_every", "curve_every"))
     every = list(dict.fromkeys(r for per in readers.values() for r in per.values()))                 # (arms may share a stream's reader)
     lr = float(cfg["lr"])
@@ -434,7 +439,7 @@ def fit(cfg: dict, readers: dict, out: Path, resume: ExactResume, device: str, p
     def curve(step: int):
         total = {k: 0.0 for k in ("FM", "M", *readers)}
         for item in curve_items:
-            rec = file_bits(readers, item, device)
+            rec = file_bits(readers, item, device, answers=answers)
             for k in total:
                 total[k] += main_bits(rec, k)
         line = {"iteration": step, **{f"test_dev_saving_{a}": 100 * (total["M"] - total[a]) / total["FM"] for a in readers},
@@ -519,11 +524,11 @@ def train(cfg: dict) -> dict:
             "peak_gib": round(torch.cuda.max_memory_allocated() / 2 ** 30, 3) if device == "cuda" else 0, **resume.summary()}
 
 
-def measure_rows(readers: dict, cfg: dict, device: str) -> dict:
+def measure_rows(readers: dict, cfg: dict, device: str, answers=None) -> dict:
     """{dev scene: [file_bits of every part]}."""
     of = dev_files(cfg)
     items = one_ahead([f for files in of.values() for f in files])
-    return {sid: [file_bits(readers, next(items), device) for _ in files] for sid, files in of.items()}
+    return {sid: [file_bits(readers, next(items), device, answers=answers) for _ in files] for sid, files in of.items()}
 
 
 def load_readers(path: str, arms: list[str], device="cuda") -> dict:

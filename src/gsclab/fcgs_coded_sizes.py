@@ -74,16 +74,19 @@ class Sizes:
 
     @torch.no_grad()
     def add(self, name, low: torch.Tensor, high: torch.Tensor) -> None:
-        """One group's symbols [n] in order, their files of `chunk` symbols one after another."""
-        n = low.shape[0]
+        """One group's symbols [n] in order, their files of `chunk` symbols one after another; [m, n]: m groups of n symbols, each in files of
+        its own. A list of names: the same bytes are counted for each of them."""
+        low, high = (t.reshape(-1, t.shape[-1]) for t in (low, high))
+        (m, n), names = low.shape, tuple(name) if isinstance(name, list) else (name,)
         runs = -(-n // RUN)
-        table = torch.stack([low, high - 1], 1)
-        pad = table.new_zeros(runs * RUN - n, 2)
-        pad[:, 1] = FULL - 1
-        self.held.append(torch.cat([table, pad]) / (FULL - 2))
-        self.names += [name] * runs
+        table = torch.stack([low, high - 1], -1)
+        pad = table.new_zeros(m, runs * RUN - n, 2)
+        pad[..., 1] = FULL - 1
+        self.held.append((torch.cat([table, pad], 1) / (FULL - 2)).view(-1, 2))
+        self.names += [names] * (m * runs)
         # the files' heads: 3 words (lowest and highest level, length of the counts), and a 4-byte count per run
-        self.bits[name] = self.bits.get(name, 0) + 32 * runs + 96 * -(-n // self.chunk)
+        for one in names:
+            self.bits[one] = self.bits.get(one, 0) + m * (32 * runs + 96 * -(-n // self.chunk))
         if len(self.names) >= self.limit:
             self.flush()
 
@@ -95,7 +98,8 @@ class Sizes:
             table = torch.cat(self.held)
             sym = torch.zeros(table.shape[0], dtype=torch.int16, device=table.device)
             _, count = arithmetic.arithmetic_encode(sym, table, RUN, table.shape[0], 3)
-            for name, c in zip(self.names, count.tolist()):
-                self.bits[name] += 8 * c
+            for names, c in zip(self.names, count.tolist()):
+                for name in names:
+                    self.bits[name] += 8 * c
             self.held, self.names = [], []
         return self.bits

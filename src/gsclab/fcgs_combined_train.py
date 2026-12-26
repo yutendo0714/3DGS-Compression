@@ -19,7 +19,7 @@ heads as well, their memory covered; without it they keep FM's mixture, as in E0
                  itself ("M" in the records of row files, whichever memory it is) and every arm on dev's row files;
     mode=scenes  FM, the memory and the arms of a checkpoint on whole scenes (fcgs_scene_errors.scene_record); with `share` n the memory's
                  own mixture and the arms `everywhere` on every row, the others on one file in n ("on_share" in the records: every
-                 name's bits there).
+                 name's bits there); with `graphs` the readers answer from captured graphs (gsclab.fcgs_passes.Answers).
 """
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ from .fcgs_colours import Tints, in_steps
 from .fcgs_combined_reader import CombinedReader
 from .fcgs_error_memory import LIVE, STREAMS, pack
 from .fcgs_memory import NEAR, Positions
-from .fcgs_passes import Passes
+from .fcgs_passes import Answers, Passes
 from .fcgs_train import parts_of, scene_id, splits
 from .fcgs_train import trained as base_of
 
@@ -235,11 +235,12 @@ def train(cfg: dict) -> dict:
         for r in per.values():
             r.to(device)
     resume = ExactResume(out, cfg, int(cfg["save_every"]))
-    ended = resume.finished()
+    ended, answers = resume.finished(), None
     if ended is None:
         rows = int(cfg["batch"]) // int(cfg["buffer_scenes"]) * int(cfg["buffer_scenes"])              # (RowBuffer.batch's)
         passes = Passes(readers, rows, int(cfg.get("pass_rows") or rows), float(cfg["clip"]), device, bool(cfg.get("graphs")))
-        seconds = ET.fit(cfg, readers, out, resume, device, passes)
+        answers = Answers(passes.graphs, pool=passes.pool)
+        seconds = ET.fit(cfg, readers, out, resume, device, passes, answers)
         del passes
         gc.collect()                                                    # the graphs' memory, before the measurement
         torch.cuda.empty_cache()
@@ -250,7 +251,7 @@ def train(cfg: dict) -> dict:
                 r.load_state_dict(ended["readers"][a][s])
     return {"seed": seed, "memory": memory, "arms": arms, "train_seconds": seconds,
             "parameters": {a: {s: sum(p.numel() for p in r.parameters()) for s, r in per.items()} for a, per in readers.items()},
-            "dev_rows": ET.measure_rows(readers, cfg, device),
+            "dev_rows": ET.measure_rows(readers, cfg, device, answers or Answers(bool(cfg.get("graphs")) and device == "cuda")),
             "peak_gib": round(torch.cuda.max_memory_allocated() / 2 ** 30, 3) if device == "cuda" else 0, **resume.summary()}
 
 
@@ -267,6 +268,15 @@ def load_readers(path: str, arms: list[str], device="cuda") -> tuple[dict, dict]
 
 
 # ---------------------------------------------------------------- whole scenes
+
+def points(rec: dict, name: str, over: str) -> float:
+    """What `name` takes off the ideal bits of `over` in a scene's record, in points of FM's bits, on the rows where `name` was measured on
+    every stream (the share's, if one of its heads was asked there only)."""
+    of = [rec[s] for s in STREAMS]
+    if any(name not in r["ideal"] for r in of):
+        of = [r["on_share"] for r in of]
+    return 100 * sum(r["ideal"][over] - r["ideal"][name] for r in of) / sum(r["ideal"]["FM"] for r in of)
+
 
 def scenes(cfg: dict) -> dict:
     """mode=scenes: the set `scene_set` under FM, the memory and `arms` of `checkpoint`; `coded`: the names whose coder's bits are
@@ -295,15 +305,14 @@ def scenes(cfg: dict) -> dict:
     assert set(everywhere) <= set(arms) and (share or not everywhere), (share, everywhere)
     on_share = tuple(a for a in arms if share and a not in everywhere)
     store = SceneStore(cfg["data.model_path"], cfg, plys, [*([cfg["checkpoint"]] if arms else []), checkpoint_of(memory, seed, lam_of(as_trained))])
+    answers = Answers(bool(cfg.get("graphs")))
     for ply in plys:
         if store.has(ply):
             continue
-        rec = SE.scene_record(model, extras, heads, readers, ply, coded, memory, file_rows_of(as_trained), share, on_share)
+        rec = SE.scene_record(model, extras, heads, readers, ply, coded, memory, file_rows_of(as_trained), share, on_share, answers)
         store.keep(ply, rec)
-        fm = sum(rec[s]["ideal"]["FM"] for s in STREAMS)
         print(f"[scenes] {scene_id(ply)[:12]}: {rec['parts']} parts, {rec['seconds']} s, peak {rec['peak_gib']} GiB; ideal bits, points of FM's: "
-              f"{memory} {100 * (1 - sum(rec[s]['ideal'][memory] for s in STREAMS) / fm):+.3f}; less than {memory}: "
-              + ", ".join(f"{a} {100 * sum(rec[s]['ideal'][memory] - rec[s]['ideal'][a] for s in STREAMS) / fm:+.3f}" for a in arms), flush=True)
+              f"{memory} {points(rec, memory, 'FM'):+.3f}; less than {memory}: " + ", ".join(f"{a} {points(rec, a, memory):+.3f}" for a in arms), flush=True)
     return {"seed": seed, "memory": memory, "set": name, "arms": arms, "coded": coded, "checkpoint": str(cfg.get("checkpoint")),
             "scenes": store.records_of(plys), "scenes_kept_from_earlier_attempts": store.reused}
 
