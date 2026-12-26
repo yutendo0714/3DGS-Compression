@@ -478,6 +478,15 @@
   - 4つの試しの表：[`e092_length_summary.txt`](../../scripts/analysis/hand_probes/E092/e092_length_summary.txt)。
   - 速さ（[`e092_pass_speed.py`](../../scripts/analysis/hand_probes/E092/e092_pass_speed.py)、[json](../../scripts/analysis/hand_probes/E092/e092_pass_speed.json)。10:25〜10:27、E092の9本の腕、幅256、ほかのジョブと並んで）：1歩1,024行を1回で通すと1.38秒（最大1.91 GiB）、512行ずつ2回で通すと1.47秒（0.99 GiB）、2,048行を1,024行ずつで2.98秒（1.91 GiB）。時間は行数に比例する。512行ずつに分ければ、ほとんど同じ速さで、メモリは半分で済む。
   - 行ファイルの読み書き：学びの試しの1歩（0.43〜0.7秒）は、ほとんどディスクの読みだった。4本のスレッドで分けて読むと、毎秒36〜52 MBが133〜140 MBになる（[測り](../../scripts/analysis/hand_probes/ops/disk_speed_1226.txt)）。値は変わらない。T6とT5、probe 12・14・15は、この読み方で走る。
+- 2026-12-26 10:48、手のprobe 12の結果（記憶の届く範囲を、それまでに復号した全部に広げる）。
+  - 学び：Rn（FCGSの枠で探すR）の上で、EPAD attとEPADK att（[4xl3wcmt](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/4xl3wcmt)、600歩、440秒、最大0.85 GiB）。FMのビットは、probe 7の行と3e-16で一致した（同じ行）。
+  - **EPAD att（Rn）− EPAD att（M）＝ +4.948 ± 0.223ポイント（20/20シーン）**。06:08に固定した読み方：0.5以上で2 SEより大きい → **E092は、最初からRの上に設計する**。
+  - streamごと（streamの、FMのビットに対するポイント）：fea +6.142 ± 0.300、feq +6.225 ± 0.299、geo +3.849 ± 0.211。
+  - 段ごと（段の、FMのビットに対するポイント）：段0 +18.216 ± 0.473、段1 +2.596 ± 0.285、段2 +2.251 ± 0.200、段3 +1.363 ± 0.145。段0（FMのビットの18.3%）は、Mでは候補がなかった。得の約3分の2は、ここから来る。残りは、密度が上がったことによる。
+  - 部分が1つのシーン（6つ）は +3.753 ± 0.097、2つ以上のシーン（14）は +5.461 ± 0.188。いちばん大きいのは、5部分のa968dc04の +7.12。
+  - FMに対しては、EPAD attが +17.309 ± 0.353、EPADK attが +18.191 ± 0.366。復号した色を読む得（K）は、Rの上でも残る（+0.881 ± 0.042。geoだけで +1.639 ± 0.069）。
+  - 表：[`e091_reach_summary.txt`](../../scripts/analysis/hand_probes/E091/e091_reach_summary.txt)、行ごとの和：[`e092_reach_Rn.json`](../../scripts/analysis/hand_probes/E092/e092_reach_Rn.json)。
+  - 残っているビットのありか（読み方のない記述。10:36、[`e092_channel_bits.txt`](../../scripts/analysis/hand_probes/E092/e092_channel_bits.txt)。probe 13のT3の頭、記憶M、devの6シーン）：feqは、あとのチャネルほど、FMより大きく減る（19〜38%）。geoは、どのチャネルにも5.1〜5.7ビット残り、4〜14%しか減っていない。
 
 ## 結論
 
