@@ -8,6 +8,7 @@ own stage before its sub-stage). The decoder computed FM's mixture at every row 
     ScenePositions   the candidates of S and W as fcgs_memory.Positions gives those of M;
     features     fcgs_error_memory.features for any of the memories: M's candidates and head, or S's and W's (then the gap has a
                  fourth value, W's a fifth, and the statistics a seventh column, the rows of stage 0);
+    bare_features   the same tensors for rows that have no candidates;
     drawn_rows   fcgs_error_train.drawn_rows (the same drawn rows for the same seed, scene and part) with their candidates;
     stream_bits, scene_record   the bits of whole scenes under readers of a memory (gsclab.fcgs_combined_reader), ideal and as
                  FCGS's coder writes them.
@@ -27,9 +28,10 @@ from . import fcgs_memory_train as T
 from . import fcgs_scene_memory as SM
 from . import fcgs_window_memory as WM
 from .fcgs_coded_sizes import Sizes, intervals, spans
+from .fcgs_combined_reader import covered
 from .fcgs_dict import CODER_CHUNK, _rows, _stream_tensors, fcgs_components
 from .fcgs_entropy import Grids, prepare
-from .fcgs_error_memory import STREAMS, Columns, Kept, in_steps, mixture_bits, moments, pack
+from .fcgs_error_memory import STREAMS, TOP, Columns, Kept, in_steps, mixture_bits, moments, pack
 from .fcgs_memory import EVAL_ROWS, NEAR, Positions, candidate_features, content_value, group_bits, group_slices
 from .fcgs_train import parts_of
 
@@ -171,6 +173,23 @@ def features(stream: str, col: Columns, head, comps: list, ys: list, x_all: torc
     return out, [tuple(torch.cat([p[j][t] for p in mem]) for t in range(4)) for j in range(len(ys))]
 
 
+@torch.no_grad()
+def bare_features(col: Columns, head, comps: list, ys: list, q: torch.Tensor) -> dict:
+    """`features` of rows without candidates: FM's part and the width the memory's head gives; the rest as
+    fcgs_combined_reader.covered shows it, and "bare" [n] ones."""
+    n, C, G, device = ys[0].shape[0], len(col.live), len(ys), ys[0].device
+    m, ls, lw = in_steps(comps, q, col.live)
+    h = torch.empty(n, C, device=device)
+    for j, y in enumerate(ys):
+        h[:, col.here[j]] = (nn.functional.softplus(head.width_head(y)) + 1e-3)[:, col.own[j]]
+    none = {"v": (n, NEAR, C), "e": (n, NEAR, C), "lk": (n, NEAR, C), "A": (n, C), "logd": (n, NEAR), "offsets": (n, NEAR, 3), "lw_all": (n, G, NEAR),
+            "logw": (n, G, TOP), "stats": (n, G, 7 if of_scene(head) else 6)}
+    f = {"m": m, "ls": ls, "lw": lw, "y": torch.stack([content_value(y) for y in ys], 1), "h": h, "bare": torch.ones(n, device=device),
+         **{k: torch.zeros(size, device=device) for k, size in none.items()},
+         **{k: torch.zeros(size, dtype=torch.int64, device=device) for k, size in {"gap": (n, NEAR), "stage": (n,), "top": (n, G, TOP)}.items()}}
+    return covered(f)
+
+
 # ---------------------------------------------------------------- one stream of one part
 
 class Stream:
@@ -222,10 +241,11 @@ def recorded(model, extra, p: dict, s: str, rows: np.ndarray) -> tuple:
 
 
 @torch.no_grad()
-def drawn_rows(model, extras: dict, heads: dict, parts: list, frames: list, part: int, rows: int, generator: torch.Generator) -> dict:
+def drawn_rows(model, extras: dict, heads: dict, parts: list, frames: list, part: int, rows: int, generator: torch.Generator,
+               bare: bool = False) -> dict:
     """fcgs_error_train.drawn_rows with the candidates of the heads' memory. parts, frames: the scene's parts 0 .. part, parked, and
     each one's (positions, lower, upper) (fcgs_scene_memory.part_frame). The rows without candidates (in part 0 those of stage 0; for
-    W those of its first sub-stage) give FM's bits only."""
+    W those of its first sub-stage) give FM's bits only, or, with `bare`, their `bare_features` like the others."""
     out = {}
     banks = {s: SM.Bank() for s in STREAMS}
     for k in range(part):
@@ -259,7 +279,15 @@ def drawn_rows(model, extras: dict, heads: dict, parts: list, frames: list, part
             without = drawn[~has & (drawn >= lo) & (drawn < hi)]
             for i in range(0, len(without), ET.PIECE):
                 r = st.rows(g, without[i: i + ET.PIECE].to(st.dev))
-                m, ls, lw = in_steps(T.base_components(model, extras[s], s, r)[0], st.q, col.live)
+                comps, ys = T.base_components(model, extras[s], s, r)
+                if bare:
+                    pieces.append(pack(bare_features(col, head, comps, ys, st.q)))
+                    xs.append(st.steps(r).to(torch.int16).cpu())
+                    for j, c in enumerate(group_slices(s)):             # the memory's own mixture there is FM's
+                        b = group_bits(r["x"][:, c], r["q"][:, c], [(p[:, c], q[:, c], l[:, c]) for p, q, l in comps], None).double()
+                        sums += torch.stack([b.sum(), b[:, col.own[j]].sum()]).repeat(2)
+                    continue
+                m, ls, lw = in_steps(comps, st.q, col.live)
                 fm0 += mixture_bits(st.steps(r), m, ls.exp(), lw.exp()).double().sum().item()
             mine = mem_rows[(mem_rows >= lo) & (mem_rows < hi)]
             for i in range(0, len(mine), ET.PIECE):
@@ -275,7 +303,7 @@ def drawn_rows(model, extras: dict, heads: dict, parts: list, frames: list, part
                         b = group_bits(r["x"][:, c], r["q"][:, c], sub, mm).double()
                         sums[2 * t] += b.sum()
                         sums[2 * t + 1] += b[:, col.own[j]].sum()
-                pieces.append(pack(f))
+                pieces.append(pack({**f, "bare": torch.zeros(len(x), device=st.dev)} if bare else f))
                 xs.append(x.to(torch.int16).cpu())
                 del r, comps, ys, f, mem
         out[s] = {"f": {k: torch.cat([pc[k] for pc in pieces]) for k in pieces[0]}, "x": torch.cat(xs), "fm0": fm0,
@@ -331,8 +359,11 @@ def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[
             f, mem = features(s, col, head, comps, ys, st.x_all, st.q, found, offsets, kept, view, earlier)
             f = ET.rounded(f)
             got = {a: per[s](f, x) for a, per in readers.items()}
-        else:
+        else:                                                           # the memory's own mixture is FM's; the readers' too, or their own
             mem = head(ys, read(head, st.x_all, st.q, found, offsets, st.dev, view), st.q)
+            if any(per[s].bare for per in readers.values()):
+                f = ET.rounded(bare_features(col, head, comps, ys, st.q))
+                got = {a: per[s](f, x) for a, per in readers.items() if per[s].bare}
         for j, c in enumerate(group_slices(s)):
             xg, qg, here = r["x"][:, c], r["q"][:, c], col.here[j]
             sub = [(a[:, c], b[:, c], l[:, c]) for a, b, l in comps]
@@ -341,12 +372,12 @@ def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[
             ideal[base] += b_m.sum()
             for a in readers:
                 ideal[a] += b_m.sum()
-                if has:
+                if a in got:
                     ideal[a] += mixture_bits(x[:, here], *(t[:, here] for t in got[a])).double().sum() - b_m[:, col.own[j]].sum()
             if coded:
                 m, arms = ET.coded_intervals(col, j, xg, qg, T.mixture_lists(sub, mem[j]),
                                              {a: tuple(t[:, here] for t in got[a]) for a in coded if a in got and a in no_update})
-                for name in coded:                                      # where there is no memory every arm codes its mixture
+                for name in coded:                                      # (an arm without a mixture of its own here codes the memory's)
                     if name in got and name not in no_update:
                         block_sizes(sizes, name, readers[name][s], j, xg, qg, got[name])
                     else:

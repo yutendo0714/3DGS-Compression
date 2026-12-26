@@ -1,5 +1,5 @@
 """The single-file codec's arm (gsclab.fcgs_codec) of the readers of gsclab.fcgs_combined_reader over E084's memory M, E085's S or
-E087's W: `E092:<M|S|W>.<E|V>[P][A].<form>`, with a checkpoint of gsclab.fcgs_combined_train. Everything a mixture reads is made of the
+E087's W: `E092:<M|S|W>.<E|V|C|F>[P][A].<form>`, with a checkpoint of gsclab.fcgs_combined_train. Everything a mixture reads is made of the
 decoder's own rows: the part's and, for S and W, those of the scene's earlier parts, beside what FM predicted at each of them. With
 the update by the row's symbols feq's and geo's channel groups are coded block by block (fcgs_combined_reader.Order), a coder call
 per block.
@@ -28,7 +28,7 @@ class CombinedArm(C.SceneArm):
     def identity(self) -> bytes:
         h = hashlib.sha256(super().identity() + self.memory.encode())
         for s, reader in sorted(self.readers.items()):
-            h.update(f"{s} {reader.form} {reader.own} {reader.post} {reader.past} {reader.gaps}".encode())
+            h.update(f"{s} {reader.form} {reader.own} {reader.post} {reader.past} {reader.blind} {reader.copies} {reader.bare} {reader.gaps}".encode())
             for key, value in sorted(reader.state_dict().items()):
                 h.update(key.encode() + value.detach().cpu().contiguous().numpy().tobytes())
         return h.digest()[:8]
@@ -63,17 +63,20 @@ class CombinedArm(C.SceneArm):
         offsets, has = state["pos"].offsets(rows_np, found), bool(found["valid"].all())
         assert has or not found["valid"].any(), (s, g, i)
         none = None if has else SE.read(self.heads[s], x, state["q"][0], found, offsets, x.device, state["view"])
-        return {"found": found, "offsets": offsets, "none": none, "evidence": self.readers[s].begin(len(rows), x.device) if has else None}
+        return {"found": found, "offsets": offsets, "none": none, "evidence": self.readers[s].begin(len(rows), x.device)}
 
     def group(self, stream: str, r: dict, j: int, cols: torch.Tensor, state: dict, feats: dict, g: int, rows: torch.Tensor, block) -> None:
         comps, ys = base_components(self.model, self.extras[stream], stream, r)
         q, col, head, reader = r["q"][0], state["col"], self.heads[stream], self.readers[stream]
         sub, unit = [(m[:, cols], s[:, cols], lg[:, cols]) for m, s, lg in comps], r["q"][:, cols]
-        if feats["none"] is not None:                # no memory yet: the memory's outputs, its weight at zero
+        if feats["none"] is not None and not reader.bare:                  # no memory yet: the memory's outputs, its weight at zero
             block(cols, *mixture_lists(sub, head(ys, feats["none"], q)[j]))
         else:
-            f, mem = SE.features(stream, col, head, comps, ys, state["x"], q, feats["found"], feats["offsets"], state["kept"],
-                                 state["view"], state["earlier"])
+            if feats["none"] is not None:
+                f, mem = SE.bare_features(col, head, comps, ys, q), head(ys, feats["none"], q)
+            else:
+                f, mem = SE.features(stream, col, head, comps, ys, state["x"], q, feats["found"], feats["offsets"], state["kept"],
+                                     state["view"], state["earlier"])
             now = reader.group(rounded(f), j)
             mine = [b for b, k in enumerate(reader.by_block.group.tolist()) if k == j]
             if reader.updates and len(mine) > 1:        # a coder call per block of channels (all of the group's channels move)

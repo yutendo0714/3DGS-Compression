@@ -2,8 +2,10 @@
 files, training and measurement. gsclab.fcgs_error_train (E091) with any of the memories and the two-pass reader; one memory a run
 (`memory`), its arms side by side.
 
-An arm is "<E|V>[P][A].<form>": E keeps FM's predictions beside the symbols, V the symbols only; P infers the copies' source from
-the row's symbols decoded before; A reads FM's errors on them as a plain context; form const, net or att.
+An arm is "<E|V|C|F>[P][A].<form>": E keeps FM's predictions beside the symbols, V the symbols only; C is E whose memory is a context
+only (no copies in the mixture), F reads no other row (the control without a memory); P infers the copies' source from the row's symbols decoded before; A reads FM's errors on them as a plain context;
+form const, net or att. `bare`: the rows that have no candidates (stage 0 of a scene's first part) are drawn, learnt and coded by the
+heads as well, their memory covered; without it they keep FM's mixture, as in E091.
 
     mode=rows    split=train|dev: the row files of S or W (fcgs_scene_errors.drawn_rows; the rows drawn are those of E091's files of
                  M, which an arm over M reads as they are);
@@ -60,9 +62,12 @@ def frozen(memory: str, seed: int) -> tuple:
 
 def reader_of(name: str, stream: str, memory: str, seed: int, cfg: dict) -> CombinedReader:
     kind, form = name.split(".")
-    assert kind[0] in "EV" and kind[1:] in ("", "P", "A", "PA"), name
-    return CombinedReader(stream, form, kind[0] == "E", "P" in kind, gaps=GAPS[memory], seed=1000 * seed + STREAMS.index(stream), hidden=int(cfg["hidden"]),
-                          rep=int(cfg["rep"]), emb=int(cfg["emb"]), heads=int(cfg["heads"]), key_dim=int(cfg["key_dim"]), past="A" in kind)
+    assert kind[0] in "EVCF" and kind[1:] in (("", "A") if kind[0] == "F" else ("", "P", "A", "PA")), name
+    r = CombinedReader(stream, form, kind[0] != "V", "P" in kind, gaps=GAPS[memory], seed=1000 * seed + STREAMS.index(stream), hidden=int(cfg["hidden"]),
+                       rep=int(cfg["rep"]), emb=int(cfg["emb"]), heads=int(cfg["heads"]), key_dim=int(cfg["key_dim"]), past="A" in kind,
+                       blind=kind[0] == "F", copies=kind[0] != "C")
+    r.bare = bool(cfg.get("bare"))
+    return r
 
 
 # ---------------------------------------------------------------- the row files of S and W
@@ -92,7 +97,7 @@ def make_rows(cfg: dict) -> dict:
             torch.cuda.empty_cache()
             if part not in want:
                 continue
-            res = SE.drawn_rows(model, extras, heads, parts, frames, part, int(cfg["rows"]), generator)
+            res = SE.drawn_rows(model, extras, heads, parts, frames, part, int(cfg["rows"]), generator, bool(cfg.get("bare")))
             f = base.with_name(f"{base.name}_{part}.pt")
             torch.save(res, f.with_suffix(".tmp"))
             f.with_suffix(".tmp").replace(f)

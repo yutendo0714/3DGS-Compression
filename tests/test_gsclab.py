@@ -9224,17 +9224,19 @@ def test_fcgs_combined_reader_reads_only_decoded_symbols(stream):
     f, x, g = _combined_rows(stream, seed=8)
     n = len(x)
     for form in EM.FORMS:
-        for own, post, past in ((True, True, False), (False, True, False), (True, False, False), (True, False, True), (True, True, True)):
-            r = CombinedReader(stream, form, own, post, seed=2, past=past)
+        for own, post, past, copies, block in ((True, True, False, True, None), (False, True, False, True, 3), (True, False, False, True, None),
+                                               (True, False, True, True, 1), (True, True, True, True, None), (True, True, True, False, None)):
+            r = CombinedReader(stream, form, own, post, seed=2, past=past, copies=copies, block=block)
             with torch.no_grad():
                 for p in r.parameters():
                     p.add_(0.05 * torch.randn(p.shape, generator=g))
                 order = r.by_block
                 sizes = [len(range(*h.indices(r.C))) for h in order.here]
-                assert sum(sizes) == r.C and (BLOCK[stream] is None or max(sizes) == BLOCK[stream])
+                assert sum(sizes) == r.C and (block or BLOCK[stream]) in (None, max(sizes))
                 assert sorted(c for h in order.here for c in range(*h.indices(r.C))) == list(range(r.C))
                 whole = r(f, x)
                 assert torch.allclose(whole[2].sum(-1), torch.ones(()), atol=1e-5) and (whole[1] > 0).all()
+                assert (whole[2][..., -16 - r.U:].sum(-1).max() < 1e-6) == (not copies)
                 ev, now = r.begin(n, "cpu"), -1
                 for b, here in enumerate(order.here):
                     j = int(order.group[b])
@@ -9474,6 +9476,45 @@ def test_fcgs_scene_errors_features_of_every_memory(stream, memory, monkeypatch)
     bits = r.bits(f, x)
     bits.sum().backward()
     assert torch.isfinite(bits).all() and all(p.grad is not None and torch.isfinite(p.grad).all() for p in r.parameters())
+
+
+@pytest.mark.parametrize("stream", ["fea", "feq", "geo"])
+def test_fcgs_combined_reader_covers_the_memory(stream):
+    """A blind reader's mixture depends on nothing a memory gives; covering some rows leaves the others as they are; the features of
+    rows without candidates have the shapes and types of the others', and a reader codes them as a blind one of the same weights does."""
+    import torch
+
+    from gsclab import fcgs_error_memory as EM
+    from gsclab import fcgs_scene_errors as SE
+    from gsclab.fcgs_combined_reader import CombinedReader, covered
+
+    d = _error_memory_rows(stream, seed=9)
+    f, _ = EM.features(stream, d["col"], d["head"], d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
+    bare = SE.bare_features(d["col"], d["head"], d["comps"], d["ys"], d["q"])
+    assert set(bare) == {*f, "bare"} and all(EM.pack(bare)[k].dtype == v.dtype and bare[k].shape == v.shape for k, v in EM.pack(f).items())
+    assert all(torch.equal(bare[k], f[k]) for k in ("m", "ls", "lw", "y")) and torch.allclose(bare["h"], f["h"], rtol=1e-5)
+    f, bare = (EM.unpack(EM.pack(v), "cpu") for v in (f, bare))
+    x, g, n = d["x"], d["g"], len(d["x"])
+    noise = {k: torch.randn(v.shape, generator=g) if v.is_floating_point() else torch.randint(0, 3, v.shape, generator=g)
+             for k, v in f.items() if k not in ("m", "ls", "lw", "y", "h", "stats", "stage")}
+    other = {**f, **noise, "stats": torch.cat([torch.randn(*f["stats"].shape[:2], 3, generator=g), f["stats"][..., 3:]], -1)}
+    some = torch.arange(n) % 3 == 0
+    part = covered(f, some)
+    assert all(torch.equal(part[k][~some], f[k][~some]) and torch.equal(part[k][some], covered(f)[k][some]) for k in f)
+    for form, past in (("const", True), ("net", True), ("att", False)):
+        blind, sees = (CombinedReader(stream, form, True, False, seed=3, past=past, blind=b) for b in (True, False))
+        with torch.no_grad():
+            for a, b in zip(blind.parameters(), sees.parameters()):
+                a.add_(0.05 * torch.randn(a.shape, generator=g))
+                b.copy_(a)
+            want = blind(f, x)
+            assert all(torch.equal(a, b) for a, b in zip(want, blind(other, x)))
+            assert want[2][..., want[2].shape[-1] - 16 - blind.U:].max() < 1e-4                # the memory's share
+            stageless = {**f, "stats": torch.zeros_like(f["stats"]), "h": bare["h"]}
+            assert all(torch.allclose(a, b, rtol=1e-5, atol=1e-5) for a, b in zip(sees(bare, x), blind(stageless, x)))
+            mixed = {k: torch.where(some.view(-1, *[1] * (v.dim() - 1)), bare[k], v) for k, v in {**f, "bare": torch.zeros(n)}.items()}
+            got, seen, none = sees(mixed, x), sees(f, x), sees(bare, x)
+            assert all(torch.equal(a[some], b[some]) and torch.equal(a[~some], c[~some]) for a, b, c in zip(got, none, seen))
 
 
 def test_fcgs_scene_errors_block_sizes_are_the_posterior_coder_s():
