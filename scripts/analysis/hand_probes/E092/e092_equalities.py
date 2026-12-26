@@ -51,9 +51,9 @@ def main() -> None:
         del p
     cfg = {"candidates": 64, "eval_chunk": ET.PIECE, "seed": 0}
     readers = {}
-    for i, arm in enumerate(("E.net", "EP.net", "VP.const", "EP.att")):
+    for i, arm in enumerate(("E.net", "EP.net", "VP.const", "EPA.att", "EA.net")):
         kind, form = arm.split(".")
-        readers[arm] = {s: CombinedReader(s, form, kind[0] == "E", kind[1:] == "P", gaps=4, seed=i).cuda() for s in STREAMS}
+        readers[arm] = {s: CombinedReader(s, form, kind[0] == "E", "P" in kind, gaps=4, seed=i, past="A" in kind).cuda() for s in STREAMS}
         g = torch.Generator().manual_seed(i)
         for r in readers[arm].values():
             for prm in r.parameters():

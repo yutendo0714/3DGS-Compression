@@ -1,5 +1,5 @@
 """The single-file codec's arm (gsclab.fcgs_codec) of the readers of gsclab.fcgs_combined_reader over E084's memory M, E085's S or
-E087's W: `E092:<M|S|W>.<E|V>[P].<form>`, with a checkpoint of gsclab.fcgs_combined_train. Everything a mixture reads is made of the
+E087's W: `E092:<M|S|W>.<E|V>[P][A].<form>`, with a checkpoint of gsclab.fcgs_combined_train. Everything a mixture reads is made of the
 decoder's own rows: the part's and, for S and W, those of the scene's earlier parts, beside what FM predicted at each of them. With
 the update by the row's symbols feq's and geo's channel groups are coded block by block (fcgs_combined_reader.Order), a coder call
 per block.
@@ -28,7 +28,7 @@ class CombinedArm(C.SceneArm):
     def identity(self) -> bytes:
         h = hashlib.sha256(super().identity() + self.memory.encode())
         for s, reader in sorted(self.readers.items()):
-            h.update(f"{s} {reader.form} {reader.own} {reader.post} {reader.gaps}".encode())
+            h.update(f"{s} {reader.form} {reader.own} {reader.post} {reader.past} {reader.gaps}".encode())
             for key, value in sorted(reader.state_dict().items()):
                 h.update(key.encode() + value.detach().cpu().contiguous().numpy().tobytes())
         return h.digest()[:8]
@@ -76,7 +76,7 @@ class CombinedArm(C.SceneArm):
                                  state["view"], state["earlier"])
             now = reader.group(rounded(f), j)
             mine = [b for b, k in enumerate(reader.by_block.group.tolist()) if k == j]
-            if reader.post and len(mine) > 1:        # a coder call per block of channels (all of the group's channels move)
+            if reader.updates and len(mine) > 1:        # a coder call per block of channels (all of the group's channels move)
                 for b in mine:
                     inside = reader._inside(j, b)
                     means, scales, probs = reader.block(now, feats["evidence"], b)
@@ -85,9 +85,9 @@ class CombinedArm(C.SceneArm):
                                                    for t in (means * step[..., None], scales * step[..., None], probs)))
                     reader.decoded(now, feats["evidence"], b, torch.round(values / step))
             else:
-                got = reader.block(now, feats["evidence"], mine[0]) if reader.post else tuple(now["one"][k] for k in ("means", "scales", "probs"))
+                got = reader.block(now, feats["evidence"], mine[0]) if reader.updates else tuple(now["one"][k] for k in ("means", "scales", "probs"))
                 values = block(cols, *group_lists(col, j, unit, sub, mem[j], got))
-                if reader.post:
+                if reader.updates:
                     own = col.own[j]
                     reader.decoded(now, feats["evidence"], mine[0], torch.round(values[:, own] / unit[:, own]))
         if (g < 3 or self.scene) and j == len(col.here) - 1:               # the rows are decoded: later ones may read what FM predicted there

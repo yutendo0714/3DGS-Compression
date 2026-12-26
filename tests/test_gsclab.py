@@ -9189,20 +9189,21 @@ def test_fcgs_combined_reader_without_the_update_is_e091_s(stream):
         for own in (True, False):
             old, one = EM.Reader(stream, form, own, seed=5), CombinedReader(stream, form, own, False, seed=5)
             both, wide = CombinedReader(stream, form, own, True, seed=5), CombinedReader(stream, form, own, True, gaps=4, seed=5)
+            auto, all_ = (CombinedReader(stream, form, own, post, seed=5, past=True) for post in (False, True))
             assert old.state_dict().keys() == one.state_dict().keys()
             assert all(torch.equal(a, b) for a, b in zip(old.state_dict().values(), one.state_dict().values()))
             with torch.no_grad():
                 for name, q in old.named_parameters():
                     q.add_(0.05 * torch.randn(q.shape, generator=g))
                     dict(one.named_parameters())[name].copy_(q)
-                    for r in (both, wide):
+                    for r in (both, wide, auto, all_):
                         to = dict(r.named_parameters())[name]
                         to[tuple(slice(0, k) for k in q.shape)] = q                 # the first inputs; the added ones keep weight 0
-                both.temper.zero_()
-                wide.temper.zero_()
+                for r in (both, wide, all_):
+                    r.temper.zero_()
                 ref = old(f)
                 assert all(torch.allclose(a, b, rtol=1e-6, atol=1e-5) for a, b in zip(ref, one(f)))
-                for r, given in ((both, f), (wide, scene)):
+                for r, given in ((both, f), (wide, scene), (auto, f), (all_, f)):
                     assert all(torch.allclose(a, b, rtol=1e-4, atol=1e-4) for a, b in zip(ref, r(given, x)))
                 both.temper.fill_(0.5)
                 got = both.bits(f, x)
@@ -9223,8 +9224,8 @@ def test_fcgs_combined_reader_reads_only_decoded_symbols(stream):
     f, x, g = _combined_rows(stream, seed=8)
     n = len(x)
     for form in EM.FORMS:
-        for own, post in ((True, True), (False, True), (True, False)):
-            r = CombinedReader(stream, form, own, post, seed=2)
+        for own, post, past in ((True, True, False), (False, True, False), (True, False, False), (True, False, True), (True, True, True)):
+            r = CombinedReader(stream, form, own, post, seed=2, past=past)
             with torch.no_grad():
                 for p in r.parameters():
                     p.add_(0.05 * torch.randn(p.shape, generator=g))
@@ -9246,7 +9247,7 @@ def test_fcgs_combined_reader_reads_only_decoded_symbols(stream):
                     if j != now:
                         group, now = r.group(fj, j), j
                     got = r.block(group, ev, b)
-                    assert all(torch.allclose(a, w[:, here], rtol=1e-3, atol=1e-3) for a, w in zip(got, whole)), (form, own, post, b)
+                    assert all(torch.allclose(a, w[:, here], rtol=1e-3, atol=1e-3) for a, w in zip(got, whole)), (form, own, post, past, b)
                     r.decoded(group, ev, b, x[:, here])
                     cut = x.clone()
                     for h in order.here[b:]:
@@ -9257,8 +9258,8 @@ def test_fcgs_combined_reader_reads_only_decoded_symbols(stream):
             assert all(p.grad is not None and torch.isfinite(p.grad).all() for p in r.parameters())
 
 
-@pytest.mark.parametrize("stream,own", [("geo", True), ("geo", False), ("feq", True)])
-def test_fcgs_combined_reader_against_plain_loops(stream, own):
+@pytest.mark.parametrize("stream,own,past", [("geo", True, False), ("geo", False, False), ("feq", True, False), ("geo", True, True), ("feq", False, True)])
+def test_fcgs_combined_reader_against_plain_loops(stream, own, past):
     """The two passes of the const form, written out row by row, channel by channel and candidate by candidate from the module's
     text in double precision."""
     import math
@@ -9269,7 +9270,7 @@ def test_fcgs_combined_reader_against_plain_loops(stream, own):
 
     f, x, g = _combined_rows(stream, seed=6)
     f, x = {k: v[300:304] for k, v in f.items()}, x[300:304]
-    r = CombinedReader(stream, "const", own, True, seed=2)
+    r = CombinedReader(stream, "const", own, True, seed=2, past=past)
     with torch.no_grad():
         for p in r.parameters():
             p.add_(0.2 * torch.randn(p.shape, generator=g))
@@ -9303,8 +9304,9 @@ def test_fcgs_combined_reader_against_plain_loops(stream, own):
         z = [[(e[k][c] * math.exp(-lk[k][c])) if own else (v[k, c] - mu[c]) * math.exp(-lp[c]) for c in range(C)] for k in range(64)]
         y = [[(v[k, c] - mu[c]) * math.exp(-lp[c]) for c in range(C)] for k in range(64)]
 
-        def one_channel(c, ranges, u16, mine):
-            """(means, scales, probabilities, and the first pass's (FM', A', centres, h')) of channel c; ranges [3][64] weights."""
+        def one_channel(c, ranges, u16, mine, errors=()):
+            """(means, scales, probabilities, and the first pass's (FM', A', centres, h')) of channel c; ranges [3][64] weights;
+            errors: (channel, FM's error in its widths) of what is decoded, for `past`."""
             seen = [d for d in range(C) if group[d] <= group[c]]
             z_seen = range(C) if own else seen
             rows = [math.log((sum(min(z[k][d] ** 2, 36) for k in range(16) for d in z_seen) / 16 / len(z_seen) + 0.05) / 1.05),
@@ -9317,6 +9319,12 @@ def test_fcgs_combined_reader_against_plain_loops(stream, own):
                 q[k] += sum(a * b for a, b in zip(P["lin"][c, n], read)) + sum(a * b for a, b in zip(P["lin_own"][c, n], mine))
             shift = P["bias"][c, len(names): O - 1]
             move = math.exp(lp[c]) * sum(a * b for a, b in zip(shift, D + Y))
+            for d, err in errors if past else ():
+                told = clamp(err, -3, 3), math.log((min(err ** 2, 36) + 0.05) / 1.05)
+                said = [P["lin_past"][c, n, d] * told[0] + P["lin_past"][c, n, C + d] * told[1] for n in range(3)]
+                move += math.exp(lp[c]) * said[0]
+                q["b"] += said[1]
+                q["a"] += said[2]
             fm = [(m + move, math.exp(s + clamp(q["b"], -4, 4)), p) for m, s, p in zip(F["m"][i, c], F["ls"][i, c], pi[c])]
             share = 1 / (1 + math.exp(-(F["A"][i, c] + q["a"])))
             hh = F["h"][i, c] * math.exp(clamp(q["c"], -4, 4))
@@ -9347,8 +9355,9 @@ def test_fcgs_combined_reader_against_plain_loops(stream, own):
                 ranges[0][k] = u
             mine = [clamp(sum(gain[c] for c in done), -12, 12) / 4, -sum(u * math.log(u) for u in u16), max(u16),
                     math.log((sum(z2[c] for c in done) + 0.05) / (len(done) + 0.05))]
+            errors = [(c, (X[i, c] - mu[c]) * math.exp(-lp[c])) for c in done]
             for c in cols:
-                means, scales, probs, _ = one_channel(c, ranges, u16, mine)
+                means, scales, probs, _ = one_channel(c, ranges, u16, mine, errors)
                 for t, want in enumerate((means, scales, probs)):
                     assert torch.allclose(got[t][i, c].double(), torch.tensor(want, dtype=torch.float64), rtol=2e-3, atol=2e-3), (i, b, c, t)
             for c in cols:                                                          # the first pass gives the evidence

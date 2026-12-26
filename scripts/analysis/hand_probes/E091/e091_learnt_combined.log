@@ -1,0 +1,12 @@
+held over 30 s: at most 18.49 GB, now 17.98
+[2026-12-26T02:07:19] e091_learnt starts (1.0 GB)
+step 100, 237 s, peak 0.79 GiB; bits a row less than E: EP +0.0299 +9.0160 +0.9636; EP fixed -0.0141 +5.7313 +0.7741; EP detach +0.0290 +6.8774 +0.8938
+step 200, 466 s, peak 0.79 GiB; bits a row less than E: EP +0.0451 +12.2918 +1.0929; EP fixed -0.0177 +7.9004 +0.8251; EP detach +0.0436 +9.0843 +0.9965
+step 300, 654 s, peak 0.79 GiB; bits a row less than E: EP +0.0486 +12.3292 +1.0938; EP fixed -0.0165 +8.0332 +0.8373; EP detach +0.0451 +9.3970 +0.9920
+step 400, 854 s, peak 0.79 GiB; bits a row less than E: EP +0.0486 +13.0898 +1.1432; EP fixed -0.0117 +8.4475 +0.9071; EP detach +0.0448 +10.2235 +1.0374
+step 500, 1077 s, peak 0.79 GiB; bits a row less than E: EP +0.0449 +12.2689 +1.1289; EP fixed -0.0119 +7.8807 +0.9005; EP detach +0.0421 +9.5739 +1.0178
+step 600, 1302 s, peak 0.79 GiB; bits a row less than E: EP +0.0443 +11.8055 +1.1561; EP fixed -0.0168 +7.5982 +0.9292; EP detach +0.0410 +9.4675 +1.0437
+done, 1765 s
+guard: the most the card held was 20.99 GB
+[2026-12-26T02:39:28] e091_learnt exit 0
+rc=0

@@ -316,7 +316,7 @@ def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[
     col, cum = st.col, st.cum
     kept = Kept(read_rows(head, cum, keep), len(col.live), st.dev)
     ideal = {k: torch.zeros((), dtype=torch.float64, device=st.dev) for k in ("FM", base, *readers)}
-    sizes, no_update = Sizes(CODER_CHUNK), [a for a in readers if not (readers[a][s].post and s != "fea")]
+    sizes, no_update = Sizes(CODER_CHUNK), [a for a in readers if not (readers[a][s].updates and s != "fea")]
     for g, rows, found, offsets in ET.searched(positions(head, st.grids, cum, view), cum):
         idx = torch.from_numpy(rows).to(st.dev)
         r = st.rows(g, idx)
