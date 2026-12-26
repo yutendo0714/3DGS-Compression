@@ -13,6 +13,7 @@ from plyfile import PlyData
 from gsclab import fcgs_near as N
 from gsclab import fcgs_scene_errors as SE
 from gsclab import fcgs_scene_memory as SM
+from gsclab import fcgs_sites as FS
 
 ap = argparse.ArgumentParser()
 ap.add_argument("ply")
@@ -65,4 +66,14 @@ for name, view in (("part alone", None), ("with an earlier part", SM.BankView(ea
     out[name] = {"wall and CPU seconds, twice": times, "peak_gib": round(torch.cuda.max_memory_allocated() / 2 ** 30, 3), "candidates ordered differently (equal distances)": differ,
                  "candidates compared": rows, "the trees' CPU seconds for the files compared": round(time.process_time() - c, 1), "wall": round(time.time() - t, 1)}
     print(name, json.dumps(out[name]), flush=True)
+torch.cuda.reset_peak_memory_stats()
+torch.cuda.synchronize()
+t = time.time()
+card = N.surroundings(own, "cuda")                                      # how the positions lie (the letter G)
+seconds, t = round(time.time() - t, 2), time.time()
+cpu = FS.sites(own)
+out["surroundings"] = {"wall": seconds, "peak_gib": round(torch.cuda.max_memory_allocated() / 2 ** 30, 3), "on the CPU": round(time.time() - t, 2),
+                       "largest difference of the row's numbers": float((card["own"].float() - cpu["own"].float()).abs().max()),
+                       "rows with a number off by more than 0.01": int(((card["own"].float() - cpu["own"].float()).abs() > 0.01).any(1).sum())}
+print("surroundings", json.dumps(out["surroundings"]), flush=True)
 a.out.write_text(json.dumps(out, indent=1))

@@ -41,8 +41,11 @@ for s in STREAMS:
                             reader.follow(part, xs, a, len(x))
                 runs[graphs, again] = torch.tensor([[float(b) for b in p] for p in bits] + [[sum(float(p.double().abs().sum()) for p in reader.state_dict().values())] * 2])
             seconds = time.time() - t0
-        with torch.no_grad():
-            still = sum(float(trained[arm][s].bits(unpack(v["f"], "cuda"), v["x"].to("cuda").float()).double().sum()) for v in rows)
+        with torch.no_grad():                                           # (512 rows at a time: a whole file at once takes 2 GB)
+            still = 0.0
+            for v in rows:
+                f, x = unpack(v["f"], "cuda"), v["x"].to("cuda").float()
+                still += sum(float(trained[arm][s].bits({k: t[a: a + 512] for k, t in f.items()}, x[a: a + 512]).double().sum()) for a in range(0, len(x), 512))
         same = [torch.equal(runs[False, 0], runs[k]) for k in ((False, 1), (True, 0), (True, 1))]
         good &= all(same)
         print(f"{s} {name}: again / graphs / graphs again the same {same}; bits against the still head {100 * (runs[True, 0][:-1, 0].sum().item() / still - 1):+.3f} %; "

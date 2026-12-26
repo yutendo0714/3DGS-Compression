@@ -1,0 +1,138 @@
+The same with wider neighbourhoods (e092_wide_stats.py, e092_local_wide_fit.py). Files wide_*: the first script (17 training scenes to fit, 7 others to read; its ridge did not grow with the weights, geo's
+fits broke off); files w2_*: 20 and 8 scenes.
+
+== w2_fea_near_20
+fea near: 20000 rows of 20 scenes to fit, 8 other scenes, 9 columns in front, read in 43 s
+epoch 1: now +0.069 ± 0.058 more (4/8 scenes), 109 s; -0.09 +0.34 -0.08 -0.01 +0.08 +0.29 -0.02 +0.04
+epoch 2: now +0.205 ± 0.068 more (7/8 scenes), 117 s; +0.26 +0.43 -0.04 +0.04 +0.38 +0.42 +0.06 +0.09
+epoch 3: now +0.315 ± 0.078 more (8/8 scenes), 125 s; +0.18 +0.73 +0.14 +0.12 +0.39 +0.53 +0.13 +0.29
+epoch 4: now +0.340 ± 0.069 more (8/8 scenes), 131 s; +0.30 +0.67 +0.14 +0.15 +0.42 +0.55 +0.17 +0.32
+lengths [0.81, 3.15] powers [0.04, 0.37] prior [15.0, 7.2] weight [0.47, 0.79] factors of the rings and cells [[], []]
+
+== w2_fea_near_r1024_20
+fea near+r1024: 20000 rows of 20 scenes to fit, 8 other scenes, 9 columns in front, read in 53 s
+epoch 1: now +0.257 ± 0.157 more (5/8 scenes), 114 s; -0.29 +0.98 -0.14 +0.30 +0.21 +0.54 -0.17 +0.62
+epoch 2: now +0.367 ± 0.118 more (7/8 scenes), 125 s; +0.03 +0.87 -0.04 +0.37 +0.44 +0.62 +0.03 +0.61
+epoch 3: now +0.398 ± 0.163 more (6/8 scenes), 135 s; -0.20 +1.13 +0.03 +0.35 +0.44 +0.70 -0.07 +0.78
+epoch 4: now +0.444 ± 0.158 more (5/8 scenes), 153 s; -0.08 +1.13 -0.00 +0.46 +0.49 +0.75 -0.01 +0.81
+lengths [0.88, 5.97] powers [0.79, 0.6] prior [5.7, 7.0] weight [1.03, 1.19] factors of the rings and cells [[1.29, 1.09, 1.02, 0.76], [2.17, 1.18, 1.38, 0.76]]
+
+== w2_fea_near_r256_20
+fea near+r256: 20000 rows of 20 scenes to fit, 8 other scenes, 9 columns in front, read in 58 s
+epoch 1: now +0.215 ± 0.153 more (5/8 scenes), 122 s; -0.25 +0.92 -0.34 +0.19 +0.30 +0.49 -0.12 +0.53
+epoch 2: now +0.397 ± 0.126 more (7/8 scenes), 131 s; +0.14 +0.95 -0.18 +0.30 +0.53 +0.67 +0.19 +0.57
+epoch 3: now +0.488 ± 0.172 more (6/8 scenes), 142 s; -0.04 +1.30 -0.14 +0.33 +0.61 +0.83 +0.22 +0.80
+epoch 4: now +0.544 ± 0.166 more (7/8 scenes), 152 s; +0.09 +1.28 -0.16 +0.42 +0.67 +0.89 +0.31 +0.85
+lengths [0.67, 5.19] powers [0.46, 0.68] prior [11.7, 7.6] weight [0.49, 0.84] factors of the rings and cells [[1.01, 0.92], [1.8, 1.52]]
+
+== w2_feq_near_20
+feq near: 20000 rows of 20 scenes to fit, 8 other scenes, 9 columns in front, read in 59 s
+epoch 1: now +2.502 ± 0.259 more (8/8 scenes), 133 s; +2.73 +3.53 +1.83 +2.13 +2.62 +3.28 +1.31 +2.59
+epoch 2: now +2.750 ± 0.260 more (8/8 scenes), 153 s; +2.98 +3.76 +2.04 +2.35 +2.85 +3.63 +1.63 +2.76
+epoch 3: now +2.835 ± 0.259 more (8/8 scenes), 172 s; +3.09 +3.84 +2.12 +2.42 +2.91 +3.70 +1.72 +2.87
+lengths [1.02, 3.57] powers [0.5, 0.69] prior [5.5, 3.8] weight [0.78, 0.93] factors of the rings and cells [[], []]
+
+== w2_feq_near_r128_20
+feq near+r128: 20000 rows of 20 scenes to fit, 8 other scenes, 9 columns in front, read in 36 s
+epoch 1: now +3.054 ± 0.322 more (8/8 scenes), 163 s; +3.27 +4.44 +2.26 +2.54 +3.20 +3.90 +1.58 +3.25
+epoch 2: now +3.219 ± 0.333 more (8/8 scenes), 189 s; +3.45 +4.62 +2.37 +2.72 +3.39 +4.15 +1.70 +3.35
+epoch 3: now +3.285 ± 0.329 more (8/8 scenes), 205 s; +3.53 +4.67 +2.45 +2.78 +3.44 +4.20 +1.79 +3.43
+lengths [0.95, 4.86] powers [1.03, 0.46] prior [3.6, 4.6] weight [1.09, 0.79] factors of the rings and cells [[0.55], [1.53]]
+
+== w2_feq_near_r256_20
+feq near+r256: 20000 rows of 20 scenes to fit, 8 other scenes, 9 columns in front, read in 58 s
+epoch 1: now +3.365 ± 0.357 more (8/8 scenes), 129 s; +3.51 +4.96 +2.51 +2.76 +3.47 +4.23 +1.76 +3.71
+epoch 2: now +3.536 ± 0.363 more (8/8 scenes), 149 s; +3.70 +5.13 +2.65 +2.94 +3.67 +4.48 +1.90 +3.82
+epoch 3: now +3.592 ± 0.362 more (8/8 scenes), 170 s; +3.76 +5.19 +2.72 +2.97 +3.72 +4.54 +1.97 +3.88
+lengths [0.9, 6.2] powers [0.97, 0.54] prior [3.5, 4.8] weight [1.11, 0.83] factors of the rings and cells [[0.69, 0.37], [1.31, 1.48]]
+
+== w2_feq_near_r256_c1_20
+feq near+r256+c1: 20000 rows of 20 scenes to fit, 8 other scenes, 9 columns in front, read in 43 s
+epoch 1: now +3.365 ± 0.351 more (8/8 scenes), 100 s; +3.47 +4.96 +2.52 +2.79 +3.47 +4.19 +1.79 +3.72
+epoch 2: now +3.522 ± 0.363 more (8/8 scenes), 119 s; +3.66 +5.14 +2.60 +2.94 +3.69 +4.44 +1.90 +3.82
+epoch 3: now +3.578 ± 0.363 more (8/8 scenes), 144 s; +3.72 +5.19 +2.67 +2.97 +3.74 +4.49 +1.96 +3.87
+lengths [0.93, 5.99] powers [1.27, 0.51] prior [4.3, 5.2] weight [1.5, 1.05] factors of the rings and cells [[0.58, 0.35, 0.01], [1.35, 1.38, 0.0]]
+
+== w2_feq_near_r512_20
+feq near+r512: 20000 rows of 20 scenes to fit, 8 other scenes, 9 columns in front, read in 34 s
+epoch 1: now +3.481 ± 0.368 more (8/8 scenes), 92 s; +3.58 +5.18 +2.59 +2.88 +3.53 +4.34 +1.86 +3.91
+epoch 2: now +3.667 ± 0.378 more (8/8 scenes), 111 s; +3.78 +5.37 +2.71 +3.05 +3.75 +4.61 +2.01 +4.05
+epoch 3: now +3.722 ± 0.376 more (8/8 scenes), 131 s; +3.84 +5.42 +2.78 +3.09 +3.80 +4.66 +2.08 +4.10
+lengths [0.86, 7.22] powers [0.89, 0.58] prior [3.5, 4.7] weight [1.14, 1.01] factors of the rings and cells [[0.98, 0.4, 0.26], [1.18, 1.35, 1.14]]
+
+== w2_geo_near_20
+geo near: 20000 rows of 20 scenes to fit, 8 other scenes, 9 columns in front, read in 42 s
+epoch 1: now +0.066 ± 0.027 more (6/8 scenes), 108 s; -0.06 +0.06 +0.15 +0.11 -0.03 +0.10 +0.06 +0.14
+epoch 2: now +0.164 ± 0.020 more (8/8 scenes), 115 s; +0.05 +0.15 +0.23 +0.21 +0.14 +0.16 +0.16 +0.22
+epoch 3: now +0.161 ± 0.038 more (7/8 scenes), 121 s; -0.04 +0.19 +0.27 +0.24 +0.09 +0.16 +0.10 +0.27
+epoch 4: now +0.188 ± 0.025 more (8/8 scenes), 127 s; +0.07 +0.18 +0.28 +0.25 +0.14 +0.17 +0.15 +0.26
+lengths [0.63, 1.22] powers [0.65, 0.8] prior [8.5, 3.6] weight [0.58, 0.99] factors of the rings and cells [[], []]
+
+== w2_geo_near_hue_20
+geo near+hue: 20000 rows of 20 scenes to fit, 8 other scenes, 21 columns in front, read in 49 s
+epoch 1: now +0.100 ± 0.026 more (7/8 scenes), 133 s; -0.06 +0.09 +0.15 +0.13 +0.08 +0.14 +0.09 +0.18
+epoch 2: now +0.205 ± 0.022 more (8/8 scenes), 143 s; +0.06 +0.22 +0.22 +0.26 +0.25 +0.18 +0.20 +0.26
+epoch 3: now +0.211 ± 0.035 more (8/8 scenes), 154 s; +0.01 +0.26 +0.27 +0.29 +0.21 +0.20 +0.14 +0.31
+epoch 4: now +0.236 ± 0.026 more (8/8 scenes), 161 s; +0.09 +0.26 +0.27 +0.30 +0.25 +0.22 +0.19 +0.31
+lengths [0.58, 1.59] powers [0.68, 0.84] prior [8.2, 4.0] weight [0.62, 0.96] factors of the rings and cells [[], []]
+
+== w2_geo_near_hue_r256_20
+geo near+hue+r256: 20000 rows of 20 scenes to fit, 8 other scenes, 21 columns in front, read in 41 s
+
+== w2_geo_near_r1024_20
+geo near+r1024: 20000 rows of 20 scenes to fit, 8 other scenes, 9 columns in front, read in 54 s
+epoch 1: now +0.006 ± 0.033 more (6/8 scenes), 111 s; -0.16 +0.05 +0.08 +0.05 -0.13 +0.07 +0.03 +0.06
+epoch 2: now +0.109 ± 0.024 more (7/8 scenes), 119 s; -0.03 +0.11 +0.15 +0.18 +0.05 +0.11 +0.17 +0.13
+epoch 3: now +0.124 ± 0.037 more (7/8 scenes), 128 s; -0.08 +0.14 +0.22 +0.22 +0.02 +0.14 +0.13 +0.19
+epoch 4: now +0.151 ± 0.025 more (8/8 scenes), 137 s; +0.02 +0.13 +0.22 +0.23 +0.08 +0.15 +0.19 +0.19
+lengths [0.68, 1.63] powers [0.73, 0.97] prior [2.7, 6.4] weight [1.41, 0.56] factors of the rings and cells [[0.74, 0.76, 0.53, 0.47], [0.66, 0.76, 0.75, 0.81]]
+
+== w2_geo_near_r256_20
+geo near+r256: 20000 rows of 20 scenes to fit, 8 other scenes, 9 columns in front, read in 57 s
+epoch 1: now +0.036 ± 0.032 more (6/8 scenes), 118 s; -0.11 +0.05 +0.10 +0.07 -0.09 +0.10 +0.05 +0.13
+epoch 2: now +0.153 ± 0.022 more (8/8 scenes), 127 s; +0.03 +0.13 +0.20 +0.21 +0.12 +0.14 +0.18 +0.22
+epoch 3: now +0.152 ± 0.037 more (7/8 scenes), 135 s; -0.04 +0.15 +0.24 +0.25 +0.08 +0.15 +0.11 +0.27
+epoch 4: now +0.179 ± 0.026 more (8/8 scenes), 144 s; +0.06 +0.14 +0.24 +0.26 +0.13 +0.17 +0.17 +0.26
+lengths [0.58, 1.09] powers [0.69, 0.94] prior [7.7, 3.1] weight [0.5, 0.92] factors of the rings and cells [[0.65, 0.52], [0.62, 0.62]]
+
+== wide_feq_near_17
+feq near: 17000 rows of 17 scenes to fit, 7 other scenes, 9 columns in front, read in 40 s
+epoch 1: now +2.749 ± 0.252 more (7/7 scenes), 85 s; +2.47 +3.69 +2.87 +2.69 +3.50 +1.86 +2.17
+epoch 2: now +2.994 ± 0.260 more (7/7 scenes), 102 s; +2.74 +3.98 +3.13 +2.97 +3.71 +2.05 +2.37
+epoch 3: now +3.071 ± 0.271 more (7/7 scenes), 118 s; +2.81 +4.08 +3.27 +3.04 +3.81 +2.09 +2.40
+lengths [1.07, 3.6] powers [0.38, 0.71] prior [5.5, 4.0] weight [0.85, 0.97] factors of the rings and cells [[], []]
+
+== wide_feq_near_c1_17
+feq near+c1: 17000 rows of 17 scenes to fit, 7 other scenes, 9 columns in front, read in 40 s
+epoch 1: now +3.062 ± 0.287 more (7/7 scenes), 88 s; +2.92 +3.96 +2.75 +3.01 +4.20 +2.10 +2.49
+epoch 2: now +3.292 ± 0.295 more (7/7 scenes), 105 s; +3.17 +4.23 +2.98 +3.30 +4.41 +2.28 +2.66
+epoch 3: now +3.339 ± 0.311 more (7/7 scenes), 122 s; +3.20 +4.34 +3.04 +3.38 +4.50 +2.26 +2.66
+lengths [0.66, 4.94] powers [0.44, 0.87] prior [3.3, 4.6] weight [0.63, 1.65] factors of the rings and cells [[0.06], [0.01]]
+
+== wide_feq_near_c1_c8_17
+feq near+c1+c8: 17000 rows of 17 scenes to fit, 7 other scenes, 9 columns in front, read in 36 s
+epoch 1: now +2.633 ± 0.282 more (7/7 scenes), 112 s; +2.59 +3.36 +2.14 +2.57 +3.87 +1.74 +2.15
+epoch 2: now +3.029 ± 0.289 more (7/7 scenes), 133 s; +2.97 +3.85 +2.56 +3.06 +4.21 +2.08 +2.47
+epoch 3: now +3.089 ± 0.309 more (7/7 scenes), 155 s; +3.01 +3.99 +2.61 +3.16 +4.32 +2.06 +2.48
+lengths [1.09, 8.37] powers [0.49, 0.94] prior [6.4, 8.3] weight [1.0, 3.27] factors of the rings and cells [[0.12, 0.01], [0.07, 0.0]]
+
+== wide_feq_near_c8_17
+feq near+c8: 17000 rows of 17 scenes to fit, 7 other scenes, 9 columns in front, read in 54 s
+epoch 1: now +2.538 ± 0.268 more (7/7 scenes), 149 s; +2.47 +3.27 +2.13 +2.48 +3.68 +1.66 +2.07
+epoch 2: now +2.890 ± 0.280 more (7/7 scenes), 173 s; +2.78 +3.73 +2.53 +2.93 +3.98 +1.91 +2.35
+epoch 3: now +2.946 ± 0.298 more (7/7 scenes), 191 s; +2.82 +3.85 +2.61 +3.03 +4.08 +1.89 +2.35
+lengths [1.23, 8.17] powers [0.47, 0.85] prior [5.7, 8.3] weight [1.07, 3.06] factors of the rings and cells [[0.01], [0.0]]
+
+== wide_feq_near_r256_17
+feq near+r256: 17000 rows of 17 scenes to fit, 7 other scenes, 9 columns in front, read in 53 s
+epoch 1: now +3.547 ± 0.340 more (7/7 scenes), 148 s; +3.35 +4.51 +3.48 +3.40 +4.94 +2.45 +2.69
+epoch 2: now +3.757 ± 0.332 more (7/7 scenes), 170 s; +3.55 +4.72 +3.75 +3.65 +5.07 +2.67 +2.90
+epoch 3: now +3.794 ± 0.348 more (7/7 scenes), 191 s; +3.57 +4.80 +3.77 +3.69 +5.17 +2.64 +2.91
+lengths [0.9, 5.65] powers [1.02, 0.52] prior [3.7, 4.9] weight [1.22, 0.92] factors of the rings and cells [[0.74, 0.46], [1.36, 1.52]]
+
+== wide_feq_near_r4096_17
+feq near+r4096: 17000 rows of 17 scenes to fit, 7 other scenes, 9 columns in front, read in 39 s
+epoch 1: now +3.576 ± 0.370 more (7/7 scenes), 113 s; +3.40 +4.59 +3.21 +3.45 +5.18 +2.44 +2.76
+epoch 2: now +3.814 ± 0.359 more (7/7 scenes), 136 s; +3.60 +4.84 +3.58 +3.74 +5.31 +2.68 +2.96
+epoch 3: now +3.849 ± 0.377 more (7/7 scenes), 162 s; +3.62 +4.92 +3.59 +3.76 +5.43 +2.65 +2.98
+lengths [0.8, 4.48] powers [0.82, 0.67] prior [3.5, 4.6] weight [1.33, 1.34] factors of the rings and cells [[1.67, 0.83, 0.39, 0.27, 0.24, 0.27], [1.68, 2.64, 2.71, 1.45, 0.29, 0.24]]

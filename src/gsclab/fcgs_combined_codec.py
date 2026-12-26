@@ -1,5 +1,5 @@
 """The single-file codec's arm (gsclab.fcgs_codec) of the readers of gsclab.fcgs_combined_reader over E084's memory M, E085's S,
-E087's W or the memories without a head R, Rn, Rp (fcgs_scene_errors.Reach): `E092:<memory>.<E|V|C|F>[P][A][D][K][G].<form>`, with a checkpoint of gsclab.fcgs_combined_train. Everything a mixture reads is made of the
+E087's W or the memories without a head R, Rn, Rp (fcgs_scene_errors.Reach): `E092:<memory>.<E|V|C|F>[P][A][D][K][G][L].<form>`, with a checkpoint of gsclab.fcgs_combined_train. Everything a mixture reads is made of the
 decoder's own rows: the part's and, for S and W, those of the scene's earlier parts, beside what FM predicted at each of them. With
 the update by the row's symbols feq's and geo's channel groups are coded block by block (fcgs_combined_reader.Order), a coder call
 per block. `...<form>@head=1e-3+ramp=64`: the readers go on learning on the files once they are decoded (gsclab.fcgs_head_learning; the
@@ -37,7 +37,7 @@ class CombinedArm(C.SceneArm):
         h.update("".join(f"{s} {r.bank} {r.grow} {r.chunk} {r.real}" for s, r in sorted(self.heads.items()) if isinstance(r, SE.Reach)).encode())
         for s, reader in sorted(self.readers.items()):
             h.update(f"{s} {reader.form} {reader.own} {reader.post} {reader.past} {reader.blind} {reader.copies} {reader.bare} {reader.gaps} "
-                     f"{reader.size} {reader.alone} {reader.colour} {reader.pick} {reader.around}".encode())
+                     f"{reader.size} {reader.alone} {reader.colour} {reader.pick} {reader.around} {reader.local}".encode())
             if isinstance(reader, LearningReader):
                 h.update(f"{sorted(reader.learn.items())} {reader.rates} {reader.clip} {reader.step} {reader.rows}".encode())
             for key, value in sorted((getattr(reader, "start", None) or reader.state_dict()).items()):                # (a learning reader's: as trained)

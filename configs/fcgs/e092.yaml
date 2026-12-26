@@ -5,9 +5,9 @@ seed: 0
 mode: train
 memory: R                # everything decoded before (fcgs_scene_errors.Reach); M: the part's earlier stages (E084)
 runs:                    # per memory: its arms, trained side by side, and those of them measured on every row of the held-out scenes
-  R: {arms: "EPADKG.att,FAKG.att,EADKG.att,VPADKG.att,CPADKG.att,EPADG.att,EPDKG.att,EPADK.att,EPADKG.net", everywhere: "EPADKG.att"}
-  Rp: {arms: "EPADKG.att", everywhere: ""}
-arms: EPADKG.att
+  R: {arms: "EPADKGL.att,FAKG.att,EADKGL.att,VPADKGL.att,CPADKGL.att,EPADGL.att,EPDKGL.att,EPADKL.att,EPADKGL.net,EPADKG.att", everywhere: "EPADKGL.att"}
+  Rp: {arms: "EPADKGL.att", everywhere: ""}
+arms: EPADKGL.att
 share: 4                 # the other arms: one coder file in four of every scene (the same files for every arm, run and seed)
 rows_dir: /workspace/3DGS-Compression/outputs/E092/rows/R    # seed<s>/<split>/<scene>_<part>.pt (about 0.4 GB each); Rp's: rows/Rp
 rows: 8192               # rows drawn per stream and part

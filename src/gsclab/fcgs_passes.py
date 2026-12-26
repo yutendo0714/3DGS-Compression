@@ -11,6 +11,8 @@ the same kernels in the same order, hence the same bits as without.
     pass     the loss's share of these rows and its gradient, per arm and stream;
     close    every reader's gradient clipped (the optimiser's step stays outside: its rate changes).
 
+A loss or a gradient that is not finite is counted (`lost`, a reader and stream) and counts as 0: that reader learns nothing from the step, the others go on.
+
 What a captured piece reads and writes keeps its address: the rows are copied into the same tensors, the gradients are never set to
 None. All pieces share one pool of memory, as they always run in the order of their capture; the unpacked rows of a stream stay
 allocated until its last arm is captured.
@@ -49,7 +51,7 @@ class Passes:
         self.params = [p for per in self.once.values() for r in per for p in r.parameters()]
         for p in self.params:
             p.grad = torch.zeros_like(p)
-        self.sums = torch.zeros(len(STREAMS), len(readers), device=device)
+        self.sums, self.lost = (torch.zeros(len(STREAMS), len(readers), device=device) for _ in range(2))
         self.of = torch.tensor([[self.once[s][per[s]] for per in readers.values()] for s in STREAMS], device=device)
         self.inputs, self.shown, self.kept, self.ready = {}, {}, {}, False
         self.pool = torch.cuda.graph_pool_handle() if self.graphs else None
@@ -61,6 +63,10 @@ class Passes:
         self._run(batch)
         return torch.gather(self.sums, 1, self.of).flatten()
 
+    def lost_of(self) -> list:
+        """The passes and steps so far that were not finite, in the order of a call's answer."""
+        return [int(v) for v in torch.gather(self.lost, 1, self.of).flatten().tolist()]
+
     def _run(self, batch: dict) -> None:
         self._do("open", self._open)
         for j, s in enumerate(STREAMS):
@@ -69,7 +75,7 @@ class Passes:
                 self._copy(s, {k: v[at: at + self.part] for k, v in batch[s].items()})
                 self._do(("unpack", s), lambda: self._unpack(s))
                 for r, i in self.once[s].items():
-                    self._do((s, i), lambda: self._pass(r, s, self.sums[j, i]))
+                    self._do((s, i), lambda: self._pass(r, s, self.sums[j, i], self.lost[j, i]))
             self.shown.pop(s, None)             # (its memory is free for the next stream's captures)
         self._do("close", self._close)
 
@@ -95,15 +101,20 @@ class Passes:
         f = {k: v for k, v in self.inputs[s].items() if k != "x"}
         self.shown[s] = unpack(f, self.device), self.inputs[s]["x"].float()
 
-    def _pass(self, reader, s: str, into: torch.Tensor) -> None:
+    def _pass(self, reader, s: str, into: torch.Tensor, lost: torch.Tensor) -> None:
         loss = reader.bits(*self.shown[s]).sum() / self.rows
         loss.backward()
-        into += loss.detach()
+        loss = loss.detach()
+        into += torch.nan_to_num(loss, 0.0, 0.0, 0.0)
+        lost += (~torch.isfinite(loss)).float()
 
     def _close(self) -> None:
-        for per in self.once.values():
-            for r in per:
-                torch.nn.utils.clip_grad_norm_(r.parameters(), self.clip)
+        for j, per in enumerate(self.once.values()):
+            for r, i in per.items():
+                norm = torch.nn.utils.clip_grad_norm_(r.parameters(), self.clip)
+                self.lost[j, i] += (~torch.isfinite(norm)).float()
+                for p in r.parameters():
+                    p.grad.nan_to_num_(0.0, 0.0, 0.0)
 
 
 def answer(reader, f: dict, x: torch.Tensor, q: torch.Tensor) -> tuple:

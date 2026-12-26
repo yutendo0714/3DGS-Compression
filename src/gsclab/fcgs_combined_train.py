@@ -2,11 +2,12 @@
 files, training and measurement. gsclab.fcgs_error_train (E091) with any of the memories and the two-pass reader; one memory a run
 (`memory`), its arms side by side.
 
-An arm is "<E|V|C|F>[P][A][D][K][G].<form>": E keeps FM's predictions beside the symbols, V the symbols only; C is E whose memory is a context
+An arm is "<E|V|C|F>[P][A][D][K][G][L].<form>": E keeps FM's predictions beside the symbols, V the symbols only; C is E whose memory is a context
 only (no copies in the mixture), F reads no other row (the control without a memory); P infers the copies' source from the row's symbols decoded before; A reads FM's errors on them as a plain context;
 D does without the memory's own head (the candidates are weighed by their distance only, fcgs_combined_reader.by_distance);
 K lets geo's head read the decoded colours (gsclab.fcgs_colours; the row files need them: `colours`); G lets every head read how the
-decoded positions lie around the row and its candidates (gsclab.fcgs_sites; in the row files with `sites`);
+decoded positions lie around the row and its candidates (gsclab.fcgs_sites; in the row files with `sites`); L adds the regression between the row's channels
+that its candidates' errors show (gsclab.fcgs_local);
 form const, net or att. `blocks` (per stream; none: fcgs_combined_reader.BLOCK): the live channels a coder call takes; `file_rows`: the
 rows of a stage that a file of such calls holds (fcgs_scene_errors.BlockFiles, the codec's piece). `pass_rows`: the rows of a batch
 the training passes at a time, `graphs`: as captured CUDA graphs (gsclab.fcgs_passes). `bare`: the rows that have no candidates (stage 0 of a scene's first part) are drawn, learnt and coded by the
@@ -100,13 +101,13 @@ def file_rows_of(cfg: dict) -> int:
 
 def reader_of(name: str, stream: str, memory: str, seed: int, cfg: dict) -> CombinedReader:
     kind, form = name.split(".")
-    rest = kind[1:].removesuffix("G").removesuffix("K")
+    rest = kind[1:].removesuffix("L").removesuffix("G").removesuffix("K")
     assert kind[0] in "EVCF" and rest in (("", "A") if kind[0] == "F" else ("", "P", "A", "PA", "D", "PD", "AD", "PAD")), name
     assert memory not in REACH or "D" in kind or kind[0] == "F", f"{name}: {memory} has no head to go by"
     r = CombinedReader(stream, form, kind[0] != "V", "P" in kind, gaps=GAPS[memory], seed=1000 * seed + STREAMS.index(stream), hidden=int(cfg["hidden"]),
                        rep=int(cfg["rep"]), emb=int(cfg["emb"]), heads=int(cfg["heads"]), key_dim=int(cfg["key_dim"]), past="A" in kind,
                        blind=kind[0] == "F", copies=kind[0] != "C", block=(cfg.get("blocks") or {}).get(stream), alone="D" in kind,
-                       colour="K" in kind and stream == "geo", around="G" in kind)
+                       colour="K" in kind and stream == "geo", around="G" in kind, local="L" in kind)
     r.bare = bool(cfg.get("bare"))
     return r
 

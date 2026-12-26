@@ -9255,9 +9255,9 @@ def test_fcgs_combined_head_verdicts(tmp_path):
     memory without its reach, on the shared files."""
     from gsclab.analysis import fcgs_combined_head as A
 
-    bits = {"R": {"FM": 1000.0, "R": 1000.0, "EPADKG.att": 860.0, "FAKG.att": 980.0, "EADKG.att": 900.0, "VPADKG.att": 862.0, "CPADKG.att": 859.0,
-                  "EPADG.att": 868.0, "EPADK.att": 865.0, "EPDKG.att": 866.0, "EPADKG.net": 869.0},
-            "Rp": {"FM": 1000.0, "Rp": 1000.0, "EPADKG.att": 880.0}, "M": {"FM": 1000.0, "M": 960.0}}
+    bits = {"R": {"FM": 1000.0, "R": 1000.0, "EPADKGL.att": 860.0, "FAKG.att": 980.0, "EADKGL.att": 900.0, "VPADKGL.att": 862.0, "CPADKGL.att": 859.0,
+                  "EPADGL.att": 868.0, "EPADKL.att": 865.0, "EPDKGL.att": 866.0, "EPADKGL.net": 869.0, "EPADKG.att": 867.0},
+            "Rp": {"FM": 1000.0, "Rp": 1000.0, "EPADKGL.att": 880.0}, "M": {"FM": 1000.0, "M": 960.0}}
     for memory, per in bits.items():
         for seed in (0, 1):
             for stage in ("stage1", "stage2"):
@@ -9267,17 +9267,17 @@ def test_fcgs_combined_head_verdicts(tmp_path):
                 dev = {f"s{i}": [{s: {"bits": {a: [0.25 * b, b / 4, b / 4, b / 4 + i] for a, b in rows.items()}, "fm0": 0.0, "part_rows": 100, "drawn": 50}
                                   for s in A.STREAMS}] for i in range(5)}
                 (tmp_path / "stage1" / memory / f"seed{seed}" / "results.json").write_text(json.dumps({"fcgs": {"dev_rows": dev}}))
-            every = [a for a in per if a in ("FM", memory, "EPADKG.att" if memory == "R" else "")]
-            scenes = {f"h{i}": {s: {**{k: {a: 4 * per[a] + 0.01 * i * (a == "EPADKG.att") for a in every} for k in ("ideal", "coded")}, "rows": 28,
-                                    **({"on_share": {**{k: {a: b + 0.01 * i * (a == "EPADKG.att") for a, b in per.items()} for k in ("ideal", "coded")}, "rows": 7}}
+            every = [a for a in per if a in ("FM", memory, "EPADKGL.att" if memory == "R" else "")]
+            scenes = {f"h{i}": {s: {**{k: {a: 4 * per[a] + 0.01 * i * (a == "EPADKGL.att") for a in every} for k in ("ideal", "coded")}, "rows": 28,
+                                    **({"on_share": {**{k: {a: b + 0.01 * i * (a == "EPADKGL.att") for a, b in per.items()} for k in ("ideal", "coded")}, "rows": 7}}
                                        if memory != "M" else {})} for s in A.STREAMS} for i in range(8)}
             (tmp_path / "stage2" / memory / f"seed{seed}" / "results.json").write_text(json.dumps({"fcgs": {"scenes": scenes}}))
     text = "\n".join(A.stage1_lines(tmp_path / "stage1"))
-    assert "| R.EPADKG.att vs FM | " in text and "| R.EPADKG.att vs R.FAKG.att | " in text and "| R.EPADKG.att vs Rp.EPADKG.att | " in text and "段3" in text
+    assert "| R.EPADKGL.att vs FM | " in text and "| R.EPADKGL.att vs R.FAKG.att | " in text and "| R.EPADKGL.att vs Rp.EPADKGL.att | " in text and "段3" in text
     text = "\n".join(A.stage2_lines(tmp_path / "stage2"))
     got = {line.split("|")[1].strip(): line for line in text.splitlines() if line.startswith("| H92")}
-    assert set(got) == {h[0] for h in A.HYPOTHESES} and len(got) == 10
-    assert all("**成り立つ**" in got[k] for k in ("H92-T", "H92-F", "H92-R", "H92-P", "H92-K", "H92-G", "H92-A", "H92-N"))
+    assert set(got) == {h[0] for h in A.HYPOTHESES} and len(got) == 11
+    assert all("**成り立つ**" in got[k] for k in ("H92-T", "H92-F", "H92-R", "H92-P", "H92-K", "H92-G", "H92-A", "H92-N", "H92-L"))
     assert "**小さな効き目**" in got["H92-E"] and "**成り立たない**" in got["H92-C"] and "| 全部 |" in got["H92-T"] and "| 1/4 |" in got["H92-F"]
     scenes = json.loads((tmp_path / "stage2" / "Rp" / "seed0" / "results.json").read_text())
     scenes["fcgs"]["scenes"]["h0"]["geo"]["on_share"]["rows"] = 8                                  # another share of the files
@@ -9352,15 +9352,17 @@ def test_fcgs_combined_reader_reads_only_decoded_symbols(stream):
     f.update(like=36 * torch.rand(n, 64, 4, generator=g) ** 3, hue=torch.randn(n, 48, generator=g).clamp(-3, 3))
     f.update(lay=torch.randn(n, 24, generator=g), apart=torch.cat([torch.randn(n, 64, 6, generator=g), torch.rand(n, 64, 4, generator=g)], -1))
     for form in EM.FORMS:
-        for own, post, past, copies, block, alone, colour, pick, around in (
-                (True, True, False, True, None, False, False, False, False), (False, True, False, True, 3, False, False, False, False),
-                (True, False, False, True, None, False, False, False, False), (True, False, True, True, 1, False, False, False, True),
-                (True, True, True, True, None, False, False, True, False), (True, True, True, False, None, False, False, False, False),
-                (True, True, True, True, 1, True, False, True, False), (True, True, True, True, 1, True, True, False, True),
-                (True, False, True, True, None, False, True, False, False), (False, True, False, True, None, True, False, False, True)):
+        for own, post, past, copies, block, alone, colour, pick, around, local in (
+                (True, True, False, True, None, False, False, False, False, False), (False, True, False, True, 3, False, False, False, False, False),
+                (True, False, False, True, None, False, False, False, False, False), (True, False, True, True, 1, False, False, False, True, False),
+                (True, True, True, True, None, False, False, True, False, False), (True, True, True, False, None, False, False, False, False, False),
+                (True, True, True, True, 1, True, False, True, False, False), (True, True, True, True, 1, True, True, False, True, False),
+                (True, False, True, True, None, False, True, False, False, False), (False, True, False, True, None, True, False, False, True, False),
+                (True, True, True, True, 1, True, stream == "geo", False, True, True), (False, True, False, True, 3, False, False, False, False, True),
+                (True, False, True, False, 1, True, False, False, True, True)):
             if colour and stream != "geo":
                 continue
-            r = CombinedReader(stream, form, own, post, seed=2, past=past, copies=copies, block=block, alone=alone, colour=colour, pick=pick, around=around)
+            r = CombinedReader(stream, form, own, post, seed=2, past=past, copies=copies, block=block, alone=alone, colour=colour, pick=pick, around=around, local=local)
             with torch.no_grad():
                 for p in r.parameters():
                     p.add_(0.05 * torch.randn(p.shape, generator=g))
@@ -9370,7 +9372,7 @@ def test_fcgs_combined_reader_reads_only_decoded_symbols(stream):
                 assert sorted(c for h in order.here for c in range(*h.indices(r.C))) == list(range(r.C))
                 whole = r(f, x)
                 assert torch.allclose(whole[2].sum(-1), torch.ones(()), atol=1e-5) and (whole[1] > 0).all()
-                assert (whole[2][..., -16 - r.U:].sum(-1).max() < 1e-6) == (not copies)
+                assert (whole[2][..., -16 - r.U:].sum(-1).max() < 1e-6) == (not copies) and whole[0].shape[-1] == f["m"].shape[-1] + 16 + r.U + 2 * local
                 ev, now = r.begin(n, "cpu"), -1
                 for b, here in enumerate(order.here):
                     j = int(order.group[b])
@@ -9396,6 +9398,82 @@ def test_fcgs_combined_reader_reads_only_decoded_symbols(stream):
                         assert all(torch.allclose(a[:, here], w[:, here], rtol=1e-4, atol=1e-4) for a, w in zip(r(f, cut), whole))
             r.bits(f, x).sum().backward()
             assert all(p.grad is not None and torch.isfinite(p.grad).all() for p in r.parameters())
+
+
+def test_fcgs_local_factor_and_its_gradient():
+    """The elimination's factor and inverse are LAPACK's; their gradient is that of the numbers (both in double precision)."""
+    import torch
+
+    from gsclab.fcgs_local import Factor, steps_of
+
+    g = torch.Generator().manual_seed(1)
+    for D in (1, 2, 7, 19):
+        a = torch.randn(5, D, D + 3, generator=g, dtype=torch.float64)
+        P = a @ a.transpose(-1, -2) + 0.1 * torch.eye(D, dtype=torch.float64)
+        L, inverse = steps_of(P)
+        want = torch.linalg.cholesky(P)
+        assert torch.allclose(L, want, atol=1e-10) and torch.allclose(inverse @ want, torch.eye(D, dtype=torch.float64).expand(5, D, D), atol=1e-9)
+        assert (torch.triu(L, 1) == 0).all() and (torch.triu(inverse, 1) == 0).all()
+    a = torch.randn(3, 4, 6, generator=g, dtype=torch.float64, requires_grad=True)
+    u, v = torch.randn(3, 4, 4, generator=g, dtype=torch.float64), torch.randn(3, 4, 4, generator=g, dtype=torch.float64)
+
+    def work(a):
+        L, inverse = Factor.apply(a @ a.transpose(-1, -2) + 0.1 * torch.eye(4, dtype=torch.float64))
+        return (L * u).sum() + (torch.tril(inverse) * v).sum() + torch.log(L.diagonal(dim1=-2, dim2=-1)).sum()
+
+    assert torch.autograd.gradcheck(work, (a,))
+
+
+@pytest.mark.parametrize("stream,size,around", [("geo", 1, True), ("geo", 3, False), ("feq", 1, True), ("feq", None, False)])
+def test_fcgs_local_regression_against_plain_algebra(stream, size, around):
+    """What `Relations` says of a channel is the place and the scale of the neighbourhood's Student-t given the columns in front and the channels of the blocks before, computed
+    from the full matrices row by row; a row without candidates gets the prior's; in the coding order of feq the three colours come one after the other."""
+    import numpy as np
+    import torch
+
+    from gsclab.fcgs_combined_reader import CombinedReader, covered
+
+    f, x, g = _combined_rows(stream, seed=4)
+    f, x = {k: v[300:306].clone() for k, v in f.items()}, x[300:306]
+    f.update(apart=torch.cat([torch.randn(6, 64, 6, generator=g), torch.rand(6, 64, 4, generator=g)], -1), lay=torch.randn(6, 24, generator=g))
+    f = covered({**f, "bare": torch.tensor([0.0, 0, 0, 0, 0, 1])}, torch.tensor([False] * 5 + [True]))
+    r = CombinedReader(stream, "const", True, False, seed=2, past=True, block=size, around=around, local=True).double()
+    f, x = {k: v.double() if v.is_floating_point() else v for k, v in f.items()}, x.double()
+    rel, C = r.relations, r.C
+    r.turns = {k: v.double() for k, v in r.turns.items()}
+    with torch.no_grad():
+        for p in r.parameters():
+            p.add_(0.1 * torch.randn(p.shape, generator=g, dtype=torch.float64))
+        read, s = r.read(f)
+        z = ((x - s["mu"]) * torch.exp(-s["lp"])).clamp(-5, 5)
+        at, ls = rel.predict(read["_local"], z, r.turns)
+        logw = rel.weights(f)
+    turn = [c for h in r.by_block.here for c in range(*h.indices(C))]
+    assert turn == torch.sort(torch.arange(C) % 3, stable=True).indices.tolist() if stream == "feq" else turn == list(range(C))
+    e = (s["e"] * torch.exp(-s["lk"])).clamp(-5, 5).numpy()
+    unit = (0.5 * f["logd"][:, 15]).exp()[:, None, None]
+    front = torch.cat([(f["offsets"] / unit).clamp(-6, 6), *([-f["apart"][..., :6]] if around else [])], -1).numpy()
+    F, H = front.shape[-1], rel.H
+    assert rel.front == F == (9 if around else 3)
+    for i in range(6):
+        data = np.concatenate([front[i], e[i][:, turn]], 1)
+        y = np.concatenate([np.zeros(F), z[i].numpy()[turn]])
+        for h in range(H):
+            w = np.exp(logw[i, h].numpy()) * (i < 5)
+            kappa, nu = float(rel.log_kappa[h].exp()), float(rel.log_nu[h].exp())
+            m0, tri = rel.at0[h].detach().numpy(), np.tril(rel.tri[h].detach().numpy())
+            mean = (w @ data + kappa * m0) / (w.sum() + kappa)
+            P = nu * tri @ tri.T + 1e-3 * (nu + w.sum()) * np.eye(F + C) + (data - mean).T @ ((data - mean) * w[:, None]) + kappa * np.outer(m0 - mean, m0 - mean)
+            for b, here in enumerate(r.by_block.here):
+                cols = list(range(*here.indices(C)))
+                k = F + int(r.by_block.before[b].sum())
+                for c in cols:
+                    j = F + turn.index(c)
+                    A = np.linalg.solve(P[:k, :k], np.stack([P[:k, j], y[:k] - mean[:k]], 1))
+                    place = mean[j] + P[j, :k] @ A[:, 1]
+                    var = (P[j, j] - P[j, :k] @ A[:, 0]) * (1 + (y[:k] - mean[:k]) @ A[:, 1]) / (nu + w.sum() + k) * (1 + 1 / (w.sum() + kappa))
+                    assert abs(float(at[i, c, h]) - place) < 1e-6 * (1 + abs(place)), (i, h, c)
+                    assert abs(float(ls[i, c, h]) - 0.5 * np.log(var) - float(rel.log_width[h, turn.index(c)])) < 1e-6, (i, h, c)
 
 
 @pytest.mark.parametrize("stream,own,past", [("geo", True, False), ("geo", False, False), ("feq", True, False), ("geo", True, True), ("feq", False, True)])
@@ -9769,7 +9847,9 @@ def test_fcgs_combined_reader_reads_the_lie_of_the_positions(stream):
     cfg = {"hidden": 32, "rep": 8, "emb": 4, "heads": 2, "key_dim": 4}
     full, blind = CT.reader_of("EPADKG.net", stream, "R", 0, cfg), CT.reader_of("FAKG.net", stream, "R", 0, cfg)
     assert full.around and full.post and full.past and full.alone and full.colour == (stream == "geo") and blind.around and blind.blind and not blind.post
-    assert not CT.reader_of("EPADK.net", stream, "R", 0, cfg).around
+    assert not CT.reader_of("EPADK.net", stream, "R", 0, cfg).around and not full.local
+    told = CT.reader_of("EPADKGL.net", stream, "R", 0, cfg)
+    assert told.local and told.around and told.post and told.past and told.alone and told.colour == full.colour and CT.reader_of("EPADKL.net", stream, "R", 0, cfg).local
     per = CT.readers_of(["EPADKG.net", "EPADG.net", "EPADK.net"], "R", 0, cfg)
     assert per["EPADKG.net"]["fea"] is per["EPADG.net"]["fea"] and per["EPADKG.net"]["geo"] is not per["EPADG.net"]["geo"]
     assert per["EPADKG.net"]["fea"] is not per["EPADK.net"]["fea"]
@@ -9917,7 +9997,7 @@ def test_fcgs_passes_give_the_whole_batch_s_gradients():
     whole["geo"].update(like=torch.rand(rows, 64, 4).half(), hue=torch.randn(rows, 48).half())
     n = min(len(v["x"]) for v in whole.values()) // 2 // 8 * 8
     batches = [{s: {k: v[i * n: (i + 1) * n] for k, v in f.items()} for s, f in whole.items()} for i in range(2)]
-    arms = ("EPA.net", "FA.net", "CPA.att", "EPAK.net")
+    arms = ("EPA.net", "FA.net", "CPA.att", "EPAK.net", "EPAKL.att")
 
     def made(device):
         return {a: {s: CT.reader_of(a, s, "M", 0, cfg).to(device) for s in EM.STREAMS} for a in arms}
@@ -9949,6 +10029,16 @@ def test_fcgs_passes_give_the_whole_batch_s_gradients():
     for a in arms:
         for s in EM.STREAMS:
             assert all(torch.equal(p.grad, q.grad) for p, q in zip(apart.readers[a][s].parameters(), shared[a][s].parameters()))
+    # a row with a number that is not finite: the readers that read it learn nothing from the step and are counted, the others go on as without it
+    assert not any(together.lost_of())
+    fine, broken = together(batches[0]).clone(), {s: dict(f) for s, f in batches[0].items()}
+    grads = {(a, s): [p.grad.clone() for p in shared[a][s].parameters()] for a in arms for s in EM.STREAMS}
+    broken["geo"]["hue"] = broken["geo"]["hue"].clone()
+    broken["geo"]["hue"][3] = float("nan")
+    for (a, s), was, now, lost in zip([(a, s) for s in EM.STREAMS for a in arms], fine, together(broken), together.lost_of()):
+        hit = s == "geo" and "K" in a
+        assert lost == (2 if hit else 0) and torch.isfinite(now) and (now == was) != hit, (a, s, lost)              # (one of the two passes, and the step)
+        assert all(torch.equal(p.grad, torch.zeros_like(g) if hit else g) for p, g in zip(shared[a][s].parameters(), grads[a, s])), (a, s)
     if not torch.cuda.is_available():
         return
     readers = {graphs: made("cuda") for graphs in (False, True)}
@@ -10812,8 +10902,9 @@ def test_fcgs_coded_sizes_equal_the_coder_s_files(tmp_path):
 
 
 @pytest.mark.parametrize("stream", ["fea", "geo"])
-@pytest.mark.parametrize("learn", [{"head": 3e-3}, {"numbers": 1e-3, "ramp": 3}, {"head": 1e-3, "fm": 1e-3, "decay": 2}])
-def test_fcgs_head_learning_takes_the_steps_of_a_plain_loop(stream, learn):
+@pytest.mark.parametrize("arm,learn", [("EPAD.net", {"head": 3e-3}), ("EPAD.net", {"numbers": 1e-3, "ramp": 3}), ("EPAD.net", {"head": 1e-3, "fm": 1e-3, "decay": 2}),
+                                       ("EPADL.net", {"head": 1e-3, "fm": 1e-3, "ramp": 2})])
+def test_fcgs_head_learning_takes_the_steps_of_a_plain_loop(stream, arm, learn):
     """A reader that goes on learning on the decoded files (gsclab.fcgs_head_learning): its answers change once a file is full, by the steps
     a plain loop with Adam takes on it; a scene begins with the trained weights again, its later parts go on; with FM's output
     networks among what learns, the features carry their share of FM's fourth component."""
@@ -10830,7 +10921,7 @@ def test_fcgs_head_learning_takes_the_steps_of_a_plain_loop(stream, learn):
     d = _error_memory_rows(stream, seed=5)
     f, _ = EM.features(stream, d["col"], d["head"], d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
     f, x, q = EM.unpack(EM.pack(f), "cpu"), d["x"].float(), d["q"][d["col"].live]
-    head = CT.reader_of("EPAD.net", stream, "M", 0, cfg)
+    head = CT.reader_of(arm, stream, "M", 0, cfg)
     g = torch.Generator().manual_seed(9)
     with torch.no_grad():
         for p in head.parameters():
@@ -11007,8 +11098,8 @@ def test_fcgs_lanes_decode_what_they_encode(lanes):
         dec.done()
 
 
-@pytest.mark.parametrize("stream", ["fea", "geo"])
-def test_fcgs_quick_codec_steps_code_the_rows(stream, monkeypatch):
+@pytest.mark.parametrize("stream,local", [("fea", False), ("geo", False), ("fea", True), ("geo", True)])
+def test_fcgs_quick_codec_steps_code_the_rows(stream, local, monkeypatch):
     """gsclab.fcgs_quick_codec's Steps between Writing and Reading, on made-up features in three files (the last one short, its places filled with the rows of the file
     before): every block's mixture is the whole row's, though the decoder is shown a group's features only when the groups before are decoded; the symbols come back
     from the ranges and the lanes; the size is that of the mixtures."""
@@ -11025,7 +11116,7 @@ def test_fcgs_quick_codec_steps_code_the_rows(stream, monkeypatch):
     f.update(lay=torch.randn(len(x), 24, generator=g), apart=torch.cat([torch.randn(len(x), 64, 6, generator=g), torch.rand(len(x), 64, 4, generator=g)], -1))
     if stream == "geo":
         f.update(like=36 * torch.rand(len(x), 64, 4, generator=g) ** 3, hue=torch.randn(len(x), 48, generator=g).clamp(-3, 3))
-    r = CombinedReader(stream, "att", True, True, seed=2, past=True, block=1, alone=True, colour=stream == "geo", around=True)
+    r = CombinedReader(stream, "att", True, True, seed=2, past=True, block=1, alone=True, colour=stream == "geo", around=True, local=local)
     with torch.no_grad():
         for p in r.parameters():
             p.add_(0.03 * torch.randn(p.shape, generator=g))
@@ -11139,8 +11230,8 @@ def test_fcgs_near_finds_what_the_trees_find(grid):
     assert (torch.sort(i, 1).values == torch.arange(50)).all() and (d[:, 1:] >= d[:, :-1]).all()
 
 
-@pytest.mark.parametrize("stream", ["fea", "feq", "geo"])
-def test_fcgs_refined_reader_starts_as_the_head_and_reads_only_decoded_symbols(stream):
+@pytest.mark.parametrize("stream,local", [("fea", False), ("feq", False), ("geo", False), ("feq", True), ("geo", True)])
+def test_fcgs_refined_reader_starts_as_the_head_and_reads_only_decoded_symbols(stream, local):
     """gsclab.fcgs_refined_reader: with its new weights at 0 every variant is the head it refines; with any weights a channel's bits do not depend on a symbol decoded later, and
     the codec's way, block by block, gives the same mixtures."""
     import torch
@@ -11154,7 +11245,7 @@ def test_fcgs_refined_reader_starts_as_the_head_and_reads_only_decoded_symbols(s
     f.update(lay=torch.randn(len(x), 24, generator=g), apart=torch.cat([torch.randn(len(x), 64, 6, generator=g), torch.rand(len(x), 64, 4, generator=g)], -1))
     if stream == "geo":
         f.update(like=36 * torch.rand(len(x), 64, 4, generator=g) ** 3, hue=torch.randn(len(x), 48, generator=g).clamp(-3, 3))
-    kw = dict(gaps=5, seed=2, past=True, block=1, alone=True, colour=stream == "geo", around=True)
+    kw = dict(gaps=5, seed=2, past=True, block=1, alone=True, colour=stream == "geo", around=True, local=local)
     base = CombinedReader(stream, "att", True, True, **kw)
     with torch.no_grad():
         want = base.bits(f, x)
@@ -11211,12 +11302,13 @@ def test_fcgs_refined_train_makes_and_asks_its_variants(monkeypatch):
 
     cfg = {"hidden": 64, "rep": 48, "emb": 16, "heads": 4, "key_dim": 16, "blocks": {"fea": 1, "feq": 1, "geo": 1}, "bare": True}
     monkeypatch.setattr(CT, "reader_of", RT.reader_of)
-    readers = CT.readers_of(["EPADKG.att", "EPADG.att+T", "EPADKG.att+T", "EPADKG.att+AJ"], "R", 1, cfg)
+    readers = CT.readers_of(["EPADKG.att", "EPADG.att+T", "EPADKG.att+T", "EPADKGL.att+AJ"], "R", 1, cfg)
     base, blind, third, two = readers.values()
     assert third["feq"] is blind["feq"] and third["geo"] is not blind["geo"] and third["geo"].colour and not blind["geo"].colour
     for s in ("fea", "feq", "geo"):
         assert type(base[s]) is CombinedReader and type(third[s]) is type(two[s]) is RefinedReader and (third[s].letters, two[s].letters) == ("T", "AJ")
         assert third[s].bare and third[s].gaps == 5 and third[s].net[0].out_features == 64 and torch.equal(third[s].net[-1].weight, base[s].net[-1].weight)
+        assert two[s].local and not third[s].local
     f, x, g = _combined_rows("geo", seed=9)
     f["stats"] = torch.cat([f["stats"], torch.rand_like(f["stats"][..., :1])], -1)
     f.update(lay=torch.randn(len(x), 24, generator=g), apart=torch.cat([torch.randn(len(x), 64, 6, generator=g), torch.rand(len(x), 64, 4, generator=g)], -1),

@@ -1,5 +1,5 @@
 """What could come after E092's head (gsclab.fcgs_combined_reader): more ways to use the symbols of the row that are decoded already. All start as E092's head (the new weights
-at 0) and need nothing of the encoder. The letters after a `+` in the name of an arm (`EPADKG.att+JAT`):
+at 0) and need nothing of the encoder. The letters after a `+` in the name of an arm (`EPADKGL.att+JAT`):
 
     A   the errors decoded before are read a second time, against the first pass's mixture: what the memory predicted before any symbol of the row was known. FM's own errors
         (all that E092's head reads) hold what the memory has explained already.

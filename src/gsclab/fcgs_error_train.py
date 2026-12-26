@@ -434,6 +434,8 @@ def fit(cfg: dict, readers: dict, out: Path, resume: ExactResume, device: str, p
         schedule.load_state_dict(saved["schedule"])
         first, before = saved["step"], saved["seconds"]
         sums = None if saved["sums"] is None else saved["sums"].to(device)
+        if passes is not None:
+            passes.lost.copy_(saved["lost"])
         del saved
     metrics = (out / "metrics.jsonl").open("a")
 
@@ -485,7 +487,10 @@ def fit(cfg: dict, readers: dict, out: Path, resume: ExactResume, device: str, p
             mean = dict(zip(order, (sums / log_every).tolist()))
             if not all(np.isfinite(v) for v in mean.values()):
                 raise FloatingPointError(f"step {step}: {mean}")
-            log({"iteration": step, **{f"bits_{a}_{s}": mean[a, s] for a in readers for s in STREAMS}, "seconds": round(time.time() - t0)})
+            lost = {f"lost_{a}_{s}": n for (a, s), n in zip(order, passes.lost_of()) if n} if passes is not None else {}
+            if any(n > max(10, step // 1000) for n in lost.values()):
+                raise FloatingPointError(f"step {step}: {lost}")
+            log({"iteration": step, **{f"bits_{a}_{s}": mean[a, s] for a in readers for s in STREAMS}, **lost, "seconds": round(time.time() - t0)})
             sums = None
         if step % curve_every == 0 or step == steps:
             curve(step)
@@ -494,7 +499,7 @@ def fit(cfg: dict, readers: dict, out: Path, resume: ExactResume, device: str, p
             os.fsync(metrics.fileno())
             resume.save(step, round(time.time() - t0),
                         {"readers": states(readers), "optimiser": opt.state_dict(), "schedule": schedule.state_dict(),
-                         "sums": None if sums is None else sums.cpu()})
+                         "sums": None if sums is None else sums.cpu(), **({} if passes is None else {"lost": passes.lost.cpu()})})
         if gone:
             print(f"giving way after step {step}: {', '.join(gone)} let go of the card", flush=True)
             buffer.close()

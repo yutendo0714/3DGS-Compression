@@ -1,5 +1,5 @@
 # E092's stages, shared by its two queues (sourced by queue_E092.sh and queue_E092b.sh from the repository's root, with QUEUE set).
-# gsclab.fcgs_combined_train, configs/fcgs/e092.yaml, per seed and memory (R: the full head and eight arms; Rp: the full head over the part's earlier stages
+# gsclab.fcgs_combined_train, configs/fcgs/e092.yaml, per seed and memory (R: the full head and nine arms; Rp: the full head over the part's earlier stages
 # only; M: E084's own mixture, which needs no training here).
 ROOT=$(pwd)
 JOBS=scripts/train/E032.jobs.jsonl

@@ -1,4 +1,4 @@
-"""gsclab.fcgs_combined_train for the variants of gsclab.fcgs_refined_reader: `arms=EPADKG.att,EPADKG.att+T,EPADKG.att+AJT` trains them side by side, in the same order and on the
+"""gsclab.fcgs_combined_train for the variants of gsclab.fcgs_refined_reader: `arms=EPADKGL.att,EPADKGL.att+T,EPADKGL.att+AJT` trains them side by side, in the same order and on the
 same rows, and measures dev's drawn rows (mode=train; the whole-scene measurement and the codec do not know the third stage yet).
 
 Usage: python -m gsclab.launch --exp E092 --name _refined --module gsclab.fcgs_refined_train --config configs/fcgs/e092.yaml -- mode=train arms=... (as fcgs_combined_train)"""
@@ -22,7 +22,7 @@ def reader_of(name: str, stream: str, memory: str, seed: int, cfg: dict):
     assert kind[0] == "E" and {"P", "A", "D"} <= set(kind), plain
     r = RefinedReader(stream, form, True, True, letters, gaps=CT.GAPS[memory], seed=1000 * seed + CT.STREAMS.index(stream), hidden=int(cfg["hidden"]), rep=int(cfg["rep"]),
                       emb=int(cfg["emb"]), heads=int(cfg["heads"]), key_dim=int(cfg["key_dim"]), past=True, block=(cfg.get("blocks") or {}).get(stream), alone=True,
-                      colour="K" in kind and stream == "geo", around="G" in kind)
+                      colour="K" in kind and stream == "geo", around="G" in kind, local="L" in kind)
     r.bare = bool(cfg.get("bare"))
     return r
 

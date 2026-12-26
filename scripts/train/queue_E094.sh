@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # E094 (docs/experiments/E094_fcgs_combined_rates.md): E092's full head at the three rates whose FM E069 trained, on FCGS's own test list (100 scenes).
-# gsclab.fcgs_combined_train with configs/fcgs/e092.yaml, the memory R, the one arm EPADKG.att, seeds 0 and 1:
+# gsclab.fcgs_combined_train with configs/fcgs/e092.yaml, the memory R, the one arm EPADKGL.att, seeds 0 and 1:
 #   0. the row files of lambda 16e-4 and 1e-4: queue_E094_rows.sh, beside this queue;
 #   1. the head trained at these two rates (lambda 4e-4 is E092's own head: outputs/E092/stage1/R/seed<s>): a guest beside the queues
 #      (ops/patient_run_ranked.sh);
@@ -18,7 +18,7 @@ MODULE=gsclab.fcgs_combined_train
 GUEST=scripts/analysis/hand_probes/ops/patient_run_ranked.sh
 OUT=outputs/E094
 FAILED=${OUT}/stage1/failed                   # the trainings gave up
-ARM=EPADKG.att
+ARM=EPADKGL.att
 NEED_TRAIN=2.0
 NEED=3                                        # (dev's scene with the largest share of fea rows, 2.35 M Gaussians, nine arms: passes under 2.6)
 CARD_GB=24

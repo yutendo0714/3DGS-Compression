@@ -1,0 +1,34 @@
+fea: 16 channels in 4 groups; per piece of 2048 rows: M 42.10 GFLOP (561,796 parameters)
+  EPADKGL.att: 16 steps, 24.49 GFLOP (58.2 % of M's), 159,907 parameters
+  FAKG.att: 16 steps, 11.42 GFLOP (27.1 % of M's), 151,391 parameters
+  EADKGL.att: 16 steps, 12.05 GFLOP (28.6 % of M's), 155,107 parameters
+  VPADKGL.att: 16 steps, 24.49 GFLOP (58.2 % of M's), 159,907 parameters
+  CPADKGL.att: 16 steps, 24.49 GFLOP (58.2 % of M's), 159,907 parameters
+  EPADGL.att: 16 steps, 24.49 GFLOP (58.2 % of M's), 159,907 parameters
+  EPDKGL.att: 16 steps, 23.27 GFLOP (55.3 % of M's), 149,155 parameters
+  EPADKL.att: 16 steps, 22.08 GFLOP (52.4 % of M's), 148,263 parameters
+  EPADKGL.net: 16 steps, 16.77 GFLOP (39.8 % of M's), 144,627 parameters
+  EPADKG.att: 16 steps, 23.79 GFLOP (56.5 % of M's), 156,191 parameters
+feq: 48 channels in 3 groups; per piece of 2048 rows: M 26.02 GFLOP (483,876 parameters)
+  EPADKGL.att: 48 steps, 64.26 GFLOP (246.9 % of M's), 200,643 parameters
+  FAKG.att: 48 steps, 28.31 GFLOP (108.8 % of M's), 167,871 parameters
+  EADKGL.att: 48 steps, 31.93 GFLOP (122.7 % of M's), 177,539 parameters
+  VPADKGL.att: 48 steps, 64.26 GFLOP (246.9 % of M's), 200,643 parameters
+  CPADKGL.att: 48 steps, 64.26 GFLOP (246.9 % of M's), 200,643 parameters
+  EPADGL.att: 48 steps, 64.26 GFLOP (246.9 % of M's), 200,643 parameters
+  EPDKGL.att: 48 steps, 59.17 GFLOP (227.4 % of M's), 175,555 parameters
+  EPADKL.att: 48 steps, 58.55 GFLOP (225.0 % of M's), 184,647 parameters
+  EPADKGL.net: 48 steps, 52.97 GFLOP (203.6 % of M's), 174,739 parameters
+  EPADKG.att: 48 steps, 60.44 GFLOP (232.3 % of M's), 190,975 parameters
+geo: 8 channels in 1 groups; per piece of 2048 rows: M 19.89 GFLOP (469,524 parameters)
+  EPADKGL.att: 8 steps, 10.96 GFLOP (55.1 % of M's), 164,763 parameters
+  FAKG.att: 8 steps, 5.07 GFLOP (25.5 % of M's), 158,967 parameters
+  EADKGL.att: 8 steps, 5.36 GFLOP (27.0 % of M's), 161,851 parameters
+  VPADKGL.att: 8 steps, 10.96 GFLOP (55.1 % of M's), 164,763 parameters
+  CPADKGL.att: 8 steps, 10.96 GFLOP (55.1 % of M's), 164,763 parameters
+  EPADGL.att: 8 steps, 10.29 GFLOP (51.7 % of M's), 154,571 parameters
+  EPDKGL.att: 8 steps, 10.39 GFLOP (52.2 % of M's), 155,675 parameters
+  EPADKL.att: 8 steps, 9.88 GFLOP (49.7 % of M's), 154,159 parameters
+  EPADKGL.net: 8 steps, 8.63 GFLOP (43.4 % of M's), 150,603 parameters
+  EPADKG.att: 8 steps, 10.64 GFLOP (53.5 % of M's), 161,879 parameters
+the three streams: M 88.0 GFLOP; EPADKGL.att 99.7 GFLOP (113.3 % of M's); FAKG.att 44.8 GFLOP (50.9 % of M's); EADKGL.att 49.3 GFLOP (56.1 % of M's); VPADKGL.att 99.7 GFLOP (113.3 % of M's); CPADKGL.att 99.7 GFLOP (113.3 % of M's); EPADGL.att 99.0 GFLOP (112.5 % of M's); EPDKGL.att 92.8 GFLOP (105.5 % of M's); EPADKL.att 90.5 GFLOP (102.8 % of M's); EPADKGL.net 78.4 GFLOP (89.0 % of M's); EPADKG.att 94.9 GFLOP (107.8 % of M's)

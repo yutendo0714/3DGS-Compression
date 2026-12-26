@@ -1,0 +1,250 @@
+The local regression behind the frozen head of hand probe 15 (e092_local_fit.py), 40 training scenes to fit, 12 others to read; points of FM's bits of the stream.
+
+== fea_global
+fea global, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 19.30 fewer than FM; now -0.013 ± 0.020 more (4/12 scenes), 0 s; bits a symbol by channel -0.000 +0.002 -0.001 -0.000 +0.000 -0.001 -0.000 +0.000 -0.001 +0.000 -0.000 -0.000 -0.001 -0.000 -0.000 +0.000
+epoch 1: the head 19.30 fewer than FM; now -0.073 ± 0.024 more (2/12 scenes), 11 s; bits a symbol by channel -0.001 +0.002 +0.000 -0.001 +0.000 -0.001 +0.000 -0.001 -0.004 -0.001 +0.001 +0.000 -0.006 -0.001 -0.000 +0.000
+epoch 2: the head 19.30 fewer than FM; now +0.005 ± 0.020 more (6/12 scenes), 20 s; bits a symbol by channel -0.000 +0.002 -0.001 -0.001 +0.000 +0.001 -0.000 -0.001 +0.000 -0.001 +0.001 +0.000 +0.001 -0.001 +0.000 -0.000
+epoch 3: the head 19.30 fewer than FM; now +0.035 ± 0.014 more (10/12 scenes), 28 s; bits a symbol by channel -0.000 +0.002 +0.001 +0.000 +0.000 +0.001 +0.000 -0.000 -0.000 +0.000 +0.001 +0.000 +0.000 +0.000 -0.000 +0.000
+
+== fea_wishart1
+fea wishart1, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 19.30 fewer than FM; now +0.043 ± 0.013 more (10/12 scenes), 4 s; bits a symbol by channel -0.000 +0.002 -0.000 +0.000 +0.000 +0.000 +0.001 +0.001 +0.001 +0.002 +0.000 -0.000 -0.001 +0.001 +0.001 +0.000
+epoch 1: the head 19.30 fewer than FM; now +0.206 ± 0.048 more (11/12 scenes), 19 s; bits a symbol by channel -0.000 +0.002 +0.002 +0.003 +0.002 +0.004 +0.004 +0.003 -0.001 +0.008 +0.004 +0.000 -0.006 +0.006 +0.004 +0.000
+epoch 2: the head 19.30 fewer than FM; now +0.266 ± 0.042 more (12/12 scenes), 30 s; bits a symbol by channel +0.000 +0.001 +0.001 +0.003 +0.001 +0.005 +0.002 +0.004 +0.001 +0.008 +0.002 +0.000 +0.003 +0.006 +0.004 +0.001
+epoch 3: the head 19.30 fewer than FM; now +0.302 ± 0.043 more (12/12 scenes), 44 s; bits a symbol by channel +0.000 +0.001 +0.002 +0.004 +0.001 +0.005 +0.003 +0.004 +0.002 +0.009 +0.004 +0.000 +0.002 +0.006 +0.004 +0.001
+lengths [1.7] powers [0.35] the prior weighs [6.0] neighbours, a neighbour at the 16th's distance [0.58]
+
+== fea_wishart2
+fea wishart2, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 19.30 fewer than FM; now +0.046 ± 0.022 more (8/12 scenes), 1 s; bits a symbol by channel -0.000 +0.002 -0.001 +0.000 +0.001 -0.000 +0.001 +0.001 +0.001 +0.003 +0.001 -0.000 -0.002 +0.001 +0.001 +0.001
+epoch 1: the head 19.30 fewer than FM; now +0.222 ± 0.052 more (11/12 scenes), 12 s; bits a symbol by channel -0.000 +0.003 +0.002 +0.002 +0.002 +0.004 +0.004 +0.003 -0.003 +0.010 +0.004 +0.000 -0.006 +0.008 +0.003 +0.000
+epoch 2: the head 19.30 fewer than FM; now +0.327 ± 0.056 more (12/12 scenes), 21 s; bits a symbol by channel +0.000 +0.002 +0.002 +0.004 +0.002 +0.006 +0.002 +0.005 +0.001 +0.009 +0.004 +0.000 +0.002 +0.007 +0.004 +0.001
+epoch 3: the head 19.30 fewer than FM; now +0.385 ± 0.059 more (12/12 scenes), 28 s; bits a symbol by channel +0.001 +0.002 +0.003 +0.005 +0.002 +0.006 +0.003 +0.005 +0.003 +0.011 +0.005 +0.000 +0.002 +0.008 +0.004 +0.001
+lengths [0.69, 3.39] powers [0.09, 0.51] the prior weighs [13.5, 7.5] neighbours, a neighbour at the 16th's distance [0.12, 0.59]
+
+== fea_wishart2pq
+fea wishart2pq, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 19.30 fewer than FM; now +0.071 ± 0.019 more (11/12 scenes), 1 s; bits a symbol by channel -0.000 +0.003 -0.000 +0.001 +0.001 +0.000 +0.001 +0.001 +0.001 +0.003 +0.001 -0.000 -0.002 +0.001 +0.001 +0.000
+epoch 1: the head 19.30 fewer than FM; now +0.334 ± 0.053 more (12/12 scenes), 21 s; bits a symbol by channel +0.001 +0.007 +0.005 +0.004 +0.002 +0.007 +0.004 +0.003 -0.001 +0.010 +0.005 +0.001 -0.004 +0.008 +0.003 -0.000
+epoch 2: the head 19.30 fewer than FM; now +0.449 ± 0.058 more (12/12 scenes), 36 s; bits a symbol by channel +0.002 +0.007 +0.004 +0.006 +0.003 +0.008 +0.003 +0.005 +0.003 +0.010 +0.005 +0.000 +0.004 +0.008 +0.004 +0.001
+epoch 3: the head 19.30 fewer than FM; now +0.512 ± 0.061 more (12/12 scenes), 51 s; bits a symbol by channel +0.002 +0.007 +0.005 +0.006 +0.003 +0.008 +0.004 +0.005 +0.004 +0.012 +0.006 +0.000 +0.004 +0.009 +0.004 +0.001
+lengths [0.78, 3.13] powers [-0.22, 0.3] the prior weighs [16.5, 7.0] neighbours, a neighbour at the 16th's distance [0.12, 0.55]
+
+== fea_wishart2pqa
+fea wishart2pqa, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 19.30 fewer than FM; now +0.071 ± 0.019 more (11/12 scenes), 1 s; bits a symbol by channel -0.000 +0.003 -0.000 +0.001 +0.001 +0.000 +0.001 +0.001 +0.001 +0.003 +0.001 -0.000 -0.002 +0.001 +0.001 +0.000
+epoch 1: the head 19.30 fewer than FM; now +0.357 ± 0.054 more (12/12 scenes), 12 s; bits a symbol by channel +0.001 +0.007 +0.004 +0.004 +0.002 +0.007 +0.004 +0.004 -0.000 +0.010 +0.006 +0.001 -0.003 +0.008 +0.003 -0.000
+epoch 2: the head 19.30 fewer than FM; now +0.465 ± 0.057 more (12/12 scenes), 24 s; bits a symbol by channel +0.002 +0.007 +0.004 +0.006 +0.003 +0.008 +0.003 +0.005 +0.004 +0.010 +0.006 +0.000 +0.004 +0.009 +0.004 +0.001
+epoch 3: the head 19.30 fewer than FM; now +0.524 ± 0.061 more (12/12 scenes), 34 s; bits a symbol by channel +0.002 +0.007 +0.005 +0.006 +0.003 +0.008 +0.004 +0.005 +0.005 +0.012 +0.007 +0.000 +0.004 +0.009 +0.005 +0.001
+lengths [1.09, 3.67] powers [-0.07, 0.22] the prior weighs [13.9, 6.3] neighbours, a neighbour at the 16th's distance [0.23, 0.67]
+
+== feq_global
+feq global, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 27.90 fewer than FM; now -0.059 ± 0.028 more (4/12 scenes), 2 s; bits a symbol by channel +0.002 -0.003 -0.000 -0.002 +0.000 -0.000 -0.000 -0.002 +0.001 -0.001 +0.000 +0.001
+epoch 1: the head 27.90 fewer than FM; now -0.002 ± 0.021 more (6/12 scenes), 16 s; bits a symbol by channel +0.002 -0.000 -0.001 -0.001 +0.003 +0.000 +0.000 +0.000 +0.010 +0.001 -0.000 -0.000
+epoch 2: the head 27.90 fewer than FM; now +0.070 ± 0.026 more (8/12 scenes), 31 s; bits a symbol by channel +0.003 +0.000 +0.001 +0.002 +0.003 +0.002 +0.002 +0.001 +0.012 +0.001 +0.001 +0.002
+
+== feq_wishart1
+feq wishart1, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 27.90 fewer than FM; now +0.155 ± 0.019 more (12/12 scenes), 1 s; bits a symbol by channel +0.001 +0.001 +0.005 +0.007 +0.002 +0.003 +0.004 +0.004 +0.004 +0.004 +0.005 +0.007
+epoch 1: the head 27.90 fewer than FM; now +3.032 ± 0.150 more (12/12 scenes), 16 s; bits a symbol by channel +0.002 +0.060 +0.137 +0.209 +0.010 +0.034 +0.042 +0.053 +0.023 +0.047 +0.054 +0.068
+epoch 2: the head 27.90 fewer than FM; now +3.126 ± 0.156 more (12/12 scenes), 40 s; bits a symbol by channel +0.001 +0.061 +0.139 +0.211 +0.011 +0.035 +0.044 +0.054 +0.024 +0.048 +0.056 +0.072
+lengths [1.68] powers [0.53] the prior weighs [3.3] neighbours, a neighbour at the 16th's distance [0.57]
+
+== feq_wishart1_shuffled
+feq wishart1, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 27.90 fewer than FM; now -0.040 ± 0.030 more (4/12 scenes), 2 s; bits a symbol by channel +0.001 -0.003 -0.000 -0.000 -0.000 -0.000 -0.000 -0.001 -0.000 -0.001 +0.000 +0.001
+epoch 1: the head 27.90 fewer than FM; now +0.000 ± 0.014 more (6/12 scenes), 36 s; bits a symbol by channel +0.001 -0.000 -0.001 -0.001 +0.003 -0.002 -0.001 -0.000 +0.008 -0.000 +0.000 +0.001
+epoch 2: the head 27.90 fewer than FM; now +0.084 ± 0.019 more (11/12 scenes), 59 s; bits a symbol by channel +0.001 -0.000 +0.003 +0.003 +0.003 +0.001 +0.001 +0.001 +0.010 -0.000 +0.002 +0.003
+lengths [0.74] powers [-0.51] the prior weighs [7.4] neighbours, a neighbour at the 16th's distance [0.13]
+
+== feq_wishart1l
+feq wishart1l, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 27.90 fewer than FM; now +0.141 ± 0.019 more (12/12 scenes), 2 s; bits a symbol by channel +0.001 +0.001 +0.005 +0.007 +0.002 +0.003 +0.004 +0.004 +0.003 +0.003 +0.004 +0.006
+epoch 1: the head 27.90 fewer than FM; now +3.060 ± 0.149 more (12/12 scenes), 28 s; bits a symbol by channel +0.002 +0.060 +0.137 +0.209 +0.011 +0.034 +0.043 +0.053 +0.025 +0.048 +0.057 +0.071
+epoch 2: the head 27.90 fewer than FM; now +3.159 ± 0.156 more (12/12 scenes), 69 s; bits a symbol by channel +0.001 +0.061 +0.139 +0.211 +0.011 +0.035 +0.045 +0.055 +0.025 +0.049 +0.060 +0.075
+lengths [1.76] powers [0.52] the prior weighs [3.3] neighbours, a neighbour at the 16th's distance [0.65]
+
+== feq_wishart1p
+feq wishart1p, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 27.90 fewer than FM; now +0.159 ± 0.018 more (12/12 scenes), 1 s; bits a symbol by channel +0.001 +0.002 +0.006 +0.007 +0.002 +0.003 +0.004 +0.004 +0.004 +0.004 +0.005 +0.007
+epoch 1: the head 27.90 fewer than FM; now +3.101 ± 0.148 more (12/12 scenes), 13 s; bits a symbol by channel +0.004 +0.067 +0.141 +0.212 +0.012 +0.035 +0.042 +0.054 +0.025 +0.048 +0.055 +0.068
+epoch 2: the head 27.90 fewer than FM; now +3.197 ± 0.154 more (12/12 scenes), 32 s; bits a symbol by channel +0.002 +0.068 +0.143 +0.215 +0.013 +0.036 +0.045 +0.055 +0.026 +0.049 +0.057 +0.072
+lengths [1.71] powers [0.49] the prior weighs [3.3] neighbours, a neighbour at the 16th's distance [0.61]
+
+== feq_wishart2
+feq wishart2, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 27.90 fewer than FM; now +0.280 ± 0.034 more (12/12 scenes), 3 s; bits a symbol by channel -0.001 +0.002 +0.010 +0.013 +0.003 +0.006 +0.008 +0.008 +0.005 +0.007 +0.009 +0.013
+epoch 1: the head 27.90 fewer than FM; now +3.108 ± 0.156 more (12/12 scenes), 24 s; bits a symbol by channel +0.000 +0.060 +0.139 +0.211 +0.011 +0.034 +0.042 +0.053 +0.024 +0.049 +0.060 +0.076
+epoch 2: the head 27.90 fewer than FM; now +3.344 ± 0.167 more (12/12 scenes), 47 s; bits a symbol by channel +0.001 +0.067 +0.149 +0.218 +0.012 +0.039 +0.047 +0.056 +0.026 +0.051 +0.067 +0.086
+lengths [1.0, 3.85] powers [0.12, 0.76] the prior weighs [6.4, 3.2] neighbours, a neighbour at the 16th's distance [0.23, 0.66]
+
+== feq_wishart2_near32
+feq wishart2, 32 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 27.90 fewer than FM; now +0.220 ± 0.034 more (12/12 scenes), 2 s; bits a symbol by channel -0.001 +0.001 +0.008 +0.010 +0.002 +0.005 +0.007 +0.006 +0.005 +0.006 +0.007 +0.010
+epoch 1: the head 27.90 fewer than FM; now +2.575 ± 0.129 more (12/12 scenes), 31 s; bits a symbol by channel +0.001 +0.061 +0.126 +0.184 +0.010 +0.027 +0.031 +0.034 +0.021 +0.038 +0.044 +0.056
+epoch 2: the head 27.90 fewer than FM; now +2.768 ± 0.146 more (12/12 scenes), 60 s; bits a symbol by channel +0.001 +0.062 +0.128 +0.188 +0.011 +0.031 +0.035 +0.038 +0.022 +0.040 +0.051 +0.064
+lengths [1.07, 2.88] powers [-0.06, 0.57] the prior weighs [6.3, 3.0] neighbours, a neighbour at the 16th's distance [0.3, 0.66]
+
+== feq_wishart2c
+feq wishart2c, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 27.90 fewer than FM; now +0.430 ± 0.056 more (12/12 scenes), 15 s; bits a symbol by channel -0.007 +0.002 +0.015 +0.021 +0.002 +0.009 +0.012 +0.013 +0.005 +0.011 +0.014 +0.020
+epoch 1: the head 27.90 fewer than FM; now +3.150 ± 0.156 more (12/12 scenes), 76 s; bits a symbol by channel +0.001 +0.061 +0.143 +0.211 +0.011 +0.034 +0.043 +0.053 +0.026 +0.049 +0.061 +0.080
+epoch 2: the head 27.90 fewer than FM; now +3.392 ± 0.168 more (12/12 scenes), 143 s; bits a symbol by channel +0.001 +0.068 +0.151 +0.219 +0.012 +0.038 +0.048 +0.057 +0.027 +0.052 +0.068 +0.089
+lengths [0.97, 3.65] powers [0.13, 0.75] the prior weighs [6.6, 3.2] neighbours, a neighbour at the 16th's distance [0.21, 0.6] tau [0.157, 0.16] rho [0.57, 0.59]
+
+== feq_wishart2pq
+feq wishart2pq, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 27.90 fewer than FM; now +0.301 ± 0.032 more (12/12 scenes), 6 s; bits a symbol by channel +0.000 +0.004 +0.010 +0.014 +0.003 +0.006 +0.008 +0.008 +0.005 +0.008 +0.009 +0.013
+epoch 1: the head 27.90 fewer than FM; now +3.268 ± 0.157 more (12/12 scenes), 59 s; bits a symbol by channel +0.008 +0.079 +0.150 +0.215 +0.014 +0.036 +0.042 +0.054 +0.026 +0.049 +0.062 +0.081
+epoch 2: the head 27.90 fewer than FM; now +3.483 ± 0.170 more (12/12 scenes), 95 s; bits a symbol by channel +0.007 +0.079 +0.154 +0.223 +0.015 +0.042 +0.049 +0.058 +0.027 +0.052 +0.068 +0.089
+lengths [1.06, 3.52] powers [-0.0, 0.64] the prior weighs [6.7, 3.4] neighbours, a neighbour at the 16th's distance [0.24, 0.59]
+
+== feq_wishart2s
+feq wishart2s, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 27.90 fewer than FM; now +0.257 ± 0.037 more (12/12 scenes), 3 s; bits a symbol by channel -0.001 +0.001 +0.009 +0.012 +0.002 +0.006 +0.007 +0.008 +0.005 +0.007 +0.008 +0.012
+epoch 1: the head 27.90 fewer than FM; now +3.190 ± 0.158 more (12/12 scenes), 32 s; bits a symbol by channel +0.000 +0.068 +0.146 +0.213 +0.012 +0.035 +0.042 +0.053 +0.025 +0.047 +0.061 +0.083
+epoch 2: the head 27.90 fewer than FM; now +3.381 ± 0.169 more (12/12 scenes), 61 s; bits a symbol by channel +0.001 +0.068 +0.149 +0.219 +0.013 +0.040 +0.048 +0.057 +0.027 +0.050 +0.066 +0.089
+lengths [1.2, 4.4] powers [-0.02, 0.74] the prior weighs [7.8, 4.2] neighbours, a neighbour at the 16th's distance [0.32, 0.88] the scene [1.12, 0.38]
+
+== geo_bayes
+geo bayes, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 13.75 fewer than FM; now -0.012 ± 0.004 more (3/12 scenes), 1 s; bits a symbol by channel -0.011 -0.000 -0.001 -0.000 +0.002 +0.002 +0.002 +0.001
+epoch 1: the head 13.75 fewer than FM; now +0.082 ± 0.017 more (11/12 scenes), 21 s; bits a symbol by channel +0.004 -0.000 -0.001 +0.009 +0.004 +0.006 +0.006 +0.012
+epoch 2: the head 13.75 fewer than FM; now +0.138 ± 0.022 more (12/12 scenes), 41 s; bits a symbol by channel +0.008 +0.001 -0.000 +0.013 +0.006 +0.008 +0.013 +0.018
+epoch 3: the head 13.75 fewer than FM; now +0.161 ± 0.025 more (12/12 scenes), 58 s; bits a symbol by channel +0.007 +0.000 +0.000 +0.015 +0.008 +0.010 +0.016 +0.020
+epoch 4: the head 13.75 fewer than FM; now +0.173 ± 0.026 more (12/12 scenes), 78 s; bits a symbol by channel +0.009 +0.001 +0.002 +0.016 +0.008 +0.010 +0.016 +0.021
+
+== geo_wishart1
+geo wishart1, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 13.75 fewer than FM; now -0.024 ± 0.004 more (1/12 scenes), 1 s; bits a symbol by channel -0.012 -0.000 -0.002 -0.002 +0.001 +0.001 +0.001 +0.000
+epoch 1: the head 13.75 fewer than FM; now +0.100 ± 0.018 more (11/12 scenes), 12 s; bits a symbol by channel +0.005 -0.001 -0.002 +0.011 +0.005 +0.008 +0.007 +0.014
+epoch 2: the head 13.75 fewer than FM; now +0.145 ± 0.026 more (12/12 scenes), 23 s; bits a symbol by channel +0.009 +0.000 +0.000 +0.015 +0.005 +0.009 +0.013 +0.018
+epoch 3: the head 13.75 fewer than FM; now +0.157 ± 0.026 more (12/12 scenes), 31 s; bits a symbol by channel +0.008 +0.000 +0.001 +0.017 +0.006 +0.010 +0.015 +0.018
+epoch 4: the head 13.75 fewer than FM; now +0.163 ± 0.027 more (12/12 scenes), 39 s; bits a symbol by channel +0.009 +0.000 +0.003 +0.017 +0.006 +0.010 +0.015 +0.018
+lengths [0.55] powers [1.1] the prior weighs [2.6] neighbours, a neighbour at the 16th's distance [0.2]
+
+== geo_wishart1p
+geo wishart1p, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 13.75 fewer than FM; now -0.021 ± 0.004 more (1/12 scenes), 2 s; bits a symbol by channel -0.011 -0.000 -0.001 -0.001 +0.002 +0.001 +0.001 +0.000
+
+== geo_wishart2
+geo wishart2, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 13.75 fewer than FM; now -0.068 ± 0.010 more (0/12 scenes), 1 s; bits a symbol by channel -0.025 -0.003 -0.005 -0.004 +0.002 +0.001 +0.001 -0.001
+epoch 1: the head 13.75 fewer than FM; now +0.080 ± 0.020 more (11/12 scenes), 6 s; bits a symbol by channel +0.005 -0.000 -0.005 +0.010 +0.003 +0.006 +0.005 +0.014
+epoch 2: the head 13.75 fewer than FM; now +0.144 ± 0.027 more (12/12 scenes), 11 s; bits a symbol by channel +0.010 -0.000 -0.000 +0.016 +0.007 +0.009 +0.011 +0.017
+epoch 3: the head 13.75 fewer than FM; now +0.162 ± 0.029 more (12/12 scenes), 18 s; bits a symbol by channel +0.008 -0.000 +0.001 +0.019 +0.008 +0.010 +0.013 +0.019
+epoch 4: the head 13.75 fewer than FM; now +0.172 ± 0.029 more (12/12 scenes), 25 s; bits a symbol by channel +0.009 +0.001 +0.003 +0.019 +0.008 +0.010 +0.014 +0.019
+lengths [0.43, 2.12] powers [1.03, 1.09] the prior weighs [2.5, 3.2] neighbours, a neighbour at the 16th's distance [0.12, 0.8]
+
+== geo_wishart2c
+geo wishart2c, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 13.75 fewer than FM; now -0.197 ± 0.021 more (0/12 scenes), 1 s; bits a symbol by channel -0.055 -0.009 -0.012 -0.011 +0.001 -0.002 -0.002 -0.004
+epoch 1: the head 13.75 fewer than FM; now +0.073 ± 0.021 more (11/12 scenes), 21 s; bits a symbol by channel +0.002 -0.000 -0.006 +0.010 +0.003 +0.006 +0.003 +0.015
+epoch 2: the head 13.75 fewer than FM; now +0.144 ± 0.027 more (12/12 scenes), 27 s; bits a symbol by channel +0.009 -0.000 +0.001 +0.015 +0.007 +0.009 +0.010 +0.018
+epoch 3: the head 13.75 fewer than FM; now +0.159 ± 0.028 more (12/12 scenes), 45 s; bits a symbol by channel +0.007 -0.000 +0.002 +0.017 +0.008 +0.010 +0.012 +0.020
+epoch 4: the head 13.75 fewer than FM; now +0.170 ± 0.029 more (12/12 scenes), 58 s; bits a symbol by channel +0.009 +0.001 +0.003 +0.018 +0.008 +0.010 +0.013 +0.020
+lengths [0.41, 1.52] powers [1.01, 1.29] the prior weighs [3.2, 2.9] neighbours, a neighbour at the 16th's distance [0.09, 0.72] tau [0.207, 0.161] rho [0.56, 0.57]
+
+== geo_wishart2p
+geo wishart2p, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 13.75 fewer than FM; now -0.060 ± 0.009 more (1/12 scenes), 0 s; bits a symbol by channel -0.024 -0.002 -0.004 -0.003 +0.002 +0.001 +0.001 -0.000
+epoch 1: the head 13.75 fewer than FM; now +0.167 ± 0.027 more (12/12 scenes), 3 s; bits a symbol by channel +0.011 +0.004 +0.001 +0.019 +0.006 +0.012 +0.011 +0.016
+epoch 2: the head 13.75 fewer than FM; now +0.226 ± 0.033 more (12/12 scenes), 7 s; bits a symbol by channel +0.016 +0.003 +0.006 +0.021 +0.009 +0.014 +0.016 +0.022
+epoch 3: the head 13.75 fewer than FM; now +0.243 ± 0.033 more (12/12 scenes), 15 s; bits a symbol by channel +0.014 +0.004 +0.007 +0.022 +0.011 +0.015 +0.019 +0.024
+epoch 4: the head 13.75 fewer than FM; now +0.254 ± 0.033 more (12/12 scenes), 21 s; bits a symbol by channel +0.015 +0.005 +0.009 +0.023 +0.011 +0.015 +0.019 +0.024
+lengths [0.82, 1.06] powers [0.89, 0.98] the prior weighs [7.0, 2.8] neighbours, a neighbour at the 16th's distance [0.18, 0.46]
+
+== geo_wishart2pq
+geo wishart2pq, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 13.75 fewer than FM; now -0.052 ± 0.010 more (1/12 scenes), 2 s; bits a symbol by channel -0.023 -0.001 -0.003 -0.003 +0.002 +0.001 +0.001 +0.000
+epoch 1: the head 13.75 fewer than FM; now +0.168 ± 0.027 more (12/12 scenes), 18 s; bits a symbol by channel +0.010 +0.004 -0.000 +0.022 +0.007 +0.011 +0.010 +0.017
+epoch 2: the head 13.75 fewer than FM; now +0.238 ± 0.030 more (12/12 scenes), 30 s; bits a symbol by channel +0.017 +0.004 +0.006 +0.024 +0.011 +0.014 +0.015 +0.022
+epoch 3: the head 13.75 fewer than FM; now +0.259 ± 0.032 more (12/12 scenes), 46 s; bits a symbol by channel +0.016 +0.005 +0.008 +0.025 +0.012 +0.015 +0.018 +0.024
+epoch 4: the head 13.75 fewer than FM; now +0.268 ± 0.032 more (12/12 scenes), 59 s; bits a symbol by channel +0.017 +0.006 +0.010 +0.026 +0.012 +0.015 +0.019 +0.024
+lengths [0.66, 1.0] powers [0.76, 0.87] the prior weighs [6.9, 3.5] neighbours, a neighbour at the 16th's distance [0.13, 0.34]
+
+== geo_wishart2pqa
+geo wishart2pqa, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 13.75 fewer than FM; now -0.052 ± 0.010 more (1/12 scenes), 2 s; bits a symbol by channel -0.023 -0.001 -0.003 -0.003 +0.002 +0.001 +0.001 +0.000
+epoch 1: the head 13.75 fewer than FM; now +0.174 ± 0.028 more (12/12 scenes), 16 s; bits a symbol by channel +0.010 +0.004 -0.000 +0.022 +0.009 +0.012 +0.010 +0.017
+epoch 2: the head 13.75 fewer than FM; now +0.242 ± 0.032 more (12/12 scenes), 27 s; bits a symbol by channel +0.017 +0.004 +0.006 +0.025 +0.011 +0.015 +0.015 +0.023
+epoch 3: the head 13.75 fewer than FM; now +0.265 ± 0.033 more (12/12 scenes), 40 s; bits a symbol by channel +0.016 +0.006 +0.009 +0.026 +0.012 +0.016 +0.018 +0.024
+epoch 4: the head 13.75 fewer than FM; now +0.277 ± 0.034 more (12/12 scenes), 52 s; bits a symbol by channel +0.018 +0.006 +0.011 +0.027 +0.013 +0.016 +0.019 +0.025
+lengths [0.81, 1.22] powers [0.77, 0.79] the prior weighs [6.1, 3.2] neighbours, a neighbour at the 16th's distance [0.2, 0.46]
+
+== geo_wishart2s
+geo wishart2s, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 13.75 fewer than FM; now -0.071 ± 0.010 more (0/12 scenes), 1 s; bits a symbol by channel -0.024 -0.002 -0.005 -0.004 +0.002 +0.000 +0.001 -0.001
+epoch 1: the head 13.75 fewer than FM; now +0.107 ± 0.021 more (11/12 scenes), 6 s; bits a symbol by channel +0.005 +0.000 -0.004 +0.015 +0.004 +0.010 +0.007 +0.014
+epoch 2: the head 13.75 fewer than FM; now +0.173 ± 0.028 more (12/12 scenes), 11 s; bits a symbol by channel +0.010 +0.001 +0.001 +0.017 +0.008 +0.012 +0.014 +0.019
+epoch 3: the head 13.75 fewer than FM; now +0.193 ± 0.029 more (12/12 scenes), 15 s; bits a symbol by channel +0.008 +0.001 +0.002 +0.021 +0.010 +0.013 +0.017 +0.021
+epoch 4: the head 13.75 fewer than FM; now +0.202 ± 0.029 more (12/12 scenes), 19 s; bits a symbol by channel +0.009 +0.002 +0.004 +0.021 +0.010 +0.013 +0.017 +0.021
+lengths [0.96, 1.27] powers [0.68, 1.19] the prior weighs [8.5, 4.0] neighbours, a neighbour at the 16th's distance [0.28, 0.64] the scene [2.42, 0.59]
+
+== feq_wishart2pq~1
+feq wishart2pq~1, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 27.90 fewer than FM; now +0.294 ± 0.032 more (12/12 scenes), 4 s; bits a symbol by channel +0.000 +0.004 +0.010 +0.013 +0.003 +0.006 +0.008 +0.008 +0.005 +0.007 +0.008 +0.012
+epoch 1: the head 27.90 fewer than FM; now +3.255 ± 0.155 more (12/12 scenes), 50 s; bits a symbol by channel +0.008 +0.078 +0.151 +0.215 +0.013 +0.036 +0.041 +0.054 +0.025 +0.049 +0.061 +0.080
+epoch 2: the head 27.90 fewer than FM; now +3.464 ± 0.168 more (12/12 scenes), 103 s; bits a symbol by channel +0.007 +0.079 +0.154 +0.222 +0.015 +0.040 +0.045 +0.058 +0.027 +0.051 +0.066 +0.087
+atoms: each row's mixture has the entropy of [1.0, 1.0] atoms; shares [[1.0], [1.0]]
+lengths [1.1, 3.57] powers [0.02, 0.65] the prior weighs [6.2, 3.4] neighbours, a neighbour at the 16th's distance [0.26, 0.62]
+
+== feq_wishart2pq~8
+feq wishart2pq~8, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 27.90 fewer than FM; now +0.291 ± 0.032 more (12/12 scenes), 3 s; bits a symbol by channel +0.000 +0.003 +0.010 +0.014 +0.003 +0.006 +0.008 +0.008 +0.005 +0.007 +0.008 +0.013
+epoch 1: the head 27.90 fewer than FM; now +3.260 ± 0.162 more (12/12 scenes), 44 s; bits a symbol by channel +0.008 +0.080 +0.149 +0.213 +0.013 +0.038 +0.046 +0.057 +0.026 +0.048 +0.059 +0.077
+epoch 2: the head 27.90 fewer than FM; now +3.506 ± 0.174 more (12/12 scenes), 84 s; bits a symbol by channel +0.011 +0.082 +0.154 +0.223 +0.014 +0.044 +0.051 +0.061 +0.028 +0.053 +0.066 +0.087
+atoms: each row's mixture has the entropy of [1.99, 1.91] atoms; shares [[0.01, 0.01, 0.0, 0.1, 0.11, 0.37, 0.37, 0.03], [0.0, 0.15, 0.09, 0.0, 0.0, 0.6, 0.15, 0.0]]
+lengths [1.09, 3.7] powers [0.09, 0.68] the prior weighs [5.9, 3.3] neighbours, a neighbour at the 16th's distance [0.26, 0.64]
+
+== geo_wishart2pq~8
+geo wishart2pq~8, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 13.75 fewer than FM; now -0.052 ± 0.010 more (1/12 scenes), 1 s; bits a symbol by channel -0.023 -0.001 -0.003 -0.003 +0.002 +0.001 +0.001 +0.000
+epoch 1: the head 13.75 fewer than FM; now +0.168 ± 0.026 more (12/12 scenes), 11 s; bits a symbol by channel +0.011 +0.004 -0.000 +0.022 +0.008 +0.011 +0.008 +0.016
+epoch 2: the head 13.75 fewer than FM; now +0.246 ± 0.030 more (12/12 scenes), 22 s; bits a symbol by channel +0.018 +0.005 +0.007 +0.024 +0.012 +0.015 +0.014 +0.022
+epoch 3: the head 13.75 fewer than FM; now +0.264 ± 0.030 more (12/12 scenes), 33 s; bits a symbol by channel +0.017 +0.005 +0.009 +0.026 +0.013 +0.016 +0.017 +0.024
+epoch 4: the head 13.75 fewer than FM; now +0.273 ± 0.031 more (12/12 scenes), 44 s; bits a symbol by channel +0.019 +0.006 +0.010 +0.026 +0.013 +0.016 +0.017 +0.024
+atoms: each row's mixture has the entropy of [2.55, 1.72] atoms; shares [[0.02, 0.02, 0.04, 0.16, 0.12, 0.16, 0.27, 0.21], [0.0, 0.44, 0.19, 0.03, 0.28, 0.05, 0.01, 0.0]]
+lengths [0.71, 1.02] powers [0.78, 0.85] the prior weighs [6.7, 3.5] neighbours, a neighbour at the 16th's distance [0.16, 0.36]
+
+
+Void: feq in the order of the channels' numbers (red, green and blue in turn), which is not the order they are decoded in
+
+== void fit2_feq_bayes
+feq bayes, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 27.90 fewer than FM; now +0.112 ± 0.019 more (12/12 scenes), 11 s; bits a symbol by channel +0.001 +0.001 +0.003 +0.004 +0.002 +0.002 +0.005 +0.002 +0.004 +0.004 +0.002 +0.003
+epoch 1: the head 27.90 fewer than FM; now +2.684 ± 0.135 more (12/12 scenes), 132 s; bits a symbol by channel +0.002 +0.007 +0.021 +0.075 +0.027 +0.045 +0.146 +0.028 +0.069 +0.181 +0.041 +0.083
+epoch 2: the head 27.90 fewer than FM; now +2.870 ± 0.148 more (12/12 scenes), 226 s; bits a symbol by channel +0.002 +0.008 +0.023 +0.076 +0.031 +0.047 +0.154 +0.030 +0.073 +0.195 +0.044 +0.087
+
+== void fit2_feq_global
+feq global, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 27.90 fewer than FM; now -0.059 ± 0.028 more (4/12 scenes), 1 s; bits a symbol by channel +0.002 -0.001 -0.001 -0.003 -0.001 -0.001 -0.000 -0.001 +0.000 -0.002 -0.000 -0.001
+epoch 1: the head 27.90 fewer than FM; now -0.008 ± 0.021 more (6/12 scenes), 14 s; bits a symbol by channel +0.003 +0.001 -0.002 -0.000 -0.003 +0.001 -0.001 +0.001 -0.000 -0.003 -0.000 +0.003
+epoch 2: the head 27.90 fewer than FM; now +0.066 ± 0.025 more (8/12 scenes), 29 s; bits a symbol by channel +0.003 +0.002 +0.002 +0.001 -0.000 +0.003 +0.001 +0.002 +0.001 +0.002 +0.000 +0.003
+
+== void fit2_feq_mean
+feq mean, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 27.90 fewer than FM; now -0.025 ± 0.022 more (4/12 scenes), 6 s; bits a symbol by channel +0.001 -0.000 -0.001 -0.002 -0.001 -0.000 +0.001 -0.001 +0.001 -0.000 +0.000 +0.000
+epoch 1: the head 27.90 fewer than FM; now +0.167 ± 0.037 more (11/12 scenes), 69 s; bits a symbol by channel +0.002 +0.003 -0.002 +0.002 -0.005 +0.002 +0.010 +0.002 +0.004 +0.004 +0.001 +0.014
+epoch 2: the head 27.90 fewer than FM; now +0.329 ± 0.048 more (12/12 scenes), 127 s; bits a symbol by channel +0.002 +0.005 +0.002 +0.009 -0.000 +0.007 +0.015 +0.002 +0.009 +0.016 +0.000 +0.020
+
+== void fit2_feq_wishart1
+feq wishart1, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+start: the head 27.90 fewer than FM; now +0.154 ± 0.020 more (12/12 scenes), 1 s; bits a symbol by channel +0.001 +0.001 +0.002 +0.002 +0.002 +0.004 +0.006 +0.004 +0.006 +0.007 +0.005 +0.007
+epoch 1: the head 27.90 fewer than FM; now +2.852 ± 0.146 more (12/12 scenes), 17 s; bits a symbol by channel +0.002 +0.005 +0.015 +0.075 +0.028 +0.040 +0.140 +0.035 +0.061 +0.201 +0.056 +0.082
+epoch 2: the head 27.90 fewer than FM; now +2.964 ± 0.157 more (12/12 scenes), 41 s; bits a symbol by channel +0.001 +0.006 +0.018 +0.076 +0.030 +0.041 +0.142 +0.035 +0.062 +0.207 +0.058 +0.086
+lengths [1.66] powers [0.5] the prior weighs [4.0] neighbours, a neighbour at the 16th's distance [0.55]
+
+== void fit2_feq_wishart2
+feq wishart2, 64 neighbours: 40000 rows of 40 scenes to fit, 12 other scenes
+
+== void fit_feq_calib
+feq calib, 64 neighbours: 30000 rows of 30 scenes to fit, 9 other scenes
+start: the head 28.07 fewer than FM; now +0.000 ± 0.000 more (9/9 scenes), 1 s; bits a symbol by channel +0.000 +0.000 +0.000 +0.000 +0.000 +0.000 +0.000 +0.000 +0.000 +0.000 +0.000 +0.000
+epoch 1: the head 28.07 fewer than FM; now +0.026 ± 0.014 more (8/9 scenes), 12 s; bits a symbol by channel +0.000 -0.000 -0.001 -0.002 +0.001 +0.000 +0.002 +0.000 +0.001 -0.000 +0.001 +0.002
+
+== void fit_feq_process
+feq process, 64 neighbours: 30000 rows of 30 scenes to fit, 9 other scenes
+start: the head 28.07 fewer than FM; now -0.077 ± 0.019 more (1/9 scenes), 64 s; bits a symbol by channel +0.002 +0.002 +0.001 -0.002 -0.001 +0.001 -0.003 -0.002 -0.003 -0.003 -0.003 -0.005

@@ -25,13 +25,14 @@ from .fcgs_posterior_source import cell, criteria, stats
 
 NOTE = NOTES / "E092_fcgs_combined_head.md"
 ROOT = OUTPUTS / "E092"
-FULL = ("R", "EPADKG.att")
+FULL = ("R", "EPADKGL.att")
 # name, (run, arm) the full head is compared with, whether every row was measured for both, what it asks
 HYPOTHESES = (("H92-T", ("M", "M"), True, "E084の記憶と頭"), ("H92-F", ("R", "FAKG.att"), False, "記憶を隠す"),
-              ("H92-R", ("Rp", "EPADKG.att"), False, "記憶を、同じ部分の先の段だけに戻す"), ("H92-P", ("R", "EADKG.att"), False, "写し元の推定を抜く"),
-              ("H92-E", ("R", "VPADKG.att"), False, "外れを抜く"), ("H92-C", ("R", "CPADKG.att"), False, "写しの山を抜く"),
-              ("H92-K", ("R", "EPADG.att"), False, "復号した色を抜く"), ("H92-G", ("R", "EPADK.att"), False, "位置の並びを抜く"),
-              ("H92-A", ("R", "EPDKG.att"), False, "行の中の文脈を抜く"), ("H92-N", ("R", "EPADKG.net"), False, "注意を抜く"))
+              ("H92-R", ("Rp", "EPADKGL.att"), False, "記憶を、同じ部分の先の段だけに戻す"), ("H92-P", ("R", "EADKGL.att"), False, "写し元の推定を抜く"),
+              ("H92-E", ("R", "VPADKGL.att"), False, "外れを抜く"), ("H92-C", ("R", "CPADKGL.att"), False, "山を抜く"),
+              ("H92-K", ("R", "EPADGL.att"), False, "復号した色を抜く"), ("H92-G", ("R", "EPADKL.att"), False, "位置の並びを抜く"),
+              ("H92-A", ("R", "EPDKGL.att"), False, "行の中の文脈を抜く"), ("H92-N", ("R", "EPADKGL.net"), False, "注意を抜く"),
+              ("H92-L", ("R", "EPADKG.att"), False, "近所の回帰を抜く"))
 STAGES = {"stage1": ("R", "Rp"), "stage2": ("R", "Rp", "M")}
 
 
@@ -76,7 +77,7 @@ def stage1_lines(folder: Path = ROOT / "stage1") -> list[str]:
     lines += [f"| {label(arm)} vs {'FM' if ref[1] == 'FM' else label(ref)} | "
               + " | ".join(cell(stats(dev_savings(runs, ref, arm, ss))) for ss in (STREAMS, *((s,) for s in STREAMS))) + " |" for arm, ref in pairs]
     lines += ["", "段ごと（主な記号。その段のFMのビットに対する%）："]
-    for ref in (("R", "FM"), ("Rp", "EPADKG.att"), ("R", "FAKG.att")):
+    for ref in (("R", "FM"), ("Rp", FULL[1]), ("R", "FAKG.att")):
         lines.append(f"- {label(FULL)} vs {'FM' if ref[1] == 'FM' else label(ref)}："
                      + "、".join(f"段{t} {cell(stats(dev_savings(runs, ref, FULL, STREAMS, [t])))}" for t in range(4)) + "。")
     return lines + [""]

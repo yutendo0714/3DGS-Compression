@@ -196,7 +196,7 @@ def surroundings(world: np.ndarray, device) -> dict:
         start[some] = d2[:, :3].mean(1, keepdim=True).clamp_min(floor ** 2).log()
         nb = y[i]
         nb = nb - nb.mean(1, keepdim=True)
-        values, vectors = torch.linalg.eigh(nb.transpose(1, 2) @ nb / FS.NEIGHBOURS)                    # ascending
+        values, vectors = (t.to(y.device) for t in torch.linalg.eigh((nb.transpose(1, 2) @ nb / FS.NEIGHBOURS).cpu()))         # ascending (CUDA's solver takes half a megabyte a matrix)
         ev[some] = values.clamp_min(floor ** 2).log()
         dirs[some] = vectors[:, :, [0, 2]].transpose(1, 2)
     up = torch.triu_indices(3, 3, device=y.device)
@@ -208,6 +208,7 @@ def surroundings(world: np.ndarray, device) -> dict:
         _, inverse, counts = torch.unique((cell[:, 0] * side + cell[:, 1]) * side + cell[:, 2], return_inverse=True, return_counts=True)
         own.append(counts[inverse].double().log()[:, None])
     own = torch.cat(own, 1)
-    own = (own - own.mean(0)) / (own.std(0, unbiased=False) + 1e-6)
+    middle, spread = own.mean(0), own.std(0, unbiased=False) + 1e-6
+    own.sub_(middle).div_(spread)
     size = torch.cat([near[:, 1:], 0.5 * start, 0.5 * ev], 1)
     return {"own": own.half().cpu(), "size": size.float().cpu(), "normal": normal.float().cpu(), "main": main.float().cpu(), "world": torch.from_numpy(np.array(world, dtype=np.float64))}

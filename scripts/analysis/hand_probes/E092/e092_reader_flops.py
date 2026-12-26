@@ -7,8 +7,8 @@ block's call prepares again.
 By hand, per row and live channel and pass: E091's 64 x 6 (the fields), 16 x 10 (centres), 16 x 6 (averaged kernel), 16 x 6 (spread);
 the first pass of a two-pass reader and the form att: 64 x 12 (the centres of 64 candidates); the evidence: 64 x 4 and 16 x 4.
 
-The letters D (without the memory's own head: no part of M's work), K (geo's colours) and G (how the positions lie) as in
-gsclab.fcgs_combined_train.
+The letters D (without the memory's own head: no part of M's work), K (geo's colours), G (how the positions lie) and L (the local regression; its factor, a loop over
+the columns, by hand) as in gsclab.fcgs_combined_train.
 
     python e092_reader_flops.py [arms [block size, live channels a coder call; default: the reader's own [width of the network]]]
 """
@@ -60,7 +60,7 @@ for s in ("fea", "feq", "geo"):
     for arm in ARMS:
         kind, form = arm.split(".")
         r = CombinedReader(s, form, kind[0] != "V", "P" in kind, seed=1, past="A" in kind, blind=kind[0] == "F", copies=kind[0] != "C",
-                           block=BLOCK, hidden=HIDDEN, alone="D" in kind, colour="K" in kind and s == "geo", **({"around": True} if "G" in kind else {})).eval()
+                           block=BLOCK, hidden=HIDDEN, alone="D" in kind, colour="K" in kind and s == "geo", around="G" in kind, **({"local": True} if "L" in kind else {})).eval()
         passes = 2 if r.post else 1
         hand = passes * (64 * 6 + 16 * 10 + 16 * 6 + (0 if form == "const" else 16 * 6)) + (64 * 12 if r.post or form == "att" else 0)
         if form == "att" and r.post:
@@ -68,6 +68,9 @@ for s in ("fea", "feq", "geo"):
         if r.updates:
             hand += 16 * 4 + (64 * 4 if r.post else 0)
         flops = count(lambda: r(f, x)) + N * C * hand
+        if getattr(r, "relations", None) is not None:                                 # the factor and its inverse: a multiply and an add an entry of what is left, a column at a time
+            H, D = r.relations.H, r.relations.D
+            flops += N * H * sum(2 * (D - 1 - j) ** 2 + 2 * (D - 1 - j) * (j + 1) for j in range(D))
         if form == "att":
             flops += passes * G * N * 64 * 4 * 16 * 2
         total[arm] += flops
