@@ -1,0 +1,24 @@
+09faef52cd70 part 0 of 1: 8128 rows with candidates, distances off by 6.9e-08 (median), 28 s
+16614d69f425 part 0 of 1: 7975 rows with candidates, distances off by 6.9e-08 (median), 8 s
+4937ad8c74d6 part 0 of 1: 8090 rows with candidates, distances off by 7.3e-08 (median), 22 s
+4a4dc4ead225 part 2 of 3: 8192 rows with candidates, distances off by 7.2e-08 (median), 65 s
+55cd9e67891d part 0 of 3: 8120 rows with candidates, distances off by 6.4e-08 (median), 35 s
+581c994a49d9 part 0 of 1: 8125 rows with candidates, distances off by 6.5e-08 (median), 23 s
+over the 16 nearest candidates, per channel: opacity, scale1, scale2, scale3, rot0, rot1, rot2, rot3
+variance of x - v (steps^2): [601.09 359.45 355.3  395.91 324.78 263.79 346.12 248.82]
+share a linear function of the six length differences takes away: [ 0.0199  0.0176  0.0246  0.0177 -0.0004 -0.0008 -0.0003 -0.0009]
+FM's error of the row given the mean difference to the 16: share taken away: [0.8178 0.6178 0.5593 0.6372 0.6744 0.7074 0.7009 0.7172]
+... and with the lengths' mean differences beside it: [0.8191 0.62   0.5628 0.6387 0.6743 0.7074 0.7008 0.7171]
+... and with the row's own lengths too: [0.8274 0.6246 0.5711 0.6421 0.675  0.7075 0.7005 0.7171]
+mean (x - v)^2 by the likeness of the normals (fifths, least alike first):
+  cos^2 0.00-0.14: [918.48 583.11 590.62 627.81 458.51 378.21 506.26 351.44]
+  cos^2 0.14-0.46: [907.24 558.08 566.82 612.29 455.69 369.15 491.32 344.51]
+  cos^2 0.46-0.75: [867.32 514.15 522.74 584.11 432.2  340.78 462.37 313.24]
+  cos^2 0.75-0.93: [801.32 467.77 488.1  542.05 417.53 309.79 415.54 278.65]
+  cos^2 0.93-1.00: [681.44 362.07 406.38 439.56 350.16 241.64 317.97 213.9 ]
+mean (x - v)^2 by |difference of the log distance to the 4th neighbour| (fifths):
+  0.00-0.15: [788.64 441.07 440.45 494.   389.06 309.81 414.77 289.48]
+  0.15-0.33: [808.93 453.32 458.47 511.88 402.16 316.5  425.4  294.53]
+  0.33-0.59: [816.42 472.44 471.89 528.78 412.64 322.06 427.84 293.73]
+  0.59-1.04: [843.46 492.3  505.27 559.02 426.2  324.55 435.54 293.51]
+  1.04-7.63: [918.28 626.07 698.59 712.07 484.04 366.65 489.98 330.49]
