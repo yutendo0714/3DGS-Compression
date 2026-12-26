@@ -810,6 +810,7 @@ def code_stream(arm, dec: dict, stream: str, coder, piece: int, part_key: str) -
     grids = Grids(arm.model, dec, stream)
     groups = [torch.tensor(c, device=x.device) for c in channel_groups(stream)]
     feq_rows = dec["mask_feq"].nonzero()[:, 0]
+    arm.dec = dec                                # (an arm may read what other streams have decoded)
     state = arm.begin_stream(stream, grids, x, q, part_key, piece)
     for g in range(4):
         lo_g, hi_g = grids.cum[g], grids.cum[g + 1]

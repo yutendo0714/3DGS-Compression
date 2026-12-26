@@ -1,0 +1,37 @@
+held over 30 s: at most 18.11 GB, now 16.01
+[2026-12-26T05:35:37] e092_small starts (2.3 GB)
+[rows] M train 55cd9e67891d: parts ['0'] of 3, 25.1 s, its bits off by 3.7e-06, peak 1.25 GiB
+[rows] M train 09faef52cd70: parts ['0'] of 3, 13.9 s, its bits off by 3.1e-06, peak 1.25 GiB
+[rows] M train f30d62c7777f: parts ['1'] of 3, 14.9 s, its bits off by 9.2e-06, peak 1.25 GiB
+[rows] M train b0f89c43992d: parts ['2'] of 3, 15.1 s, its bits off by 3.0e-05, peak 1.25 GiB
+[rows] M dev f49418591f84: parts ['0', '1', '2'] of 3, 36.3 s, its bits off by 1.9e-05, peak 1.26 GiB
+[rows] M train 55cd9e67891d: parts ['0'] of 3, 10.5 s, its bits off by 3.7e-06, peak 1.26 GiB
+[rows] M train 09faef52cd70: parts ['0'] of 3, 9.4 s, its bits off by 3.1e-06, peak 1.26 GiB
+[rows] M train f30d62c7777f: parts ['1'] of 3, 8.7 s, its bits off by 9.2e-06, peak 1.26 GiB
+[rows] M train b0f89c43992d: parts ['2'] of 3, 10.1 s, its bits off by 3.0e-05, peak 1.26 GiB
+[rows] M dev f49418591f84: parts ['0', '1', '2'] of 3, 29.0 s, its bits off by 1.9e-05, peak 1.26 GiB
+f49418591f84 made at once = colours added: True ; = the earlier file: True ; new keys: ['hue', 'like']
+f49418591f84 made at once = colours added: True ; = the earlier file: True ; new keys: ['hue', 'like']
+f49418591f84 made at once = colours added: True ; = the earlier file: True ; new keys: ['hue', 'like']
+09faef52cd70 made at once = colours added: True ; = the earlier file: True ; new keys: ['hue', 'like']
+55cd9e67891d made at once = colours added: True ; = the earlier file: True ; new keys: ['hue', 'like']
+b0f89c43992d made at once = colours added: True ; = the earlier file: True ; new keys: ['hue', 'like']
+f30d62c7777f made at once = colours added: True ; = the earlier file: True ; new keys: ['hue', 'like']
+row files: 227 s, peak 1.26 GiB
+[train] {"iteration": 0, "test_dev_saving_EPADK.att": -0.5444512678697285, "test_dev_saving_EPAK.net": 0.5006098957940234, "test_dev_saving_EPAD.net": -1.0760583717612815, "test_dev_saving_FAK.net": -1.3050258820986154, "seconds": 4}; peak 1.26 GiB
+[train] {"iteration": 12, "test_dev_saving_EPADK.att": 3.01992998487116, "test_dev_saving_EPAK.net": 2.6662015294306207, "test_dev_saving_EPAD.net": 2.6300965220375336, "test_dev_saving_FAK.net": -0.8174076502598882, "seconds": 32}; peak 1.26 GiB
+[train] {"iteration": 24, "test_dev_saving_EPADK.att": 3.401155117188863, "test_dev_saving_EPAK.net": 3.0333363775140922, "test_dev_saving_EPAD.net": 3.0003675162596974, "test_dev_saving_FAK.net": -0.8860450072327728, "seconds": 54}; peak 1.26 GiB
+[train] {"iteration": 0, "test_dev_saving_EPADK.att": -0.5444512678697285, "test_dev_saving_EPAK.net": 0.5006098957940234, "test_dev_saving_EPAD.net": -1.0760583717612815, "test_dev_saving_FAK.net": -1.3050258820986154, "seconds": 3}; peak 1.26 GiB
+[train] {"iteration": 12, "test_dev_saving_EPADK.att": 3.01992998487116, "test_dev_saving_EPAK.net": 2.6662015294306207, "test_dev_saving_EPAD.net": 2.6300965220375336, "test_dev_saving_FAK.net": -0.8174076502598882, "seconds": 17}; peak 1.26 GiB
+[resume] /workspace/3DGS-Compression/outputs/E092/_small/colour/cut: goes on after step 10 (12 s of training); 3 later records of the stopped attempt to repeat
+[train] {"iteration": 12, "test_dev_saving_EPADK.att": 3.01992998487116, "test_dev_saving_EPAK.net": 2.6662015294306207, "test_dev_saving_EPAD.net": 2.6300965220375336, "test_dev_saving_FAK.net": -0.8174076502598882, "seconds": 20}; peak 1.26 GiB
+[train] {"iteration": 24, "test_dev_saving_EPADK.att": 3.401155117188863, "test_dev_saving_EPAK.net": 3.0333363775140922, "test_dev_saving_EPAD.net": 3.0003675162596974, "test_dev_saving_FAK.net": -0.8860450072327728, "seconds": 31}; peak 1.26 GiB
+resumed after step 10 - readers equal: True records equal: True dev's bits equal: True ; peak 1.264 GiB
+{'iteration': 0, 'test_dev_saving_EPADK.att': -0.544, 'test_dev_saving_EPAK.net': 0.501, 'test_dev_saving_EPAD.net': -1.076, 'test_dev_saving_FAK.net': -1.305}
+{'iteration': 12, 'test_dev_saving_EPADK.att': 3.02, 'test_dev_saving_EPAK.net': 2.666, 'test_dev_saving_EPAD.net': 2.63, 'test_dev_saving_FAK.net': -0.817}
+{'iteration': 24, 'test_dev_saving_EPADK.att': 3.401, 'test_dev_saving_EPAK.net': 3.033, 'test_dev_saving_EPAD.net': 3.0, 'test_dev_saving_FAK.net': -0.886}
+05:43:24 guard: 22.11 of 22.11 GB resident: the probe is stopped
+guard: the most the card held was 22.11 GB
+scripts/analysis/hand_probes/ops/guarded_run.sh: line 61: 878373 Killed                  setsid "$@" < /dev/null
+[2026-12-26T05:43:25] e092_small exit 137
+rc=137

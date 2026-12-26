@@ -2,21 +2,25 @@
 files, training and measurement. gsclab.fcgs_error_train (E091) with any of the memories and the two-pass reader; one memory a run
 (`memory`), its arms side by side.
 
-An arm is "<E|V|C|F>[P][A][D].<form>": E keeps FM's predictions beside the symbols, V the symbols only; C is E whose memory is a context
+An arm is "<E|V|C|F>[P][A][D][K].<form>": E keeps FM's predictions beside the symbols, V the symbols only; C is E whose memory is a context
 only (no copies in the mixture), F reads no other row (the control without a memory); P infers the copies' source from the row's symbols decoded before; A reads FM's errors on them as a plain context;
 D does without the memory's own head (the candidates are weighed by their distance only, fcgs_combined_reader.by_distance);
+K lets geo's head read the decoded colours (gsclab.fcgs_colours; the row files need them: `colours`);
 form const, net or att. `blocks` (per stream; none: fcgs_combined_reader.BLOCK): the live channels a coder call takes; `file_rows`: the
-rows of a stage that a file of such calls holds (fcgs_scene_errors.BlockFiles, the codec's piece). `bare`: the rows that have no candidates (stage 0 of a scene's first part) are drawn, learnt and coded by the
+rows of a stage that a file of such calls holds (fcgs_scene_errors.BlockFiles, the codec's piece). `pass_rows`: the rows of a batch
+the training passes at a time, `graphs`: as captured CUDA graphs (gsclab.fcgs_passes). `bare`: the rows that have no candidates (stage 0 of a scene's first part) are drawn, learnt and coded by the
 heads as well, their memory covered; without it they keep FM's mixture, as in E091.
 
-    mode=rows    split=train|dev: the row files of S or W (fcgs_scene_errors.drawn_rows; the rows drawn are those of E091's files of
-                 M, which an arm over M reads as they are);
+    mode=rows    split=train|dev: the row files of a memory (fcgs_scene_errors.drawn_rows; the rows drawn are those of E091's files of
+                 M, which an arm over M reads as they are). `colours`: with geo's colours; `rows_from`: E091's files, where they
+                 exist, are taken from there and get the colours only;
     mode=train   the arms on the same batches (fcgs_error_train.fit: resumable with the same bits), then the bits of FM, the memory
                  itself ("M" in the records of row files, whichever memory it is) and every arm on dev's row files;
     mode=scenes  FM, the memory and the arms of a checkpoint on whole scenes (fcgs_scene_errors.scene_record).
 """
 from __future__ import annotations
 
+import gc
 import json
 import os
 import sys
@@ -33,9 +37,12 @@ from . import fcgs_scene_errors as SE
 from . import fcgs_scene_memory as SM
 from . import fcgs_window_memory as WM
 from .exact_resume import ExactResume
+from .fcgs_colours import Tints, in_steps
 from .fcgs_combined_reader import CombinedReader
 from .fcgs_entropy import prepare
-from .fcgs_error_memory import STREAMS
+from .fcgs_error_memory import LIVE, STREAMS, pack
+from .fcgs_memory import NEAR, Positions
+from .fcgs_passes import Passes
 from .fcgs_train import parts_of, scene_id, splits
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -70,18 +77,47 @@ def file_rows_of(cfg: dict) -> int:
 
 def reader_of(name: str, stream: str, memory: str, seed: int, cfg: dict) -> CombinedReader:
     kind, form = name.split(".")
-    assert kind[0] in "EVCF" and kind[1:] in (("", "A") if kind[0] == "F" else ("", "P", "A", "PA", "D", "PD", "AD", "PAD")), name
+    rest = kind[1:].removesuffix("K")
+    assert kind[0] in "EVCF" and rest in (("", "A") if kind[0] == "F" else ("", "P", "A", "PA", "D", "PD", "AD", "PAD")), name
     r = CombinedReader(stream, form, kind[0] != "V", "P" in kind, gaps=GAPS[memory], seed=1000 * seed + STREAMS.index(stream), hidden=int(cfg["hidden"]),
                        rep=int(cfg["rep"]), emb=int(cfg["emb"]), heads=int(cfg["heads"]), key_dim=int(cfg["key_dim"]), past="A" in kind,
-                       blind=kind[0] == "F", copies=kind[0] != "C", block=(cfg.get("blocks") or {}).get(stream), alone="D" in kind)
+                       blind=kind[0] == "F", copies=kind[0] != "C", block=(cfg.get("blocks") or {}).get(stream), alone="D" in kind,
+                       colour="K" in kind and stream == "geo")
     r.bare = bool(cfg.get("bare"))
     return r
 
 
+def readers_of(arms: list[str], memory: str, seed: int, cfg: dict) -> dict:
+    """{arm: {stream: reader}}. Arms that are the same head on a stream (K is for geo only) share its reader: it is trained, measured and
+    coded once for all of them."""
+    made, out = {}, {}
+    for a in arms:
+        same = {s: (a if s == "geo" else a.replace("K.", "."), s) for s in STREAMS}
+        for s, key in same.items():
+            if key not in made:
+                made[key] = reader_of(a, s, memory, seed, cfg)
+        out[a] = {s: made[key] for s, key in same.items()}
+    return out
+
+
 # ---------------------------------------------------------------- the row files of S and W
 
+def with_colours(model, known: dict, p: dict, rows: int, generator: torch.Generator) -> dict:
+    """E091's row file of a part (`known`) with what the decoded colours say of its geo rows, drawn again as the file drew them."""
+    for n in (int(p["mask_fea"].sum()), int(p["mask_feq"].sum()), p["n"]):                          # fea's, feq's, geo's
+        drawn = torch.randperm(n, generator=generator)[:rows].sort().values
+    cum, live = [int(c) for c in p["sn"]], list(LIVE["geo"])
+    mine = drawn[drawn >= cum[1]]
+    x = torch.round(p["geo_q"][mine][:, live] / p["q_geo"][0, live])
+    assert torch.equal(x.to(torch.int16), known["geo"]["x"]), "not the rows of the file"
+    found = Positions(p["norm_xyz"], cum).near(mine.numpy(), NEAR)
+    known["geo"]["f"].update(pack(Tints(in_steps(model, p["fe_final"], "cuda")).cues(mine.cuda(), found)))
+    return known
+
+
 def make_rows(cfg: dict) -> dict:
-    """fcgs_error_train.make_rows for S or W: per scene the parts up to the ones it draws from, prepared once and kept on the CPU."""
+    """fcgs_error_train.make_rows for any of the memories: per scene the parts up to the ones it draws from (M: only those), prepared
+    once and kept on the CPU."""
     seed, split, memory = int(cfg["seed"]), cfg["split"], cfg["memory"]
     model, extras, heads = frozen(memory, seed)
     done, t0, way = 0, time.time(), ET.guest(cfg)
@@ -96,7 +132,13 @@ def make_rows(cfg: dict) -> dict:
         xyz, fea, count = parts_of(ply, device="cpu")
         chosen, generator = ET.draw_of(seed, sid, count)
         want, names, parts, frames = range(count) if split == "dev" else [chosen], [], [], []
+        before = Path(cfg["rows_from"]) / f"seed{seed}" / split if cfg.get("rows_from") else None
+        before = before if before is not None and (before / mark.name).exists() else None
         for part in range(max(want) + 1):
+            if part not in want and memory == "M":
+                parts.append(None)
+                frames.append(None)
+                continue
             sl = slice(part * fb.STEP, (part + 1) * fb.STEP)
             p = prepare(model, xyz[sl].cuda(), fea[sl].cuda())
             frames.append(SM.part_frame(model, p))
@@ -105,8 +147,12 @@ def make_rows(cfg: dict) -> dict:
             torch.cuda.empty_cache()
             if part not in want:
                 continue
-            res = SE.drawn_rows(model, extras, heads, parts, frames, part, int(cfg["rows"]), generator, bool(cfg.get("bare")))
-            f = base.with_name(f"{base.name}_{part}.pt")
+            f, colours = base.with_name(f"{base.name}_{part}.pt"), bool(cfg.get("colours"))
+            if before is not None:
+                assert memory == "M" and colours and not cfg.get("bare")
+                res = with_colours(model, torch.load(before / f.name, weights_only=True, map_location="cpu"), parts[part], int(cfg["rows"]), generator)
+            else:
+                res = SE.drawn_rows(model, extras, heads, parts, frames, part, int(cfg["rows"]), generator, bool(cfg.get("bare")), colours)
             torch.save(res, f.with_suffix(".tmp"))
             f.with_suffix(".tmp").replace(f)
             names.append(f.name)
@@ -128,11 +174,19 @@ def train(cfg: dict) -> dict:
     device = "cuda" if torch.cuda.is_available() else "cpu"
     arms = [a.strip() for a in str(cfg["arms"]).split(",")]
     torch.manual_seed(seed)
-    readers = {a: {s: reader_of(a, s, memory, seed, cfg).to(device) for s in STREAMS} for a in arms}
+    readers = readers_of(arms, memory, seed, cfg)
+    for per in readers.values():
+        for r in per.values():
+            r.to(device)
     resume = ExactResume(out, cfg, int(cfg["save_every"]))
     ended = resume.finished()
     if ended is None:
-        seconds = ET.fit(cfg, readers, out, resume, device)
+        rows = int(cfg["batch"]) // int(cfg["buffer_scenes"]) * int(cfg["buffer_scenes"])              # (RowBuffer.batch's)
+        passes = Passes(readers, rows, int(cfg.get("pass_rows") or rows), float(cfg["clip"]), device, bool(cfg.get("graphs")))
+        seconds = ET.fit(cfg, readers, out, resume, device, passes)
+        del passes
+        gc.collect()                                                    # the graphs' memory, before the measurement
+        torch.cuda.empty_cache()
     else:                                                               # stopped in the measurement below
         seconds = ended["train_seconds"]
         for a, per in readers.items():
@@ -147,10 +201,10 @@ def train(cfg: dict) -> dict:
 def load_readers(path: str, arms: list[str], device="cuda") -> tuple[dict, dict]:
     """({arm: {stream: reader}}, the run's config) of a checkpoint."""
     state = torch.load(path, map_location="cpu", weights_only=False)
-    cfg, out = state["cfg"], {}
-    for a in arms:
-        out[a] = {s: reader_of(a, s, cfg["memory"], int(cfg["seed"]), cfg) for s in STREAMS}
-        for s, r in out[a].items():
+    cfg = state["cfg"]
+    out = readers_of(arms, cfg["memory"], int(cfg["seed"]), cfg)
+    for a, per in out.items():
+        for s, r in per.items():
             r.load_state_dict(state["readers"][a][s])
             r.to(device).eval().requires_grad_(False)
     return out, cfg

@@ -1,0 +1,21 @@
+held over 30 s: at most 16.49 GB, now 13.19
+[2026-12-26T05:28:41] e092_graph starts (2.3 GB)
+[train] {"iteration": 0, "test_dev_saving_EPA.net": 0.5006098957940234, "test_dev_saving_FA.net": -1.3050258820986154, "test_dev_saving_EPA.att": 0.9307075519237217, "test_dev_saving_EPAD.att": -0.5444512678697285, "seconds": 5}; peak 0.42 GiB
+[train] {"iteration": 12, "test_dev_saving_EPA.net": 2.6009127245481407, "test_dev_saving_FA.net": -0.8142949843031605, "test_dev_saving_EPA.att": 2.8611494462033034, "test_dev_saving_EPAD.att": 2.9669959801325194, "seconds": 54}; peak 0.82 GiB
+[train] {"iteration": 24, "test_dev_saving_EPA.net": 2.967777384468958, "test_dev_saving_FA.net": -0.8796758640803813, "test_dev_saving_EPA.att": 3.1856076918603895, "test_dev_saving_EPAD.att": 3.3086308502680635, "seconds": 97}; peak 0.82 GiB
+plain: 173 s with the measurement, training 97 s, peak 0.823 GiB, {}
+[train] {"iteration": 0, "test_dev_saving_EPA.net": 0.5006098957940234, "test_dev_saving_FA.net": -1.3050258820986154, "test_dev_saving_EPA.att": 0.9307075519237217, "test_dev_saving_EPAD.att": -0.5444512678697285, "seconds": 3}; peak 0.42 GiB
+[train] {"iteration": 12, "test_dev_saving_EPA.net": 2.6009127245481407, "test_dev_saving_FA.net": -0.8142949843031605, "test_dev_saving_EPA.att": 2.8611494462033034, "test_dev_saving_EPAD.att": 2.9669959801325194, "seconds": 19}; peak 0.83 GiB
+[train] {"iteration": 24, "test_dev_saving_EPA.net": 2.967777384468958, "test_dev_saving_FA.net": -0.8796758640803813, "test_dev_saving_EPA.att": 3.1856076918603895, "test_dev_saving_EPAD.att": 3.3086308502680635, "seconds": 31}; peak 0.83 GiB
+graphs: 54 s with the measurement, training 31 s, peak 0.83 GiB, {}
+without graphs against with them: readers equal True (largest difference 0.0e+00), records equal True, dev's bits equal True
+[train] {"iteration": 0, "test_dev_saving_EPA.net": 0.5006098957940234, "test_dev_saving_FA.net": -1.3050258820986154, "test_dev_saving_EPA.att": 0.9307075519237217, "test_dev_saving_EPAD.att": -0.5444512678697285, "seconds": 3}; peak 0.44 GiB
+[train] {"iteration": 12, "test_dev_saving_EPA.net": 2.6009127245481407, "test_dev_saving_FA.net": -0.8142949843031605, "test_dev_saving_EPA.att": 2.8611494462033034, "test_dev_saving_EPAD.att": 2.9669959801325194, "seconds": 35}; peak 0.83 GiB
+[resume] outputs/E092/_small/graphs/cut/resume.pt: code changed since; set aside as resume.unused_1798263257.pt: the training starts from step 1
+[train] {"iteration": 12, "test_dev_saving_EPA.net": 2.6009127245481407, "test_dev_saving_FA.net": -0.8142949843031605, "test_dev_saving_EPA.att": 2.8611494462033034, "test_dev_saving_EPAD.att": 2.9669959801325194, "seconds": 17}; peak 0.84 GiB
+[train] {"iteration": 24, "test_dev_saving_EPA.net": 2.967777384468958, "test_dev_saving_FA.net": -0.8796758640803813, "test_dev_saving_EPA.att": 3.1856076918603895, "test_dev_saving_EPAD.att": 3.3086308502680635, "seconds": 29}; peak 0.84 GiB
+cut: 48 s with the measurement, training 29 s, peak 0.842 GiB, {'earlier_attempt': {'resumed_after_step': 0, 'records_compared': 5, 'records_unequal': []}}
+at once against stopped and resumed: readers equal True (largest difference 0.0e+00), records equal True, dev's bits equal True
+guard: the most the card held was 21.96 GB
+[2026-12-26T05:35:06] e092_graph exit 0
+rc=0

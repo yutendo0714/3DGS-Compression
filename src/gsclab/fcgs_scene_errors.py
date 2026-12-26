@@ -28,6 +28,8 @@ from . import fcgs_memory_train as T
 from . import fcgs_scene_memory as SM
 from . import fcgs_window_memory as WM
 from .fcgs_coded_sizes import Sizes, at_edges, bounds
+from .fcgs_colours import Tints
+from .fcgs_colours import in_steps as in_colour_steps
 from .fcgs_combined_reader import covered
 from .fcgs_dict import CODER_CHUNK, _rows, _stream_tensors, fcgs_components
 from .fcgs_entropy import Grids, prepare
@@ -242,13 +244,14 @@ def recorded(model, extra, p: dict, s: str, rows: np.ndarray) -> tuple:
 
 @torch.no_grad()
 def drawn_rows(model, extras: dict, heads: dict, parts: list, frames: list, part: int, rows: int, generator: torch.Generator,
-               bare: bool = False) -> dict:
+               bare: bool = False, colour: bool = False) -> dict:
     """fcgs_error_train.drawn_rows with the candidates of the heads' memory. parts, frames: the scene's parts 0 .. part, parked, and
     each one's (positions, lower, upper) (fcgs_scene_memory.part_frame). The rows without candidates (in part 0 those of stage 0; for
-    W those of its first sub-stage) give FM's bits only, or, with `bare`, their `bare_features` like the others."""
+    W those of its first sub-stage) give FM's bits only, or, with `bare`, their `bare_features` like the others. `colour`: geo's rows
+    keep what the decoded colours say of them (fcgs_colours.Tints.cues)."""
     out = {}
     banks = {s: SM.Bank() for s in STREAMS}
-    for k in range(part):
+    for k in range(part) if of_scene(heads["geo"]) else ():                                        # (M reads the part's rows only)
         SM.add_part(banks, parts[k], frames[k][0])
     for s in STREAMS:
         view = banks[s].view(*frames[part][1:]) if len(banks[s]) >= NEAR else None
@@ -272,16 +275,19 @@ def drawn_rows(model, extras: dict, heads: dict, parts: list, frames: list, part
                     earlier.add(*recorded(model, extras[s], T.stream_view(parts[k], s), s, mine))
         need = torch.from_numpy(np.unique(found["i"] if view is None else found["i"][~found["bank"]]))      # the part's own
         pieces, xs, fm0, sums = [], [], 0.0, torch.zeros(4, dtype=torch.float64, device=st.dev)
+        tints = Tints(in_colour_steps(model, parts[part]["fe_final"], st.dev),
+                      [in_colour_steps(model, p["fe_final"], "cpu") for p in parts[:part]] if view is not None else None) if colour and s == "geo" else None
         for g in range(4):
             lo, hi = st.cum[g], st.cum[g + 1]
             cand = need[(need >= lo) & (need < hi)]                     # W's rows also read candidates of their own stage
             record_rows(st, extras[s], g, cand, lambda at, x, mu, ls: kept.write(cand[at].to(st.dev), slice(None), x, mu, ls))
             without = drawn[~has & (drawn >= lo) & (drawn < hi)]
             for i in range(0, len(without), ET.PIECE):
-                r = st.rows(g, without[i: i + ET.PIECE].to(st.dev))
+                here = without[i: i + ET.PIECE].to(st.dev)
+                r = st.rows(g, here)
                 comps, ys = T.base_components(model, extras[s], s, r)
                 if bare:
-                    pieces.append(pack(bare_features(col, head, comps, ys, st.q)))
+                    pieces.append(pack({**bare_features(col, head, comps, ys, st.q), **(tints.cues(here, None) if tints else {})}))
                     xs.append(st.steps(r).to(torch.int16).cpu())
                     for j, c in enumerate(group_slices(s)):             # the memory's own mixture there is FM's
                         b = group_bits(r["x"][:, c], r["q"][:, c], [(p[:, c], q[:, c], l[:, c]) for p, q, l in comps], None).double()
@@ -297,6 +303,8 @@ def drawn_rows(model, extras: dict, heads: dict, parts: list, frames: list, part
                 x = st.steps(r)
                 at = slice(int((mem_rows < here[0]).sum()), int((mem_rows <= here[-1]).sum()))
                 f, mem = features(s, col, head, comps, ys, st.x_all, st.q, {k: v[at] for k, v in found.items()}, offsets[at], kept, view, earlier)
+                if tints:
+                    f.update(tints.cues(here.to(st.dev), {k: v[at] for k, v in found.items()}))
                 for j, c in enumerate(group_slices(s)):                 # the memory's own bits on every channel, for the check
                     sub = [(a[:, c], b[:, c], l[:, c]) for a, b, l in comps]
                     for t, mm in enumerate((None, mem[j])):
@@ -309,7 +317,7 @@ def drawn_rows(model, extras: dict, heads: dict, parts: list, frames: list, part
         out[s] = {"f": {k: torch.cat([pc[k] for pc in pieces]) for k in pieces[0]}, "x": torch.cat(xs), "fm0": fm0,
                   "part_rows": st.grids.n, "drawn": len(drawn),
                   "e084_bits": dict(zip(("fm_all", "fm_live", "m_all", "m_live"), sums.tolist()))}
-        del st, pos, kept, earlier, view
+        del st, pos, kept, earlier, view, tints
         torch.cuda.empty_cache()
     return out
 
@@ -382,24 +390,23 @@ class BlockFiles:
 
 
 def mixtures(reader, f: dict, x: torch.Tensor, units: int = 12) -> tuple:
-    """A reader's mixtures of a piece's rows, a part of the rows at a time where it computes more than `units` blocks at once: its
-    memory grows with rows times blocks (one-channel blocks of feq: 48)."""
-    parts = -(-len(reader.by_block.here) // units) if getattr(reader, "updates", False) else 1
-    if parts == 1:
-        return reader(f, x)
-    rows = -(-ET.PIECE // parts)
-    got = [reader({k: v[i:i + rows] for k, v in f.items()}, x[i:i + rows]) for i in range(0, len(x), rows)]
-    return tuple(torch.cat(t) for t in zip(*got))
+    """A reader's mixtures of a piece's rows (fcgs_error_train.in_parts)."""
+    got = ET.in_parts(reader, f, x, reader, units)
+    return got[0] if len(got) == 1 else tuple(torch.cat(t) for t in zip(*got))
 
 
 @torch.no_grad()
 def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[str], base: str, view=None,
-                earlier: KeptScene | None = None, keep: bool = False, file_rows: int = ET.PIECE) -> tuple[dict, Kept]:
+                earlier: KeptScene | None = None, keep: bool = False, file_rows: int = ET.PIECE, tints: Tints | None = None) -> tuple[dict, Kept]:
     """fcgs_error_train.stream_bits over any of the memories: FM's, the memory's own (`base`: its name) and every reader's bits of
     one stream of a part, ideal and, for the names in `coded`, as FCGS's coder writes them (the readers that go block by block in
-    files of `file_rows` rows, BlockFiles); and the record of its rows (`keep`: of all, for the later parts)."""
+    files of `file_rows` rows, BlockFiles); and the record of its rows (`keep`: of all, for the later parts). `tints`: the decoded
+    colours the readers of geo may ask."""
     st = Stream(model, p, s)
     col, cum = st.col, st.cum
+    arms, names = list(readers), coded                                  # arms that share this stream's reader are measured once, as the first
+    first = {a: next(b for b in arms if readers[b][s] is readers[a][s]) for a in arms}
+    readers, coded = {a: readers[a] for a in arms if first[a] == a}, list(dict.fromkeys(first.get(k, k) for k in names))
     kept = Kept(read_rows(head, cum, keep), len(col.live), st.dev)
     ideal = {k: torch.zeros((), dtype=torch.float64, device=st.dev) for k in ("FM", base, *readers)}
     sizes = Sizes(CODER_CHUNK)
@@ -417,12 +424,12 @@ def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[
         got = {}
         if has:
             f, mem = features(s, col, head, comps, ys, st.x_all, st.q, found, offsets, kept, view, earlier)
-            f = ET.rounded(f)
+            f = ET.rounded({**f, **(tints.cues(idx, found) if tints else {})})
             got = {a: mixtures(per[s], f, x) for a, per in readers.items()}
         else:                                                           # the memory's own mixture is FM's; the readers' too, or their own
             mem = head(ys, read(head, st.x_all, st.q, found, offsets, st.dev, view), st.q)
             if any(per[s].bare for per in readers.values()):
-                f = ET.rounded(bare_features(col, head, comps, ys, st.q))
+                f = ET.rounded({**bare_features(col, head, comps, ys, st.q), **(tints.cues(idx, None) if tints else {})})
                 got = {a: mixtures(per[s], f, x) for a, per in readers.items() if per[s].bare}
         for j, c in enumerate(group_slices(s)):
             xg, qg, here = r["x"][:, c], r["q"][:, c], col.here[j]
@@ -445,7 +452,8 @@ def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[
     if files is not None:
         files.write()
     sizes.flush()
-    return ({"ideal": {k: v.item() for k, v in ideal.items()}, "coded": {k: sizes.bits[k] for k in coded}, "rows": st.grids.n}, kept)
+    return ({"ideal": {k: ideal[first.get(k, k)].item() for k in ("FM", base, *arms)}, "coded": {k: sizes.bits[first.get(k, k)] for k in names},
+             "rows": st.grids.n}, kept)
 
 
 @torch.no_grad()
@@ -455,6 +463,7 @@ def scene_record(model, extras: dict, heads: dict, readers: dict, ply: Path, cod
     torch.cuda.reset_peak_memory_stats()
     scene, parts, t0 = of_scene(heads["geo"]), [], time.time()
     banks, records = {s: SM.Bank() for s in STREAMS}, {s: KeptScene() for s in STREAMS}
+    colour, seen = any(getattr(per["geo"], "colour", False) for per in readers.values()), []       # the earlier parts' colours, in steps
     for part in range(count):
         sl, last = slice(part * fb.STEP, (part + 1) * fb.STEP), part == count - 1
         p = prepare(model, xyz[sl].cuda(), fea[sl].cuda())
@@ -465,15 +474,18 @@ def scene_record(model, extras: dict, heads: dict, readers: dict, ply: Path, cod
         out, kept = {}, {}
         for s in STREAMS:
             view = banks[s].view(lower, upper) if scene and len(banks[s]) >= NEAR else None
+            tints = Tints(in_colour_steps(model, whole["fe_final"], "cuda"), seen if view is not None else None) if colour and s == "geo" else None
             out[s], k = stream_bits(model, extras[s], heads[s], readers, T.stream_view(whole, s), s, coded, base, view, records[s],
-                                    keep=scene and not last, file_rows=file_rows)
+                                    keep=scene and not last, file_rows=file_rows, tints=tints)
             if scene and not last:
                 kept[s] = (k.e.cpu(), k.lk.cpu())
-            del k, view
+            del k, view, tints
             torch.cuda.empty_cache()
         parts.append(out)
         if scene and not last:
             SM.add_part(banks, whole, world)
+            if colour:
+                seen.append(in_colour_steps(model, whole["fe_final"], "cpu"))
             for s in STREAMS:
                 records[s].add(*kept[s])
                 assert len(records[s].e) == len(banks[s])

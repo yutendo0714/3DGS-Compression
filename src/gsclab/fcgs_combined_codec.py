@@ -1,5 +1,5 @@
 """The single-file codec's arm (gsclab.fcgs_codec) of the readers of gsclab.fcgs_combined_reader over E084's memory M, E085's S or
-E087's W: `E092:<M|S|W>.<E|V|C|F>[P][A][D].<form>`, with a checkpoint of gsclab.fcgs_combined_train. Everything a mixture reads is made of the
+E087's W: `E092:<M|S|W>.<E|V|C|F>[P][A][D][K].<form>`, with a checkpoint of gsclab.fcgs_combined_train. Everything a mixture reads is made of the
 decoder's own rows: the part's and, for S and W, those of the scene's earlier parts, beside what FM predicted at each of them. With
 the update by the row's symbols feq's and geo's channel groups are coded block by block (fcgs_combined_reader.Order), a coder call
 per block.
@@ -13,6 +13,8 @@ import torch
 from . import fcgs_codec as C
 from . import fcgs_combined_train as CT
 from . import fcgs_scene_errors as SE
+from .fcgs_colours import Tints
+from .fcgs_colours import in_steps as in_colour_steps
 from .fcgs_error_memory import Columns, Kept, in_steps, moments
 from .fcgs_error_train import PIECE, group_lists, rounded
 from .fcgs_memory import NEAR
@@ -33,14 +35,14 @@ class CombinedArm(C.SceneArm):
         h = hashlib.sha256(super().identity() + self.memory.encode())
         for s, reader in sorted(self.readers.items()):
             h.update(f"{s} {reader.form} {reader.own} {reader.post} {reader.past} {reader.blind} {reader.copies} {reader.bare} {reader.gaps} "
-                     f"{reader.size} {reader.alone}".encode())
+                     f"{reader.size} {reader.alone} {reader.colour}".encode())
             for key, value in sorted(reader.state_dict().items()):
                 h.update(key.encode() + value.detach().cpu().contiguous().numpy().tobytes())
         return h.digest()[:8]
 
     def begin_scene(self) -> None:
         super().begin_scene()
-        self.records, self.kept = {s: SE.KeptScene() for s in C.STREAMS}, {}
+        self.records, self.kept, self.seen = {s: SE.KeptScene() for s in C.STREAMS}, {}, []       # (seen: the earlier parts' colours)
 
     def begin_part(self, xyz: torch.Tensor) -> None:
         if self.scene:
@@ -54,13 +56,18 @@ class CombinedArm(C.SceneArm):
             super().end_part(dec)
             for s in C.STREAMS:
                 self.records[s].add(self.kept[s].e, self.kept[s].lk)
+            if self.readers["geo"].colour:
+                self.seen.append(in_colour_steps(self.model, dec["fe_final"], "cpu"))
         self.kept = {}
 
     def begin_stream(self, stream: str, grids, x: torch.Tensor, q: torch.Tensor, part_key: str, piece: int) -> dict:
         cum, col, view = [int(c) for c in grids.cum], Columns(stream, x.device), self.views[stream]
         self.kept[stream] = Kept(SE.read_rows(self.heads[stream], cum, self.scene), len(col.live), x.device)
+        tints = None                                                    # every colour of the part is decoded before geo's first symbol
+        if self.readers[stream].colour:
+            tints = Tints(in_colour_steps(self.model, self.dec["fe_final"], x.device), self.seen if view is not None else None)
         return {"stream": stream, "x": x, "q": q, "view": view, "col": col, "kept": self.kept[stream], "earlier": self.records[stream],
-                "pos": SE.positions(self.heads[stream], grids, cum, view)}
+                "pos": SE.positions(self.heads[stream], grids, cum, view), "tints": tints}
 
     def begin_piece(self, state: dict, g: int, i: int, rows: torch.Tensor) -> list:
         """Per PIECE rows: their slice of the piece, their candidates and what their symbols said so far."""
@@ -72,7 +79,8 @@ class CombinedArm(C.SceneArm):
             offsets, has = state["pos"].offsets(rows_np, found), bool(found["valid"].all())
             assert has or not found["valid"].any(), (s, g, i)
             none = None if has else SE.read(self.heads[s], x, state["q"][0], found, offsets, x.device, state["view"])
-            out.append({"rows": here, "found": found, "offsets": offsets, "none": none, "evidence": self.readers[s].begin(len(rows_np), x.device)})
+            cues = state["tints"].cues(rows[here], found if has else None) if state["tints"] else {}
+            out.append({"rows": here, "found": found, "offsets": offsets, "none": none, "evidence": self.readers[s].begin(len(rows_np), x.device), "cues": cues})
         assert len({p["none"] is None for p in out}) == 1, (s, g, i)     # all of the piece's rows have a memory, or none
         return out
 
@@ -90,7 +98,7 @@ class CombinedArm(C.SceneArm):
                 f, mem = SE.features(stream, col, head, p["comps"], ys, state["x"], q, p["found"], p["offsets"], state["kept"], state["view"],
                                      state["earlier"])
                 p["mem"] = mem[j]
-            p["now"] = None if none else reader.group(rounded(f), j)
+            p["now"] = None if none else reader.group(rounded({**f, **p["cues"]}), j)
 
         def call(columns: torch.Tensor, lists: list) -> list:
             """One coder call for the whole piece of the file; its values [n, columns] per PIECE rows."""

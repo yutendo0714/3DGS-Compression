@@ -9248,12 +9248,16 @@ def test_fcgs_combined_reader_reads_only_decoded_symbols(stream):
 
     f, x, g = _combined_rows(stream, seed=8)
     n = len(x)
+    f.update(like=36 * torch.rand(n, 64, 4, generator=g) ** 3, hue=torch.randn(n, 48, generator=g).clamp(-3, 3))
     for form in EM.FORMS:
-        for own, post, past, copies, block, alone in ((True, True, False, True, None, False), (False, True, False, True, 3, False),
-                                                      (True, False, False, True, None, False), (True, False, True, True, 1, False),
-                                                      (True, True, True, True, None, False), (True, True, True, False, None, False),
-                                                      (True, True, True, True, 1, True)):
-            r = CombinedReader(stream, form, own, post, seed=2, past=past, copies=copies, block=block, alone=alone)
+        for own, post, past, copies, block, alone, colour, pick in ((True, True, False, True, None, False, False, False), (False, True, False, True, 3, False, False, False),
+                                                                    (True, False, False, True, None, False, False, False), (True, False, True, True, 1, False, False, False),
+                                                                    (True, True, True, True, None, False, False, True), (True, True, True, False, None, False, False, False),
+                                                                    (True, True, True, True, 1, True, False, True), (True, True, True, True, 1, True, True, False),
+                                                                    (True, False, True, True, None, False, True, False)):
+            if colour and stream != "geo":
+                continue
+            r = CombinedReader(stream, form, own, post, seed=2, past=past, copies=copies, block=block, alone=alone, colour=colour, pick=pick)
             with torch.no_grad():
                 for p in r.parameters():
                     p.add_(0.05 * torch.randn(p.shape, generator=g))
@@ -9276,7 +9280,11 @@ def test_fcgs_combined_reader_reads_only_decoded_symbols(stream):
                     if j != now:
                         group, now = r.group(fj, j), j
                     got = r.block(group, ev, b)
-                    assert all(torch.allclose(a, w[:, here], rtol=1e-3, atol=1e-3) for a, w in zip(got, whole)), (form, own, post, past, b)
+                    if pick:                                            # (rounding may swap the 16th and the 17th candidate: the mixtures, not their lists)
+                        d = torch.stack([EM.mixture_bits(x[:, here] + k, *got) - EM.mixture_bits(x[:, here] + k, *(w[:, here] for w in whole)) for k in (-2, 0, 1)])
+                        assert d.abs().max() < 0.3 and d.abs().mean() < 2e-3, (form, own, post, past, b, d.abs().max(), d.abs().mean())
+                    else:
+                        assert all(torch.allclose(a, w[:, here], rtol=1e-3, atol=1e-3) for a, w in zip(got, whole)), (form, own, post, past, b)
                     r.decoded(group, ev, b, x[:, here])
                     cut = x.clone()
                     for h in order.here[b:]:
@@ -9578,6 +9586,166 @@ def test_fcgs_combined_reader_alone_reads_nothing_of_the_memory_s_head(stream):
             assert not torch.equal(want[0], r({**f, "v": f["v"] + 1}, x)[0])
     cfg = {"hidden": 32, "rep": 8, "emb": 4, "heads": 2, "key_dim": 4}
     assert CT.reader_of("EPAD.att", stream, "M", 0, cfg).alone and not CT.reader_of("EPA.att", stream, "M", 0, cfg).alone
+
+
+def test_fcgs_combined_reader_reads_the_decoded_colours():
+    """The option `colour` of geo's head: it starts as the head without it, then its first block's weights follow the candidates' likeness
+    in colour and its network the row's own colour; a covered row's likeness says nothing; the arm's letter K is for geo only."""
+    import torch
+
+    from gsclab import fcgs_combined_train as CT
+    from gsclab.fcgs_combined_reader import CombinedReader, covered
+
+    f, x, g = _combined_rows("geo", seed=12)
+    n = len(x)
+    f.update(like=36 * torch.rand(n, 64, 4, generator=g) ** 3, hue=torch.randn(n, 48, generator=g).clamp(-3, 3))
+    for form in ("const", "net", "att"):
+        plain, r = (CombinedReader("geo", form, True, True, seed=5, past=True, block=1, colour=c) for c in (False, True))
+        assert all(torch.equal(a, b) for a, b in zip(plain.parameters(), r.parameters())) or form != "const"
+        with torch.no_grad():
+            assert all(torch.allclose(a, b, rtol=1e-5, atol=1e-5) for a, b in zip(plain(f, x), r(f, x))), form
+            r.lin_like.fill_(0.5)
+            near = {**f, "like": f["like"].clone()}
+            near["like"][:, 3] = 0.0                                    # the fourth candidate has the row's colour
+            s = r.candidates(f)
+            a = r.so_far(r.evidence(f, s, r.mixture(f, s, r.by_group, wide=True), x, slice(None)), f=near)["S"]
+            assert (a[:, 0, :, 3] >= a[:, 0].max(-1).values - 1e-4).all()                    # before the first block already
+            assert not torch.equal(r(f, x)[2][:, 0], r(near, x)[2][:, 0])
+            if form != "const":
+                for p in r.net.parameters():                            # (its last layer starts at 0)
+                    p.add_(0.05 * torch.randn(p.shape, generator=g))
+                assert not torch.equal(r(f, x)[0], r({**f, "hue": f["hue"].flip(0)}, x)[0])
+    hidden = covered(f, torch.arange(n) % 2 == 0)
+    assert (hidden["like"][::2] == 0).all() and torch.equal(hidden["like"][1::2], f["like"][1::2]) and torch.equal(hidden["hue"], f["hue"])
+    cfg = {"hidden": 32, "rep": 8, "emb": 4, "heads": 2, "key_dim": 4}
+    assert CT.reader_of("EPADK.net", "geo", "M", 0, cfg).colour and not CT.reader_of("EPADK.net", "feq", "M", 0, cfg).colour
+    assert CT.reader_of("FAK.net", "geo", "M", 0, cfg).blind and not CT.reader_of("EPA.net", "geo", "M", 0, cfg).colour
+
+
+def test_fcgs_combined_reader_picks_the_copies_after_the_update():
+    """`pick`: a block copies the 16 likeliest of the 64 candidates given the row's symbols before it; a source outside the memory's own
+    16 is copied once the row has shown it; the first block, which knows nothing, keeps the 16 of the largest weights."""
+    import torch
+
+    from gsclab.fcgs_combined_reader import CombinedReader
+
+    f, x, g = _combined_rows("geo", seed=14)
+    n = len(x)
+    outside = [next(k for k in range(64) if k not in f["top"][i, 0].tolist()) for i in range(n)]
+    f["v"] = f["v"].clone()
+    f["v"][torch.arange(n), torch.tensor(outside)] = x                              # the row's true source
+    with torch.no_grad():
+        old, new = (CombinedReader("geo", "const", True, True, block=1, pick=p) for p in (False, True))
+        for r in (old, new):
+            r.temper.fill_(1.0)
+        a, b = old.bits(f, x), new.bits(f, x)
+        assert (a[:, 0] - b[:, 0]).abs().max() < 0.1                                # (M's 16 are the 16 of the largest weights, but for ties)
+        assert b[:, 4:].mean() < a[:, 4:].mean() - 0.3
+        same = torch.topk(f["lw_all"][:, 0], 16).indices.sort(-1).values == f["top"][:, 0].long().sort(-1).values
+        assert same.float().mean() > 0.95
+
+
+def test_fcgs_colours_cues_against_plain_loops():
+    """The likeness and the hue of a few rows, number by number; candidates of the part and of the earlier parts."""
+    import types
+
+    import numpy as np
+    import torch
+
+    from gsclab import fcgs_colours as CO
+
+    g = torch.Generator().manual_seed(1)
+    model = types.SimpleNamespace(Q_fe=0.05, ad_fe=torch.tensor([[1.2, 0.01, 0.3]]))
+    unit = (0.05 * 1.2 + 0.01) * (1 + np.tanh(0.3))
+    parts = [2.0 * torch.randn(k, 48, generator=g) for k in (90, 70, 400)]
+    steps = [CO.in_steps(model, p, "cpu") for p in parts]
+    assert steps[0].dtype == torch.float16 and torch.allclose(steps[0].float(), parts[0] / unit, rtol=2e-3, atol=1e-3)
+    tints = CO.Tints(steps[2], steps[:2])
+    n = 40
+    bank = torch.rand(n, 64, generator=g).numpy() < 0.3
+    i = np.where(bank, torch.randint(0, 160, (n, 64), generator=g).numpy(), torch.randint(0, 400, (n, 64), generator=g).numpy())
+    rows = torch.randperm(400, generator=g)[:n]
+    CO.CHUNK, chunk = 16, CO.CHUNK
+    try:
+        got = tints.cues(rows, {"i": i, "bank": bank})
+        alone = CO.Tints(steps[2]).cues(rows, {"i": np.where(bank, 0, i)})
+        none = tints.cues(rows, None)
+    finally:
+        CO.CHUNK = chunk
+    earlier, starts = torch.cat(steps[:2]).float(), (0, 3, 12, 27, 48)
+    for a in range(0, n, 7):
+        own = steps[2][rows[a]].float()
+        assert torch.allclose(got["hue"][a].float(), (own / tints.scale).clamp(-3, 3), atol=2e-3)
+        for k in range(0, 64, 5):
+            other = earlier[i[a, k]] if bank[a, k] else steps[2][i[a, k]].float()
+            for d in range(4):
+                sq = [min(float((own[c] - other[c]) / CO.SCALE[c]) ** 2, 36.0) for c in range(starts[d], starts[d + 1])]
+                assert abs(float(got["like"][a, k, d]) - sum(sq) / len(sq)) < 0.02
+    same = torch.from_numpy(~bank)
+    assert torch.equal(alone["like"][same], got["like"][same]) and (none["like"] == 0).all() and torch.equal(none["hue"], got["hue"])
+
+
+def test_fcgs_passes_give_the_whole_batch_s_gradients():
+    """A batch a part of its rows at a time (gsclab.fcgs_passes): the bits a row and the clipped gradients of the whole batch at once, step
+    after step (nothing is left of the step before); on a card also as captured graphs, with the same bits as without."""
+    import torch
+
+    from gsclab import fcgs_combined_train as CT
+    from gsclab import fcgs_error_memory as EM
+    from gsclab.fcgs_passes import Passes
+
+    cfg = {"hidden": 32, "rep": 8, "emb": 4, "heads": 2, "key_dim": 4, "blocks": {"fea": 1, "feq": 1, "geo": 1}}
+    whole = {}
+    for i, s in enumerate(EM.STREAMS):
+        d = _error_memory_rows(s, seed=31 + i)
+        f, _ = EM.features(s, d["col"], d["head"], d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
+        whole[s] = {**EM.pack(f), "x": d["x"]}
+    rows = len(whole["geo"]["x"])
+    whole["geo"].update(like=torch.rand(rows, 64, 4).half(), hue=torch.randn(rows, 48).half())
+    n = min(len(v["x"]) for v in whole.values()) // 2 // 8 * 8
+    batches = [{s: {k: v[i * n: (i + 1) * n] for k, v in f.items()} for s, f in whole.items()} for i in range(2)]
+    arms = ("EPA.net", "FA.net", "CPA.att", "EPAK.net")
+
+    def made(device):
+        return {a: {s: CT.reader_of(a, s, "M", 0, cfg).to(device) for s in EM.STREAMS} for a in arms}
+
+    want_of, got_of = made("cpu"), made("cpu")
+    passes = Passes(got_of, n, n // 4, 1.0, "cpu", True)                       # (graphs are for a card only)
+    for batch in (batches[0], batches[1], batches[1]):
+        got = passes(batch)
+        want = []
+        for s in EM.STREAMS:
+            f, x = EM.unpack({k: v for k, v in batch[s].items() if k != "x"}, "cpu"), batch[s]["x"].float()
+            for a in arms:
+                r = want_of[a][s]
+                r.zero_grad(set_to_none=True)
+                loss = r.bits(f, x).sum() / n
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(r.parameters(), 1.0)
+                want.append(loss.detach())
+                for (name, p), q in zip(r.named_parameters(), got_of[a][s].parameters()):
+                    assert torch.allclose(p.grad, q.grad, atol=2e-6, rtol=1e-3), (a, s, name)
+        assert torch.allclose(got, torch.stack(want), rtol=1e-5)
+    # arms that are the same head on a stream share its reader: one pass, one gradient, one clipping, the same numbers for both
+    shared = CT.readers_of(list(arms), "M", 0, cfg)
+    assert all((shared["EPA.net"][s] is shared["EPAK.net"][s]) == (s != "geo") for s in EM.STREAMS) and shared["EPA.net"]["feq"] is not shared["FA.net"]["feq"]
+    apart, together = Passes(made("cpu"), n, n // 2, 1.0, "cpu", False), Passes(shared, n, n // 2, 1.0, "cpu", False)
+    assert len(together.params) < len(apart.params)
+    for batch in batches:
+        assert torch.equal(apart(batch), together(batch))
+    for a in arms:
+        for s in EM.STREAMS:
+            assert all(torch.equal(p.grad, q.grad) for p, q in zip(apart.readers[a][s].parameters(), shared[a][s].parameters()))
+    if not torch.cuda.is_available():
+        return
+    readers = {graphs: made("cuda") for graphs in (False, True)}
+    both = {graphs: Passes(r, n, n // 4, 1.0, "cuda", graphs) for graphs, r in readers.items()}
+    for batch in (batches[0], batches[1], batches[0]):
+        a, b = (both[graphs](batch) for graphs in (False, True))
+        assert torch.equal(a, b)
+        assert all(torch.equal(p.grad, q.grad) for p, q in zip(both[False].params, both[True].params))
+        for p in (*both[False].params, *both[True].params):
+            p.data.add_(p.grad, alpha=-0.01)
 
 
 @pytest.mark.parametrize("stream,block", [("feq", None), ("feq", 1), ("fea", 1), ("geo", 1)])

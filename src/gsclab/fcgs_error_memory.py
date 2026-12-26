@@ -53,7 +53,8 @@ FORMS = ("const", "net", "att")
 FAR = 64.0                             # steps: the errors kept and what corrects a copy stop here
 KERNEL_START = -3.0                    # the averaged kernels' logits beside the copies' 0: 5 % of the memory's share or less each
 KEEP = {"v": torch.int16, "e": torch.float16, "lk": torch.float16, "y": torch.float16, "lw_all": torch.float16,
-        "offsets": torch.float16, "top": torch.uint8, "gap": torch.uint8, "stage": torch.uint8}
+        "offsets": torch.float16, "top": torch.uint8, "gap": torch.uint8, "stage": torch.uint8,
+        "like": torch.float16, "hue": torch.float16}                       # (the last two: gsclab.fcgs_colours)
 
 
 class Columns:

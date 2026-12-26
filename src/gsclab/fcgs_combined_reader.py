@@ -26,6 +26,10 @@ channels decoded before (z cut at 3, and log z^2) shift FM's means, scales and t
 channels, and the network reads PAST numbers made of them. It needs no candidate: beside `post` it tells what the inferred source
 is worth on top of what the row's symbols say by themselves.
 
+`colour` (geo only) reads the row's and its candidates' decoded colours (gsclab.fcgs_colours): the candidates' likeness to the row
+joins the evidence of `post` before the first block on, with weights learnt per range, block and degree of the harmonics (0 at the start); HUE
+numbers made of the row's own colour join the network's inputs in both passes.
+
 Without either there is one pass: E091's mixture (up to rounding). `blind` hides the memory (`covered`): the strongest head that
 reads no other row. `copies` False keeps the memory as a context only: its candidates move FM's means, scales and nothing else (the
 copies and the averaged kernels have no share in the coded mixture; the evidence still asks which candidate was copied). A row that has no candidates is covered too: the head trained with such rows (`bare` in the features) also codes
@@ -50,6 +54,7 @@ BLOCK = {"fea": None, "feq": 4, "geo": 2}     # live channels per block inside a
 TAU = 0.5
 OWN = 4                                        # the row's own numbers per block
 PAST = 32                                      # what the network reads of the errors decoded before
+HUE = 32                                       # what it reads of the row's decoded colour
 HIDDEN = -15.0                                 # the logit of a covered memory's share (3e-7)
 
 
@@ -58,7 +63,8 @@ class Order:
     (None: BLOCK's). `here`: per unit a slice
     of the live channels; `of` [C]: each channel's unit, `member` [C, U] the same as ones and zeros; `group` [U]: each unit's
     channel group; `before` [U, C]: ones at the channels of the units before; `mine` [U, w]: each unit's channels, C where it has
-    fewer than the largest one; `place` [C]: a channel's place in its unit."""
+    fewer than the largest one; `place` [C]: a channel's place in its unit; `stride`: s where the units, all of one size, list the
+    channels 0, s, 2 s, ..., 1, s + 1, ... (None: otherwise)."""
 
     def __init__(self, stream: str, groups: torch.Tensor, blocks: bool, size: int | None = None):
         device, size = groups.device, (size or BLOCK[stream]) if blocks else None
@@ -80,12 +86,24 @@ class Order:
         width = max(len(m) for m in mine)
         self.mine = torch.tensor([m + [len(unit)] * (width - len(m)) for m in mine], device=device)
         self.place = torch.tensor([mine[u].index(c) for c, u in enumerate(unit)], device=device)
+        flat, C = [c for m in mine for c in m], len(unit)
+        self.stride = next((s for s in (1, max(group) + 1) if width * len(of) == C and C % s == 0
+                            and flat == [c for j in range(s) for c in range(j, C, s)]), None)
 
     def split(self, t: torch.Tensor) -> torch.Tensor:
         """A field of all live channels [n, k, C] as [n U, k, w]: each unit with its own channels, zeros where it has fewer."""
-        n, k, _ = t.shape
-        t = nn.functional.pad(t, (0, 1))[:, :, self.mine]                                          # [n, k, U, w]
+        n, k, C = t.shape
+        if self.stride is None:
+            t = nn.functional.pad(t, (0, 1))[:, :, self.mine]                                      # [n, k, U, w]
+        else:                                                                                      # (the same without an index's gradient)
+            t = t.reshape(n, k, C // self.stride, self.stride).transpose(2, 3).reshape(n, k, len(self.here), -1)
         return t.permute(0, 2, 1, 3).reshape(n * len(self.here), k, -1)
+
+    def joined(self, t: torch.Tensor) -> torch.Tensor:
+        """The way back: the units' channels [..., U, w] in the order of the live channels [..., C]."""
+        if self.stride is None:
+            return t[..., self.of, self.place]
+        return t.reshape(*t.shape[:-2], self.stride, -1).transpose(-1, -2).reshape(*t.shape[:-2], -1)
 
 
 def covered(f: dict, who: torch.Tensor | None = None) -> dict:
@@ -93,12 +111,15 @@ def covered(f: dict, who: torch.Tensor | None = None) -> dict:
     and no error, all at the same distance and weight; the statistics keep the row's stage (nothing for stage 0)."""
     mu, lp = moments(f["m"], f["ls"], f["lw"])
     stats = f["stats"].clone()
-    stats[..., [k for k in range(stats.shape[-1]) if k < 3 or k > 5]] = 0
+    for k in range(stats.shape[-1]):
+        if k < 3 or k > 5:
+            stats[..., k] = 0
     neutral = {"v": mu[:, None], "e": 0, "lk": lp[:, None], "A": HIDDEN, "logw": -math.log(TOP), "lw_all": -math.log(NEAR),
-               "top": torch.arange(TOP, device=mu.device), "logd": 0, "offsets": 0, "gap": 0, "stats": stats}
+               "top": torch.arange(TOP, device=mu.device), "logd": 0, "offsets": 0, "gap": 0, "stats": stats, **({"like": 0} if "like" in f else {})}
     out = dict(f)
     for k, value in neutral.items():
-        value = torch.as_tensor(value, dtype=f[k].dtype, device=mu.device).expand_as(f[k])
+        value = value.to(f[k].dtype) if torch.is_tensor(value) else torch.full((), value, dtype=f[k].dtype, device=mu.device)
+        value = value.expand_as(f[k])                                                              # (nothing comes from the CPU: gsclab.graphed)
         out[k] = value if who is None else torch.where(who.view(-1, *[1] * (f[k].dim() - 1)), value, f[k])
     return out
 
@@ -128,16 +149,18 @@ def widened(layer: nn.Linear, extra: int) -> nn.Linear:
 class CombinedReader(Reader):
     """E091's reader (`own`: arm E, else its control V), with the update by the row's symbols if `post`, with the errors decoded
     before as a context if `past`, without the memory if `blind`, with the memory as a context only if not `copies`, without what the
-    memory's own head says of the candidates if `alone`. `bare`: it was trained on rows without candidates too."""
+    memory's own head says of the candidates if `alone`, with the decoded colours if `colour`; the coded mixture copies the 16 likeliest of
+    the 64 candidates after the update if `pick`, else the memory's own 16. `bare`: it was trained on rows without candidates too."""
 
     def __init__(self, stream: str, form: str, own: bool, post: bool, gaps: int = 3, seed: int = 0, hidden: int = 128, rep: int = 48,
                  emb: int = 16, heads: int = 4, key_dim: int = 16, past: bool = False, blind: bool = False, copies: bool = True,
-                 block: int | None = None, alone: bool = False):
+                 block: int | None = None, alone: bool = False, colour: bool = False, pick: bool = False):
         super().__init__(stream, form, own, seed, hidden, rep, emb, heads, key_dim)
-        self.size, self.copies, self.alone = block, copies, alone
+        assert stream == "geo" or not colour, stream                                       # the colours are fea's and feq's own symbols
+        self.size, self.copies, self.alone, self.colour, self.pick = block, copies, alone, colour, pick
         self.post, self.past, self.blind, self.gaps, self.bare = post, past, blind, gaps, False
         self.updates = post or past                                                        # coded block by block
-        more = int(gaps > 3) + (OWN if post else 0) + (PAST if past else 0)                # the statistics' fourth stage, ...
+        more = int(gaps > 3) + (OWN if post else 0) + (PAST if past else 0) + (HUE if colour else 0)       # the statistics' fourth stage, ...
         if form != "const" and more:
             self.net[0] = widened(self.net[0], more)
         if form == "att" and gaps > 3:
@@ -150,6 +173,11 @@ class CombinedReader(Reader):
             self.lin_past = nn.Parameter(torch.zeros(self.C, 3, 2 * self.C))              # (FM's shift, b, a) from z and log z^2
             if form != "const":
                 self.read_past = nn.Linear(2 * self.C, PAST, bias=False)
+        if colour:
+            if post:
+                self.lin_like = nn.Parameter(torch.zeros(self.R, len(self.by_block.here), 8))
+            if form != "const":
+                self.read_hue = nn.Linear(3 * 16, HUE, bias=False)
 
     def _orders(self) -> None:
         self.by_group, self.by_block = (Order(self.stream, self.col.group, b, self.size) for b in (False, True))
@@ -169,7 +197,7 @@ class CombinedReader(Reader):
         return covered(f, f["bare"] > 0.5) if "bare" in f else f
 
     def constants(self) -> list:
-        return [*super().constants(), *([self.lin_own, self.temper] if self.post else [])]
+        return [*super().constants(), *([self.lin_own, self.temper] if self.post else []), *([self.lin_like] if self.colour and self.post else [])]
 
     def _apply(self, fn, recurse=True):
         super()._apply(fn, recurse)
@@ -195,7 +223,11 @@ class CombinedReader(Reader):
         near, own = near.expand(n, U, -1, -1), None
         if update is not None and self.post:                                                       # S [n, U, R, 64]
             S = update["S"]
-            logw = torch.log_softmax(logw + torch.gather(S[:, :, 0], -1, top), -1)
+            if self.pick:
+                logw, top = torch.topk(f["lw_all"][:, gu] + S[:, :, 0], TOP, -1)
+                logw = torch.log_softmax(logw, -1)
+            else:
+                logw = torch.log_softmax(logw + torch.gather(S[:, :, 0], -1, top), -1)
             near = torch.stack([nn.functional.pad(torch.softmax(S[:, :, 1 + r, :k], -1), (0, NEAR - k)) for r, k in enumerate(NEARS)], 2)
         w = logw.exp()
         if update is not None and self.post:
@@ -223,12 +255,12 @@ class CombinedReader(Reader):
             weights.append(u)
         weights = torch.cat(weights, 2)
         # the fields' means over the ranges, each unit's over its own channels
-        split, place = (order.split, order.place) if unit is None else (lambda t: t, torch.arange(c, device=at.device))
+        split, joined = (order.split, order.joined) if unit is None else (lambda t: t, lambda t: t[..., 0, :])
 
         def averages(w_: torch.Tensor, fields: list) -> torch.Tensor:
             """The fields [n, 64, c] averaged by the units' weights w_ [n, U, r, 64]: [fields, n, c, r]."""
             got = torch.bmm(w_.reshape(n * U, -1, NEAR), torch.cat([split(t) for t in fields], -1)).view(n, U, w_.shape[2], len(fields), -1)
-            return got.permute(0, 2, 3, 1, 4)[..., at, place].permute(2, 0, 3, 1)
+            return joined(got.permute(0, 2, 3, 1, 4)).permute(2, 0, 3, 1)
 
         D, Y, zz, yy = averages(weights, [s[key][:, :, cols] for key in ("z", "y", "zz", "yy")])
         l, m2 = torch.log((zz + 0.05) / 1.05), torch.log((yy + 0.05) / 1.05)
@@ -260,6 +292,8 @@ class CombinedReader(Reader):
                 x.append(own if own is not None else D.new_zeros(n, c, OWN))
             if self.past:
                 x.append(member @ self.read_past(past) if update is not None else D.new_zeros(n, c, PAST))
+            if self.colour:
+                x.append(self.read_hue(f["hue"])[:, None].expand(n, c, HUE))
             o = o + self.net(torch.cat(x, -1))
         p = dict(zip(self.names, o[..., :len(self.names)].unbind(-1)))
         b, cc, aa = p["b"] + lin[..., 0], p["c"] + lin[..., 1], p["a"] + lin[..., 2]
@@ -319,9 +353,10 @@ class CombinedReader(Reader):
         got = (one["probs"][:, own] * bin_mass(x[..., None], one["means"][:, own], one["scales"][:, own])).sum(-1)
         return {**out, "L": L.transpose(1, 2), "gain": (torch.log(got.clamp_min(FLOOR)) - torch.log(raw.clamp_min(FLOOR))).clamp(-6, 6)}
 
-    def so_far(self, ev: dict, unit: int | None = None) -> dict:
+    def so_far(self, ev: dict, unit: int | None = None, f: dict | None = None) -> dict:
         """The evidence before each block (or before block `unit`): "S" [n, U, R, 64], what it adds to the logarithms of the
-        ranges' weights, and two of the row's own numbers [n, U]; with `past` the errors themselves, "past" [n, U, 2C]."""
+        ranges' weights (f: the features, for the colours' part of it), and two of the row's own numbers [n, U]; with `past` the errors
+        themselves, "past" [n, U, 2C]."""
         us = slice(None) if unit is None else slice(unit, unit + 1)
         before, out = self.by_block.before[us], {}                                                 # [U, C]
         if self.past:                                                                              # (0: not decoded, or an error of 1)
@@ -330,6 +365,9 @@ class CombinedReader(Reader):
             return out
         n, U = ev["L"].shape[0], before.shape[0]
         S = (ev["L"] @ (self.temper[:, us] * before).reshape(-1, self.C).T).view(n, NEAR, self.R, U).permute(0, 3, 2, 1)
+        if self.colour:
+            like = torch.cat([-0.5 * f["like"], -torch.log(f["like"] + 0.05)], -1)                 # [n, 64, 8]
+            S = S + (like @ self.lin_like[:, us].reshape(-1, 8).T).view(n, NEAR, self.R, U).permute(0, 3, 2, 1)
         off = torch.log((ev["z2"] @ before.T + 0.05) / (before.sum(-1) + 0.05))                    # 0 where nothing is decoded
         return {**out, "S": S, "gain": (ev["gain"] @ before.T).clamp(-12, 12) / 4, "off": off}
 
@@ -341,7 +379,7 @@ class CombinedReader(Reader):
         s = self.candidates(f)
         got = self.mixture(f, s, self.by_group, wide=self.post) if self.post or not self.past else None
         if self.updates:
-            got = self.mixture(f, s, self.by_block, update=self.so_far(self.evidence(f, s, got, x, slice(None))))
+            got = self.mixture(f, s, self.by_block, update=self.so_far(self.evidence(f, s, got, x, slice(None)), f=f))
         return got["means"], got["scales"], got["probs"]
 
     def bits(self, f: dict, x: torch.Tensor) -> torch.Tensor:
@@ -363,7 +401,7 @@ class CombinedReader(Reader):
     def block(self, g: dict, ev: dict, b: int) -> tuple:
         """(means, scales, probabilities) of block b, one of the blocks of the group `g`, given the evidence so far."""
         if self.updates:
-            got = self.mixture(g["f"], g["s"], self.by_block, b, update=self.so_far(ev, b))
+            got = self.mixture(g["f"], g["s"], self.by_block, b, update=self.so_far(ev, b, g["f"]))
             return got["means"], got["scales"], got["probs"]
         inside = self._inside(g["j"], b)
         return tuple(g["one"][k][:, inside] for k in ("means", "scales", "probs"))

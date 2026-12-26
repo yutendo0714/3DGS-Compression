@@ -1,0 +1,13 @@
+held over 30 s: at most 16.25 GB, now 15.99
+[2026-12-26T05:06:40] e091_colour starts (1.2 GB)
+step 100, 90 s, peak 0.19 GiB; bits a row: one 42.5473; less: src +0.3598, own +0.0107, both +0.3806
+step 200, 195 s, peak 0.19 GiB; bits a row: one 41.9967; less: src +0.4700, own +0.0314, both +0.4874
+step 300, 285 s, peak 0.19 GiB; bits a row: one 41.5329; less: src +0.5168, own +0.0935, both +0.5590
+step 400, 410 s, peak 0.19 GiB; bits a row: one 41.9143; less: src +0.5346, own +0.1317, both +0.5925
+step 500, 513 s, peak 0.19 GiB; bits a row: one 42.5591; less: src +0.5320, own +0.1438, both +0.6010
+step 600, 634 s, peak 0.19 GiB; bits a row: one 41.8419; less: src +0.5544, own +0.1602, both +0.6273
+done, 1111 s
+[W1226 05:27:42.691746773 AllocatorConfig.cpp:28] Warning: PYTORCH_CUDA_ALLOC_CONF is deprecated, use PYTORCH_ALLOC_CONF instead (function operator())
+guard: the most the card held was 20.05 GB
+[2026-12-26T05:27:44] e091_colour exit 0
+rc=0

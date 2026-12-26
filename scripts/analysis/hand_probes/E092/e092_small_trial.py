@@ -1,7 +1,8 @@
 """E092's code from the row files to the measurement on scenes cut small (parts of 40,000 Gaussians, at most three a scene; not an
 experiment, no criterion): the row files of a memory (S; M's as E091 makes them) of a few training scenes and one dev scene, the
 training of four arms, the same training stopped after a save and resumed (the readers, the records and dev's bits must be
-equal), the dev scene's bits with the coder's. The checkpoint serves the codec's round trip (e092_codec_roundtrip.py).
+equal), the dev scene's bits with the coder's. The checkpoint serves the codec's round trip (e092_codec_roundtrip.py). With colours=true
+and rows_from=<rows of an earlier trial of M> the row files are also made from those (fcgs_combined_train.with_colours) and compared.
 
 Usage (PYTHONPATH src): python e092_small_trial.py cap_gb work_dir [memory [arms [key=value of the config ...]]]
 """
@@ -33,13 +34,23 @@ def main() -> None:
     arms = sys.argv[4] if len(sys.argv) > 4 else ARMS
     torch.cuda.set_per_process_memory_fraction(cap / 23.99)
     fb.STEP, CT.parts_of, SE.parts_of, ET.parts_of = STEP, cut, cut, cut
-    make = ET.make_rows if memory == "M" else CT.make_rows
     cfg = T.load_config("/workspace/3DGS-Compression/configs/fcgs/e091.yaml",
                         [f"memory={memory}", "seed=0", f"arms={arms}", f"rows_dir={work / 'rows'}", "rows=4096", "steps=24", "batch=1024", f"train_scenes={TRAIN}",
                          "buffer_scenes=2", "refresh_every=5", "log_every=4", "curve_every=12", "save_every=10", "curve_scenes=1", "dev_scenes=1", *sys.argv[5:]])
+    before = cfg.pop("rows_from", None)
+    make = ET.make_rows if memory == "M" and not cfg.get("colours") else CT.make_rows
     t0 = time.time()
     make({**cfg, "split": "train", "scenes": TRAIN})
     make({**cfg, "split": "dev", "scenes": 1})
+    if before:                                                          # E091's files with the colours added against files made at once
+        for split, scenes in (("train", TRAIN), ("dev", 1)):
+            make({**cfg, "split": split, "scenes": scenes, "rows_dir": str(work / "added"), "rows_from": before})
+        for f in sorted((work / "rows").rglob("*.pt")):
+            a, b, c = (torch.load(d / f.relative_to(work / "rows"), weights_only=True, map_location="cpu") for d in (work / "rows", work / "added", Path(before)))
+            same = [all(torch.equal(v, y[s]["f"][k]) for s in a for k, v in a[s]["f"].items() if k in y[s]["f"]) and all(torch.equal(a[s]["x"], y[s]["x"]) for s in a)
+                    for y in (b, c)]
+            print(f.name[:12], "made at once = colours added:", same[0] and a["geo"]["f"].keys() == b["geo"]["f"].keys(), "; = the earlier file:", same[1],
+                  "; new keys:", sorted(a["geo"]["f"].keys() - c["geo"]["f"].keys()), flush=True)
     print(f"row files: {time.time() - t0:.0f} s, peak {torch.cuda.max_memory_allocated() / 2 ** 30:.2f} GiB", flush=True)
 
     def run(name: str) -> tuple:

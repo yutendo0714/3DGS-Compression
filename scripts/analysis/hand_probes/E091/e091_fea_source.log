@@ -1,0 +1,12 @@
+held over 30 s: at most 15.44 GB, now 15.44
+[2026-12-26T05:10:01] e091_fea starts (1.5 GB)
+step 100, 76 s, peak 0.95 GiB; bits a row: A 93.1153; less: AB -5.2467, B -13.0678
+step 200, 182 s, peak 0.95 GiB; bits a row: A 83.6521; less: AB -5.4943, B -14.8760
+step 300, 263 s, peak 0.95 GiB; bits a row: A 81.6677; less: AB -5.1729, B -13.9439
+step 400, 343 s, peak 0.95 GiB; bits a row: A 87.2511; less: AB -5.4015, B -14.3906
+step 500, 445 s, peak 0.95 GiB; bits a row: A 86.5904; less: AB -4.5871, B -12.9928
+step 600, 521 s, peak 0.95 GiB; bits a row: A 83.8686; less: AB -4.6024, B -12.9495
+done, 918 s
+guard: the most the card held was 20.05 GB
+[2026-12-26T05:28:09] e091_fea exit 0
+rc=0

@@ -284,8 +284,16 @@ def reader_of(name: str, stream: str, seed: int, cfg: dict) -> Reader:
                   rep=int(cfg["rep"]), emb=int(cfg["emb"]), heads=int(cfg["heads"]), key_dim=int(cfg["key_dim"]))
 
 
+def in_parts(reader, f: dict, x: torch.Tensor, call, units: int = 12) -> list:
+    """call(features, symbols) of a piece's rows, a part of the rows at a time where the reader computes more than `units` blocks at
+    once: its memory grows with rows times blocks (one-channel blocks of feq: 48)."""
+    parts = -(-len(reader.by_block.here) // units) if getattr(reader, "updates", False) else 1
+    rows = -(-PIECE // parts)
+    return [call({k: v[i:i + rows] for k, v in f.items()}, x[i:i + rows]) for i in range(0, len(x), rows)]
+
+
 @torch.no_grad()
-def file_bits(readers: dict, item: dict, device="cuda", chunk: int = 2048) -> dict:
+def file_bits(readers: dict, item: dict, device="cuda", chunk: int = PIECE) -> dict:
     """{stream: {FM, M and every arm: bits on the live channels of the file's rows, by stage; and what scales them}}."""
     out = {}
     for s in STREAMS:
@@ -299,8 +307,8 @@ def file_bits(readers: dict, item: dict, device="cuda", chunk: int = 2048) -> di
             for name, memory in (("FM", False), ("M", True)):
                 rows[name] = sum(mixture_bits(x[:, here], *model_mixture(f, j, col, memory)).double().sum(-1)
                                  for j, here in enumerate(col.here))
-            for name, per_stream in readers.items():
-                rows[name] = per_stream[s].bits(f, x).double().sum(-1)
+            each = {r: torch.cat(in_parts(r, f, x, r.bits)).double().sum(-1) for r in dict.fromkeys(per[s] for per in readers.values())}
+            rows.update({name: each[per[s]] for name, per in readers.items()})
             stage = torch.nn.functional.one_hot(f["stage"], 4).double()
             for name, b in rows.items():
                 tot[name] = tot.get(name, 0) + b @ stage
@@ -333,11 +341,12 @@ def guest(cfg: dict):
     return GiveWay(str(cfg["give_way"]))
 
 
-def fit(cfg: dict, readers: dict, out: Path, resume: ExactResume, device: str) -> int:
+def fit(cfg: dict, readers: dict, out: Path, resume: ExactResume, device: str, passes=None) -> int:
     """The arms' training, side by side on the same batches; its seconds. The loop repeats bit for bit, so a stopped one goes on
-    from its last save (gsclab.exact_resume), and a guest beside the queues gives way to them between two steps."""
+    from its last save (gsclab.exact_resume), and a guest beside the queues gives way to them between two steps. `passes`
+    (gsclab.fcgs_passes.Passes): the way over a batch, a part of its rows at a time (None: the whole batch at once)."""
     seed, steps, log_every, curve_every = (int(cfg[k]) for k in ("seed", "steps", "log_every", "curve_every"))
-    every = [r for per in readers.values() for r in per.values()]
+    every = list(dict.fromkeys(r for per in readers.values() for r in per.values()))                 # (arms may share a stream's reader)
     lr = float(cfg["lr"])
     groups = [([p for r in every for p in r.constants()], lr * float(cfg["constants_lr"])), ([p for r in every for p in r.network()], lr)]
     opt = torch.optim.Adam([{"params": p, "lr": rate} for p, rate in groups if p], fused=True)
@@ -384,19 +393,22 @@ def fit(cfg: dict, readers: dict, out: Path, resume: ExactResume, device: str) -
     order = [(a, s) for s in STREAMS for a in readers]
     for step in range(first + 1, steps + 1):
         batch = buffer.next()
-        opt.zero_grad(set_to_none=True)
-        losses = []
-        for s in STREAMS:
-            x = batch[s].pop("x").to(device, non_blocking=True).float()
-            f = unpack(batch[s], device)
-            for a in readers:
-                loss = readers[a][s].bits(f, x).sum() / x.shape[0]
-                loss.backward()
-                torch.nn.utils.clip_grad_norm_(readers[a][s].parameters(), float(cfg["clip"]))
-                losses.append(loss.detach())
+        if passes is None:
+            opt.zero_grad(set_to_none=True)
+            losses = []
+            for s in STREAMS:
+                x = batch[s].pop("x").to(device, non_blocking=True).float()
+                f = unpack(batch[s], device)
+                for a in readers:
+                    loss = readers[a][s].bits(f, x).sum() / x.shape[0]
+                    loss.backward()
+                    torch.nn.utils.clip_grad_norm_(readers[a][s].parameters(), float(cfg["clip"]))
+                    losses.append(loss.detach())
+            now = torch.stack(losses).double()
+        else:
+            now = passes(batch).double()
         opt.step()
         schedule.step()
-        now = torch.stack(losses).double()
         sums = now if sums is None else sums + now
         if step % log_every == 0:
             mean = dict(zip(order, (sums / log_every).tolist()))
