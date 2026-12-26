@@ -247,6 +247,9 @@ def one_ahead(files: list[Path]):
             yield item
 
 
+ALONE = threading.Lock()                                                # held while memory is pinned and while a CUDA graph is captured (gsclab.fcgs_passes.captured)
+
+
 class RowBuffer:
     """The training rows of `size` scenes at a time; every `every` steps the oldest gives way to the next file of a seeded
     order (epochs of permutations), read ahead by a thread. What a step (0, 1, ...) sees depends on the step and the seed
@@ -316,7 +319,10 @@ class RowBuffer:
             try:
                 for step in range(self.first, steps):
                     item = self.batch(step, rows)
-                    if not self._put(self.ready, T.pinned(item) if torch.cuda.is_available() else item):
+                    if torch.cuda.is_available():
+                        with ALONE:
+                            item = T.pinned(item)
+                    if not self._put(self.ready, item):
                         return
             except BaseException as e:        # noqa: BLE001 - handed over, raised in the main thread
                 self.error = self.error or e
@@ -453,6 +459,8 @@ def fit(cfg: dict, readers: dict, out: Path, resume: ExactResume, device: str, p
     way, t0 = guest(cfg), time.time() - before
     if metrics.tell() == 0:
         curve(0)
+    elif answers is not None and curve_items:                           # a run that goes on: the measurement's graphs first here too (the training's then use their memory;
+        file_bits(readers, curve_items[0], device, answers=answers)     # the other way round a run needs half as much again: 1.6 GiB, 2026-12-26)
     order = [(a, s) for s in STREAMS for a in readers]
     for step in range(first + 1, steps + 1):
         batch = buffer.next()

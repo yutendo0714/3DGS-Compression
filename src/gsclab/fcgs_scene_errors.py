@@ -38,7 +38,6 @@ from .fcgs_colours import Tints
 from .fcgs_colours import in_steps as in_colour_steps
 from .fcgs_combined_reader import HIDDEN, covered
 from .fcgs_dict import CODER_CHUNK, _rows, _stream_tensors, fcgs_components
-from .fcgs_entropy import Grids
 from .fcgs_error_memory import STREAMS, TOP, Columns, Kept, in_steps, mixture_bits, moments, pack
 from .fcgs_geo import voxels
 from .fcgs_memory import EVAL_ROWS, NEAR, Positions, candidate_features, content_value, group_bits, group_slices
@@ -288,7 +287,7 @@ class Stream:
 
     def __init__(self, model, p: dict, s: str):
         self.model, self.p, self.s = model, p, s
-        self.grids = Grids(model, p, s)
+        self.grids = lean.LeanGrids(model, p, s)
         self.dev, self.cum = self.grids.xyz.device, [int(c) for c in self.grids.cum]
         self.col = Columns(s, self.dev)
         _, self.x_all, q_all = _stream_tensors(p, s)
@@ -624,7 +623,8 @@ def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[
     the rows the cues the readers may ask (cue_makers). With `share` the arms `on_share` are measured on its files only, and "on_share" holds the bits of
     all names on these files (`part`: the part's place in the scene); if these are all the arms, over a memory without a head of its own, the other
     files are passed over but for what the memory keeps of their rows, and the record of all rows is empty. `frame`: the part's (`positions`). `answers`: how the readers are asked
-    (gsclab.fcgs_passes.Answers; its captured graphs serve all streams, parts and scenes). A reader with a method `follow` is
+    (gsclab.fcgs_passes.Answers; its captured graphs serve all streams, parts and scenes). A reader that goes on learning while the rows are decoded has two
+    methods: `begin_stream` is told the part's place in the scene and the steps of the live channels, `follow` is
     shown every piece of rows after its bits were taken: (its features, None where the reader has no mixture of its own; the symbols; the
     piece's first row and the number of rows of the stage)."""
     st, answers = Stream(model, p, s), answers or Answers(False)
@@ -642,8 +642,12 @@ def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[
     def shared(g: int, row: int) -> bool:
         return some is not None and share.takes(part, s, g, row - cum[g])
 
+    for reader in readers.values():
+        if hasattr(reader, "begin_stream"):
+            reader.begin_stream(part, st.ql)
     passes = some is not None and not whole.readers and isinstance(head, Reach)                    # (over all files but the share's)
     for g, rows, found, offsets in ET.searched(positions(head, st.grids, cum, view, frame), cum, wanted=shared if passes else None):
+        r = x = f = comps = ys = mem = got = fm = own = under = sub = m = theirs = None            # (nothing of the piece before stays: a stage's grids need the room)
         if found is None and rows[-1] >= len(kept.e):
             continue
         idx = torch.from_numpy(rows).to(st.dev)
@@ -682,11 +686,9 @@ def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[
         if files is not None:
             mine = tuple(a for a in asked if a in blocked)
             files.add(g, r["x"], comps, mem, {a: got[a][1] for a in mine if a in got}, mine, tuple(sums.key for sums in into))
-        for reader in asked.values():                                   # (a reader that goes on learning on the rows once they are decoded)
+        for reader in asked.values():                                   # (the rows are decoded now)
             if hasattr(reader, "follow"):
                 reader.follow(f if has or reader.bare else None, x, int(rows[0]) - cum[g], cum[g + 1] - cum[g])
-        f = None                                                        # (the next stage's grids are built before the next features)
-        del r, comps, ys, mem, got, fm, own, under
     if files is not None:
         files.write()
     sizes.flush()

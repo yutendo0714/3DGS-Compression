@@ -2,7 +2,8 @@
 E087's W or the memories without a head R, Rn, Rp (fcgs_scene_errors.Reach): `E092:<memory>.<E|V|C|F>[P][A][D][K][G].<form>`, with a checkpoint of gsclab.fcgs_combined_train. Everything a mixture reads is made of the
 decoder's own rows: the part's and, for S and W, those of the scene's earlier parts, beside what FM predicted at each of them. With
 the update by the row's symbols feq's and geo's channel groups are coded block by block (fcgs_combined_reader.Order), a coder call
-per block.
+per block. `...<form>@head=1e-3+ramp=64`: the readers go on learning on the files once they are decoded (gsclab.fcgs_head_learning; the
+words after the @ are its `learn`), the encoder and the decoder alike.
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from . import fcgs_combined_train as CT
 from . import fcgs_scene_errors as SE
 from .fcgs_error_memory import Columns, Kept, in_steps, moments
 from .fcgs_error_train import PIECE, group_lists, rounded
+from .fcgs_head_learning import LearningReader, learning, split
 from .fcgs_memory import NEAR
 from .fcgs_memory_train import base_components, mixture_lists
 from .fcgs_sites import sites, told
@@ -36,24 +38,31 @@ class CombinedArm(C.SceneArm):
         for s, reader in sorted(self.readers.items()):
             h.update(f"{s} {reader.form} {reader.own} {reader.post} {reader.past} {reader.blind} {reader.copies} {reader.bare} {reader.gaps} "
                      f"{reader.size} {reader.alone} {reader.colour} {reader.pick} {reader.around}".encode())
-            for key, value in sorted(reader.state_dict().items()):
+            if isinstance(reader, LearningReader):
+                h.update(f"{sorted(reader.learn.items())} {reader.rates} {reader.clip} {reader.step} {reader.rows}".encode())
+            for key, value in sorted((getattr(reader, "start", None) or reader.state_dict()).items()):                # (a learning reader's: as trained)
                 h.update(key.encode() + value.detach().cpu().contiguous().numpy().tobytes())
         return h.digest()[:8]
 
     def begin_scene(self) -> None:
         super().begin_scene()
-        self.records, self.kept = {s: SE.KeptScene() for s in C.STREAMS}, {}
+        self.records, self.kept, self.part = {s: SE.KeptScene() for s in C.STREAMS}, {}, -1
         self.seen, self.around = [], []                                 # (of the earlier parts: what the cues read of them; the lie of the positions, the part's last)
 
     def begin_part(self, xyz: torch.Tensor) -> None:
+        self.part += 1
         self.views, self.frame, lies = {s: None for s in C.STREAMS}, None, any(r.around for r in self.readers.values())
         if self.scene or SE.in_real(self.heads["geo"]) or lies:
             self.frame = C.scene_frame(self.model, xyz)
             self.world = self.frame[0]
         if lies:
-            self.around.append(sites(self.world))
+            self.around.append(self.lie(self.world))
         if self.scene:
             self.views = {s: SE.bank_view(self.heads[s], self.banks[s], self.frame) for s in C.STREAMS}
+
+    def lie(self, world: np.ndarray) -> dict:
+        """The surroundings of the part's positions (gsclab.fcgs_sites)."""
+        return sites(world)
 
     def end_part(self, dec: dict) -> None:
         """S and W: the part's rows, symbols and predictions join the memory of the later parts."""
@@ -68,9 +77,11 @@ class CombinedArm(C.SceneArm):
         cum, col, view = [int(c) for c in grids.cum], Columns(stream, x.device), self.views[stream]
         self.kept[stream] = Kept(SE.read_rows(self.heads[stream], cum, self.scene), len(col.live), x.device)
         before, reader = self.seen if view is not None else [], self.readers[stream]              # (every colour of the part is decoded before geo's first symbol)
+        if hasattr(reader, "begin_stream"):
+            reader.begin_stream(self.part, q[0][col.live])
         makers = SE.cue_makers(stream, [*before, self.dec], self.around[-1 - len(before):] if reader.around else None, reader.colour, x.device)
         return {"stream": stream, "x": x, "q": q, "view": view, "col": col, "kept": self.kept[stream], "earlier": self.records[stream],
-                "pos": SE.positions(self.heads[stream], grids, cum, view, self.frame), "makers": makers}
+                "pos": SE.positions(self.heads[stream], grids, cum, view, self.frame), "makers": makers, "cum": cum}
 
     def begin_piece(self, state: dict, g: int, i: int, rows: torch.Tensor) -> list:
         """Per PIECE rows: their slice of the piece, their candidates and what their symbols said so far."""
@@ -101,7 +112,8 @@ class CombinedArm(C.SceneArm):
                 f, mem = SE.features(stream, col, head, p["comps"], ys, state["x"], q, p["found"], p["offsets"], state["kept"], state["view"],
                                      state["earlier"])
                 p["mem"] = mem[j]
-            p["now"] = None if none else reader.group(rounded({**f, **p["cues"]}), j)
+            p["f"] = None if none else rounded({**f, **p["cues"]})
+            p["now"] = None if none else reader.group(p["f"], j)
 
         def call(columns: torch.Tensor, lists: list) -> list:
             """One coder call for the whole piece of the file; its values [n, columns] per PIECE rows."""
@@ -144,14 +156,23 @@ class CombinedArm(C.SceneArm):
                 here = rows[p["rows"]]
                 steps = torch.round(state["x"][here][:, col.live] / q[col.live])
                 state["kept"].write(here, slice(None), steps, *moments(*in_steps(p["comps"], q, col.live)))
+        if hasattr(reader, "follow") and j == len(col.here) - 1:           # (the last group's features are the whole row's)
+            for p in feats:
+                here = rows[p["rows"]]
+                reader.follow(p["f"], torch.round(state["x"][here][:, col.live] / q[col.live]), int(here[0]) - state["cum"][g], state["cum"][g + 1] - state["cum"][g])
 
 
 def load(arm: str, checkpoint: str) -> CombinedArm:
-    """The arm `E092:<memory>.<reader>` of a checkpoint of gsclab.fcgs_combined_train."""
+    """The arm `E092:<memory>.<reader>[@<learn>]` of a checkpoint of gsclab.fcgs_combined_train."""
     memory, name = arm.split(":", 1)[1].split(".", 1)
+    name, learn = split(name)
     readers, cfg = CT.load_readers(str(checkpoint), [name])
     assert cfg["memory"] == memory, (arm, cfg["memory"])
     seed = int(cfg["seed"])
     base = {"arm": memory, "seed": seed, "eval_chunk": PIECE, "candidates": NEAR} if memory in CT.REACH else \
         dict(torch.load(CT.checkpoint_of(memory, seed), map_location="cpu", weights_only=False)["cfg"])
-    return CombinedArm(arm, *CT.frozen(memory, seed, cfg), base, memory, readers[name], CT.file_rows_of(cfg))
+    model, extras, heads = CT.frozen(memory, seed, cfg)
+    per = learning(readers[name], learn, extras, cfg, CT.file_rows_of(cfg)) if learn else readers[name]
+    out = CombinedArm(arm, model, extras, heads, base, memory, per, CT.file_rows_of(cfg))
+    out.lam = CT.lam_of(cfg)                                               # (the rate of its FM, for a header that names it: gsclab.fcgs_quick_codec)
+    return out

@@ -5,6 +5,7 @@ process; another new process decodes it from the file and the checkpoint; every 
 FCGS's coder writes them; the two containers differ by their heads).
 
 usage: e092_codec_roundtrip.py <checkpoint> <out.json> <work dir> [parts [arms ("": the checkpoint's) [cap in GiB of each process, default 1.8]]]
+An arm `EPADKG.att@head=3e-4` goes on learning on the decoded files (gsclab.fcgs_head_learning), in the file as in the measurement.
 """
 import json
 import sys
@@ -19,6 +20,7 @@ from gsclab import fcgs_codec as C  # noqa: E402
 from gsclab import fcgs_combined_train as CT  # noqa: E402
 from gsclab import fcgs_scene_errors as SE  # noqa: E402
 from gsclab import fcgs_train as FT  # noqa: E402
+from gsclab.fcgs_head_learning import learning, split  # noqa: E402
 
 
 def main(ckpt: str, out: Path, work: Path, parts: int, arms: str = "", cap: str = "") -> int:
@@ -30,7 +32,7 @@ def main(ckpt: str, out: Path, work: Path, parts: int, arms: str = "", cap: str 
     ply = FT.splits()["dev"][0 if parts == 1 else 2]                    # the third dev scene has 3 parts
     res = {"ply": str(ply), "rows": RT.ROWS, "parts": parts, "checkpoint": ckpt, "arms": {}}
     for name in names:
-        arm, stem = f"E092:{memory}.{name}", f"{memory}_{name}".replace(".", "_")
+        arm, stem = f"E092:{memory}.{name}", f"{memory}_{name}".replace(".", "_").replace("@", "_").replace("=", "")
         binf, decf = work / f"{stem}.bin", work / f"{stem}.dec.pt"
         r, secs = RT.run(["encode", str(ply), str(binf), "--arm", arm, "--parts", str(parts), "--rows", str(RT.ROWS), "--checkpoint", ckpt])
         row = {"encode_rc": r.returncode, "encode_process_seconds": secs}
@@ -54,8 +56,12 @@ def main(ckpt: str, out: Path, work: Path, parts: int, arms: str = "", cap: str 
     cut = C.scene_parts(ply, RT.ROWS)[:parts]
     fb.STEP = RT.ROWS
     SE.parts_of = lambda ply, device="cpu": (torch.cat([a for a, _ in cut]), torch.cat([b for _, b in cut]), len(cut))
-    readers, _ = CT.load_readers(ckpt, names)
-    rec = SE.scene_record(*CT.frozen(memory, int(cfg["seed"]), cfg), readers, ply, names, memory, CT.file_rows_of(cfg))
+    frozen, readers = CT.frozen(memory, int(cfg["seed"]), cfg), {}
+    for name in names:
+        plain, learn = split(name)
+        per = CT.load_readers(ckpt, [plain])[0][plain]
+        readers[name] = learning(per, learn, frozen[1], cfg, CT.file_rows_of(cfg)) if learn else per
+    rec = SE.scene_record(*frozen, readers, ply, names, memory, CT.file_rows_of(cfg))
     res["measured"] = {s: rec[s] for s in C.STREAMS}
     for name in names:
         row = res["arms"][name]

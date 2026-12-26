@@ -1,0 +1,4 @@
+# E094 (docs/experiments/E094_fcgs_combined_rates.md): the real files of the quick codec (gsclab.fcgs_rate_files). mode, arm, checkpoint, files (the folder of the
+# files) and, to decode, written (the encoding run's results.json) come from the overrides.
+mode: encode
+scene_set: official      # FCGS's own test list, 100 scenes of DL3DV-GS

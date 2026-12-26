@@ -16,7 +16,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 DEC=logs/gpu_reservations/_decisions.log
-GROUPS_=("e074c" "e084" "e074d" "e077b e085" "e077c" "e077d" "e091" "e086" "e087" "e088" "e089" "e090" "e078" "e080" "e071"
+GROUPS_=("e074c" "e084" "e074d" "e077b e085" "e092rows e092" "e092b" "e094rows e094" "e086" "e087" "e088" "e089" "e090" "e078" "e080" "e071"
          "e043b" "e072" "e046a" "e046b" "e048a" "e048b" "e044")
 [[ $# -gt 0 ]] && GROUPS_=("$@")
 # reservations of jobs that are gone: written before this start, or by a process that no longer lives
@@ -38,7 +38,9 @@ start() {
     local q=$1 args=()
     case ${q} in e074c|e074d) args=(G3e) ;; e069t) args=(80k) ;; esac      # e074c/d: V*, phase 1's rule
     if tmux has-session -t "=${q}" 2>/dev/null; then echo "${q}: its session exists; left alone"; return 1; fi
-    scripts/train/tmux_run.sh "${q}" "scripts/train/queue_E${q#e}.sh" "${args[@]}"
+    local script=scripts/train/queue_E${q#e}.sh
+    case ${q} in e092rows) script=scripts/train/queue_E092_rows.sh ;; e094rows) script=scripts/train/queue_E094_rows.sh ;; esac      # (the row files: guests)
+    scripts/train/tmux_run.sh "${q}" "${script}" "${args[@]}"
 }
 wait_decision() {  # queue, byte offset, seconds (0: no limit)
     local q=$1 off=$2 limit=$3 t0; t0=$(date +%s)
@@ -55,8 +57,8 @@ for group in "${GROUPS_[@]}"; do
     off=$(stat -c %s "${DEC}")
     started=()
     for q in ${group}; do start "${q}" && started+=("${q}"); done
-    # e046b waits for other runs before it asks, and e091's first stages are guests that never ask: at most 300 s for them
-    for q in "${started[@]}"; do wait_decision "${q}" "${off}" "$([[ ${q} == e046b || ${q} == e091 ]] && echo 300 || echo 0)"; done
+    # e046b waits for other runs before it asks, E092's and E094's lanes for a trained head, and the row files never ask: at most 300 s (5 s) for them
+    for q in "${started[@]}"; do wait_decision "${q}" "${off}" "$(case ${q} in e046b | e092 | e092b | e094) echo 300 ;; e092rows | e094rows) echo 5 ;; *) echo 0 ;; esac)"; done
 done
 echo "[$(date -u +%FT%T)] all restarted"
 # the records of the machine's state (hourly, and of Windows' video memory manager every minute; no GPU memory held)

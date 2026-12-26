@@ -102,9 +102,9 @@ e070
 e077
 e077b
 e085
-e077c
-e077d
-e091
+e092
+e092b
+e094
 e086
 e087
 e088
@@ -333,3 +333,14 @@ e044
 # queues (hand_probes/ops/patient_run.sh: only when the card itself has room, giving way to a queue whose job ended), so
 # this place only counts for its stage 2 (4 GB, two evaluations on heldout100f of about 15-20 h each). E088 and E089
 # (what a memory should hand on, copies or centres) build on its answer, and E086 shares its scenes.
+# 2026-12-26 16:57: e092 and e092b (scripts/train/queue_E092.sh, queue_E092b.sh) in e091's place, right before e086, and e094
+# (scripts/train/queue_E094.sh) right after them. E092 replaces E091, none of whose trainings or evaluations ever started
+# (docs/experiments/E091_fcgs_error_memory.md): the same questions, asked of the head the hand probes 2-15 led to, on the same
+# unseen scenes (heldout100f). Its row files (e092rows) and trainings run as guests of 2-2.3 GB beside the queues, so this place
+# only counts for its evaluations (3 GB each: R's about 12-19 h, Rp's and M's about 5-8 h, two seeds), which
+# run beside the trainings in two lanes, e092's own and e092b's; a lane with nothing trained to measure declares itself idle.
+# e094: the same head at E069's three rates on FCGS's own test list (six evaluations of 3 GB, about 8-12 h each; its row files,
+# e094rows, and trainings are guests too): after E092's, whose verdict decides the next head. e077c and e077d leave the list:
+# e077b's lane had measured both of their runs (12-26). E086-E089 (one part each added to E084's M) come after E092 and E094:
+# most of their questions are arms of E092 (E086: H92-P, E087: H92-R, E088: H92-C), and what is left of them is decided after its
+# verdict.

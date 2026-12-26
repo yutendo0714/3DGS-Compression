@@ -1,0 +1,10 @@
+fea stage 1: grids [(1584000, 48), (500000, 48), (500000, 48), (500000, 48)] equal [True, True, True, True]; most of the card 1200 -> 693 MiB, 1.17 -> 1.07 s
+fea stage 2: grids [(1584000, 48), (500000, 48), (500000, 48), (500000, 48)] equal [True, True, True, True]; most of the card 1206 -> 698 MiB, 1.19 -> 1.18 s
+fea stage 3: grids [(1584000, 48), (500000, 48), (500000, 48), (500000, 48)] equal [True, True, True, True]; most of the card 1218 -> 711 MiB, 1.22 -> 1.31 s
+feq stage 1: grids [(1584000, 48), (500000, 48), (500000, 48), (500000, 48)] equal [True, True, True, True]; most of the card 1186 -> 678 MiB, 1.07 -> 0.98 s
+feq stage 2: grids [(1584000, 48), (500000, 48), (500000, 48), (500000, 48)] equal [True, True, True, True]; most of the card 1186 -> 679 MiB, 1.09 -> 1.21 s
+feq stage 3: grids [(1584000, 48), (500000, 48), (500000, 48), (500000, 48)] equal [True, True, True, True]; most of the card 1186 -> 680 MiB, 1.14 -> 1.16 s
+geo stage 1: grids [(1584000, 8), (500000, 8), (500000, 8), (500000, 8)] equal [True, True, True, True]; most of the card 205 -> 113 MiB, 0.28 -> 0.24 s
+geo stage 2: grids [(1584000, 8), (500000, 8), (500000, 8), (500000, 8)] equal [True, True, True, True]; most of the card 205 -> 113 MiB, 0.27 -> 0.25 s
+geo stage 3: grids [(1584000, 8), (500000, 8), (500000, 8), (500000, 8)] equal [True, True, True, True]; most of the card 205 -> 114 MiB, 0.17 -> 0.27 s
+unequal grids: 0 peak 0.17 GiB

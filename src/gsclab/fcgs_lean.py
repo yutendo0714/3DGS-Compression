@@ -8,7 +8,9 @@ gets the rows a pass asks for.
                  colours, geo: its symbols), the stream's other tensors as OnCall and its steps as the one row they are;
     OnCall       a tensor on the CPU whose rows arrive on the card: rows are all fcgs_dict._rows, fcgs_entropy.Grids and the candidates'
                  features ask of a stream's symbols;
-    Some         some columns of such a tensor (or of any), the same way: a memory without a head of its own reads the channels that move only.
+    Some         some columns of such a tensor (or of any), the same way: a memory without a head of its own reads the channels that move only;
+    LeanGrids    fcgs_entropy.Grids whose grids are made where they stay: FCGS's own code holds four copies of a grid for a moment (292 MiB each
+                 for the 3D grid of fea and of feq), more than any other step of a whole scene's measurement needed.
 """
 from __future__ import annotations
 
@@ -16,7 +18,7 @@ import torch
 
 from . import fcgs_memory_train as T
 from .fcgs_bridge import fcgs
-from .fcgs_entropy import NET_CHUNK, _groups, _rows_apply, prepare
+from .fcgs_entropy import CHUNK, NET_CHUNK, Grids, _groups, _rows_apply, prepare
 
 CLAMP = 15_000                                                          # FCGS_model.clamp: the mean +- this many steps
 
@@ -80,6 +82,39 @@ def stream_view(p: dict, stream: str, device="cuda") -> dict:
         return p[k].to(device) if k in WHOLE else one_row(p[k], device) if k in STEPS else OnCall(p[k].cpu(), device)
 
     return {**p, "freq": p["freq"].to(device), **{k: view(k) for k in T.STREAM_KEYS[stream]}}
+
+
+def grid(xyz: torch.Tensor, values: torch.Tensor, resolutions: torch.Tensor, offsets: torch.Tensor, cells: int = 1 << 18) -> torch.Tensor:
+    """What FCGS's _grid_creater (model/grid_utils.py, `determ`) makes, to the bit: its kernel's whole numbers become the means where they
+    lie, `cells` cells at a time."""
+    import _gridcreater
+    xyz, values = xyz.contiguous(), values.contiguous()
+    assert values.dtype == torch.float32, values.dtype
+    sums = torch.zeros(int(offsets[-1]), values.shape[1], dtype=torch.int32, device=values.device)
+    weights = sums.new_zeros(len(sums), 1)
+    _gridcreater.grid_creater_forward_determ(xyz, values, sums, weights, offsets, resolutions, *xyz.shape, values.shape[1], len(offsets) - 1)
+    means, weights = sums.view(torch.float32), weights.to(torch.float32) * 1e-4 + 1e-9
+    for i in range(0, len(sums), cells):
+        means[i: i + cells] = sums[i: i + cells].to(torch.float32) * 1e-4 / weights[i: i + cells]
+    return means
+
+
+class LeanGrids(Grids):
+    """The same grids with less of the card's memory on the way (the module's text)."""
+
+    @torch.no_grad()
+    def build(self, g: int) -> tuple:
+        p, sp, n = self.p, self.model.feq_spatial_ctx, self.p["sn"][g]
+        assert p["determ"]
+        if self.stream == "fea":
+            n = self.cum[g]
+            xyz, values = self.xyz[:n], self.xyz.new_empty(n, self.width)
+            for i in range(0, n, CHUNK):
+                values[i: i + CHUNK] = self.model.latdim_2_griddim_fea(p["lat_q"][i: i + CHUNK])[: n - i]
+        else:
+            xyz, values = p["norm_xyz"][:n], (p["fe_final"] if self.stream == "feq" else p["geo_q"])[:n]
+        return (grid(xyz, values, sp.reso_3D, sp.off_3D),
+                *(grid(xyz[:, at], values, sp.reso_2D, sp.off_2D) for at in (slice(0, 2), slice(0, None, 2), slice(1, 3))))
 
 
 class Clamped(Exception):

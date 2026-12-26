@@ -46,6 +46,7 @@ from .exact_resume import ExactResume
 from .fcgs_colours import Tints, in_steps
 from .fcgs_combined_reader import CombinedReader
 from .fcgs_error_memory import LIVE, STREAMS, pack
+from .fcgs_head_learning import learning, split
 from .fcgs_memory import NEAR, Positions
 from .fcgs_passes import Answers, Passes
 from .fcgs_train import parts_of, scene_id, splits
@@ -279,31 +280,56 @@ def points(rec: dict, name: str, over: str) -> float:
     return 100 * sum(r["ideal"][over] - r["ideal"][name] for r in of) / sum(r["ideal"]["FM"] for r in of)
 
 
+def plys_of(name: str) -> list[Path]:
+    """The scenes of a set: `dev` (E069's 20), `official` (FCGS's own test list, 100 scenes of DL3DV-GS), `standard` (3DGS's public models of the papers' 13
+    scenes), or one of gsclab.dl3dv_gs_heldout_late's draws."""
+    if name in ("dev", "official"):
+        return splits()["dev" if name == "dev" else "test"]
+    if name == "standard":
+        from .standard_scenes import SCENES, model_ply
+
+        return [model_ply(s) for s in SCENES]
+    from .dl3dv_gs_heldout_late import plys
+
+    return plys(name)
+
+
+def asked_readers(path: str, arms: list[str], everywhere: list[str], share: int, extras_of) -> tuple[dict, dict, object]:
+    """load_readers for names that may go on learning while they are measured (`EPADKG.att@head=3e-4+ramp=64`, gsclab.fcgs_head_learning: a reader of its own,
+    which must see every file). `extras_of(config)`: what fcgs_combined_train.frozen gives for the checkpoint's run."""
+    names = {a: split(a) for a in arms}
+    trained, cfg = load_readers(path, list(dict.fromkeys(base for base, _ in names.values())))
+    frozen_ = extras_of(cfg)
+    out = {}
+    for a, (base, learn) in names.items():
+        assert not learn or not share or a in everywhere, f"{a} learns on every file: it cannot be measured on a share of them"
+        out[a] = learning(trained[base], learn, frozen_[1], cfg, file_rows_of(cfg)) if learn else trained[base]
+    return out, cfg, frozen_
+
+
 def scenes(cfg: dict) -> dict:
-    """mode=scenes: the set `scene_set` under FM, the memory and `arms` of `checkpoint`; `coded`: the names whose coder's bits are
+    """mode=scenes: the set `scene_set` (plys_of) under FM, the memory and `arms` of `checkpoint`; `coded`: the names whose coder's bits are
     counted ("M", "S" or "W" is the memory itself)."""
     from .scene_store import SceneStore
 
     name = str(cfg["scene_set"])
-    if name == "dev":
-        plys = splits()["dev"]
-    else:
-        from .dl3dv_gs_heldout_late import plys as plys_of
-
-        plys = plys_of(name)
+    plys = plys_of(name)
     if cfg.get("scene"):
         plys = [p for p in plys if scene_id(p).startswith(str(cfg["scene"]))]
     plys = plys[: int(cfg["limit"])] if cfg.get("limit") else plys
     missing = [str(p) for p in plys if not p.exists()]
     assert plys and not missing, f"{name}: no scenes or missing plys {missing[:3]}"
     arms, coded = ([a.strip() for a in str(cfg.get(k) or "").split(",") if a.strip()] for k in ("arms", "coded"))
-    readers, trained = load_readers(str(cfg["checkpoint"]), arms) if arms else ({}, None)
     seed, memory = int(cfg["seed"]), cfg["memory"]
-    assert trained is None or (int(trained["seed"]), trained["memory"]) == (seed, memory), (trained["seed"], trained["memory"])
-    as_trained = {**(trained or cfg), **({"lam": cfg["lam"]} if cfg.get("lam") else {})}            # (`lam`: the arms at another rate)
-    model, extras, heads = frozen(memory, seed, as_trained)
     share, everywhere = int(cfg.get("share") or 0), [a.strip() for a in str(cfg.get("everywhere") or "").split(",") if a.strip()]
     assert set(everywhere) <= set(arms) and (share or not everywhere), (share, everywhere)
+    lam = {"lam": cfg["lam"]} if cfg.get("lam") else {}                 # (`lam`: the arms at another rate)
+    if arms:
+        readers, trained, (model, extras, heads) = asked_readers(str(cfg["checkpoint"]), arms, everywhere, share, lambda c: frozen(memory, seed, {**c, **lam}))
+        assert (int(trained["seed"]), trained["memory"]) == (seed, memory), (trained["seed"], trained["memory"])
+    else:
+        readers, trained, (model, extras, heads) = {}, None, frozen(memory, seed, {**cfg, **lam})
+    as_trained = {**(trained or cfg), **lam}
     on_share = tuple(a for a in arms if share and a not in everywhere)
     store = SceneStore(cfg["data.model_path"], cfg, plys, [*([cfg["checkpoint"]] if arms else []), checkpoint_of(memory, seed, lam_of(as_trained))])
     answers = Answers(bool(cfg.get("graphs")))

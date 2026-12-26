@@ -24,6 +24,15 @@ from .fcgs_coded_sizes import at_edges
 from .fcgs_error_memory import STREAMS, mixture_bits, unpack
 
 
+def captured(work, pool):
+    """`work` as a CUDA graph with the memory of `pool`. Nobody pins memory meanwhile: a thread that asks the driver for new pinned memory while another captures is
+    refused, and the capture is lost (torch's capture mode "global"; a training's first graphs met the row buffer's first batches on 2026-12-26)."""
+    graph = torch.cuda.CUDAGraph()
+    with ET.ALONE, torch.cuda.graph(graph, pool=pool):
+        work()
+    return graph
+
+
 class Passes:
     """`readers`: {arm: {stream: reader}}; `rows`: the batch's rows, `pass_rows` of them at a time. Called with a batch
     (RowBuffer.next) it leaves the clipped gradients in place and gives the mean bits a row of every arm and stream, in the order
@@ -68,10 +77,7 @@ class Passes:
         if not self.ready:
             return work()
         if key not in self.kept:
-            graph = torch.cuda.CUDAGraph()
-            with torch.cuda.graph(graph, pool=self.pool):
-                work()
-            self.kept[key] = graph
+            self.kept[key] = captured(work, self.pool)
         self.kept[key].replay()
 
     def _copy(self, s: str, part: dict) -> None:
@@ -161,10 +167,7 @@ class Answers:
         key = reader, id(shown)
         if key not in self.kept:
             self._work(reader, shown)           # once without: what CUDA's libraries set up at their first call cannot be captured
-            graph = torch.cuda.CUDAGraph()
-            with torch.cuda.graph(graph, pool=self.pool):
-                self._work(reader, shown)
-            self.kept[key] = graph
+            self.kept[key] = captured(lambda: self._work(reader, shown), self.pool)
         self.kept[key].replay()
 
     def _work(self, reader, shown: dict) -> None:

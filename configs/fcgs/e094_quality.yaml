@@ -1,0 +1,5 @@
+# E094 (docs/experiments/E094_fcgs_combined_rates.md): the pictures of FCGS's decoded scenes at the three rates and of the uncompressed 3DGS (gsclab.fcgs_rate_quality).
+# FCGS's released weights; nothing here depends on the arm that writes the symbols.
+scene_set: official      # FCGS's own test list, 100 scenes of DL3DV-GS
+rates: ["0.0001", "0.0004", "0.0016"]
+lpips: true

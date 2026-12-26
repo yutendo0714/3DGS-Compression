@@ -549,6 +549,23 @@
   - g < 12.4：最後の評価の実験を登録する前に、原因を分ける。Mの減りもdev（FMの4.25ポイント）の3分の2を下回るなら、記憶（近い行の似かた）そのものがシーンの種類で変わる。Mは保つのに頭だけ落ちるなら、頭の学びの偏りである。
 - 3シーンだけなので、判定の実験ではない。平均とシーンごとの値を書く。
 
+### 12-26 16:55 UTC：手のprobe 13の残り（T6とT5）— E092の学びの長さ
+
+| 試し（記憶M、EPAD att、幅256、1歩1,024行、226の部分） | W&B | FMより | Mより | T6より | 学び（秒） |
+|---|---|---|---|---|---|
+| T6（4,800歩） | [hwqal44i](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/hwqal44i) | +13.598 ± 0.326（20/20） | +9.348 ± 0.281（20/20） | — | 2,112 |
+| T5（19,200歩） | [uz4pmech](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/uz4pmech)（それまでの4回：[r88ktsm1](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/r88ktsm1)、[l003rb41](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/l003rb41)、[5zxohg3u](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5zxohg3u)、[l0qou258](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/l0qou258)） | +14.075 ± 0.328（20/20） | +9.825 ± 0.284（20/20） | **+0.477 ± 0.013（20/20）** | 9,114 |
+
+- T6 − T4（幅256どうし。T4は2,400歩×2,048行、T6は4,800歩×1,024行で、学ぶ行の数は同じ）：+0.251 ± 0.009（20/20）。幅128での同じ比べ（T3 − T1）は +0.222 だった。細かい歩の得は、幅を広げても残る。
+- g = T5 − T6 = **+0.477 ± 0.013ポイント**（20/20。streamごとに、fea +0.551、feq +0.622、geo +0.370）。06:42に固定した読み方の「g ≥ 0.3」にあたる → **E092は、1,024行ずつ38,400歩学ぶ**。
+- T5は、4回止まった。1回目と3回目は、GPUが混んだときの見張りが止めた（22 GBを超えた）。2回目は、続きの測りの記録（CUDA graph）と、行を渡すスレッドのメモリの確保がぶつかり、上限を超えた。4回目（16:05）は、待っていたE077の次の評価に場所を譲った。どれも、保存した所から、同じ計算で続けた（続きの重みと記録が、止めなかった学びとビットまで同じになることは、別の短い学びで確かめてある）。
+- 表の元：[`e092_length_summary_T5.txt`](../../scripts/analysis/hand_probes/E092/e092_length_summary_T5.txt)。
+
+- 2026-12-26 16:57、**E091の第1段（学び）と第2段（評価）は回さず、[E092](E092_fcgs_combined_head.md)で置き換える**（どの学びも始まっていない。heldout100fのビットは、どの腕でも見ていない）。
+  - 理由：手のprobe 2〜15で、同じ記憶を読む頭の形だけで、得が何倍にもなると分かった（E vs M +1.72ポイントに対し、選んだ形は+14.35（probe 14の +14.22と、probe 15の +0.13の和）ポイント）。弱い頭でheldout100fを先に使うより、形の決まった頭の判定に使う。
+  - E091の問いは、E092で判定する：H91-T（外れも読む頭は、Mより実バイトを減らすか）はH92-T、H91-E（得は、値の読み方ではなく、外れを残すことから来るか）はH92-E。基準1〜4とシーンは同じ。
+  - 使うもの：seed 0の行ファイル226シーン（probe 13の学習に使った）。残りは作らない。キュー（queue_E091.sh、e091_rows.sh）は、12-26 03:35と04:41に手で止めたままにする。
+
 ## 結論
 
 ## 結果
