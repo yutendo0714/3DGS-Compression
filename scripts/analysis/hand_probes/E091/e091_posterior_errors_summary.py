@@ -2,6 +2,7 @@
 to the part's rows as in probe 11's summary.
 
 Usage: python e091_posterior_errors_summary.py e091_posterior_errors.json
+       python e091_posterior_errors_summary.py e091_posterior_errors_second.json e091_posterior_errors.json     (the addition of 01:30)
 """
 import json
 import math
@@ -31,6 +32,20 @@ def line(a, b):
     cells = [ms(points(a, b, ss)) for ss in (S, ("feq",), ("geo",))]
     print("  " + f"{a} vs {b}".ljust(24) + "".join(f"{m:+.3f} +- {se:.3f} ({k}/{len(ids)})".rjust(26) for m, se, k in cells))
 
+
+if len(sys.argv) > 2:                                       # the addition: the evidence under M's own mixture
+    first = json.load(open(sys.argv[2]))["streams"]
+    unequal = [(s, i, f) for s in ("feq", "geo") for i in ids for f in ("M", "ALL", "ALL+Pa") if r["streams"][s][i][f] != first[s][i][f]]
+    print(f"M, ALL and ALL+Pa of the two runs, bit for bit: {3 * 2 * len(ids) - len(unequal)} of {3 * 2 * len(ids)} equal", unequal[:3] or "")
+    print("\npoints of FM's bits (positive: the first has fewer)" + "main".rjust(8) + "feq".rjust(26) + "geo".rjust(26))
+    for a, b in (("ALL+Pa", "ALL"), ("ALL+Pa ev M", "ALL"), ("ALL+Pa", "ALL+Pa ev M")):
+        line(a, b)
+    for t in (1, 2, 3):
+        print(f"  stage {t}: ALL+Pa vs ALL+Pa ev M " + "{:+.3f} +- {:.3f} ({}/{})".format(*ms(points("ALL+Pa", "ALL+Pa ev M", S, [t])), len(ids)))
+    m, se, k = ms(points("ALL+Pa", "ALL+Pa ev M"))
+    print(f"\nfixed reading: {m:+.3f} +- {se:.3f} ({k}/{len(ids)}):", "at most 0.05: the evidence comes ready-made from M's own mixture" if m <= 0.05
+          else "above 0.05: the head is passed twice")
+    sys.exit()
 
 print("checks: off from probe 11 at most", {s: {f: f"{max(v['off'][f] for v in r['streams'][s].values()):.1e}" for f in ("M", "ALL")} for s in ("feq", "geo")})
 of_m = [100 * (1 - bits(i, "M+P") / bits(i, "M")) for i in ids]

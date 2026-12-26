@@ -139,6 +139,18 @@
   - 確かめ：Mのビットはprobe 11と一致（相対の差0）、ALLは相対6.4e-7以内。M＋PはMのビットの1.072 ± 0.057%で、E084の手のprobe 2の部分0（1.089%）と0.02ポイント差。
   - 目安：この行の集まりで、MはFMより3.267ポイント少ない。両方を足すと5.3ポイントになる。学んだものではなく、送るものも増えないが、復号は塊ごとに順に進む（E086のPと同じ重さ）。
   - ファイル：[`e091_posterior_errors_summary.txt`](../../scripts/analysis/hand_probes/E091/e091_posterior_errors_summary.txt)、[`e091_posterior_errors.json`](../../scripts/analysis/hand_probes/E091/e091_posterior_errors.json)、[`e091_posterior_errors.log`](../../scripts/analysis/hand_probes/E091/e091_posterior_errors.log)。
+- 2026-12-26 01:30、手のprobe 1への追加（証拠を、Mのもとの混合で計算してよいか）を、回す前にここに書く。記述。
+  - 背景：ALL＋Paの証拠（候補ごとの対数尤度）は、直した後の混合で計算した。合わせた頭を学ぶときにそうすると、頭を2回通す必要がある（1回目で証拠、2回目で符号化の混合）。証拠をMのもとの混合（FM・記憶の割合・幅はMのまま、山は候補の値の上）で計算してよければ、証拠は学ぶ前に作り置きできる。
+  - 形：ALL＋Pa ev M。ALL＋Paと同じで、証拠だけをMのもとの混合で計算する（E086のPと同じ証拠）。
+  - 読み方：(ALL＋Pa) − (ALL＋Pa ev M)が0.05ポイント以下なら、合わせた頭の証拠は、Mのもとの混合から作り置きする。0.05を超えれば、2回通す形にする。
+  - 確かめ：M・ALL・ALL＋Paのビットが、1回目のprobe 1と完全に一致。
+- 2026-12-26 01:38、手のprobe 1への追加の結果（dev 20シーンの部分0、01:31〜01:36、上限0.6 GB）。
+  - **証拠は、直した後の混合で計算するほうがよい**：(ALL＋Pa) − (ALL＋Pa ev M) = +0.144 ± 0.014ポイント（20/20）。01:30に決めた0.05を超えたので、**合わせた頭は2回通す形にする**（1回目で証拠、2回目で符号化の混合）。
+  - ストリームごと：差はfeqだけにある（+0.400 ± 0.035、20/20）。geoは−0.004 ± 0.003（10/20）で、どちらの証拠でも同じ。段階1・2・3では+0.137・+0.176・+0.196。
+  - Mのもとの混合の証拠でも、ALLに対して+0.857 ± 0.071（20/20）は残る（直した混合の証拠では+1.001）。
+  - 確かめ：M・ALL・ALL＋Paの段階ごとの和（120組）のうち118組は、1回目と1ビットも違わない。残る2組（feqのALL＋Pa）は、倍精度の最後の1桁（相対2.2e-16）だけ違う。「完全に一致」と書いた確かめを、この2組は字義どおりには満たさない。GPUで足す順番の違いと考えられる（行ごとの値は比べていない）。結果の読みには影響しない大きさ。
+  - 1回目の通しは行のシンボルを読まない（E091の頭そのもの）ので、復号でも全チャンネルを1度に計算できる。塊ごとに順に進むのは2回目だけ。
+  - ファイル：[`e091_posterior_errors_second_summary.txt`](../../scripts/analysis/hand_probes/E091/e091_posterior_errors_second_summary.txt)、[`e091_posterior_errors_second.json`](../../scripts/analysis/hand_probes/E091/e091_posterior_errors_second.json)、[`e091_posterior_errors_second.log`](../../scripts/analysis/hand_probes/E091/e091_posterior_errors_second.log)。
 
 ## 結論
 
