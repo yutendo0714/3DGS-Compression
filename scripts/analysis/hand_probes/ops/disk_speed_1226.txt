@@ -1,0 +1,15 @@
+disk_read_speed.py 11, 2026-12-26 10:02 UTC (row files of 365 MB, not read lately; beside two guests and five trainings)
+1 readers: 35.7 MB/s
+4 readers: 132.7 MB/s
+1 readers: 52.5 MB/s
+8 readers: 130.5 MB/s
+1 readers: 50.1 MB/s
+4 readers: 139.9 MB/s
+disk_write_speed.py, 10:06 UTC (201 MB of random bytes)
+1 writers: 42.0 MB/s
+4 writers: 104.5 MB/s
+1 writers: 45.5 MB/s
+8 writers: 150.3 MB/s
+1 writers: 32.3 MB/s
+4 writers: 64.8 MB/s
+/workspace is D:\ over 9p (msize 65536): one thread waits for every request, several wait side by side.

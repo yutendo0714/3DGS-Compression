@@ -167,7 +167,7 @@ def make_rows(cfg: dict) -> dict:
 
     def written(files: list, marks: dict) -> None:
         for f, res in files:
-            torch.save(res, f.with_suffix(".tmp"))
+            ET.stored(res, f.with_suffix(".tmp"))
             f.with_suffix(".tmp").replace(f)
         for mark, text in marks.items():
             mark.write_text(text)

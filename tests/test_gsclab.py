@@ -10205,6 +10205,34 @@ def test_fcgs_lean_view_gives_a_stream_its_rows(stream):
         lean.one_row(torch.tensor([[1.0, 2.0], [1.0, 3.0]]), "cpu")
 
 
+def test_fcgs_error_train_moves_row_files_by_several_threads(tmp_path):
+    """`loaded` gives what torch.load gives, whatever the blocks its threads read, of a file by torch.save or by `stored`, whose file torch.load
+    reads too; `one_ahead` gives the files in their order."""
+    import torch
+
+    from gsclab import fcgs_error_train as ET
+
+    g, files = torch.Generator().manual_seed(2), []
+    for i in range(3):
+        item = {"fea": {"f": {"v": torch.randint(-9, 9, (50 + i, 7, 3), generator=g).to(torch.int16), "y": torch.randn(50 + i, 9, generator=g).half()},
+                        "x": torch.randn(50 + i, 5, generator=g), "drawn": 50 + i}}
+        files.append(tmp_path / f"{i}.pt")
+        torch.save(item, files[-1])
+        got = [ET.loaded(files[-1], threads, block) for threads, block in ((1, 100), (4, 100), (4, 4 << 20), (3, 1))]
+        for threads, block in ((1, 100), (4, 77), (4, 4 << 20)):
+            other = tmp_path / "other.pt"
+            other.write_bytes(b"x" * 10 ** 5)                            # (an older, longer file is not left behind it)
+            ET.stored(item, other, threads, block)
+            assert other.stat().st_size < 10 ** 4
+            got += [ET.loaded(other), torch.load(other, weights_only=True)]
+        for v in (x["fea"] for x in got):
+            assert v["drawn"] == 50 + i and torch.equal(v["x"], item["fea"]["x"])
+            assert all(torch.equal(v["f"][k], t) and v["f"][k].dtype == t.dtype for k, t in item["fea"]["f"].items())
+    assert [v["fea"]["drawn"] for v in ET.one_ahead(files)] == [50, 51, 52] and list(ET.one_ahead([])) == []
+    with pytest.raises(FileNotFoundError):
+        ET.loaded(tmp_path / "none.pt")
+
+
 def test_fcgs_scene_errors_draws_the_rows_of_two_memories_at_once(monkeypatch):
     """The row files of a memory without a head (over the scene's earlier part too), near in the scene and in FCGS's frame, and of E084's M
     from one pass over a made-up scene are those each of them gives alone: rows without candidates (`bare`) and geo's colours included."""

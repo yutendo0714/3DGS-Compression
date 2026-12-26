@@ -15,6 +15,7 @@ once and kept. One mode per stage (configs/fcgs/e091.yaml; the seed is FM's, M's
 from __future__ import annotations
 
 import hashlib
+import io
 import itertools
 import json
 import math
@@ -189,6 +190,63 @@ def m_bits(v: dict, device="cuda", chunk: int = 4096) -> float:
 
 # ---------------------------------------------------------------- training
 
+BLOCK = 4 << 20                                                          # bytes of a file one thread moves at a time
+
+
+def by_threads(move, size: int, threads: int, block: int) -> None:
+    """move(at, end) of every `block` bytes of `size`, `threads` of them at once: the disk behind the 9p mount gives one reader 35-50 MB/s
+    and four of them 130-140, one writer 30-45 and four 65-105 (2026-12-26), and the work on row files waits for little else."""
+    with ThreadPoolExecutor(threads) as pool:
+        list(pool.map(lambda at: move(at, min(at + block, size)), range(0, size, block)))
+
+
+def loaded(path: Path, threads: int = 4, block: int = BLOCK) -> dict:
+    """A row file, read by several threads."""
+    size, fd = os.stat(path).st_size, os.open(path, os.O_RDONLY)
+    held = bytearray(size)
+    view = memoryview(held)
+
+    def read(at: int, end: int) -> None:
+        while at < end:
+            got = os.preadv(fd, [view[at: end]], at)
+            if not got:
+                raise EOFError(f"{path} ends at {at}, not {size}")
+            at += got
+
+    try:
+        by_threads(read, size, threads, block)
+    finally:
+        os.close(fd)
+    return torch.load(io.BytesIO(held), weights_only=True, map_location="cpu")
+
+
+def stored(item: dict, path: Path, threads: int = 4, block: int = BLOCK) -> None:
+    """torch.save(item, path), written by several threads."""
+    held = io.BytesIO()
+    torch.save(item, held)
+    view, fd = held.getbuffer(), os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+
+    def write(at: int, end: int) -> None:
+        while at < end:
+            at += os.pwrite(fd, view[at: end], at)
+
+    try:
+        by_threads(write, len(view), threads, block)
+    finally:
+        os.close(fd)
+
+
+def one_ahead(files: list[Path]):
+    """The row files one after the other, the next one read while the last is worked on."""
+    rest = iter(files)
+    with ThreadPoolExecutor(1) as thread:
+        waiting = deque(thread.submit(loaded, f) for f in itertools.islice(rest, 1))
+        while waiting:
+            item = waiting.popleft().result()
+            waiting.extend(thread.submit(loaded, f) for f in itertools.islice(rest, 1))
+            yield item
+
+
 class RowBuffer:
     """The training rows of `size` scenes at a time; every `every` steps the oldest gives way to the next file of a seeded
     order (epochs of permutations), read ahead by a thread. What a step (0, 1, ...) sees depends on the step and the seed
@@ -213,7 +271,7 @@ class RowBuffer:
     def _read(self):
         try:
             for f in self.order:
-                if not self._put(self.ahead, torch.load(f, weights_only=True, map_location="cpu")):
+                if not self._put(self.ahead, loaded(f)):
                     return
         except BaseException as e:            # noqa: BLE001 - handed over, raised in the main thread
             self.error = e
@@ -354,7 +412,7 @@ def fit(cfg: dict, readers: dict, out: Path, resume: ExactResume, device: str, p
     files = sorted((Path(cfg["rows_dir"]) / f"seed{seed}" / "train").glob("*.pt"))
     want = int(cfg["train_scenes"])
     assert len(files) == want, f"{len(files)} row files, not {want}"
-    curve_items = [torch.load(v[0], weights_only=True, map_location="cpu") for v in list(dev_files(cfg).values())[: int(cfg["curve_scenes"])]]
+    curve_items = [loaded(v[0]) for v in list(dev_files(cfg).values())[: int(cfg["curve_scenes"])]]
     saved = resume.begin()
     first, before, sums = 0, 0, None
     if saved is not None:
@@ -463,8 +521,9 @@ def train(cfg: dict) -> dict:
 
 def measure_rows(readers: dict, cfg: dict, device: str) -> dict:
     """{dev scene: [file_bits of every part]}."""
-    return {sid: [file_bits(readers, torch.load(f, weights_only=True, map_location="cpu"), device) for f in files]
-            for sid, files in dev_files(cfg).items()}
+    of = dev_files(cfg)
+    items = one_ahead([f for files in of.values() for f in files])
+    return {sid: [file_bits(readers, next(items), device) for _ in files] for sid, files in of.items()}
 
 
 def load_readers(path: str, arms: list[str], device="cuda") -> dict:
