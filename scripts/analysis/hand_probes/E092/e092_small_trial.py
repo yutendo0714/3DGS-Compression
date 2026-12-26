@@ -29,6 +29,36 @@ def cut(ply, device="cpu"):
     return xyz[:n].clone(), fea[:n].clone(), -(-n // STEP)
 
 
+def trained(work: Path, run) -> tuple:
+    """Four arms trained; the same training stopped after a save and resumed; what both left compared."""
+    whole = run("whole")
+
+    class Cut(ET.RowBuffer):                                            # the machine stops in step 17: the last save is step 10's
+        taken = 0
+
+        def next(self):
+            Cut.taken += 1
+            if Cut.taken == 17:
+                self.close()
+                raise KeyboardInterrupt
+            return super().next()
+
+    buffer, ET.RowBuffer = ET.RowBuffer, Cut
+    try:
+        run("cut")
+    except KeyboardInterrupt:
+        pass
+    ET.RowBuffer = buffer
+    again = run("cut")
+    equal = all(torch.equal(v, again[2][a][s][k]) for a, per in whole[2].items() for s, st in per.items() for k, v in st.items())
+    print("resumed after step", again[0]["earlier_attempt"]["resumed_after_step"], "- readers equal:", equal, "records equal:", whole[1] == again[1],
+          "dev's bits equal:", whole[0]["dev_rows"] == again[0]["dev_rows"], f"; peak {whole[0]['peak_gib']} GiB", flush=True)
+    for line in whole[1]:
+        if any(k.startswith("test_dev_saving") for k in line):
+            print({k: (round(v, 3) if isinstance(v, float) else v) for k, v in line.items()}, flush=True)
+    return whole
+
+
 def main() -> None:
     cap, work, memory = float(sys.argv[1]), Path(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else "S"
     arms = sys.argv[4] if len(sys.argv) > 4 else ARMS
@@ -60,35 +90,17 @@ def main() -> None:
         records = [{k: v for k, v in json.loads(line).items() if k != "seconds"} for line in (out / "metrics.jsonl").read_text().splitlines()]
         return r, records, torch.load(out / "checkpoint.pt", weights_only=False, map_location="cpu")["readers"]
 
-    whole = run("whole")
-
-    class Cut(ET.RowBuffer):                                            # the machine stops in step 17: the last save is step 10's
-        taken = 0
-
-        def next(self):
-            Cut.taken += 1
-            if Cut.taken == 17:
-                self.close()
-                raise KeyboardInterrupt
-            return super().next()
-
-    buffer, ET.RowBuffer = ET.RowBuffer, Cut
-    try:
-        run("cut")
-    except KeyboardInterrupt:
-        pass
-    ET.RowBuffer = buffer
-    again = run("cut")
-    equal = all(torch.equal(v, again[2][a][s][k]) for a, per in whole[2].items() for s, st in per.items() for k, v in st.items())
-    print("resumed after step", again[0]["earlier_attempt"]["resumed_after_step"], "- readers equal:", equal, "records equal:", whole[1] == again[1],
-          "dev's bits equal:", whole[0]["dev_rows"] == again[0]["dev_rows"], f"; peak {whole[0]['peak_gib']} GiB", flush=True)
-    for line in whole[1]:
-        if any(k.startswith("test_dev_saving") for k in line):
-            print({k: (round(v, 3) if isinstance(v, float) else v) for k, v in line.items()}, flush=True)
+    if (work / "whole" / "dev_rows.json").exists():                      # the training passed before: the measurement only
+        whole = [json.loads((work / "whole" / "dev_rows.json").read_text())]
+        print("the training's part passed before", flush=True)
+    else:
+        whole = trained(work, run)
+        (work / "whole" / "dev_rows.json").write_text(json.dumps({"dev_rows": whole[0]["dev_rows"]}))
     (work / "scenes").mkdir(exist_ok=True)
     rec = CT.scenes({**cfg, "data.model_path": str(work / "scenes"), "scene_set": "dev", "limit": 1, "checkpoint": str(work / "whole" / "checkpoint.pt"),
                      "coded": f"{memory},{arms}"})
     (sid, r), = rec["scenes"].items()
+    print(sid[:12], f"measured in {r['seconds']} s, peak {r['peak_gib']} GiB", flush=True)
     for s in CT.STREAMS:
         print(sid[:12], s, "coded over ideal:", {a: round(v / r[s]["ideal"][a], 4) for a, v in r[s]["coded"].items()}, flush=True)
     fm = sum(r[s]["ideal"]["FM"] for s in CT.STREAMS)                   # the whole scene against its drawn rows

@@ -532,6 +532,7 @@ def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[
         for sums in into:
             if sums.files is not None:
                 sums.files.add(g, r["x"], comps, mem, {a: got[a] for a in sums.blocked if a in got})
+        f = None                                                        # (the next stage's grids are built before the next features)
         del r, comps, ys, mem, got
     out = whole.done()
     assert out["rows"] == st.grids.n
