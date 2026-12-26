@@ -11098,7 +11098,7 @@ def test_fcgs_lanes_decode_what_they_encode(lanes):
         dec.done()
 
 
-@pytest.mark.parametrize("stream,local", [("fea", False), ("geo", False), ("fea", True), ("geo", True)])
+@pytest.mark.parametrize("stream,local", [("fea", False), ("geo", False), ("fea", True), ("geo", True), ("feq", True)])
 def test_fcgs_quick_codec_steps_code_the_rows(stream, local, monkeypatch):
     """gsclab.fcgs_quick_codec's Steps between Writing and Reading, on made-up features in three files (the last one short, its places filled with the rows of the file
     before): every block's mixture is the whole row's, though the decoder is shown a group's features only when the groups before are decoded; the symbols come back
@@ -11167,6 +11167,52 @@ def test_fcgs_quick_codec_steps_code_the_rows(stream, local, monkeypatch):
     assert c["ledger"]["total"] == len(data) == sum(v for k, v in c["ledger"].items() if k != "total")
     with pytest.raises(AssertionError):
         Q.unpack(data + b"x")
+
+
+@pytest.mark.parametrize("stream,bare", [("feq", False), ("geo", True)])
+def test_fcgs_block_reader_goes_through_the_regression_channel_by_channel(stream, bare):
+    """gsclab.fcgs_block_reader against gsclab.fcgs_local: the factors are the same to the bit when they are made for as many rows at once; the places and widths that come channel after
+    channel are Relations.predict's (up to rounding), for rows without candidates too; the head shares its parameters with the one it is made of, whose whole-row answers it gives."""
+    import torch
+
+    from gsclab import fcgs_block_reader as B
+    from gsclab.fcgs_combined_reader import CombinedReader
+
+    f, x, g = _combined_rows(stream, seed=5)
+    n, x = 96, x[:96].float()
+    f = {k: v[:n] for k, v in f.items()}
+    f.update(lay=torch.randn(n, 24, generator=g), apart=torch.cat([torch.randn(n, 64, 6, generator=g), torch.rand(n, 64, 4, generator=g)], -1))
+    if stream == "geo":
+        f.update(like=36 * torch.rand(n, 64, 4, generator=g) ** 3, hue=torch.randn(n, 48, generator=g).clamp(-3, 3))
+    if bare:
+        f["bare"] = (torch.arange(n) % 3 == 0).float()
+    r = CombinedReader(stream, "att", True, True, seed=2, past=True, block=1, alone=True, colour=stream == "geo", around=True, local=True)
+    with torch.no_grad():
+        for p in r.parameters():
+            p.add_(0.05 * torch.randn(p.shape, generator=g))
+    r.requires_grad_(False)
+    r.bare = bare
+    b = B.blockwise(r)
+    assert type(b) is B.BlockReader and all(u is v for u, v in zip(r.parameters(), b.parameters())) and B.blockwise(CombinedReader(stream, "net", True, True)).__class__ is CombinedReader
+    with torch.no_grad():
+        shown, s = r.read(f)
+        known = shown["_local"]
+        P, mean, total = B.spread(r.relations, shown, s["e"], s["lk"], r.turns)
+        assert torch.equal(B.factor(P), known["L"].reshape(P.shape)) and torch.equal(mean, known["mean"]) and torch.equal(total, known["total"])
+        whole, t = r(f, x), r.evidence(f, s, r.mixture(shown, s, r.by_group, wide=True), x, slice(None))["t"]
+        places, widths = r.relations.predict(known, t, r.turns)
+        b.hold(n, x.device)
+        ev = b.begin(n, x.device)
+        b.gather(f, ev)
+        for j in range(len(r.col.here)):
+            now = b.group(f, j)
+            for k in [k for k, u in enumerate(b.by_block.group.tolist()) if u == j]:
+                c = b.by_block.here[k].start
+                place, width = (v[:, 0] for v in b.so_far(ev, k, now["f"])["local"])
+                assert torch.allclose(place, places[:, c], rtol=1e-3, atol=2e-3) and torch.allclose(width, widths[:, c], rtol=1e-3, atol=2e-3), (j, k)
+                assert all(torch.allclose(m[:, 0], w[:, c], rtol=2e-3, atol=2e-3) for m, w in zip(b.block(now, ev, k), whole)), (j, k)
+                b.decoded(now, ev, k, x[:, c: c + 1])
+        assert all(torch.equal(a, w) for a, w in zip(b(f, x), whole)) and b.local
 
 
 @pytest.mark.parametrize("grid", [False, True])

@@ -136,3 +136,34 @@ epoch 1: now +3.576 ± 0.370 more (7/7 scenes), 113 s; +3.40 +4.59 +3.21 +3.45 +
 epoch 2: now +3.814 ± 0.359 more (7/7 scenes), 136 s; +3.60 +4.84 +3.58 +3.74 +5.31 +2.68 +2.96
 epoch 3: now +3.849 ± 0.377 more (7/7 scenes), 162 s; +3.62 +4.92 +3.59 +3.76 +5.43 +2.65 +2.98
 lengths [0.8, 4.48] powers [0.82, 0.67] prior [3.5, 4.6] weight [1.33, 1.34] factors of the rings and cells [[1.67, 0.83, 0.39, 0.27, 0.24, 0.27], [1.68, 2.64, 2.71, 1.45, 0.29, 0.24]]
+
+
+######## one merged ring of the rows 65..k (2026-12-26, ended at 20:36 and 20:39 UTC; the same 20 scenes to fit and 8 to read as the first block)
+
+== w3_feq_near_m256_20
+feq near+m256: 20000 rows of 20 scenes to fit, 8 other scenes, 9 columns in front, read in 59 s
+epoch 1: now +3.352 ± 0.357 more (8/8 scenes), 117 s; +3.49 +4.95 +2.51 +2.74 +3.45 +4.22 +1.74 +3.71
+epoch 2: now +3.527 ± 0.361 more (8/8 scenes), 150 s; +3.68 +5.12 +2.65 +2.91 +3.66 +4.46 +1.91 +3.82
+epoch 3: now +3.584 ± 0.361 more (8/8 scenes), 162 s; +3.75 +5.18 +2.72 +2.96 +3.71 +4.52 +1.97 +3.87
+lengths [0.89, 6.09] powers [0.98, 0.56] prior [3.5, 4.8] weight [1.15, 0.84] factors of the rings and cells [[0.41], [1.48]]
+
+== w3_feq_near_m512_20
+feq near+m512: 20000 rows of 20 scenes to fit, 8 other scenes, 9 columns in front, read in 84 s
+epoch 1: now +3.432 ± 0.362 more (8/8 scenes), 264 s; +3.50 +5.10 +2.54 +2.87 +3.46 +4.28 +1.84 +3.86
+epoch 2: now +3.630 ± 0.371 more (8/8 scenes), 304 s; +3.71 +5.30 +2.68 +3.04 +3.70 +4.58 +2.01 +4.02
+epoch 3: now +3.687 ± 0.370 more (8/8 scenes), 333 s; +3.78 +5.35 +2.75 +3.09 +3.75 +4.63 +2.07 +4.07
+lengths [0.81, 7.45] powers [0.87, 0.61] prior [3.5, 4.6] weight [1.22, 1.04] factors of the rings and cells [[0.3], [1.27]]
+
+== w3_feq_near_m1024_20
+feq near+m1024: 20000 rows of 20 scenes to fit, 8 other scenes, 9 columns in front, read in 92 s
+epoch 1: now +3.366 ± 0.365 more (8/8 scenes), 263 s; +3.40 +5.03 +2.41 +2.81 +3.43 +4.28 +1.79 +3.78
+epoch 2: now +3.595 ± 0.370 more (8/8 scenes), 296 s; +3.63 +5.24 +2.60 +3.04 +3.68 +4.58 +2.01 +3.97
+epoch 3: now +3.651 ± 0.369 more (8/8 scenes), 324 s; +3.70 +5.29 +2.66 +3.08 +3.72 +4.64 +2.08 +4.03
+lengths [0.76, 8.56] powers [0.73, 0.62] prior [3.4, 4.5] weight [1.33, 1.27] factors of the rings and cells [[0.25], [1.02]]
+
+== w3_feq_near_m4096_20
+feq near+m4096: 20000 rows of 20 scenes to fit, 8 other scenes, 9 columns in front, read in 60 s
+epoch 1: now +3.023 ± 0.337 more (8/8 scenes), 109 s; +3.13 +4.43 +2.04 +2.47 +3.22 +3.99 +1.60 +3.33
+epoch 2: now +3.266 ± 0.345 more (8/8 scenes), 150 s; +3.37 +4.69 +2.23 +2.66 +3.49 +4.31 +1.86 +3.52
+epoch 3: now +3.325 ± 0.344 more (8/8 scenes), 161 s; +3.44 +4.74 +2.29 +2.72 +3.54 +4.37 +1.91 +3.59
+lengths [0.82, 9.45] powers [0.46, 0.57] prior [3.3, 4.9] weight [1.45, 1.37] factors of the rings and cells [[0.15], [0.72]]

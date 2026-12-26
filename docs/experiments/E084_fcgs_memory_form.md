@@ -1351,6 +1351,21 @@
   - Lの1歩のプロファイル：カーネルの時間の約3分の2が行列の積（FMと頭のMLP）で、1か所に無駄が集まってはいない。カーネルの時間の合計は1歩1.91秒のうち約0.46秒で、残りは、ほかの学習のカーネルを待つ時間とCPU側の処理（この測定では分けられない）。
   - 2,048行の代わりに4,096行ずつ処理する案（C・D）は、3 GBの空きがなく測っていない。
   - ファイル：[`e084_step_ab.py`](../../scripts/analysis/hand_probes/E084/e084_step_ab.py)と[`e084_step_ab.log`](../../scripts/analysis/hand_probes/E084/e084_step_ab.log)、[`e084_step_profile.py`](../../scripts/analysis/hand_probes/E084/e084_step_profile.py)と[`e084_step_profile_L.log`](../../scripts/analysis/hand_probes/E084/e084_step_profile_L.log)。
+- 2026-12-26 21:34、Rのseed 1（[b5beq87m](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/b5beq87m)、W&Bはfinished）が12-26 21:30:34に終わった。12-25 17:15:20からの28.3時間で、学習は93,259秒＝25.9時間だった（再起動で止まったgkjubn03の、最初からのやり直し）。
+  - 読み方は、Lのseed 1が揃ってからである。以下は記述で、判定に使わない。
+  - 確かめ：FMのビットと行の数は、Mのseed 1と、20シーン・3つのstreamのすべてで完全に一致した（差0、同じ行）。
+  - 数字（devの20シーンの全部分、主な記号の理想のビット。シーンごとの「平均 ± SE」、正の値はビットの減り）。Rは、先の段の行から一様に引いた64行を読む対照である：
+    | 比べ | seed | fea | feq | geo | 主な記号 | 正のシーン |
+    |---|---|---|---|---|---|---|
+    | R vs FM | 0 | +0.819 ± 0.030% | +0.063 ± 0.008% | +0.076 ± 0.007% | +0.172 ± 0.006% | 20/20 |
+    | R vs FM | 1 | +0.785 ± 0.034% | +0.063 ± 0.008% | +0.127 ± 0.012% | +0.195 ± 0.009% | 20/20 |
+    | R vs FM | 平均 | +0.802 ± 0.029% | +0.063 ± 0.007% | +0.101 ± 0.008% | +0.183 ± 0.007% | 20/20 |
+    | M vs FM | 1 | +6.488 ± 0.208% | +2.400 ± 0.193% | +4.653 ± 0.259% | +4.215 ± 0.194% | 20/20 |
+  - 読み（記述）：同じ頭・同じ行数でも、無作為に選んだ行からは、近い行から得る減り（約4.2%）の20分の1ほどしか得られない。効いているのは、「シーンの行を読むこと」一般ではなく、「近い行を読むこと」である。seed 0で見たことが、seed 1でも同じだった。
+  - Rのseed 1 vs seed 0（同じ行の絶対のビット。正はseed 1のほうが少ない）：主な記号で+0.090 ± 0.028%、feaは+0.994%、feqは−0.061%、geoは−0.019%。feaの差には、FMの差（seed 1のFMはfeaが1.0%少ない）が含まれる。
+  - 頭のパラメータは1,515,196（Mと同じ）、学びの切れは2,048行、devの評価のピークは2.586 GiBだった。
+  - スクリプトと出力：[`e084_arm_describe.py`](../../scripts/analysis/hand_probes/E084/e084_arm_describe.py)と、2つのseedの比べ[`e084_two_seeds.py`](../../scripts/analysis/hand_probes/E084/e084_two_seeds.py)（`python -I e084_two_seeds.py outputs/E084/phase1/lmb0.0004 R FM M`）、[`e084_arm_describe_R_seed1.txt`](../../scripts/analysis/hand_probes/E084/e084_arm_describe_R_seed1.txt)。
+  - キュー：21:33:41に、第1段の最後のrun（seed 1のL）が4 GBで始まった。それまでの2分は、手の測定が場所を取っていたので、止めて空けた。seed 0のLは約17時間、seed 1のRは28時間かかったので、12-27の夜から12-28の朝に終わる見込み。その後に、第1段を読む。
 
 ## 結論
 

@@ -471,6 +471,20 @@
   - 同じλ・seedのVD（39.587ビット/個）より3.6%多い（シーンごとの平均−3.529 ± 0.105%、0/20）。seed 0のG0（41.015ビット/個）との差は0.005%。
   - 残りの学びは、λ1.6e-3・seed 1のVR（lane c、走っている）とVM（lane dの次）の2本である。
   - 出力：[`e074_run_describe_lmb0.0016_G0_seed1.txt`](../../scripts/analysis/hand_probes/E074/e074_run_describe_lmb0.0016_G0_seed1.txt)（`python -I e074_run_describe.py 0.0016 G0 1`）。
+- 2026-12-26 21:58、第2段の21本目（λ1.6e-3・seed 1のVR、lane c）が21:57に終わった（[ooyecceb](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ooyecceb)、06:30:16〜、15.5時間。学習53,212秒＝14.8時間。W&Bでも`finished`）。判定はheldoutで行うので、ここは記述である。
+  - devの20シーン（全部分）のgeo：39.565ビット/個。学ぶパラメータは1,212,171個（ほかに、乱数で固定した辞書の32,768個）。
+  - E069のFM（λ1.6e-3・seed 1、41.008ビット/個）より3.519%少ない（シーンごとの平均+3.434 ± 0.100%、20/20）。
+  - 同じλ・seedのVD（学んだ辞書、39.587ビット/個）より0.055%少ない（シーンごとの平均+0.052 ± 0.009%、19/20）。
+  - これで、乱数で固定した辞書（VR）と学んだ辞書（VD）の比べが、3つのλと2つのseedで全部そろった（devの記述。シーンごとの平均、正はVRのほうが少ない）：
+    | λ | seed 0 | seed 1 |
+    |---|---|---|
+    | 1e-4 | −0.007 ± 0.006% | +0.007 ± 0.005% |
+    | 4e-4 | +0.122 ± 0.015% | −0.119 ± 0.012% |
+    | 1.6e-3 | −0.088 ± 0.017% | +0.052 ± 0.009% |
+    - どのλでも、向きがseedで逆になり、大きさは0.14%以下である。辞書の中身を学ぶことは、devでは効いていない（H74-Dの判定は、heldoutで行う）。
+  - seed 0のVR（39.567ビット/個）との差は、合計で0.005%。
+  - 残りの学びは、λ1.6e-3・seed 1のVM（lane d、走っている）の1本だけである。
+  - 出力：[`e074_run_describe_lmb0.0016_VR_seed1.txt`](../../scripts/analysis/hand_probes/E074/e074_run_describe_lmb0.0016_VR_seed1.txt)（`python -I e074_run_describe.py 0.0016 VR 1`）。
 
 ## 結論
 

@@ -36,6 +36,7 @@ import torch
 
 from . import fcgs_codec as C
 from . import fcgs_scene_errors as SE
+from .fcgs_block_reader import blockwise
 from .fcgs_combined_codec import CombinedArm
 from .fcgs_combined_codec import load as load_combined
 from .fcgs_dict import channel_groups
@@ -49,7 +50,7 @@ from .fcgs_near import OnCard, surroundings
 from .fcgs_passes import captured
 from .fcgs_sites import told
 
-MAGIC, VERSION, LANES = b"GSQK", 2, 512
+MAGIC, VERSION, LANES = b"GSQK", 3, 512
 SEARCHES = ("trees", "card")                         # who finds the candidates
 SIDE = ("xyz", "mask", "fea_hyp", "feq_hyp", "geo_hyp", "still")
 MAIN = tuple(f"{s}{kind}" for s in C.STREAMS for kind in ("_ranges", ""))
@@ -64,8 +65,11 @@ class Steps:
 
     def __init__(self, reader, rows: int, graphs: bool, pool):
         assert reader.blocked and all(u.stop - u.start == 1 for u in reader.by_block.here) and rows % LANES == 0
-        self.reader, self.rows, self.graphs, self.pool = reader, rows, graphs, pool
-        device = next(reader.parameters()).device
+        self.reader, self.rows, self.graphs, self.pool = blockwise(reader), rows, graphs, pool
+        reader, device = self.reader, next(reader.parameters()).device
+        self.regression = hasattr(reader, "gather")
+        if self.regression:                                             # (the neighbourhoods' factors: once a file)
+            reader.hold(rows, device)
         self.shown, self.now, self.mix, self.kept, self.files, self.live = {}, None, None, {}, 0, False
         self.ev = {k: v.contiguous() for k, v in reader.begin(rows, device).items()}
         self.symbols, self.value = torch.zeros(rows, reader.C, device=device), torch.zeros(rows, device=device)
@@ -98,10 +102,15 @@ class Steps:
             self.shown[k][at: at + len(v)].copy_(v)
 
     def group(self, j: int) -> None:
+        def given() -> dict:
+            return {k: v for k, v in self.shown.items() if self.bare or k != "bare"}
+
         def work():
-            self.now = self.reader.group({k: v for k, v in self.shown.items() if self.bare or k != "bare"}, j)
+            self.now = self.reader.group(given(), j)
 
         self.now = None                                                 # (the group before is done with: its memory may be used again)
+        if j == 0 and self.regression:
+            self.do(("gather",), lambda: self.reader.gather(given(), self.ev))
         self.do(("group", j), work)
 
     def net(self, b: int) -> None:

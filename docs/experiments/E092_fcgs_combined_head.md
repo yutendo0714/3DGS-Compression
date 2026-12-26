@@ -178,6 +178,14 @@
 
 ## 経過（判定に使わない）
 
+- 2026-12-26 21:59、第1段が始まった。
+  - Rのseed 0（10腕、38,400歩）は、12-26 20:11:19に、2 GBの客として始まった（[o5myivrk](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o5myivrk)）。始める前に、heldout100fの100シーンのファイルが、記録したハッシュと一致することを確かめた。
+  - 21:31に、E084の次のrunに場所をゆずって、2,910歩で止まった。21:34:12に続きから再開し（[885kvzf3](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/885kvzf3)）、記録に抜けも重なりもない。1歩は1.5秒ほどで、終わりは12-27の昼過ぎの見込み。
+  - seed 0の行ファイル（学習の480部分）を全部読み、有限でない数がないことを確かめた（[`e092_rows_finite.py`](../../scripts/analysis/hand_probes/E092/e092_rows_finite.py)、[出力](../../scripts/analysis/hand_probes/E092/e092_rows_finite_seed0_train.json)）。
+  - 近所の回帰つきの全部入り（EPADKGL.att、40歩だけ学んだ頭）で、ファイルの往復を確かめた（devの最初のシーンの2×30,000個。[`e092_codec_roundtrip.py`](../../scripts/analysis/hand_probes/E092/e092_codec_roundtrip.py)）。別のプロセスで復号した記号は、1個も違わなかった。ファイルは999,324バイトで、GPUのメモリの山は、符号化2.29 GiB、復号2.27 GiB。評価の予約（3 GB）に収まる。はじめに2.25 GiBの上限で回したときは、メモリが足りずに止まった（計算の誤りではない）。
+  - 速いコーデック（[`gsclab.fcgs_quick_codec`](../../src/gsclab/fcgs_quick_codec.py)。判定には使わない）は、近所の回帰をチャネルごとに作り直していて、2.7 GiBでも足りなかった。行ごとの分解をファイルに1回だけ作り、チャネルごとに1行ずつ解き進める形（[`gsclab.fcgs_block_reader`](../../src/gsclab/fcgs_block_reader.py)）に替えた。CPUのテストは通った。GPUでの往復は、これから確かめる。
+  - E091の手のprobe 16（最後の混合の後ろの、2回目の見直し）は、E092の学び終わった頭で1回だけ回す。いま600歩の頭で回しても、近所の情報の大半を近所の回帰Lが先に使うので、E092の頭で回し直すことになるためである。登録した読み方は変えない。
+
 ## 結論
 
 ## 結果

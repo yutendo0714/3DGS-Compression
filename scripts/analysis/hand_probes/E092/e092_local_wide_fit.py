@@ -23,6 +23,10 @@ EDGES = [64, 128, 256, 512, 1024, 2048, 4096]
 upto = next((int(p[1:]) for p in parts if p[0] == "r" and p[1:].isdigit()), 64)
 RINGS = [1 + i for i, e in enumerate(EDGES[1:]) if e <= upto]                       # (0 is the ring of the 64 nearest, which stand there themselves)
 CELLS = [7 + i for i, c in enumerate(("c1", "c8")) if c in parts]
+# kind "near+m<k>": the rings from 65 to k as one
+MERGED = next((int(p[1:]) for p in parts if p[0] == "m" and p[1:].isdigit()), 0)
+if MERGED:
+    RINGS = [1]
 USE = RINGS + CELLS
 HUE = "hue" in parts
 
@@ -39,6 +43,14 @@ def rows(name):
     if USE:
         out.update(count=w["count"][:, USE], first=w["mean"][:, USE][..., cols].clone(), second=w["second"][:, USE][..., cols, :][..., cols].clone(),
                    ring_r=torch.cat([w["r"], torch.zeros(len(x), 2)], 1)[:, USE])
+        if MERGED:
+            rings = [1 + i for i, e in enumerate(EDGES[1:]) if e <= MERGED]
+            c = w["count"][:, rings].float()
+            total = c.sum(1, keepdim=True)
+            share = c / total.clamp_min(1)
+            first = torch.einsum("nr,nrc->nc", share, w["mean"][:, rings][..., cols].float())
+            second = torch.einsum("nr,nrcd->ncd", share, w["second"][:, rings][..., cols, :][..., cols].float())
+            out.update(count=total, first=first[:, None], second=(second - first[:, :, None] * first[:, None]).half()[:, None], ring_r=(share * w["r"][:, rings].float()).sum(1, keepdim=True))
     return out
 
 
@@ -86,7 +98,7 @@ class Local(nn.Module):
         L0 = torch.tril(self.L0)
         P = nu[None, :, None, None] * (L0 @ L0.transpose(-1, -2))[None] + 1e-3 * (nu + total)[..., None, None] * torch.eye(D) + wt.transpose(-1, -2) @ wt + kappa[None, :, None, None] * off[..., None] * off[..., None, :]
         if USE:
-            cov = d["second"].float() - d["first"].float()[..., None] * d["first"].float()[..., None, :]                                              # [n, U, D-3, D-3]
+            cov = d["second"].float() if MERGED else d["second"].float() - d["first"].float()[..., None] * d["first"].float()[..., None, :]                                              # [n, U, D-3, D-3]
             cov = nn.functional.pad(cov, (3, 0, 3, 0))
             place = torch.zeros(D)
             place[:3] = 1.0
