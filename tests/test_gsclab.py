@@ -9162,6 +9162,344 @@ def test_fcgs_error_readers_choice_and_verdict(tmp_path):
     assert text.count("**成り立つ**") == 2 and "H91-T | E.net vs M" in text and "H91-E | E.net vs V.net" in text
 
 
+# ---------------------------------------------------------------- the reader that also infers the copy's source (E091 + E086's idea)
+
+def _combined_rows(stream, seed=4):
+    import torch
+
+    from gsclab import fcgs_error_memory as EM
+
+    d = _error_memory_rows(stream, seed=seed)
+    f, _ = EM.features(stream, d["col"], d["head"], d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
+    return EM.unpack(EM.pack(f), "cpu"), d["x"], d["g"]
+
+
+@pytest.mark.parametrize("stream", ["fea", "feq", "geo"])
+def test_fcgs_combined_reader_without_the_update_is_e091_s(stream):
+    """One pass is E091's reader, with the same start; two passes whose update is switched off give the same mixtures;
+    the scene memory's extra gap and stage start without weight."""
+    import torch
+
+    from gsclab import fcgs_error_memory as EM
+    from gsclab.fcgs_combined_reader import CombinedReader
+
+    f, x, g = _combined_rows(stream)
+    scene = {**f, "gap": torch.where(f["gap"] == 2, 3, f["gap"]), "stats": torch.cat([f["stats"], torch.ones_like(f["stats"][..., :1])], -1)}
+    for form in EM.FORMS:
+        for own in (True, False):
+            old, one = EM.Reader(stream, form, own, seed=5), CombinedReader(stream, form, own, False, seed=5)
+            both, wide = CombinedReader(stream, form, own, True, seed=5), CombinedReader(stream, form, own, True, gaps=4, seed=5)
+            assert old.state_dict().keys() == one.state_dict().keys()
+            assert all(torch.equal(a, b) for a, b in zip(old.state_dict().values(), one.state_dict().values()))
+            with torch.no_grad():
+                for name, q in old.named_parameters():
+                    q.add_(0.05 * torch.randn(q.shape, generator=g))
+                    dict(one.named_parameters())[name].copy_(q)
+                    for r in (both, wide):
+                        to = dict(r.named_parameters())[name]
+                        to[tuple(slice(0, k) for k in q.shape)] = q                 # the first inputs; the added ones keep weight 0
+                both.temper.zero_()
+                wide.temper.zero_()
+                ref = old(f)
+                assert all(torch.allclose(a, b, rtol=1e-6, atol=1e-5) for a, b in zip(ref, one(f)))
+                for r, given in ((both, f), (wide, scene)):
+                    assert all(torch.allclose(a, b, rtol=1e-4, atol=1e-4) for a, b in zip(ref, r(given, x)))
+                both.temper.fill_(0.5)
+                got = both.bits(f, x)
+                here = both.by_block.here[0]
+                assert torch.allclose(got[:, here], old.bits(f, x)[:, here], atol=1e-3)               # nothing is decoded before block 0
+                assert not torch.allclose(got, old.bits(f, x), atol=1e-2)
+
+
+@pytest.mark.parametrize("stream", ["fea", "feq", "geo"])
+def test_fcgs_combined_reader_reads_only_decoded_symbols(stream):
+    """A block's mixture does not change with the symbols of its own and later blocks, nor with the later channel groups' features;
+    going block by block as the codec does gives the whole row's mixtures; every parameter gets a gradient."""
+    import torch
+
+    from gsclab import fcgs_error_memory as EM
+    from gsclab.fcgs_combined_reader import BLOCK, CombinedReader
+
+    f, x, g = _combined_rows(stream, seed=8)
+    n = len(x)
+    for form in EM.FORMS:
+        for own, post in ((True, True), (False, True), (True, False)):
+            r = CombinedReader(stream, form, own, post, seed=2)
+            with torch.no_grad():
+                for p in r.parameters():
+                    p.add_(0.05 * torch.randn(p.shape, generator=g))
+                order = r.by_block
+                sizes = [len(range(*h.indices(r.C))) for h in order.here]
+                assert sum(sizes) == r.C and (BLOCK[stream] is None or max(sizes) == BLOCK[stream])
+                assert sorted(c for h in order.here for c in range(*h.indices(r.C))) == list(range(r.C))
+                whole = r(f, x)
+                assert torch.allclose(whole[2].sum(-1), torch.ones(()), atol=1e-5) and (whole[1] > 0).all()
+                ev, now = r.begin(n, "cpu"), -1
+                for b, here in enumerate(order.here):
+                    j = int(order.group[b])
+                    fj = {k: v.clone() for k, v in f.items()}
+                    later = [c for c, k in enumerate(r.col.group.tolist()) if k > j]
+                    for key in ("m", "ls", "lw", "A", "h"):
+                        fj[key][:, later] = 0.7
+                    for key in ("y", "stats", "lw_all", "logw"):
+                        fj[key][:, j + 1:] = -0.3
+                    if j != now:
+                        group, now = r.group(fj, j), j
+                    got = r.block(group, ev, b)
+                    assert all(torch.allclose(a, w[:, here], rtol=1e-3, atol=1e-3) for a, w in zip(got, whole)), (form, own, post, b)
+                    r.decoded(group, ev, b, x[:, here])
+                    cut = x.clone()
+                    for h in order.here[b:]:
+                        cut[:, h] = 3.0
+                    if b in (0, 1, len(order.here) - 1):
+                        assert all(torch.allclose(a[:, here], w[:, here], rtol=1e-4, atol=1e-4) for a, w in zip(r(f, cut), whole))
+            r.bits(f, x).sum().backward()
+            assert all(p.grad is not None and torch.isfinite(p.grad).all() for p in r.parameters())
+
+
+@pytest.mark.parametrize("stream,own", [("geo", True), ("geo", False), ("feq", True)])
+def test_fcgs_combined_reader_against_plain_loops(stream, own):
+    """The two passes of the const form, written out row by row, channel by channel and candidate by candidate from the module's
+    text in double precision."""
+    import math
+
+    import torch
+
+    from gsclab.fcgs_combined_reader import CombinedReader
+
+    f, x, g = _combined_rows(stream, seed=6)
+    f, x = {k: v[300:304] for k, v in f.items()}, x[300:304]
+    r = CombinedReader(stream, "const", own, True, seed=2)
+    with torch.no_grad():
+        for p in r.parameters():
+            p.add_(0.2 * torch.randn(p.shape, generator=g))
+        got = r(f, x)
+    F = {k: v.double().numpy() for k, v in f.items() if v.is_floating_point()}
+    top, X = f["top"].tolist(), x.double().numpy()
+    P = {k: v.detach().double().numpy() for k, v in r.named_parameters()}
+    group, blocks = r.col.group.tolist(), [list(range(*h.indices(r.C))) for h in r.by_block.here]
+    names = {k: i for i, k in enumerate(r.names)}
+    O, C = r.O, r.C
+
+    def clamp(v, a, b):
+        return min(max(v, a), b)
+
+    def mass(v, m, s):
+        t, s = abs(v - m), s * math.sqrt(2)
+        return 0.5 * (math.erfc((t - 0.5) / s) - math.erfc((t + 0.5) / s))
+
+    def softmax(v):
+        big = max(v)
+        e = [math.exp(a - big) for a in v]
+        return [a / sum(e) for a in e]
+
+    for i in range(len(X)):
+        pi = [[math.exp(a) for a in F["lw"][i, c]] for c in range(C)]
+        mu = [sum(p * m for p, m in zip(pi[c], F["m"][i, c])) for c in range(C)]
+        lp = [sum(p * 0.5 * math.log(math.exp(2 * s) + 1 / 12) for p, s in zip(pi[c], F["ls"][i, c])) for c in range(C)]
+        v = F["v"][i]
+        e = [[F["e"][i, k, c] if own else clamp(v[k, c] - mu[c], -64, 64) for c in range(C)] for k in range(64)]
+        lk = [[F["lk"][i, k, c] if own else lp[c] for c in range(C)] for k in range(64)]
+        z = [[(e[k][c] * math.exp(-lk[k][c])) if own else (v[k, c] - mu[c]) * math.exp(-lp[c]) for c in range(C)] for k in range(64)]
+        y = [[(v[k, c] - mu[c]) * math.exp(-lp[c]) for c in range(C)] for k in range(64)]
+
+        def one_channel(c, ranges, u16, mine):
+            """(means, scales, probabilities, and the first pass's (FM', A', centres, h')) of channel c; ranges [3][64] weights."""
+            seen = [d for d in range(C) if group[d] <= group[c]]
+            z_seen = range(C) if own else seen
+            rows = [math.log((sum(min(z[k][d] ** 2, 36) for k in range(16) for d in z_seen) / 16 / len(z_seen) + 0.05) / 1.05),
+                    math.log((sum(min(y[k][d] ** 2, 36) for k in range(16) for d in seen) / 16 / len(seen) + 0.05) / 1.05)]
+            D, Y = ([sum(u[k] * clamp(t[k][c], -3, 3) for k in range(64)) for u in ranges] for t in (z, y))
+            l, m2 = ([math.log((sum(u[k] * min(t[k][c] ** 2, 36) for k in range(64)) + 0.05) / 1.05) for u in ranges] for t in (z, y))
+            read = l + m2 + rows
+            q = {k: P["bias"][c, n] for k, n in names.items()}
+            for n, k in enumerate(("b", "c", "a")):
+                q[k] += sum(a * b for a, b in zip(P["lin"][c, n], read)) + sum(a * b for a, b in zip(P["lin_own"][c, n], mine))
+            shift = P["bias"][c, len(names): O - 1]
+            move = math.exp(lp[c]) * sum(a * b for a, b in zip(shift, D + Y))
+            fm = [(m + move, math.exp(s + clamp(q["b"], -4, 4)), p) for m, s, p in zip(F["m"][i, c], F["ls"][i, c], pi[c])]
+            share = 1 / (1 + math.exp(-(F["A"][i, c] + q["a"])))
+            hh = F["h"][i, c] * math.exp(clamp(q["c"], -4, 4))
+            centre = []
+            for k in range(64):
+                pull = q["kap"] * clamp(v[k, c] - e[k][c] - mu[c], -64, 64)
+                centre.append(v[k, c] + pull + ((1 + q["rho"]) * math.exp(clamp(q["tau"] * (lp[c] - lk[k][c]), -4, 4)) - 1) * e[k][c])
+            mine16 = [centre[k] for k in top[i][group[c]]]
+            avg = sum(u * a for u, a in zip(u16, mine16))
+            var = sum(u * (a - avg) ** 2 for u, a in zip(u16, mine16))
+            broad = math.sqrt((hh * math.exp(clamp(q["d"], -6, 4))) ** 2 + 1e-4 + math.exp(clamp(q["ks"], -6, 4)) * var)
+            inside = softmax([0.0, P["bias"][c, O - 1]])
+            means = [m for m, _, _ in fm] + mine16 + [avg]
+            scales = [s for _, s, _ in fm] + [hh] * 16 + [broad]
+            probs = [(1 - share) * p for _, _, p in fm] + [share * inside[0] * u for u in u16] + [share * inside[1]]
+            return means, scales, probs, (fm, share, centre, hh)
+
+        flat = [[1 / 16] * 16 + [0.0] * 48, [1 / 64] * 64]
+        L, gain, z2 = {}, {}, {}
+        for b, cols in enumerate(blocks):
+            done = [c for a in blocks[:b] for c in a]
+            j = group[cols[0]]
+            prior = [math.exp(a) for a in F["logw"][i, j]]
+            S = [[sum(P["temper"][n, b, c] * L[c][k] for c in done) for k in range(64)] for n in range(3)]
+            u16 = softmax([math.log(p) + S[0][k] for p, k in zip(prior, top[i][j])])
+            ranges = [[0.0] * 64, softmax(S[1][:16]) + [0.0] * 48, softmax(S[2])]
+            for u, k in zip(u16, top[i][j]):
+                ranges[0][k] = u
+            mine = [clamp(sum(gain[c] for c in done), -12, 12) / 4, -sum(u * math.log(u) for u in u16), max(u16),
+                    math.log((sum(z2[c] for c in done) + 0.05) / (len(done) + 0.05))]
+            for c in cols:
+                means, scales, probs, _ = one_channel(c, ranges, u16, mine)
+                for t, want in enumerate((means, scales, probs)):
+                    assert torch.allclose(got[t][i, c].double(), torch.tensor(want, dtype=torch.float64), rtol=2e-3, atol=2e-3), (i, b, c, t)
+            for c in cols:                                                          # the first pass gives the evidence
+                before = [[0.0] * 64, *flat]
+                for u, k in zip(prior, top[i][j]):
+                    before[0][k] = u
+                means, scales, probs, (fm, share, centre, hh) = one_channel(c, before, prior, [0.0] * 4)
+                p_fm = sum(p * mass(X[i, c], m, s) for m, s, p in fm)
+                L[c] = [math.log(max((1 - share) * p_fm + share * mass(X[i, c], a, hh), 1e-9)) for a in centre]
+                raw = sum(p * mass(X[i, c], m, math.exp(s)) for m, s, p in zip(F["m"][i, c], F["ls"][i, c], pi[c]))
+                one = sum(p * mass(X[i, c], m, s) for m, s, p in zip(means, scales, probs))
+                gain[c] = clamp(math.log(max(one, 1e-9)) - math.log(max(raw, 1e-9)), -6, 6)
+                z2[c] = min(((X[i, c] - mu[c]) * math.exp(-lp[c])) ** 2, 36)
+
+
+def test_fcgs_combined_reader_finds_the_copied_candidate():
+    """A row whose symbols are candidate 5's: once a few channels tell it from the others, every range (the attentions too) reads
+    candidate 5, and the row costs fewer bits than without the update."""
+    import torch
+
+    from gsclab.fcgs_combined_reader import CombinedReader
+
+    f, x, g = _combined_rows("geo", seed=3)
+    f = {k: v.clone() for k, v in f.items()}
+    x = f["v"][:, 5].clone()
+    others = [k for k in range(64) if k != 5]
+    f["v"][:, others] = x[:, None] + 4.0 * torch.sign(torch.rand(len(x), 63, 8, generator=g) - 0.5)
+    f["top"][:, 0, 3] = torch.where((f["top"][:, 0] == 5).any(-1), f["top"][:, 0, 3], 5)            # candidate 5 is among the 16
+    f["h"].fill_(0.3)
+    f["A"].fill_(3.0)
+    f["logw"].fill_(-2.7725887)
+    for form in ("const", "net", "att"):
+        r, plain = (CombinedReader("geo", form, True, post, seed=1) for post in (True, False))
+        with torch.no_grad():
+            got, off = r(f, x), plain(f)
+            kernels = got[0][:, 6:, 3 + 16:]                                                         # the last block's averaged kernels
+            assert torch.allclose(kernels, x[:, 6:, None].expand_as(kernels), atol=0.05)
+            assert not torch.allclose(off[0][:, 6:, 3 + 16:], x[:, 6:, None].expand_as(kernels), atol=0.05)
+            assert (r.bits(f, x)[:, 2:].sum(-1) < plain.bits(f, x)[:, 2:].sum(-1) - 1).all()
+
+
+@pytest.mark.parametrize("stream,memory", [("fea", "S"), ("feq", "S"), ("geo", "S"), ("fea", "W"), ("geo", "W")])
+def test_fcgs_scene_errors_features_of_every_memory(stream, memory, monkeypatch):
+    """The features of M's head are fcgs_error_memory's to the bit; those of S's and W's heads read the candidates of the earlier
+    parts where they are (symbols, errors, log sig: a brute-force lookup agrees), rows of stage 0 included (W: and candidates of the
+    row's own stage), and carry the memory's own mixture."""
+    import numpy as np
+    import torch
+
+    from gsclab import fcgs_error_memory as EM
+    from gsclab import fcgs_scene_errors as SE
+    from gsclab import fcgs_scene_memory as SM
+    from gsclab import fcgs_window_memory as WM
+    from gsclab.fcgs_combined_reader import CombinedReader
+    from gsclab.fcgs_combined_train import GAPS
+    from gsclab.fcgs_memory import Positions, group_bits, group_slices
+
+    monkeypatch.setattr(SE.ET, "PIECE", 30)
+    d = _error_memory_rows(stream)
+    given = (d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
+    a, b = EM.features(stream, d["col"], d["head"], *given), SE.features(stream, d["col"], d["head"], *given)
+    assert a[0].keys() == b[0].keys() and all(torch.equal(a[0][k], b[0][k]) for k in a[0])
+    assert all(torch.equal(x, y) for p, q in zip(a[1], b[1]) for x, y in zip(p, q))
+    # the part of _error_memory_rows with 500 rows of an earlier part, rows of every stage
+    g, col, q, live = d["g"], d["col"], d["q"], len(d["col"].live)
+    n, channels, sym = 900, len(q), torch.round(d["x_all"] / q)
+    pos = Positions(torch.rand(n, 3, generator=torch.Generator().manual_seed(4)), [0, 150, 300, 600, n])
+    head = (SM.SceneMemoryHead if memory == "S" else WM.WindowMemoryHead)(stream, k=64, components=16, width=256, key_dim=64, heads=4, seed=7)
+    head.sub_stages = 4
+    with torch.no_grad():
+        for p in head.parameters():
+            p.add_(0.05 * torch.randn(p.shape, generator=g))
+        head.logit_head[-1].bias.fill_(0.5)
+    view = SM.BankView(torch.rand(500, 3, generator=g).double().numpy(), torch.randint(-5, 5, (500, channels), generator=g).to(torch.int16), workers=1)
+    e_b, lk_b = torch.randn(500, live, generator=g).half(), torch.randn(500, live, generator=g).half()
+    rows = np.arange(0, n, 5)
+    k = len(rows)
+    where = SE.positions(head, type("G", (), {"xyz": torch.from_numpy(pos.xyz)}), pos.cum, view)
+    found = where.near(rows)
+    offsets = where.offsets(rows, found)
+    assert found["valid"].all() and (found["stage"] == 0).any() and found["bank"].any() and not found["bank"].all()
+    dense, sparse = SE.KeptScene(), SE.KeptScene(np.unique(found["i"][found["bank"]]))
+    dense.add(e_b[:200], lk_b[:200])
+    dense.add(e_b[200:], lk_b[200:])
+    sparse.add(e_b[sparse.rows], lk_b[sparse.rows])
+    m = SE.read_rows(head, pos.cum)
+    assert m == (600 if memory == "S" else n) and found["i"][~found["bank"]].max() < m
+    kept = EM.Kept(m, live, "cpu")
+    kept.write(slice(0, m), slice(None), torch.randn(m, live, generator=g), torch.zeros(m, live), torch.randn(m, live, generator=g))
+    comps = [(sym[rows] * q + torch.randn(k, channels, generator=g) * q, (torch.rand(k, channels, generator=g) + 0.3) * q,
+              torch.randn(k, channels, generator=g)) for _ in range(3 if stream == "geo" else 4)]
+    ys = [torch.randn(k, 512, generator=g) for _ in EM.channel_groups(stream)]
+    f, mem = SE.features(stream, col, head, comps, ys, d["x_all"], q, found, offsets, kept, view, dense)
+    again, _ = SE.features(stream, col, head, comps, ys, d["x_all"], q, found, offsets, kept, view, sparse)
+    assert all(torch.equal(v, again[key]) for key, v in f.items())
+    for i in range(0, k, 17):
+        for c in range(0, 64, 9):
+            j, there = found["i"][i, c], found["bank"][i, c]
+            assert torch.equal(f["v"][i, c], (view.steps[j] if there else sym[j])[col.live].float())
+            assert torch.equal(f["e"][i, c], (e_b if there else kept.e)[j]) and torch.equal(f["lk"][i, c], (lk_b if there else kept.lk)[j])
+            assert int(f["gap"][i, c]) == (3 if there else int(found["gap"][i, c]) - 1)
+    assert f["stats"].shape[-1] == 7 and torch.equal(f["stats"][:, 0, 6] == 1, torch.as_tensor(found["stage"] == 0))
+    own_stage = torch.as_tensor(np.searchsorted(pos.cum[1:4], found["i"], side="right") == found["stage"][:, None]) & ~torch.as_tensor(found["bank"])
+    assert torch.equal(f["gap"] == 4, own_stage) and bool(own_stage.any()) == (memory == "W")
+    with torch.no_grad():
+        ref = head(ys, SM.scene_features(d["x_all"], q, found, offsets, "cpu", view), q)
+    assert all(torch.equal(x, y) for p, o in zip(ref, mem) for x, y in zip(p, o))
+    f, x = EM.unpack(EM.pack(f), "cpu"), sym[rows][:, col.live]
+    for j, c in enumerate(group_slices(stream)):
+        sub = [tuple(t[:, c].double() for t in comp) for comp in comps]
+        want = group_bits(sym[rows][:, c].double() * q[c].double(), q[c].expand(k, -1).double(), sub, tuple(t.double() for t in mem[j]))[:, col.own[j]]
+        assert (want - EM.mixture_bits(x[:, col.here[j]], *EM.model_mixture(f, j, col))).abs().max() < 2e-4
+    r = CombinedReader(stream, "att", True, True, gaps=GAPS[memory], seed=1)
+    bits = r.bits(f, x)
+    bits.sum().backward()
+    assert torch.isfinite(bits).all() and all(p.grad is not None and torch.isfinite(p.grad).all() for p in r.parameters())
+
+
+def test_fcgs_scene_errors_block_sizes_are_the_posterior_coder_s():
+    """A reader that updates block by block is counted as fcgs_posterior.GroupCounter counts E086's blocks: the same intervals in the
+    same runs and one head per channel group."""
+    import torch
+
+    from gsclab import fcgs_posterior as PO
+    from gsclab import fcgs_scene_errors as SE
+    from gsclab.fcgs_coded_sizes import Sizes
+    from gsclab.fcgs_combined_reader import CombinedReader
+    from gsclab.fcgs_dict import CODER_CHUNK
+    from gsclab.fcgs_memory import group_slices
+
+    f, x, g = _combined_rows("feq", seed=5)
+    q = (torch.rand(48, generator=g) + 0.5).expand(len(x), -1)
+    r = CombinedReader("feq", "const", True, True, seed=2)
+    with torch.no_grad():
+        whole = r(f, x)
+    sizes, held, bits = Sizes(CODER_CHUNK), [], 0
+    for j, c in enumerate(group_slices("feq")):
+        SE.block_sizes(sizes, "a", r, j, x[:, c] * q[:, c], q[:, c], whole)
+        counter = PO.GroupCounter(x[:, c] * q[:, c], q[:, c])
+        for b in range(4):
+            here = r.by_block.here[4 * j + b]
+            cols = slice(4 * b, 4 * b + 4)
+            lists = tuple([t[:, here][..., k].reshape(-1) for k in range(t.shape[-1])]
+                          for t in (whole[0] * q[..., None], whole[1] * q[..., None], whole[2]))
+            counter.block(cols, x[:, here] * q[:, here], q[:, here], lists)
+        held += counter.sizes.held
+        bits += counter.sizes.bits[""] + 96 * (1 - counter.files)
+    assert len(held) == len(sizes.held) == 12 and all(torch.equal(a, b) for a, b in zip(held, sizes.held))
+    assert sizes.bits["a"] == bits
+
+
 def test_fcgs_coded_sizes_give_the_coder_the_same_intervals():
     """The two numbers per symbol that gsclab.fcgs_coded_sizes computes are the ones FCGS's encoder reads from its table (written
     out here as its kernels compute them), they come back exactly through a table of two columns, and symbols of the full

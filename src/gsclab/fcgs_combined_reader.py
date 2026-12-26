@@ -1,0 +1,286 @@
+"""The reader of E091 (gsclab.fcgs_error_memory.Reader) that also infers the source of a copy from the row's own symbols decoded
+before (E086's idea, gsclab.fcgs_posterior). E091's hand probe 1: the two gains add up, the weights updated by the row's symbols
+should choose the errors that are read as well as the copies, and the evidence is better taken under the corrected mixture than
+under M's own. So the head is passed twice.
+
+A row's live channels are coded in blocks (`Order`: every channel group in turn, inside it E086's blocks, feq 4 channels, geo 2;
+fea one block per group, which asks nothing new of the decoder).
+
+    first pass   E091's mixture (it reads no symbol of the row). For every candidate k and channel c it gives the likelihood the
+                 decoded symbol x_c has if the row copies k:
+
+                     L_kc = log((1 - A'_c) FM'_c(x_c) + A'_c N(x_c; centre_kc, h'_c)),
+
+                 A', FM', centre and h' as the pass corrects them.
+    second pass  the coded mixture of block b. Every range r of the reader (M's 16 copies, the 16 and the 64 nearest, the
+                 attentions) weighs its candidates by
+
+                     u_rk(b)  prop. to  u_rk exp(sum_{c decoded before b} T_rbc L_kc),
+
+                 T learnt per range, block and channel from E086's temperature 0.5 on. Four numbers of the row so far join the
+                 inputs (`OWN`; zeros in the first pass): what the first pass saved against FM on the decoded symbols, the entropy
+                 and the largest of the 16 updated weights, and FM's errors on the decoded symbols.
+
+Without the update (`post` False) there is one pass: E091's mixture (up to rounding). The memory below may be M (candidates of the
+row's part, gaps 3), E085's S (of the scene's earlier parts too, gaps 4: one more value of the gap and of the stage) or E087's W
+(of the row's own stage too, gaps 5).
+
+What a block reads is decoded before it: `before` multiplies the rest by zero, so the training and the measurements compute all
+blocks at once from the whole row (`forward`), and the codec goes block by block (`begin`, `group`, `block`, `decoded`).
+"""
+from __future__ import annotations
+
+import math
+
+import torch
+from torch import nn
+
+from .fcgs_error_memory import FAR, FLOOR, LIVE, NEARS, TOP, Reader, bin_mass, mixture_bits
+from .fcgs_memory import NEAR, as_slice
+
+BLOCK = {"fea": None, "feq": 4, "geo": 2}     # live channels per block inside a channel group (None: the whole group)
+TAU = 0.5
+OWN = 4                                        # the row's own numbers per block
+
+
+class Order:
+    """The order of a stream's live channels in units: its channel groups (`blocks` False) or its blocks. `here`: per unit a slice
+    of the live channels; `of` [C]: each channel's unit, `member` [C, U] the same as ones and zeros; `group` [U]: each unit's
+    channel group; `before` [U, C]: ones at the channels of the units before."""
+
+    def __init__(self, stream: str, groups: torch.Tensor, blocks: bool):
+        device, size = groups.device, BLOCK[stream] if blocks else None
+        self.here, of, unit, group = [], [], [0] * len(LIVE[stream]), groups.tolist()
+        for j in range(max(group) + 1):
+            mine = [c for c, g in enumerate(group) if g == j]
+            step = size or len(mine)
+            for i in range(0, len(mine), step):
+                for c in mine[i: i + step]:
+                    unit[c] = len(self.here)
+                self.here.append(as_slice(mine[i: i + step]))
+                of.append(j)
+        self.of = torch.tensor(unit, device=device)
+        self.group = torch.tensor(of, device=device)
+        units = torch.arange(len(of), device=device)
+        self.member = (self.of[:, None] == units).float()
+        self.before = (self.of[None] < units[:, None]).float()
+
+
+def widened(layer: nn.Linear, extra: int) -> nn.Linear:
+    """The layer with `extra` more inputs at the end, whose weights start at 0."""
+    out = nn.Linear(layer.in_features + extra, layer.out_features)
+    with torch.no_grad():
+        out.weight.zero_()
+        out.weight[:, : layer.in_features] = layer.weight
+        out.bias.copy_(layer.bias)
+    return out
+
+
+class CombinedReader(Reader):
+    """E091's reader (`own`: arm E, else its control V), with the update by the row's symbols if `post`."""
+
+    def __init__(self, stream: str, form: str, own: bool, post: bool, gaps: int = 3, seed: int = 0, hidden: int = 128, rep: int = 48,
+                 emb: int = 16, heads: int = 4, key_dim: int = 16):
+        super().__init__(stream, form, own, seed, hidden, rep, emb, heads, key_dim)
+        self.post, self.gaps = post, gaps
+        more = int(gaps > 3) + (OWN if post else 0)                                        # the statistics' fourth stage
+        if form != "const" and more:
+            self.net[0] = widened(self.net[0], more)
+        if form == "att" and gaps > 3:
+            self.key[0] = widened(self.key[0], gaps - 3)
+        self._orders()
+        if post:
+            self.lin_own = nn.Parameter(torch.zeros(self.C, 3, OWN))                      # (b, c, a) from the row's own numbers
+            self.temper = nn.Parameter(torch.full((self.R, len(self.by_block.here), self.C), TAU))
+
+    def _orders(self) -> None:
+        self.by_group, self.by_block = (Order(self.stream, self.col.group, b) for b in (False, True))
+
+    def constants(self) -> list:
+        return [*super().constants(), *([self.lin_own, self.temper] if self.post else [])]
+
+    def _apply(self, fn, recurse=True):
+        super()._apply(fn, recurse)
+        self._orders()
+        return self
+
+    # ------------------------------------------------------------ one pass
+
+    def mixture(self, f: dict, s: dict, order: Order, unit: int | None = None, update: dict | None = None, wide: bool = False) -> dict:
+        """The mixtures of a unit's live channels (None: of every one), as Reader.forward's: {"means", "scales", "probs"} [n, c, K]
+        in steps. `update`: what the symbols decoded before say (`so_far`); `wide`: also what `evidence` reads of these channels."""
+        cols, us = (slice(None), slice(None)) if unit is None else (order.here[unit], slice(unit, unit + 1))
+        at, member = order.of[cols] - (0 if unit is None else unit), order.member[cols][:, us]     # [c] each channel's unit here
+        gu = order.group[us]                                                                       # [U] the units' channel groups
+        n = f["A"].shape[0]
+        mu, lp, h, A = s["mu"][:, cols], s["lp"][:, cols], f["h"][:, cols], f["A"][:, cols]
+        c, U, top, logw = mu.shape[1], len(gu), f["top"][:, gu], f["logw"][:, gu]                  # [n, U, 16]
+        zz_all, yy_all = (v[:, :, gu] for v in self.seen(s, slice(None)))                          # [n, 64, U]
+        near = logw.new_zeros(len(NEARS), NEAR)
+        for r, k in enumerate(NEARS):
+            near[r, :k] = 1.0 / k
+        near, own = near.expand(n, U, -1, -1), None
+        if update is not None:                                                                     # S [n, U, R, 64]
+            S = update["S"]
+            logw = torch.log_softmax(logw + torch.gather(S[:, :, 0], -1, top), -1)
+            near = torch.stack([nn.functional.pad(torch.softmax(S[:, :, 1 + r, :k], -1), (0, NEAR - k)) for r, k in enumerate(NEARS)], 2)
+        w = logw.exp()
+        if update is not None:
+            own = torch.stack([update["gain"], -(w * logw).sum(-1), w.amax(-1), update["off"]], -1)                  # [n, U, OWN]
+        # the ranges as weights of the 64 candidates [n, U, R, 64]: M's, the nearest, the attentions
+        weights = [w.new_zeros(n, U, 1, NEAR).scatter(-1, top[:, :, None], w[:, :, None]), near]
+        if self.form != "const":
+            y = self.rep(f["y"])                                                                   # [n, G, rep]
+        if self.form == "att":
+            shared = torch.cat([f["logd"][..., None], f["offsets"].clamp(-10, 10), nn.functional.one_hot(f["gap"].clamp(max=2), 3).float()], -1)
+            k = [shared[:, None].expand(n, U, NEAR, 7), f["lw_all"][:, gu, :, None].clamp_min(-20) / 5,
+                 torch.log(zz_all + 0.05).transpose(1, 2)[..., None], torch.log(yy_all + 0.05).transpose(1, 2)[..., None]]
+            k += [(f["gap"] == v).float()[:, None, :, None].expand(n, U, NEAR, 1) for v in range(3, self.gaps)]
+            k = self.key(torch.cat(k, -1)).view(n, U, NEAR, self.H, self.key_dim)
+            query = nn.functional.one_hot(gu, y.shape[1]).to(y.dtype) @ self.query(y)
+            a = (query.view(n, U, 1, self.H, self.key_dim) * k).sum(-1) / math.sqrt(self.key_dim) \
+                - self.beta * f["logd"][:, None, :, None]                                          # [n, U, 64, H]
+            if update is not None:
+                a = a + S[:, :, self.base:].transpose(2, 3)
+            u = torch.softmax(a, 2).transpose(2, 3)                                                # [n, U, H, 64]
+            weights.append(u)
+        weights = torch.cat(weights, 2)
+        # the fields' means over the ranges; each channel takes its unit's
+        fields = torch.cat([s[key][:, :, cols] for key in ("z", "y", "zz", "yy")], -1)             # [n, 64, 4c]
+        means_ = torch.bmm(weights.reshape(n, U * self.R, NEAR), fields).view(n, U, self.R, 4, c)
+        chan = torch.arange(c, device=at.device)
+        D, Y, zz, yy = means_.permute(0, 2, 3, 1, 4)[..., at, chan].permute(2, 0, 3, 1)            # [n, c, R] each
+        l, m2 = torch.log((zz + 0.05) / 1.05), torch.log((yy + 0.05) / 1.05)
+        rows = torch.stack([torch.log((v[:, :TOP].mean(1) + 0.05) / 1.05) for v in (zz_all, yy_all)], -1)[:, at]        # [n, c, 2]
+        o = self.bias[cols].expand(n, c, self.O)
+        lin = torch.einsum("cof,ncf->nco", self.lin[cols], torch.cat([l[..., :self.base], m2[..., :self.base], rows], -1))
+        # (what the channels of a unit share and what has a gradient reaches them by a product: indexing's gradient would add up in
+        # a varying order on the GPU)
+        if own is not None:
+            own = member @ own                                                                     # [n, c, OWN]
+            lin = lin + torch.einsum("cof,ncf->nco", self.lin_own[cols], own)
+        # M's 16 candidates of each channel's unit: symbols, errors, widths, weights [n, c, 16]
+        pick, lwc, wc = top[:, at], member @ logw, member @ w
+        v, e, lk = (torch.gather(t[:, :, cols].transpose(1, 2), 2, pick) for t in (f["v"], s["e"], s["lk"]))
+        if self.form != "const":
+            avg = (wc * v).sum(-1)
+            var = (wc * (v - avg[..., None]) ** 2).sum(-1)
+            isig = torch.exp(-lp)
+            per_channel = torch.stack([lp.clamp(max=6), A.clamp(-15, 15) / 5, torch.log(h), ((avg - mu) * isig).clamp(-6, 6),
+                                       ((v[..., 0] - mu) * isig).clamp(-6, 6), (0.5 * torch.log(var + 0.05) - lp).clamp(-6, 6)], -1)
+            x = [self.col.member[cols] @ y, self.emb[cols].expand(n, c, -1), per_channel, D, Y, l, m2, rows, f["stats"][:, self.col.group[cols]]]
+            if self.post:
+                x.append(own if own is not None else D.new_zeros(n, c, OWN))
+            o = o + self.net(torch.cat(x, -1))
+        p = dict(zip(self.names, o[..., :len(self.names)].unbind(-1)))
+        b, cc, aa = p["b"] + lin[..., 0], p["c"] + lin[..., 1], p["a"] + lin[..., 2]
+        shift, share = o[..., len(self.names): self.O - self.U], o[..., self.O - self.U:]
+        # FM's components
+        fm_m = f["m"][:, cols] + (torch.exp(lp) * (shift * torch.cat([D, Y], -1)).sum(-1))[..., None]
+        fm_s = torch.exp(f["ls"][:, cols] + b.clamp(-4, 4)[..., None])
+        A2 = A + aa
+        log_fm = nn.functional.logsigmoid(-A2)[..., None] + f["lw"][:, cols]
+        # the memory's
+        log_mem = nn.functional.logsigmoid(A2)[..., None]
+        hh = h * torch.exp(cc.clamp(-4, 4))
+        rho, kap, tau = 1 + p["rho"], p["kap"], p["tau"]
+
+        def centres(e_, lk_, v_):
+            """As Reader.forward's."""
+            back = kap[..., None] * (v_ - e_ - mu[..., None]).clamp(-FAR, FAR)
+            return v_ + back + (rho[..., None] * torch.exp((tau[..., None] * (lp[..., None] - lk_)).clamp(-4, 4)) - 1) * e_
+
+        copies = centres(e, lk, v)                                                                 # [n, c, 16]
+        k_m = (wc * copies).sum(-1, keepdim=True)                                                  # M's averaged kernel, [n, c, 1]
+        k_v = (wc * (copies - k_m) ** 2).sum(-1, keepdim=True)
+        out = {}
+        if self.form == "att" or wide:
+            every = centres(*(t[:, :, cols].transpose(1, 2) for t in (s["e"], s["lk"], f["v"])))   # [n, c, 64]
+        if wide:
+            out.update(fm=(fm_m, fm_s, f["lw"][:, cols]), centres=every, h=hh, A=A2)
+        if self.form == "att":
+            origin = k_m.detach()                                                                  # near them: their squares stay small
+            around = (every - origin).transpose(1, 2)
+            uu = u.reshape(n, U * self.H, NEAR)
+            first, second = (torch.bmm(uu, t).view(n, U, self.H, c).permute(0, 2, 1, 3)[..., at, chan].transpose(1, 2)
+                             for t in (around, around ** 2))                                       # [n, c, H]
+            k_m = torch.cat([k_m, origin + first], -1)
+            k_v = torch.cat([k_v, (second - first ** 2).clamp_min(0)], -1)
+        base = (hh * torch.exp(p["d"].clamp(-6, 4))) ** 2 + 1e-4                                   # at least 0.01 steps wide
+        k_s = torch.sqrt(base[..., None] + torch.exp(p["ks"].clamp(-6, 4))[..., None] * k_v)
+        inside = torch.log_softmax(torch.cat([torch.zeros_like(share[..., :1]), share], -1), -1)
+        logs = torch.cat([log_fm, log_mem + inside[..., :1] + lwc, log_mem + inside[..., 1:]], -1)
+        return {**out, "means": torch.cat([fm_m, copies, k_m], -1), "scales": torch.cat([fm_s, hh[..., None].expand(n, c, TOP), k_s], -1),
+                "probs": logs.exp()}
+
+    # ------------------------------------------------------------ the evidence of the row's symbols
+
+    def evidence(self, f: dict, s: dict, one: dict, x: torch.Tensor, cols, own=slice(None)) -> dict:
+        """What the symbols x [n, c] of the live channels `cols` say: "L" [n, 64, c] under each candidate, "gain" [n, c] what the
+        first pass saved against FM (nats), "z2" [n, c] FM's squared error in its own widths. `one`: the first pass of channels
+        among which `cols` are the columns `own`."""
+        m, sc, lw = (t[:, own] for t in one["fm"])
+        share = torch.sigmoid(one["A"][:, own])[..., None]
+        p_fm = (lw.exp() * bin_mass(x[..., None], m, sc)).sum(-1, keepdim=True)
+        L = torch.log(((1 - share) * p_fm + share * bin_mass(x[..., None], one["centres"][:, own], one["h"][:, own, None])).clamp_min(FLOOR))
+        raw = (f["lw"][:, cols].exp() * bin_mass(x[..., None], f["m"][:, cols], f["ls"][:, cols].exp())).sum(-1)
+        got = (one["probs"][:, own] * bin_mass(x[..., None], one["means"][:, own], one["scales"][:, own])).sum(-1)
+        return {"L": L.transpose(1, 2), "gain": (torch.log(got.clamp_min(FLOOR)) - torch.log(raw.clamp_min(FLOOR))).clamp(-6, 6),
+                "z2": (((x - s["mu"][:, cols]) * torch.exp(-s["lp"][:, cols])) ** 2).clamp(max=36)}
+
+    def so_far(self, ev: dict, unit: int | None = None) -> dict:
+        """The evidence before each block (or before block `unit`): "S" [n, U, R, 64], what it adds to the logarithms of the
+        ranges' weights, and two of the row's own numbers [n, U]."""
+        us = slice(None) if unit is None else slice(unit, unit + 1)
+        before = self.by_block.before[us]                                                          # [U, C]
+        n, U = ev["L"].shape[0], before.shape[0]
+        S = (ev["L"] @ (self.temper[:, us] * before).reshape(-1, self.C).T).view(n, NEAR, self.R, U).permute(0, 3, 2, 1)
+        off = torch.log((ev["z2"] @ before.T + 0.05) / (before.sum(-1) + 0.05))                    # 0 where nothing is decoded
+        return {"S": S, "gain": (ev["gain"] @ before.T).clamp(-12, 12) / 4, "off": off}
+
+    # ------------------------------------------------------------ whole rows (training, measurements)
+
+    def forward(self, f: dict, x: torch.Tensor | None = None) -> tuple:
+        """(means, scales, probabilities) [n, C, K] of every live channel; x [n, C] the rows' symbols (read with `post` only)."""
+        s = self.candidates(f)
+        got = self.mixture(f, s, self.by_group, wide=self.post)
+        if self.post:
+            got = self.mixture(f, s, self.by_block, update=self.so_far(self.evidence(f, s, got, x, slice(None))))
+        return got["means"], got["scales"], got["probs"]
+
+    def bits(self, f: dict, x: torch.Tensor) -> torch.Tensor:
+        """[n, C] bits of the rows' live symbols x (steps)."""
+        return mixture_bits(x, *self(f, x))
+
+    # ------------------------------------------------------------ block by block (the codec)
+
+    def begin(self, n: int, device) -> dict:
+        """The evidence of n rows of which nothing is decoded yet."""
+        return {"L": torch.zeros(n, NEAR, self.C, device=device), "gain": torch.zeros(n, self.C, device=device),
+                "z2": torch.zeros(n, self.C, device=device)}
+
+    def group(self, f: dict, j: int) -> dict:
+        """What the blocks of channel group j need, once the groups before are decoded (f: the features made from them)."""
+        s = self.candidates(f)
+        return {"f": f, "s": s, "j": j, "one": self.mixture(f, s, self.by_group, j, wide=self.post)}
+
+    def block(self, g: dict, ev: dict, b: int) -> tuple:
+        """(means, scales, probabilities) of block b, one of the blocks of the group `g`, given the evidence so far."""
+        if self.post:
+            got = self.mixture(g["f"], g["s"], self.by_block, b, update=self.so_far(ev, b))
+            return got["means"], got["scales"], got["probs"]
+        inside = self._inside(g["j"], b)
+        return tuple(g["one"][k][:, inside] for k in ("means", "scales", "probs"))
+
+    def decoded(self, g: dict, ev: dict, b: int, x: torch.Tensor) -> None:
+        """Block b's symbols x [n, c] join the evidence."""
+        if self.post:
+            cols = self.by_block.here[b]
+            for k, v in self.evidence(g["f"], g["s"], g["one"], x, cols, self._inside(g["j"], b)).items():
+                ev[k][..., cols] = v
+
+    def _inside(self, j: int, b: int) -> slice:
+        """Block b's place among the live channels of its channel group j."""
+        places = list(range(self.C))
+        mine = places[self.by_group.here[j]]
+        return as_slice([mine.index(c) for c in places[self.by_block.here[b]]])

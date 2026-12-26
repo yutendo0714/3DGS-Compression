@@ -1,0 +1,199 @@
+"""The readers of gsclab.fcgs_combined_reader over E084's memory M, E085's scene memory S or E087's window memory W: their row
+files, training and measurement. gsclab.fcgs_error_train (E091) with any of the memories and the two-pass reader; one memory a run
+(`memory`), its arms side by side.
+
+An arm is "<E|V>[P].<form>": E keeps FM's predictions beside the symbols, V the symbols only; P infers the copies' source from
+the row's symbols decoded before; form const, net or att.
+
+    mode=rows    split=train|dev: the row files of S or W (fcgs_scene_errors.drawn_rows; the rows drawn are those of E091's files of
+                 M, which an arm over M reads as they are);
+    mode=train   the arms on the same batches (fcgs_error_train.fit: resumable with the same bits), then the bits of FM, the memory
+                 itself ("M" in the records of row files, whichever memory it is) and every arm on dev's row files;
+    mode=scenes  FM, the memory and the arms of a checkpoint on whole scenes (fcgs_scene_errors.scene_record).
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+import torch
+import yaml
+
+from . import fcgs_bridge as fb
+from . import fcgs_error_train as ET
+from . import fcgs_memory_train as T
+from . import fcgs_scene_errors as SE
+from . import fcgs_scene_memory as SM
+from . import fcgs_window_memory as WM
+from .exact_resume import ExactResume
+from .fcgs_combined_reader import CombinedReader
+from .fcgs_entropy import prepare
+from .fcgs_error_memory import STREAMS
+from .fcgs_train import parts_of, scene_id, splits
+
+ROOT = Path(__file__).resolve().parents[2]
+GAPS = {"M": 3, "S": 4, "W": 5}                                         # the values of a candidate's gap
+
+
+def checkpoint_of(memory: str, seed: int) -> Path:
+    runs = {"M": ET.E084, "S": ROOT / "outputs" / "E085" / "phase1" / "lmb0.0004", "W": ROOT / "outputs" / "E087" / "phase1" / "lmb0.0004"}
+    return runs[memory] / f"{memory}_seed{seed}_40k" / "checkpoint.pt"
+
+
+def frozen(memory: str, seed: int) -> tuple:
+    """(model, extras, the memory's heads) of the seed, frozen."""
+    if memory == "M":
+        return ET.frozen(seed)
+    if memory == "W":
+        state = torch.load(checkpoint_of("W", seed), map_location="cuda", weights_only=False)
+        heads = WM.frozen(WM.window_heads(seed, state["cfg"]), state)
+        for h in heads.values():
+            h.sub_stages = int(state["cfg"]["sub_stages"])
+        return (*T.base(seed), heads)
+    cfg = yaml.safe_load((ROOT / "configs" / "fcgs" / "e085.yaml").read_text())
+    model, extras, variants = SM.loaded_heads({**cfg, "arm": "S", "seed": seed, "checkpoint": str(checkpoint_of("S", seed))})
+    return model, extras, variants["S"][0]
+
+
+def reader_of(name: str, stream: str, memory: str, seed: int, cfg: dict) -> CombinedReader:
+    kind, form = name.split(".")
+    assert kind in ("E", "V", "EP", "VP"), name
+    return CombinedReader(stream, form, kind[0] == "E", kind[1:] == "P", gaps=GAPS[memory], seed=1000 * seed + STREAMS.index(stream),
+                          hidden=int(cfg["hidden"]), rep=int(cfg["rep"]), emb=int(cfg["emb"]), heads=int(cfg["heads"]), key_dim=int(cfg["key_dim"]))
+
+
+# ---------------------------------------------------------------- the row files of S and W
+
+def make_rows(cfg: dict) -> dict:
+    """fcgs_error_train.make_rows for S or W: per scene the parts up to the ones it draws from, prepared once and kept on the CPU."""
+    seed, split, memory = int(cfg["seed"]), cfg["split"], cfg["memory"]
+    model, extras, heads = frozen(memory, seed)
+    done, t0, way = 0, time.time(), ET.guest(cfg)
+    for base, ply, _ in ET.row_files(cfg, split):
+        mark = base.with_name(base.name + ".done")
+        if mark.exists():
+            continue
+        if way is not None:
+            way.check()
+        t1, sid = time.time(), scene_id(ply)
+        base.parent.mkdir(parents=True, exist_ok=True)
+        xyz, fea, count = parts_of(ply, device="cpu")
+        chosen, generator = ET.draw_of(seed, sid, count)
+        want, names, parts, frames = range(count) if split == "dev" else [chosen], [], [], []
+        for part in range(max(want) + 1):
+            sl = slice(part * fb.STEP, (part + 1) * fb.STEP)
+            p = prepare(model, xyz[sl].cuda(), fea[sl].cuda())
+            frames.append(SM.part_frame(model, p))
+            parts.append(T.parked(p))
+            del p
+            torch.cuda.empty_cache()
+            if part not in want:
+                continue
+            res = SE.drawn_rows(model, extras, heads, parts, frames, part, int(cfg["rows"]), generator)
+            f = base.with_name(f"{base.name}_{part}.pt")
+            torch.save(res, f.with_suffix(".tmp"))
+            f.with_suffix(".tmp").replace(f)
+            names.append(f.name)
+        mark.write_text(json.dumps({"files": names, "parts": count, "seconds": round(time.time() - t1, 1)}))
+        done += 1
+        off = max(abs(v["e084_bits"]["m_live"] - ET.m_bits(v)) / v["e084_bits"]["m_live"] for v in res.values())
+        print(f"[rows] {memory} {split} {sid[:12]}: parts {[n[-4:-3] for n in names]} of {count}, {time.time() - t1:.1f} s, its bits off by {off:.1e}, "
+              f"peak {torch.cuda.max_memory_allocated() / 2 ** 30:.2f} GiB", flush=True)
+        del res, xyz, fea, parts, frames
+        torch.cuda.empty_cache()
+    return {"split": split, "seed": seed, "made": done, "seconds": round(time.time() - t0)}
+
+
+# ---------------------------------------------------------------- training
+
+def train(cfg: dict) -> dict:
+    """mode=train: fcgs_error_train.train for this module's readers."""
+    seed, out, memory = int(cfg["seed"]), Path(cfg["data.model_path"]), cfg["memory"]
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    arms = [a.strip() for a in str(cfg["arms"]).split(",")]
+    torch.manual_seed(seed)
+    readers = {a: {s: reader_of(a, s, memory, seed, cfg).to(device) for s in STREAMS} for a in arms}
+    resume = ExactResume(out, cfg, int(cfg["save_every"]))
+    ended = resume.finished()
+    if ended is None:
+        seconds = ET.fit(cfg, readers, out, resume, device)
+    else:                                                               # stopped in the measurement below
+        seconds = ended["train_seconds"]
+        for a, per in readers.items():
+            for s, r in per.items():
+                r.load_state_dict(ended["readers"][a][s])
+    return {"seed": seed, "memory": memory, "arms": arms, "train_seconds": seconds,
+            "parameters": {a: {s: sum(p.numel() for p in r.parameters()) for s, r in per.items()} for a, per in readers.items()},
+            "dev_rows": ET.measure_rows(readers, cfg, device),
+            "peak_gib": round(torch.cuda.max_memory_allocated() / 2 ** 30, 3) if device == "cuda" else 0, **resume.summary()}
+
+
+def load_readers(path: str, arms: list[str], device="cuda") -> tuple[dict, dict]:
+    """({arm: {stream: reader}}, the run's config) of a checkpoint."""
+    state = torch.load(path, map_location="cpu", weights_only=False)
+    cfg, out = state["cfg"], {}
+    for a in arms:
+        out[a] = {s: reader_of(a, s, cfg["memory"], int(cfg["seed"]), cfg) for s in STREAMS}
+        for s, r in out[a].items():
+            r.load_state_dict(state["readers"][a][s])
+            r.to(device).eval().requires_grad_(False)
+    return out, cfg
+
+
+# ---------------------------------------------------------------- whole scenes
+
+def scenes(cfg: dict) -> dict:
+    """mode=scenes: the set `scene_set` under FM, the memory and `arms` of `checkpoint`; `coded`: the names whose coder's bits are
+    counted ("M", "S" or "W" is the memory itself)."""
+    from .scene_store import SceneStore
+
+    name = str(cfg["scene_set"])
+    if name == "dev":
+        plys = splits()["dev"]
+    else:
+        from .dl3dv_gs_heldout_late import plys as plys_of
+
+        plys = plys_of(name)
+    if cfg.get("scene"):
+        plys = [p for p in plys if scene_id(p).startswith(str(cfg["scene"]))]
+    plys = plys[: int(cfg["limit"])] if cfg.get("limit") else plys
+    missing = [str(p) for p in plys if not p.exists()]
+    assert plys and not missing, f"{name}: no scenes or missing plys {missing[:3]}"
+    arms, coded = ([a.strip() for a in str(cfg.get(k) or "").split(",") if a.strip()] for k in ("arms", "coded"))
+    readers, trained = load_readers(str(cfg["checkpoint"]), arms) if arms else ({}, None)
+    seed, memory = int(cfg["seed"]), cfg["memory"]
+    assert trained is None or (int(trained["seed"]), trained["memory"]) == (seed, memory), (trained["seed"], trained["memory"])
+    model, extras, heads = frozen(memory, seed)
+    store = SceneStore(cfg["data.model_path"], cfg, plys, [*([cfg["checkpoint"]] if arms else []), checkpoint_of(memory, seed)])
+    for ply in plys:
+        if store.has(ply):
+            continue
+        rec = SE.scene_record(model, extras, heads, readers, ply, coded, memory)
+        store.keep(ply, rec)
+        fm = sum(rec[s]["ideal"]["FM"] for s in STREAMS)
+        print(f"[scenes] {scene_id(ply)[:12]}: {rec['parts']} parts, {rec['seconds']} s, peak {rec['peak_gib']} GiB; ideal bits, points of FM's: "
+              f"{memory} {100 * (1 - sum(rec[s]['ideal'][memory] for s in STREAMS) / fm):+.3f}; less than {memory}: "
+              + ", ".join(f"{a} {100 * sum(rec[s]['ideal'][memory] - rec[s]['ideal'][a] for s in STREAMS) / fm:+.3f}" for a in arms), flush=True)
+    return {"seed": seed, "memory": memory, "set": name, "arms": arms, "coded": coded, "checkpoint": str(cfg.get("checkpoint")),
+            "scenes": store.records_of(plys), "scenes_kept_from_earlier_attempts": store.reused}
+
+
+def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    fraction = os.environ.get("GSCLAB_GPU_FRACTION")
+    if fraction:
+        torch.cuda.set_per_process_memory_fraction(float(fraction))
+    cfg = T.load_config(argv[0], argv[1:])
+    out = Path(cfg["data.model_path"])
+    out.mkdir(parents=True, exist_ok=True)
+    info = {"rows": make_rows, "train": train, "scenes": scenes}[cfg["mode"]](cfg)
+    (out / "results.json").write_text(json.dumps({"fcgs": info}, indent=1))
+    (out / "per_view.json").write_text(json.dumps({"fcgs": {}}))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

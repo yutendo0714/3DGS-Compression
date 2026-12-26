@@ -62,6 +62,8 @@ The arms' networks:
                         that move: beside every decoded symbol of stages 0-2 the arm keeps what FM predicted there
                         (written once the row's last channel group is decoded). M's mixture on the other channels and
                         at stage 0.
+  E092:<M|S|W>.<E|V>[P].<form>   readers of M, S or W (fcgs_combined_codec): FM's predictions kept for the scene's earlier parts
+                        too and, with P, feq's and geo's groups coded block by block with weights updated by the row's symbols.
 Each part's record (scene.bin.json) keeps two sets of digests: "decoder" (the encoder's copy of the decoder's state:
 the decoder must reproduce it exactly) and "fcgs" (FCGS's own symbols from prepare: the codec decodes what FCGS
 quantised). Floats are hashed with -0.0 read as 0.0.
@@ -99,6 +101,7 @@ MEMORY_KEYS = ("arm", "seed", "candidates", "components", "width", "key_dim", "h
 SCENE_ARMS = {"E085:S": "scene", "E087:W": "window", "E087:Q": "window_nobank", "E087:WP": "window"}   # -> kind
 POSTERIOR_ARMS = {"E086:P": "M", "E087:WP": "W"}      # arm -> the run's arm whose checkpoint it reads
 ERROR = "E091:"                      # the error memory's arms' prefix (fcgs_error_memory)
+COMBINED = "E092:"                   # the combined readers' (fcgs_combined_codec)
 E086_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "fcgs" / "e086.yaml"
 
 
@@ -509,6 +512,11 @@ def load_arm(arm: str, lam: float | None = None, checkpoint: str | None = None, 
             prm.requires_grad_(False)
         return FcgsArm(arm, model, {})
     assert checkpoint, f"arm {arm} needs its checkpoint"
+    if arm.startswith(COMBINED):
+        from .fcgs_combined_codec import load
+
+        assert lam is None or abs(lam - MEMORY_LAM) < 1e-9, (arm, lam)
+        return load(arm, str(checkpoint))
     assert lam is not None or arm.startswith((MEMORY, ERROR)) or arm in SCENE_ARMS or arm in POSTERIOR_ARMS, \
         f"arm {arm} needs its lambda"
     if arm.startswith(ERROR):

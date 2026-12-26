@@ -1,0 +1,393 @@
+"""The memory of a scene that keeps, beside the symbols, what FM predicted there: gsclab.fcgs_error_memory's record (E091, over
+E084's M) for E085's scene memory S (gsclab.fcgs_scene_memory: a row's candidates are the 64 nearest decoded rows of the part's
+earlier stages and of the scene's earlier parts) and E087's window memory W (gsclab.fcgs_window_memory: also the rows of the row's
+own stage before its sub-stage). The decoder computed FM's mixture at every row of the scene it has decoded.
+
+    KeptScene    the record (error and log sig of fcgs_error_memory.Kept) of a stream's rows of the earlier parts, in the order of
+                 fcgs_scene_memory.Bank's rows;
+    ScenePositions   the candidates of S and W as fcgs_memory.Positions gives those of M;
+    features     fcgs_error_memory.features for any of the memories: M's candidates and head, or S's and W's (then the gap has a
+                 fourth value, W's a fifth, and the statistics a seventh column, the rows of stage 0);
+    drawn_rows   fcgs_error_train.drawn_rows (the same drawn rows for the same seed, scene and part) with their candidates;
+    stream_bits, scene_record   the bits of whole scenes under readers of a memory (gsclab.fcgs_combined_reader), ideal and as
+                 FCGS's coder writes them.
+"""
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+from torch import nn
+
+from . import fcgs_bridge as fb
+from . import fcgs_error_train as ET
+from . import fcgs_memory_train as T
+from . import fcgs_scene_memory as SM
+from . import fcgs_window_memory as WM
+from .fcgs_coded_sizes import Sizes, intervals, spans
+from .fcgs_dict import CODER_CHUNK, _rows, _stream_tensors, fcgs_components
+from .fcgs_entropy import Grids, prepare
+from .fcgs_error_memory import STREAMS, Columns, Kept, in_steps, mixture_bits, moments, pack
+from .fcgs_memory import EVAL_ROWS, NEAR, Positions, candidate_features, content_value, group_bits, group_slices
+from .fcgs_train import parts_of
+
+
+# ---------------------------------------------------------------- what is kept of the earlier parts
+
+class KeptScene:
+    """The record of a stream's rows of the scene's earlier parts, fp16 on the CPU: of all of them (parts added in turn), or, for
+    a training scene, of the rows `rows` (sorted) only."""
+
+    def __init__(self, rows: np.ndarray | None = None):
+        self.rows, self.e, self.lk = rows, None, None
+
+    def add(self, e: torch.Tensor, lk: torch.Tensor) -> None:
+        for name, new in (("e", e), ("lk", lk)):
+            old = getattr(self, name)
+            new = new.to(torch.float16).cpu()
+            setattr(self, name, new if old is None else torch.cat([old, new]))
+
+    def at(self, rows: np.ndarray) -> tuple:
+        if self.rows is not None:
+            place = np.searchsorted(self.rows, rows)
+            assert (self.rows[np.minimum(place, len(self.rows) - 1)] == rows).all(), "a row the record does not hold"
+            rows = place
+        i = torch.from_numpy(np.asarray(rows, dtype=np.int64))
+        return self.e[i], self.lk[i]
+
+
+class ScenePositions:
+    """E085's and E087's candidates behind fcgs_memory.Positions' two calls: the nearest of the part's rows (`pos`) and of the
+    earlier parts' (`view`, a fcgs_scene_memory.BankView, or None)."""
+
+    def __init__(self, pos: Positions, view):
+        self.pos, self.view = pos, view
+
+    def near(self, rows: np.ndarray, k: int = NEAR) -> dict:
+        return SM.scene_near(self.pos, rows, k, self.view)
+
+    def offsets(self, rows: np.ndarray, found: dict) -> np.ndarray:
+        return SM.scene_offsets(self.pos, rows, found, self.view)
+
+
+def of_scene(head) -> bool:
+    return isinstance(head, SM.SceneMemoryHead)
+
+
+def of_window(head) -> bool:
+    return isinstance(head, WM.WindowMemoryHead)
+
+
+def positions(head, grids, cum: list[int], view):
+    """Where the head's memory finds its candidates (W's head carries its `sub_stages`: fcgs_combined_train.frozen)."""
+    if of_window(head):
+        return ScenePositions(WM.WindowPositions(grids.xyz, cum, head.sub_stages, ET.PIECE), view)
+    pos = Positions(grids.xyz, cum)
+    return ScenePositions(pos, view) if of_scene(head) else pos
+
+
+def read_rows(head, cum: list[int], keep: bool = False) -> int:
+    """How many of the part's rows the record must hold: those of stages 0-2, for W (or `keep`, for the later parts) all."""
+    return max(cum[4], 1) if keep or of_window(head) else T.candidate_rows(cum)
+
+
+def read(head, x_all: torch.Tensor, q: torch.Tensor, found: dict, offsets, device, view) -> dict:
+    """What the memory's own head reads of the candidates."""
+    if of_scene(head):
+        return SM.scene_features(x_all, q, found, offsets, device, view)
+    return candidate_features(x_all, q, found, offsets, device)
+
+
+# ---------------------------------------------------------------- what a reader reads
+
+def head_part(head, ys: list, feats: dict, q: torch.Tensor) -> list:
+    """fcgs_error_memory.memory_part for any of the heads: per channel group the head's outputs (means, width, logit, log w), the
+    candidates of its components, log w over the 64 and its statistics."""
+    out, keys, st = [], head.keys(feats), feats["stage"].long()
+    if of_scene(head):
+        stage = nn.functional.one_hot(torch.where(st == 0, SM.BANK_STAGE, (st - 1).clamp(0, 2)), 4).float()
+    else:
+        stage = nn.functional.one_hot((st - 1).clamp(0, 2), 3).float()
+    valid = feats["valid"]
+    for j, cols in enumerate(head.groups):
+        y, c, n, sl = ys[j], len(cols), ys[j].shape[0], head.slices[j]
+        w_all = head.attention(y, keys, feats["logd"])
+        w, top = torch.topk(w_all, head.components, dim=1)
+        w = w / w.sum(-1, keepdim=True)
+        means = torch.gather(feats["values"][:, :, sl], 1, top[..., None].expand(n, head.components, c))
+        ent = -(w_all * torch.log(w_all.clamp_min(1e-30))).sum(-1, keepdim=True)
+        stats = torch.cat([ent, w_all.max(-1, keepdim=True).values, feats["log_d2_1"][:, None] / 10.0, stage], -1)
+        width = (nn.functional.softplus(head.width_head(y)[:, :c]) + 1e-3) * q[sl]
+        logit = head.logit_head(torch.cat([y, stats], -1))[:, :c]
+        logit = torch.where(valid[:, None], logit, torch.full_like(logit, -1e9))
+        out.append(((means, width, logit, torch.log(w.clamp_min(1e-30))), top, torch.log(w_all.clamp_min(1e-30)), stats))
+    return out
+
+
+def kept_at(found: dict, kept: Kept, earlier: KeptScene | None, device) -> tuple:
+    """(errors, log sig) [n, 64, C] recorded at the candidates: the part's rows in `kept`, the earlier parts' in `earlier`."""
+    i, bank = found["i"], found.get("bank")
+    if bank is None or not bank.any():
+        at = torch.as_tensor(i, device=device)
+        return kept.e[at], kept.lk[at]
+    at = torch.as_tensor(np.where(bank, 0, i), device=device)
+    e, lk, there = kept.e[at], kept.lk[at], torch.as_tensor(bank, device=device)
+    e_b, lk_b = earlier.at(i[bank])
+    e[there], lk[there] = e_b.to(device), lk_b.to(device)
+    return e, lk
+
+
+@torch.no_grad()
+def features(stream: str, col: Columns, head, comps: list, ys: list, x_all: torch.Tensor, q: torch.Tensor, found: dict, offsets,
+             kept: Kept, view=None, earlier: KeptScene | None = None) -> tuple[dict, list]:
+    """fcgs_error_memory.features for M's head (the same numbers) or S's and W's, whose candidates may be the rows of `view`."""
+    n, device = ys[0].shape[0], ys[0].device
+    m, ls, lw = in_steps(comps, q, col.live)
+    total = torch.logsumexp(torch.stack([c[2][:, col.live] for c in comps], -1), -1)
+    C = len(col.live)
+    out = {"m": m, "ls": ls, "lw": lw, "y": torch.stack([content_value(y) for y in ys], 1),
+           "A": torch.empty(n, C, device=device), "h": torch.empty(n, C, device=device)}
+    parts, mem = {k: [] for k in ("v", "e", "lk", "logd", "offsets", "gap", "stage", "top", "lw_all", "logw", "stats")}, []
+    for a in range(0, n, EVAL_ROWS):
+        sl = slice(a, min(a + EVAL_ROWS, n))
+        here = {k: v[sl] for k, v in found.items()}
+        f = read(head, x_all, q, here, offsets[sl], device, view)
+        e, lk = kept_at(here, kept, earlier, device)
+        got = head_part(head, [y[sl] for y in ys], f, q)
+        mem.append([g[0] for g in got])
+        for j, ((_, width, logit, _), _, _, _) in enumerate(got):
+            cols, own = col.here[j], col.own[j]
+            out["h"][sl, cols] = width[:, own] / q[head.slices[j]][own]
+            out["A"][sl, cols] = logit[:, own] - total[sl][:, cols]
+        for key, value in (("v", torch.round(f["steps"][:, :, col.live])), ("e", e), ("lk", lk), ("logd", f["logd"]),
+                           ("offsets", f["offsets"]), ("gap", f["gap"]), ("stage", f["stage"]),
+                           ("top", torch.stack([g[1] for g in got], 1)), ("lw_all", torch.stack([g[2] for g in got], 1).half()),
+                           ("logw", torch.stack([g[0][3] for g in got], 1)), ("stats", torch.stack([g[3] for g in got], 1))):
+            parts[key].append(value)
+        del f, got, e, lk
+    out.update({k: torch.cat(v) for k, v in parts.items()})
+    return out, [tuple(torch.cat([p[j][t] for p in mem]) for t in range(4)) for j in range(len(ys))]
+
+
+# ---------------------------------------------------------------- one stream of one part
+
+class Stream:
+    """A part's stream: its grids, positions, symbols and steps, and the rows' inputs to FM."""
+
+    def __init__(self, model, p: dict, s: str):
+        self.model, self.p, self.s = model, p, s
+        self.grids = Grids(model, p, s)
+        self.dev, self.cum = self.grids.xyz.device, [int(c) for c in self.grids.cum]
+        self.col = Columns(s, self.dev)
+        _, self.x_all, q_all = _stream_tensors(p, s)
+        self.q = torch.ones(self.x_all.shape[1], device=self.dev) if q_all is None else q_all[0].float()
+        self.ql = self.q[self.col.live]
+        self.stage, self.built = None, None
+
+    def rows(self, g: int, idx: torch.Tensor) -> dict:
+        """The inputs of rows of stage g (the grids of the last stage asked for are kept)."""
+        if g != self.stage:
+            self.built = None                                          # they go before the next ones are built
+            self.built, self.stage = self.grids.build(g) if g > 0 else None, g
+        ctx = self.grids.read(self.built, self.grids.xyz[idx]) if self.built is not None else \
+            self.grids.xyz.new_zeros(len(idx), 12 * self.grids.width)
+        return _rows(self.p, self.s, self.grids, idx, torch.cat([ctx, self.grids.freq[idx]], -1))
+
+    def steps(self, r: dict) -> torch.Tensor:
+        return torch.round(r["x"][:, self.col.live] / self.ql)
+
+
+@torch.no_grad()
+def record_rows(st: Stream, extra, g: int, rows: torch.Tensor, write) -> None:
+    """FM's prediction at rows (sorted, all of stage g): write(place, symbols, mean, log sig) for each piece of them, `place` its
+    slice of `rows`."""
+    for i in range(0, len(rows), ET.MOMENT_CHUNK):
+        r = st.rows(g, rows[i: i + ET.MOMENT_CHUNK].to(st.dev))
+        comps = [tuple(c) for c in fcgs_components(st.model, st.s, r)] + [extra(r)]
+        write(slice(i, i + ET.MOMENT_CHUNK), st.steps(r), *moments(*in_steps(comps, st.q, st.col.live)))
+
+
+@torch.no_grad()
+def recorded(model, extra, p: dict, s: str, rows: np.ndarray) -> tuple:
+    """The record (errors, log sig: Kept's fp16) at the sorted rows of a coded part's stream (p: its stream_view)."""
+    st = Stream(model, p, s)
+    kept = Kept(len(rows), len(st.col.live), st.dev)
+    rows = torch.from_numpy(rows)
+    for g in range(4):
+        a, b = int((rows < st.cum[g]).sum()), int((rows < st.cum[g + 1]).sum())
+        record_rows(st, extra, g, rows[a: b], lambda at, x, mu, ls: kept.write(slice(a + at.start, min(a + at.stop, b)), slice(None), x, mu, ls))
+    return kept.e, kept.lk
+
+
+@torch.no_grad()
+def drawn_rows(model, extras: dict, heads: dict, parts: list, frames: list, part: int, rows: int, generator: torch.Generator) -> dict:
+    """fcgs_error_train.drawn_rows with the candidates of the heads' memory. parts, frames: the scene's parts 0 .. part, parked, and
+    each one's (positions, lower, upper) (fcgs_scene_memory.part_frame). The rows without candidates (in part 0 those of stage 0; for
+    W those of its first sub-stage) give FM's bits only."""
+    out = {}
+    banks = {s: SM.Bank() for s in STREAMS}
+    for k in range(part):
+        SM.add_part(banks, parts[k], frames[k][0])
+    for s in STREAMS:
+        view = banks[s].view(*frames[part][1:]) if len(banks[s]) >= NEAR else None
+        st = Stream(model, T.stream_view(parts[part], s), s)
+        head, col = heads[s], st.col
+        drawn = torch.randperm(st.grids.n, generator=generator)[:rows].sort().values
+        pos = positions(head, st.grids, st.cum, view)
+        found = pos.near(drawn.numpy(), NEAR)
+        has = torch.from_numpy(found["valid"])
+        mem_rows, found = drawn[has], {k: v[found["valid"]] for k, v in found.items()}
+        assert view is None or has.all(), (s, st.cum)
+        offsets = pos.offsets(mem_rows.numpy(), found)
+        kept, earlier = Kept(read_rows(head, st.cum), len(col.live), st.dev), None
+        if view is not None:
+            need = np.unique(found["i"][found["bank"]])
+            earlier = KeptScene(need)
+            start = np.cumsum([0, *(len(w) for w in banks[s].world)])
+            for k in range(part):
+                mine = need[(need >= start[k]) & (need < start[k + 1])] - start[k]
+                if len(mine):
+                    earlier.add(*recorded(model, extras[s], T.stream_view(parts[k], s), s, mine))
+        need = torch.from_numpy(np.unique(found["i"] if view is None else found["i"][~found["bank"]]))      # the part's own
+        pieces, xs, fm0, sums = [], [], 0.0, torch.zeros(4, dtype=torch.float64, device=st.dev)
+        for g in range(4):
+            lo, hi = st.cum[g], st.cum[g + 1]
+            cand = need[(need >= lo) & (need < hi)]                     # W's rows also read candidates of their own stage
+            record_rows(st, extras[s], g, cand, lambda at, x, mu, ls: kept.write(cand[at].to(st.dev), slice(None), x, mu, ls))
+            without = drawn[~has & (drawn >= lo) & (drawn < hi)]
+            for i in range(0, len(without), ET.PIECE):
+                r = st.rows(g, without[i: i + ET.PIECE].to(st.dev))
+                m, ls, lw = in_steps(T.base_components(model, extras[s], s, r)[0], st.q, col.live)
+                fm0 += mixture_bits(st.steps(r), m, ls.exp(), lw.exp()).double().sum().item()
+            mine = mem_rows[(mem_rows >= lo) & (mem_rows < hi)]
+            for i in range(0, len(mine), ET.PIECE):
+                here = mine[i: i + ET.PIECE]
+                r = st.rows(g, here.to(st.dev))
+                comps, ys = T.base_components(model, extras[s], s, r)
+                x = st.steps(r)
+                at = slice(int((mem_rows < here[0]).sum()), int((mem_rows <= here[-1]).sum()))
+                f, mem = features(s, col, head, comps, ys, st.x_all, st.q, {k: v[at] for k, v in found.items()}, offsets[at], kept, view, earlier)
+                for j, c in enumerate(group_slices(s)):                 # the memory's own bits on every channel, for the check
+                    sub = [(a[:, c], b[:, c], l[:, c]) for a, b, l in comps]
+                    for t, mm in enumerate((None, mem[j])):
+                        b = group_bits(r["x"][:, c], r["q"][:, c], sub, mm).double()
+                        sums[2 * t] += b.sum()
+                        sums[2 * t + 1] += b[:, col.own[j]].sum()
+                pieces.append(pack(f))
+                xs.append(x.to(torch.int16).cpu())
+                del r, comps, ys, f, mem
+        out[s] = {"f": {k: torch.cat([pc[k] for pc in pieces]) for k in pieces[0]}, "x": torch.cat(xs), "fm0": fm0,
+                  "part_rows": st.grids.n, "drawn": len(drawn),
+                  "e084_bits": dict(zip(("fm_all", "fm_live", "m_all", "m_live"), sums.tolist()))}
+        del st, pos, kept, earlier, view
+        torch.cuda.empty_cache()
+    return out
+
+
+# ---------------------------------------------------------------- whole scenes, as the decoder goes
+
+def block_sizes(sizes: Sizes, name: str, reader, j: int, x: torch.Tensor, q: torch.Tensor, whole: tuple) -> None:
+    """The coder's bits of channel group j's symbols x [n, c] (every channel live; steps q) under the mixtures `whole` [n, C, K] (in
+    steps) of a reader that updates block by block: one file for the group, a run of coder calls per block
+    (fcgs_posterior.GroupWriter)."""
+    n, width = x.shape
+    qf = q.contiguous().view(-1)
+    levels = spans(x.contiguous().view(-1), qf, n * width)              # one file: the group's lowest and highest level
+    blocks = [b for b, k in enumerate(reader.by_block.group.tolist()) if k == j]
+    for b in blocks:
+        inside, here = reader._inside(j, b), reader.by_block.here[b]
+        at = (torch.arange(n, device=x.device)[:, None] * width + torch.arange(width, device=x.device)[inside]).view(-1)
+        means, scales, probs = (t[:, here] for t in whole)
+        unit, K = q[:, inside, None], means.shape[-1]
+        assert len(at) <= CODER_CHUNK
+        sizes.add(name, *intervals(*(v[at] for v in levels), qf[at], *(t.reshape(-1, K) for t in (means * unit, scales * unit, probs))))
+    sizes.bits[name] -= 96 * (len(blocks) - 1)                          # one head for the group
+
+
+@torch.no_grad()
+def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[str], base: str, view=None,
+                earlier: KeptScene | None = None, keep: bool = False) -> tuple[dict, Kept]:
+    """fcgs_error_train.stream_bits over any of the memories: FM's, the memory's own (`base`: its name) and every reader's bits of
+    one stream of a part, ideal and, for the names in `coded`, as FCGS's coder writes them; and the record of its rows (`keep`: of
+    all, for the later parts)."""
+    st = Stream(model, p, s)
+    col, cum = st.col, st.cum
+    kept = Kept(read_rows(head, cum, keep), len(col.live), st.dev)
+    ideal = {k: torch.zeros((), dtype=torch.float64, device=st.dev) for k in ("FM", base, *readers)}
+    sizes, no_update = Sizes(CODER_CHUNK), [a for a in readers if not (readers[a][s].post and s != "fea")]
+    for g, rows, found, offsets in ET.searched(positions(head, st.grids, cum, view), cum):
+        idx = torch.from_numpy(rows).to(st.dev)
+        r = st.rows(g, idx)
+        comps, ys = T.base_components(model, extra, s, r)
+        x = st.steps(r)
+        if rows[-1] < len(kept.e):
+            kept.write(slice(int(rows[0]), int(rows[-1]) + 1), slice(None), x, *moments(*in_steps(comps, st.q, col.live)))
+        has = bool(found["valid"].all())
+        assert has or not found["valid"].any(), (s, g, int(rows[0]))
+        got = {}
+        if has:
+            f, mem = features(s, col, head, comps, ys, st.x_all, st.q, found, offsets, kept, view, earlier)
+            f = ET.rounded(f)
+            got = {a: per[s](f, x) for a, per in readers.items()}
+        else:
+            mem = head(ys, read(head, st.x_all, st.q, found, offsets, st.dev, view), st.q)
+        for j, c in enumerate(group_slices(s)):
+            xg, qg, here = r["x"][:, c], r["q"][:, c], col.here[j]
+            sub = [(a[:, c], b[:, c], l[:, c]) for a, b, l in comps]
+            ideal["FM"] += group_bits(xg, qg, sub, None).double().sum()
+            b_m = group_bits(xg, qg, sub, mem[j]).double()
+            ideal[base] += b_m.sum()
+            for a in readers:
+                ideal[a] += b_m.sum()
+                if has:
+                    ideal[a] += mixture_bits(x[:, here], *(t[:, here] for t in got[a])).double().sum() - b_m[:, col.own[j]].sum()
+            if coded:
+                m, arms = ET.coded_intervals(col, j, xg, qg, T.mixture_lists(sub, mem[j]),
+                                             {a: tuple(t[:, here] for t in got[a]) for a in coded if a in got and a in no_update})
+                for name in coded:                                      # where there is no memory every arm codes its mixture
+                    if name in got and name not in no_update:
+                        block_sizes(sizes, name, readers[name][s], j, xg, qg, got[name])
+                    else:
+                        sizes.add(name, *arms.get(name, m))
+        del r, comps, ys, mem, got
+    sizes.flush()
+    return ({"ideal": {k: v.item() for k, v in ideal.items()}, "coded": {k: sizes.bits[k] for k in coded}, "rows": st.grids.n}, kept)
+
+
+@torch.no_grad()
+def scene_record(model, extras: dict, heads: dict, readers: dict, ply: Path, coded: list[str], base: str) -> dict:
+    """A scene's bits, its parts in turn; with S's or W's heads each part's rows, symbols and predictions join the later parts' memory."""
+    xyz, fea, count = parts_of(ply, device="cpu")
+    torch.cuda.reset_peak_memory_stats()
+    scene, parts, t0 = of_scene(heads["geo"]), [], time.time()
+    banks, records = {s: SM.Bank() for s in STREAMS}, {s: KeptScene() for s in STREAMS}
+    for part in range(count):
+        sl, last = slice(part * fb.STEP, (part + 1) * fb.STEP), part == count - 1
+        p = prepare(model, xyz[sl].cuda(), fea[sl].cuda())
+        world, lower, upper = SM.part_frame(model, p) if scene else (None, None, None)
+        whole = T.parked(p)
+        del p
+        torch.cuda.empty_cache()
+        out, kept = {}, {}
+        for s in STREAMS:
+            view = banks[s].view(lower, upper) if scene and len(banks[s]) >= NEAR else None
+            out[s], k = stream_bits(model, extras[s], heads[s], readers, T.stream_view(whole, s), s, coded, base, view, records[s],
+                                    keep=scene and not last)
+            if scene and not last:
+                kept[s] = (k.e.cpu(), k.lk.cpu())
+            del k, view
+            torch.cuda.empty_cache()
+        parts.append(out)
+        if scene and not last:
+            SM.add_part(banks, whole, world)
+            for s in STREAMS:
+                records[s].add(*kept[s])
+                assert len(records[s].e) == len(banks[s])
+        del whole
+    rec = {s: {"rows": sum(p[s]["rows"] for p in parts),
+               **{kind: {k: sum(p[s][kind][k] for p in parts) for k in parts[0][s][kind]} for kind in ("ideal", "coded")}} for s in STREAMS}
+    rec["gaussians"], rec["parts"] = int(xyz.shape[0]), count
+    rec["peak_gib"], rec["seconds"] = round(torch.cuda.max_memory_allocated() / 2 ** 30, 3), round(time.time() - t0)
+    return rec
