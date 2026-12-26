@@ -1,0 +1,4 @@
+held over 30 s: at most 17.64 GB, now 17.64
+[2026-12-26T07:32:48] e092_codec starts (2.4 GB)
+E092:R.EPADK.att {"all_equal": true, "fcgs_equal": true, "bytes": 1013614, "encode_rc": 0, "decode_rc": 0, "encode_peak_gib": 1.3017959594726562, "decode_peak_gib": 1.2726755142211914, "decode_process_seconds": 270.1}
+E092:R.FAK.att {"all_equal": true, "fcgs_equal": true, "bytes": 1054528, "encode_rc": 0, "decode_rc": 0, "encode_peak_gib": 1.2759275436401367, "decode_peak_gib": 1.2499332427978516, "decode_process_seconds": 341.2}

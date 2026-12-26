@@ -58,7 +58,7 @@ class CombinedArm(C.SceneArm):
             for s in C.STREAMS:
                 self.records[s].add(self.kept[s].e, self.kept[s].lk)
             if self.readers["geo"].colour:
-                self.seen.append(in_colour_steps(self.model, dec["fe_final"], "cpu"))
+                self.seen.append(in_colour_steps(dec["fe_final"], "cpu"))
         self.kept = {}
 
     def begin_stream(self, stream: str, grids, x: torch.Tensor, q: torch.Tensor, part_key: str, piece: int) -> dict:
@@ -66,7 +66,7 @@ class CombinedArm(C.SceneArm):
         self.kept[stream] = Kept(SE.read_rows(self.heads[stream], cum, self.scene), len(col.live), x.device)
         tints = None                                                    # every colour of the part is decoded before geo's first symbol
         if self.readers[stream].colour:
-            tints = Tints(in_colour_steps(self.model, self.dec["fe_final"], x.device), self.seen if view is not None else None)
+            tints = Tints(in_colour_steps(self.dec["fe_final"], x.device), self.seen if view is not None else None)
         return {"stream": stream, "x": x, "q": q, "view": view, "col": col, "kept": self.kept[stream], "earlier": self.records[stream],
                 "pos": SE.positions(self.heads[stream], grids, cum, view), "tints": tints}
 

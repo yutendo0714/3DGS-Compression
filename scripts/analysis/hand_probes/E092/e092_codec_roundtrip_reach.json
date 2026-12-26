@@ -1,0 +1,124 @@
+{
+ "ply": "/datasets/DL3DV-GS-960P/3DGS/1K/2bf69e545ec073e22153cf50e681f145468f2f9d509ad8cd8bcd946d3605ff40/point_cloud/iteration_30000/point_cloud.ply",
+ "rows": 30000,
+ "parts": 2,
+ "checkpoint": "/workspace/3DGS-Compression/outputs/E092/_small/reach/whole/checkpoint.pt",
+ "arms": {
+  "EPADK.att": {
+   "encode_rc": 0,
+   "encode_process_seconds": 284.2,
+   "bytes": 1013614,
+   "ledger": {
+    "total": 1013614,
+    "header": 41,
+    "lengths": 36,
+    "xyz": 186472,
+    "mask": 6484,
+    "fea_hyp": 468,
+    "fea": 94514,
+    "feq_hyp": 128,
+    "feq": 355354,
+    "geo_hyp": 202,
+    "geo": 369915
+   },
+   "encode_peak_gib": 1.3017959594726562,
+   "encode_steps": [
+    {
+     "prepare": 1.11,
+     "xyz": 0.46,
+     "side": 0.349,
+     "fea": 25.81,
+     "feq": 79.228,
+     "geo": 30.988
+    },
+    {
+     "prepare": 0.106,
+     "xyz": 0.332,
+     "side": 0.097,
+     "fea": 39.125,
+     "feq": 43.787,
+     "geo": 22.475
+    }
+   ],
+   "decode_rc": 0,
+   "decode_process_seconds": 270.1,
+   "all_equal": true,
+   "fcgs_equal": true,
+   "decode_peak_gib": 1.2726755142211914,
+   "decode_steps": [
+    {
+     "xyz": 0.185,
+     "side": 0.76,
+     "fea": 28.339,
+     "feq": 88.994,
+     "geo": 19.671
+    },
+    {
+     "xyz": 0.143,
+     "side": 0.178,
+     "fea": 38.216,
+     "feq": 38.589,
+     "geo": 18.796
+    }
+   ]
+  },
+  "FAK.att": {
+   "encode_rc": 0,
+   "encode_process_seconds": 258.5,
+   "bytes": 1054528,
+   "ledger": {
+    "total": 1054528,
+    "header": 39,
+    "lengths": 36,
+    "xyz": 186472,
+    "mask": 6484,
+    "fea_hyp": 468,
+    "fea": 98572,
+    "feq_hyp": 128,
+    "feq": 379469,
+    "geo_hyp": 202,
+    "geo": 382658
+   },
+   "encode_peak_gib": 1.2759275436401367,
+   "encode_steps": [
+    {
+     "prepare": 0.995,
+     "xyz": 0.359,
+     "side": 0.3,
+     "fea": 23.234,
+     "feq": 67.984,
+     "geo": 19.619
+    },
+    {
+     "prepare": 0.106,
+     "xyz": 0.34,
+     "side": 0.078,
+     "fea": 30.999,
+     "feq": 33.784,
+     "geo": 16.495
+    }
+   ],
+   "decode_rc": 0,
+   "decode_process_seconds": 341.2,
+   "all_equal": true,
+   "fcgs_equal": true,
+   "decode_peak_gib": 1.2499332427978516,
+   "decode_steps": [
+    {
+     "xyz": 0.385,
+     "side": 1.375,
+     "fea": 28.714,
+     "feq": 72.27,
+     "geo": 26.961
+    },
+    {
+     "xyz": 0.135,
+     "side": 0.341,
+     "fea": 54.31,
+     "feq": 45.513,
+     "geo": 24.364
+    }
+   ]
+  }
+ }
+}

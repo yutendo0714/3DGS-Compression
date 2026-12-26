@@ -391,7 +391,7 @@ def drawn_rows(model, extras: dict, heads: dict, parts: list, frames: list, part
         st = Stream(model, lean.stream_view(parts[part], s), s)
         drawn = torch.randperm(st.grids.n, generator=generator)[:rows].sort().values
         before = [(p, len(w)) for p, w in zip(parts, banks[s].world)]
-        colours = [*(in_colour_steps(model, p["fe_final"], "cpu") for p in parts[:part] if p is not None), in_colour_steps(model, parts[part]["fe_final"], st.dev)] if colour and s == "geo" else None
+        colours = [*(in_colour_steps(p["fe_final"], "cpu") for p in parts[:part] if p is not None), in_colour_steps(parts[part]["fe_final"], st.dev)] if colour and s == "geo" else None
         drawings = {name: Drawing(st, extras[s], h[s], drawn, bank if of_scene(h[s]) else None, before, colours, bare) for name, h in several.items()}
         for g in range(4):
             for d in drawings.values():
@@ -600,7 +600,7 @@ def scene_record(model, extras: dict, heads: dict, readers: dict, ply: Path, cod
         out, kept = {}, {}
         for s in STREAMS:
             view = banks[s].view(lower, upper) if scene and len(banks[s]) >= NEAR else None
-            tints = Tints(in_colour_steps(model, whole["fe_final"], "cuda"), seen if view is not None else None) if colour and s == "geo" else None
+            tints = Tints(in_colour_steps(whole["fe_final"], "cuda"), seen if view is not None else None) if colour and s == "geo" else None
             out[s], k = stream_bits(model, extras[s], heads[s], readers, lean.stream_view(whole, s), s, coded, base, view, records[s],
                                     keep=scene and not last, file_rows=file_rows, tints=tints, part=part,
                                     share=Share(scene_id(ply), share, file_rows) if share else None, on_share=on_share)
@@ -612,7 +612,7 @@ def scene_record(model, extras: dict, heads: dict, readers: dict, ply: Path, cod
         if scene and not last:
             SM.add_part(banks, whole, world)
             if colour:
-                seen.append(in_colour_steps(model, whole["fe_final"], "cpu"))
+                seen.append(in_colour_steps(whole["fe_final"], "cpu"))
             for s in STREAMS:
                 records[s].add(*kept[s])
                 assert len(records[s].e) == len(banks[s])

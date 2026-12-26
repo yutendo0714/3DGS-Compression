@@ -9657,20 +9657,20 @@ def test_fcgs_combined_reader_picks_the_copies_after_the_update():
 
 
 def test_fcgs_colours_cues_against_plain_loops():
-    """The likeness and the hue of a few rows, number by number; candidates of the part and of the earlier parts."""
-    import types
-
+    """The likeness and the hue of a few rows, number by number; candidates of the part and of the earlier parts. The colours' unit is
+    the step of feq's quantiser in FCGS's network of lambda 4e-4."""
     import numpy as np
     import torch
 
+    from gsclab import fcgs_bridge as fb
     from gsclab import fcgs_colours as CO
 
     g = torch.Generator().manual_seed(1)
-    model = types.SimpleNamespace(Q_fe=0.05, ad_fe=torch.tensor([[1.2, 0.01, 0.3]]))
-    unit = (0.05 * 1.2 + 0.01) * (1 + np.tanh(0.3))
-    parts = [2.0 * torch.randn(k, 48, generator=g) for k in (90, 70, 400)]
-    steps = [CO.in_steps(model, p, "cpu") for p in parts]
-    assert steps[0].dtype == torch.float16 and torch.allclose(steps[0].float(), parts[0] / unit, rtol=2e-3, atol=1e-3)
+    ad = torch.load(fb.FCGS_ROOT / "checkpoints" / "checkpoint_0.0004.pkl", map_location="cpu", weights_only=True)["ad_fe"].float()
+    assert CO.STEP == float((0.001 * ad[0, 0] + ad[0, 1]) * (1 + torch.tanh(ad[0, 2])))            # (FCGS's Q_fe: 0.001)
+    parts = [torch.randn(k, 48, generator=g) for k in (90, 70, 400)]
+    steps = [CO.in_steps(p, "cpu") for p in parts]
+    assert steps[0].dtype == torch.float16 and torch.allclose(steps[0].float(), parts[0] / CO.STEP, rtol=2e-3, atol=1e-3)
     tints = CO.Tints(steps[2], steps[:2])
     n = 40
     bank = torch.rand(n, 64, generator=g).numpy() < 0.3
@@ -10059,7 +10059,7 @@ def test_fcgs_scene_errors_draws_the_rows_of_two_memories_at_once(monkeypatch):
 
     monkeypatch.setattr(SE, "Stream", Part)
     monkeypatch.setattr(SE, "fcgs_components", lambda model, s, r: at(r, slice(0, -1)))
-    monkeypatch.setattr(SE, "in_colour_steps", lambda model, colours, device: colours.half())
+    monkeypatch.setattr(SE, "in_colour_steps", lambda colours, device: colours.half())
     monkeypatch.setattr(SE.T, "base_components", lambda model, extra, s, r: (at(r, slice(None)), [y[r["idx"]] for y in r["p"]["ys"]]))
     monkeypatch.setattr(SE.lean, "stream_view", lambda p, s: p)
     monkeypatch.setattr(SE.SM, "add_part", add_part)

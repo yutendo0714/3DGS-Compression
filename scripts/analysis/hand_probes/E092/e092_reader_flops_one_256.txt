@@ -1,0 +1,28 @@
+fea: 16 channels in 4 groups; per piece of 2048 rows: M 42.10 GFLOP (561,796 parameters)
+  EPADK.att: 16 steps, 21.57 GFLOP (51.2 % of M's), 145,119 parameters
+  FAK.att: 16 steps, 10.55 GFLOP (25.0 % of M's), 142,111 parameters
+  EADK.att: 16 steps, 10.55 GFLOP (25.0 % of M's), 142,111 parameters
+  CPADK.att: 16 steps, 21.57 GFLOP (51.2 % of M's), 145,119 parameters
+  EPAD.att: 16 steps, 21.57 GFLOP (51.2 % of M's), 145,119 parameters
+  EPDK.att: 16 steps, 20.35 GFLOP (48.3 % of M's), 134,367 parameters
+  EPADK.net: 16 steps, 14.79 GFLOP (35.1 % of M's), 131,183 parameters
+  EPAK.att: 16 steps, 21.57 GFLOP (51.2 % of M's), 145,119 parameters
+feq: 48 channels in 3 groups; per piece of 2048 rows: M 26.02 GFLOP (483,876 parameters)
+  EPADK.att: 48 steps, 55.30 GFLOP (212.5 % of M's), 176,319 parameters
+  FAK.att: 48 steps, 26.44 GFLOP (101.6 % of M's), 158,591 parameters
+  EADK.att: 48 steps, 26.44 GFLOP (101.6 % of M's), 158,591 parameters
+  CPADK.att: 48 steps, 55.30 GFLOP (212.5 % of M's), 176,319 parameters
+  EPAD.att: 48 steps, 55.30 GFLOP (212.5 % of M's), 176,319 parameters
+  EPDK.att: 48 steps, 50.21 GFLOP (193.0 % of M's), 151,231 parameters
+  EPADK.net: 48 steps, 45.32 GFLOP (174.2 % of M's), 153,807 parameters
+  EPAK.att: 48 steps, 55.30 GFLOP (212.5 % of M's), 176,319 parameters
+geo: 8 channels in 1 groups; per piece of 2048 rows: M 19.89 GFLOP (469,524 parameters)
+  EPADK.att: 8 steps, 9.68 GFLOP (48.7 % of M's), 151,655 parameters
+  FAK.att: 8 steps, 4.71 GFLOP (23.7 % of M's), 149,639 parameters
+  EADK.att: 8 steps, 4.71 GFLOP (23.7 % of M's), 149,639 parameters
+  CPADK.att: 8 steps, 9.68 GFLOP (48.7 % of M's), 151,655 parameters
+  EPAD.att: 8 steps, 9.02 GFLOP (45.3 % of M's), 141,479 parameters
+  EPDK.att: 8 steps, 9.12 GFLOP (45.8 % of M's), 142,567 parameters
+  EPADK.net: 8 steps, 7.66 GFLOP (38.5 % of M's), 138,327 parameters
+  EPAK.att: 8 steps, 9.68 GFLOP (48.7 % of M's), 151,655 parameters
+the three streams: M 88.0 GFLOP; EPADK.att 86.6 GFLOP (98.3 % of M's); FAK.att 41.7 GFLOP (47.4 % of M's); EADK.att 41.7 GFLOP (47.4 % of M's); CPADK.att 86.6 GFLOP (98.3 % of M's); EPAD.att 85.9 GFLOP (97.6 % of M's); EPDK.att 79.7 GFLOP (90.5 % of M's); EPADK.net 67.8 GFLOP (77.0 % of M's); EPAK.att 86.6 GFLOP (98.3 % of M's)

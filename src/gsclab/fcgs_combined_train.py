@@ -47,14 +47,22 @@ from .fcgs_error_memory import LIVE, STREAMS, pack
 from .fcgs_memory import NEAR, Positions
 from .fcgs_passes import Passes
 from .fcgs_train import parts_of, scene_id, splits
+from .fcgs_train import trained as base_of
 
 ROOT = Path(__file__).resolve().parents[2]
 GAPS = {"M": 3, "S": 4, "W": 5, "R": 5}                                 # the values of a candidate's gap
 
 
-def checkpoint_of(memory: str, seed: int) -> Path:
+def lam_of(cfg: dict) -> float:
+    """The rate of the frozen FM (E069 has 1e-4, 4e-4 and 16e-4; the memories with a head of their own 4e-4 only)."""
+    lam = float(cfg.get("lam") or 0.0004)
+    assert lam == 0.0004 or cfg["memory"] == "R", (lam, cfg["memory"])
+    return lam
+
+
+def checkpoint_of(memory: str, seed: int, lam: float = 0.0004) -> Path:
     if memory == "R":
-        return T.E069 / f"FM_seed{seed}_80k" / "checkpoint.pt"
+        return T.E069.parent / f"lmb{lam}" / f"FM_seed{seed}_80k" / "checkpoint.pt"
     runs = {"M": ET.E084, "S": ROOT / "outputs" / "E085" / "phase1" / "lmb0.0004", "W": ROOT / "outputs" / "E087" / "phase1" / "lmb0.0004"}
     return runs[memory] / f"{memory}_seed{seed}_40k" / "checkpoint.pt"
 
@@ -64,7 +72,10 @@ def frozen(memory: str, seed: int, cfg: dict) -> tuple:
     if memory == "M":
         return ET.frozen(seed)
     if memory == "R":
-        return (*T.base(seed), {s: SE.Reach(s, chunk=file_rows_of(cfg), **(cfg.get("reach") or {})) for s in STREAMS})
+        lam = lam_of(cfg)
+        base = T.base(seed) if lam == 0.0004 else base_of({**yaml.safe_load(T.E069_CONFIG.read_text()), "arm": "FM", "lam": lam, "seed": seed,
+                                                           "checkpoint": str(checkpoint_of("R", seed, lam))})
+        return (*base, {s: SE.Reach(s, chunk=file_rows_of(cfg), **(cfg.get("reach") or {})) for s in STREAMS})
     if memory == "W":
         state = torch.load(checkpoint_of("W", seed), map_location="cuda", weights_only=False)
         heads = WM.frozen(WM.window_heads(seed, state["cfg"]), state)
@@ -119,7 +130,7 @@ def with_colours(model, known: dict, p: dict, rows: int, generator: torch.Genera
     x = torch.round(p["geo_q"][mine][:, live] / p["q_geo"][0, live])
     assert torch.equal(x.to(torch.int16), known["geo"]["x"]), "not the rows of the file"
     found = Positions(p["norm_xyz"], cum).near(mine.numpy(), NEAR)
-    known["geo"]["f"].update(pack(Tints(in_steps(model, p["fe_final"], "cuda")).cues(mine.cuda(), found)))
+    known["geo"]["f"].update(pack(Tints(in_steps(p["fe_final"], "cuda")).cues(mine.cuda(), found)))
     return known
 
 
@@ -264,15 +275,16 @@ def scenes(cfg: dict) -> dict:
     readers, trained = load_readers(str(cfg["checkpoint"]), arms) if arms else ({}, None)
     seed, memory = int(cfg["seed"]), cfg["memory"]
     assert trained is None or (int(trained["seed"]), trained["memory"]) == (seed, memory), (trained["seed"], trained["memory"])
-    model, extras, heads = frozen(memory, seed, trained or cfg)
+    as_trained = {**(trained or cfg), **({"lam": cfg["lam"]} if cfg.get("lam") else {})}            # (`lam`: the arms at another rate)
+    model, extras, heads = frozen(memory, seed, as_trained)
     share, everywhere = int(cfg.get("share") or 0), [a.strip() for a in str(cfg.get("everywhere") or "").split(",") if a.strip()]
     assert set(everywhere) <= set(arms) and (share or not everywhere), (share, everywhere)
     on_share = tuple(a for a in arms if share and a not in everywhere)
-    store = SceneStore(cfg["data.model_path"], cfg, plys, [*([cfg["checkpoint"]] if arms else []), checkpoint_of(memory, seed)])
+    store = SceneStore(cfg["data.model_path"], cfg, plys, [*([cfg["checkpoint"]] if arms else []), checkpoint_of(memory, seed, lam_of(as_trained))])
     for ply in plys:
         if store.has(ply):
             continue
-        rec = SE.scene_record(model, extras, heads, readers, ply, coded, memory, file_rows_of(trained or cfg), share, on_share)
+        rec = SE.scene_record(model, extras, heads, readers, ply, coded, memory, file_rows_of(as_trained), share, on_share)
         store.keep(ply, rec)
         fm = sum(rec[s]["ideal"]["FM"] for s in STREAMS)
         print(f"[scenes] {scene_id(ply)[:12]}: {rec['parts']} parts, {rec['seconds']} s, peak {rec['peak_gib']} GiB; ideal bits, points of FM's: "

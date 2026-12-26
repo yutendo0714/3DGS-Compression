@@ -6,7 +6,8 @@ nor the memory reads any of it. Two cues per row:
                       min(((c - c_k) / SCALE)^2, 36). A candidate of the same colour is the likelier source of a copy.
     hue   [n, 48]     the row's own colour, c / SCALE cut at 3.
 
-Colours count in steps of feq's quantiser (one number; FCGS's columns: 16 coefficients x 3 colours) and are kept in fp16.
+Colours count in steps of feq's quantiser at lambda 4e-4 (one number, at every rate; FCGS's columns: 16 coefficients x 3 colours) and
+are kept in fp16.
 """
 from __future__ import annotations
 
@@ -17,16 +18,15 @@ import torch
 SCALE = (23.061, 21.926, 23.594, 1.407, 1.383, 1.158, 1.113, 1.167, 1.105, 1.019, 1.052, 0.978, 1.644, 1.725, 1.665, 1.483,
          2.140, 1.512, 1.413, 1.723, 1.482, 1.370, 1.483, 1.483, 1.322, 1.483, 1.275, 1.483, 1.591, 1.483, 1.483, 1.683,
          1.483, 1.345, 1.808, 1.286, 1.483, 1.570, 1.424, 1.488, 1.527, 1.483, 1.648, 1.795, 1.546, 1.483, 1.483, 1.483)
+STEP = 0.026006057858467102                                             # that quantiser's (0.0157 at 1e-4, 0.0385 at 16e-4)
 DEGREES = (slice(0, 3), slice(3, 12), slice(12, 27), slice(27, 48))
 FARTHEST = 36.0
 CHUNK = 2048
 
 
-def in_steps(model, fe_final: torch.Tensor, device) -> torch.Tensor:
-    """A part's decoded colours [rows, 48] in the steps of feq's quantiser (fcgs_entropy.prepare), fp16 on the device."""
-    ad = model.ad_fe.detach().float().cpu()
-    unit = float((model.Q_fe * ad[0, 0] + ad[0, 1]) * (1 + torch.tanh(ad[0, 2])))
-    return (fe_final.to(device) / unit).clamp(-30000, 30000).half()
+def in_steps(fe_final: torch.Tensor, device) -> torch.Tensor:
+    """A part's decoded colours [rows, 48] (fcgs_entropy.prepare's `fe_final`) in STEPs, fp16 on the device."""
+    return (fe_final.to(device) / STEP).clamp(-30000, 30000).half()
 
 
 class Tints:
