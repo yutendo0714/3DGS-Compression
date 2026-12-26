@@ -1,0 +1,10 @@
+| head | picked − chosen before: main | fea | feq | geo | the exact copy's bound: main | fea | feq | geo | likeliest outside the 16 |
+|---|---|---|---|---|---|---|---|---|---|
+| EPAD one att | -0.017 ± 0.004 (4/20) | -0.030 ± 0.005 (1/20) | -0.049 ± 0.009 (2/20) | +0.008 ± 0.004 (15/20) | 0.014 | 0.019 | 0.015 | 0.013 | fea 6.5 %, feq 5.5 %, geo 4.9 % |
+| EPA one att | +0.008 ± 0.005 (13/20) | +0.007 ± 0.002 (14/20) | -0.016 ± 0.009 (6/20) | +0.025 ± 0.006 (17/20) | 0.014 | 0.020 | 0.016 | 0.011 | fea 1.4 %, feq 5.2 %, geo 4.4 % |
+| EPAD one | +0.043 ± 0.011 (15/20) | +0.060 ± 0.015 (17/20) | +0.017 ± 0.017 (11/20) | +0.059 ± 0.011 (17/20) | 0.019 | 0.031 | 0.019 | 0.015 | fea 8.0 %, feq 6.9 %, geo 7.3 % |
+| EPA one | +0.081 ± 0.009 (20/20) | +0.109 ± 0.007 (20/20) | +0.055 ± 0.011 (16/20) | +0.092 ± 0.011 (20/20) | 0.017 | 0.037 | 0.017 | 0.012 | fea 1.7 %, feq 7.2 %, geo 6.2 % |
+
+readings fixed on 12-26 05:53, the chosen head EPAD one att
+  1. the exact copy's bound 0.014, mark 0.1: no such component
+  2. picked - chosen before -0.017 ± 0.004 (4/20), mark 0.1: with these weights it adds nothing
