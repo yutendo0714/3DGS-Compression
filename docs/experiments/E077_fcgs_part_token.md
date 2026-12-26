@@ -432,6 +432,19 @@
   - 主な記号は、理想のビットで117.968ビット/個、実際のビットで119.124ビット/個（seed 1は117.903と119.055）。行の数とガウシアンの数は、全シーン・全streamでseed 1と同じだった。
   - 24本のうち20本が終わった。残りは4本：FDpT（λ16e-4・seed 0。次に始まる。評価の途中の記録を残す新しい仕組みの、最初の本番になる）と、FMpT・FDpT・FDrpT（λ16e-4・seed 1）。
   - 出力：[`e077_lambda_describe_lmb0.0001_FM_seed0.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0001_FM_seed0.txt)（ビット/個、行の一致、streamごとのseedの違いは、その場のスクリプトで足した）。
+- 2026-12-26 08:26、第2段の21本目（λ16e-4・seed 0のFDpT、heldout100b）が08:23に終わった（[pw8tpe5p](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pw8tpe5p)、00:21:23〜、8.0時間。W&Bでも`finished`）。前に2回メモリが足りずに落ちた評価で、区切って量子化する形（3223451）で最後まで回った。記述である。
+  - λ16e-4・seed 0の4本がそろった。Tokenのビットを足した主な記号（シーンごとの平均 ± SE）：
+
+    | 比べ | 理想のビット | 実際のビット |
+    |---|---|---|
+    | FDpT vs FM | +0.790 ± 0.021%（100/100） | +0.766 ± 0.021%（100/100） |
+    | FDpT vs FMpT | −0.031 ± 0.013%（30/100） | −0.029 ± 0.013%（30/100） |
+    | FDpT vs FDrpT | −0.001 ± 0.003%（51/100） | −0.002 ± 0.003%（47/100） |
+
+  - 読み（判定ではない）：λ16e-4でも、Tokenは主な記号を約0.8%減らす。学んだ辞書は、乱数で固定した表と差がなく、同じ大きさのMLPにわずかに負ける。3つのλで、同じ向きである。
+  - streamごとには打ち消し合いがある。FDpT vs FMpTは、feaで+1.208%、feqで−0.282%、geoで−0.365%。FDrpT（乱数の表）も同じ形（+1.110・−0.242・−0.342%）なので、違いは学んだ中身ではなく、読み出しの形から来ている。
+  - 24本のうち21本が終わった。残りは、λ16e-4・seed 1のFMpT・FDpT・FDrpTである。
+  - 出力：[`e077_lambda_describe_lmb0.0016_FDpT_seed0.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0016_FDpT_seed0.txt)。
 
 ## 結論
 

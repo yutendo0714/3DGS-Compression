@@ -459,6 +459,12 @@
   - λ1e-4・seed 1の4本（G0、VM、VD、VR）がそろった。lane cの次のjobは、λ1.6e-3・seed 1のVR（5 GB）である。このrunから、止まっても続きから回せる。
   - 出力：[`e074_run_describe_lmb0.0001_VM_seed1.txt`](../../scripts/analysis/hand_probes/E074/e074_run_describe_lmb0.0001_VM_seed1.txt)（`python -I e074_run_describe.py 0.0001 VM 1`）。
   - 残りの学びは、λ1.6e-3・seed 1の4本である。1本（VD、lane d）が走っていて、3本（VR、G0、VM）がまだ始まっていない。
+- 2026-12-26 08:23、第2段の19本目（λ1.6e-3・seed 1のVD、lane d）が08:21に終わった（[czqujide](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/czqujide)、12-25 17:15:55〜、15.1時間。学習51,885秒＝14.4時間。W&Bでも`finished`）。判定はheldoutで行うので、ここは記述である。
+  - devの20シーン（全部分）のgeo：39.587ビット/個。学ぶパラメータは1,244,939個（seed 0と同じ）。
+  - E069のFM（λ1.6e-3・seed 1）のgeo（41.008ビット/個）より3.465%少ない（シーンごとの平均+3.384 ± 0.099%、20/20）。
+  - seed 0のVD（39.536ビット/個）より0.128%多い（シーンごとの平均−0.092 ± 0.041%、4/20）。seedの間の差は、辞書とMLPの差（λ1e-4で0.05〜0.07%）と同じくらいの大きさである。
+  - 同じλ・seedのG0・VM・VRは、まだ終わっていないので、比べられない。lane cでVR、lane dで次のG0（08:22から）が走っている。残りの学びは、この2本とVMである。
+  - 出力：[`e074_run_describe_lmb0.0016_VD_seed1.txt`](../../scripts/analysis/hand_probes/E074/e074_run_describe_lmb0.0016_VD_seed1.txt)（`python -I e074_run_describe.py 0.0016 VD 1`）。
 
 ## 結論
 

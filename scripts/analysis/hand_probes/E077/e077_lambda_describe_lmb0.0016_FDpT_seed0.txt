@@ -1,0 +1,41 @@
+lambda 0.0016: runs [('FDpT', 0), ('FDrpT', 0), ('FM', 0), ('FM', 1), ('FMpT', 0)]
+
+FMpT vs FM
+  seed 0 ideal: +0.821 +- 0.018 % (100/100); total +0.818 %
+  seed 0 coded: +0.795 +- 0.018 % (100/100); total +0.791 %
+  seed 0 streams (ideal): fea +1.170 %, feq +1.434 %, geo +0.569 %
+
+FDpT vs FMpT
+  seed 0 ideal: -0.031 +- 0.013 % (30/100); total +0.016 %
+  seed 0 coded: -0.029 +- 0.013 % (30/100); total +0.017 %
+  seed 0 streams (ideal): fea +1.208 %, feq -0.282 %, geo -0.365 %
+
+FDpT vs FDrpT
+  seed 0 ideal: -0.001 +- 0.003 % (51/100); total +0.001 %
+  seed 0 coded: -0.002 +- 0.003 % (47/100); total -0.000 %
+  seed 0 streams (ideal): fea +0.098 %, feq -0.040 %, geo -0.023 %
+
+FDrpT vs FMpT
+  seed 0 ideal: -0.031 +- 0.012 % (32/100); total +0.015 %
+  seed 0 coded: -0.027 +- 0.012 % (34/100); total +0.018 %
+  seed 0 streams (ideal): fea +1.110 %, feq -0.242 %, geo -0.342 %
+
+FDrpT vs FM
+  seed 0 ideal: +0.791 +- 0.021 % (100/100); total +0.833 %
+  seed 0 coded: +0.768 +- 0.020 % (100/100); total +0.809 %
+  seed 0 streams (ideal): fea +2.268 %, feq +1.195 %, geo +0.230 %
+
+FDpT vs FM
+  seed 0 ideal: +0.790 +- 0.021 % (100/100); total +0.834 %
+  seed 0 coded: +0.766 +- 0.021 % (100/100); total +0.808 %
+  seed 0 streams (ideal): fea +2.364 %, feq +1.156 %, geo +0.207 %
+
+seed 1 vs seed 0 per arm (ideal; positive = seed 1 fewer bits)
+  FM: +0.318 +- 0.020 % (96/100); total +0.267 %
+
+per run: token share (scene mean, %), coded / ideal per stream
+  FDpT seed 0: token 0.0153 %, coded/ideal fea 1.0971, feq 1.0032, geo 1.0014
+  FDrpT seed 0: token 0.0153 %, coded/ideal fea 1.0969, feq 1.0032, geo 1.0014
+  FM seed 0: token 0.0000 %, coded/ideal fea 1.0944, feq 1.0031, geo 1.0013
+  FM seed 1: token 0.0000 %, coded/ideal fea 1.0961, feq 1.0030, geo 1.0012
+  FMpT seed 0: token 0.0153 %, coded/ideal fea 1.0957, feq 1.0032, geo 1.0014
