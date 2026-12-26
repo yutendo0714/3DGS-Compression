@@ -9910,6 +9910,183 @@ def test_fcgs_reach_gives_what_a_reader_without_the_head_reads(stream):
         assert bare["stats"].shape[-1] == 7 and bare["bare"].all() and torch.isfinite(five.bits(EM.unpack(EM.pack(bare), "cpu"), d["x"])).all()
 
 
+def test_fcgs_lean_prepares_the_same_part(monkeypatch):
+    """A part prepared piece by piece with its latents on the CPU is fcgs_entropy.prepare's to the bit, every tensor: parts of several
+    pieces, of one, without feq rows and without fea rows, and values that FCGS's clamp cuts (the original does them). FCGS's own
+    quantize and normalize_xyz on a stand-in with networks of its shapes; its sort (a tool on the GPU) is a permutation here."""
+    import types
+
+    import torch
+
+    from gsclab import fcgs_bridge as fb
+    from gsclab import fcgs_entropy as fe
+    from gsclab import fcgs_lean as lean
+    from gsclab import fcgs_memory_train as T
+
+    fm = fb.fcgs()
+
+    def net(*sizes):
+        layers = [m for a, b in zip(sizes, sizes[1:]) for m in (torch.nn.Linear(a, b), torch.nn.LeakyReLU(inplace=True))]
+        return torch.nn.Sequential(*layers[:-1])
+
+    torch.manual_seed(0)
+
+    class Model(torch.nn.Module):
+        quantize, clamp = fm.FCGS.quantize, fm.FCGS.clamp
+
+        def __init__(self, bias, spread):
+            super().__init__()
+            self.Q, self.Q_fe, self.Q_op, self.Q_sc, self.Q_ro, self.norm_radius = 1, 0.05, 0.1, 0.02, 0.01, 3
+            for k in ("fe", "op", "sc", "ro"):
+                setattr(self, f"ad_{k}", torch.nn.Parameter(torch.tensor([[1.1, 0.003, 0.2]])))
+            inner, self.bias, self.spread = net(56, 16, 1), bias, spread
+            self.Encoder_mask = lambda x: torch.sigmoid(inner(x)) + self.bias
+            self.fea_net = net(56, 32, 256)
+            self.Encoder_fea = lambda x: self.fea_net(x) * self.spread
+            self.Encoder_fea_hyp, self.Encoder_feq_hyp, self.Encoder_geo_hyp = net(256, 128, 64), net(48, 24, 24), net(8, 16, 16)
+            self.Decoder_fea, self.head_f_dc, self.head_f_rst = net(256, 32), net(32, 3), net(32, 45)
+            self.freq_enc = lambda x: torch.cat([torch.sin(x * k) for k in range(1, 10)], -1)
+
+    def sort(xyz, fea):
+        order = torch.argsort(xyz[:, 0])
+        return xyz[order], fea[order]
+
+    given = types.SimpleNamespace(sorted_orig_voxels=sort, normalize_xyz=fm.normalize_xyz)
+    for module in (fe, lean):
+        monkeypatch.setattr(module, "fcgs", lambda: given)
+        monkeypatch.setattr(module, "NET_CHUNK", 7)
+    g, seen, whole = torch.Generator().manual_seed(5), set(), lean._prepared
+    for n in (5, 50):
+        xyz, fea = torch.randn(n, 3, generator=g), torch.randn(n, 56, generator=g) * 2
+        for bias, spread in ((-0.48, 20.0), (1.0, 20.0), (-9.0, 20.0), (-0.48, 3e4)):
+            model = Model(bias, spread)
+            with torch.no_grad():
+                want = fe.prepare(model, xyz, fea)
+                got = lean.prepared(model, xyz, fea, "cpu")
+                try:
+                    whole(model, xyz, fea, "cpu")
+                    clamped = False
+                except lean.Clamped:
+                    clamped = True
+            assert want.keys() == got.keys()
+            for k, v in want.items():
+                if torch.is_tensor(v):
+                    assert v.dtype == got[k].dtype and v.shape == got[k].shape and torch.equal(v, got[k]), (k, n, bias, spread)
+                else:
+                    assert v == got[k], k
+            assert set(T.parked(want)) == set(got)
+            seen.add((n, want["kn"][-1] == 0, want["tn"][-1] == 0, clamped))
+    assert {(50, False, False, False), (50, False, True, False), (50, True, False, False), (50, False, False, True)} <= seen
+
+
+@pytest.mark.parametrize("stream", ["fea", "feq", "geo"])
+def test_fcgs_lean_rows_are_the_tensor_s(stream):
+    """OnCall and Some give the rows and columns that indexing the tensor gives, and a memory without a head reads the same candidates
+    through them (of the part and of the earlier ones) as from the whole tensors."""
+    import numpy as np
+    import torch
+
+    from gsclab import fcgs_lean as lean
+    from gsclab import fcgs_scene_errors as SE
+    from gsclab import fcgs_scene_memory as SM
+
+    d = _error_memory_rows(stream)
+    x, g, live = d["x_all"], d["g"], d["col"].live
+    on = lean.OnCall(x, "cpu")
+    rows = torch.randint(0, len(x), (40, 64), generator=g)
+    assert len(on) == len(x) and on.shape == x.shape and torch.equal(on[rows], x[rows]) and torch.equal(on[3:90], x[3:90])
+    assert on.new_zeros(0, 48).shape == (0, 48)
+    for some in (lean.Some(on, live), lean.Some(x, live)):
+        assert torch.equal(some[rows], x[rows][..., live]) and torch.equal(some[rows[0]], x[rows[0]][:, live])
+    n = len(d["ys"][0])
+    view = SM.BankView(torch.rand(500, 3, generator=g).double().numpy(), torch.randint(-5, 5, (500, x.shape[1]), generator=g).to(torch.int16), workers=1)
+    bank = torch.rand(n, 64, generator=g).numpy() < 0.3
+    found = {**d["found"], "bank": bank, "i": np.where(bank, d["found"]["i"] % 500, d["found"]["i"])}
+    want = torch.round(SM.scene_features(x, d["q"], found, d["offsets"], "cpu", view)["steps"][:, :, live])
+    head, record = SE.Reach(stream), SE.KeptScene()
+    record.add(torch.randn(500, len(live), generator=g), torch.randn(500, len(live), generator=g))
+    for symbols in (x, on):
+        f, _ = SE.features(stream, d["col"], head, d["comps"], d["ys"], symbols, d["q"], found, d["offsets"], d["kept"], view, record)
+        assert torch.equal(f["v"], want)
+
+
+def test_fcgs_scene_errors_draws_the_rows_of_two_memories_at_once(monkeypatch):
+    """The row files of a memory without a head (over the scene's earlier part too) and of E084's M from one pass over a made-up scene are
+    those each of them gives alone: rows without candidates (`bare`) and geo's colours included."""
+    import types
+
+    import numpy as np
+    import torch
+
+    from gsclab import fcgs_error_memory as EM
+    from gsclab import fcgs_scene_errors as SE
+    from gsclab.fcgs_dict import SIZES
+    from gsclab.fcgs_memory import MemoryHead
+
+    g = torch.Generator().manual_seed(3)
+    cum, n, built = [0, 100, 200, 400, 600], 600, []
+    steps = {s: torch.ones(SIZES[s][2]) if s == "fea" else torch.rand(SIZES[s][2], generator=g) + 0.5 for s in SE.STREAMS}
+
+    def made() -> dict:
+        p = {"fe_final": 5 * torch.randn(n, 48, generator=g)}
+        for s in SE.STREAMS:
+            C, q = SIZES[s][2], steps[s]
+            sym = torch.randint(-5, 5, (n, C), generator=g).float()
+            comps = [(sym * q + torch.randn(n, C, generator=g) * q, (torch.rand(n, C, generator=g) + 0.3) * q, torch.randn(n, C, generator=g))
+                     for _ in range(3 if s == "geo" else 4)]
+            p[s] = {"xyz": torch.rand(n, 3, generator=g), "sym": sym, "comps": comps, "ys": [torch.randn(n, 512, generator=g) for _ in EM.channel_groups(s)]}
+        return p
+
+    class Part:
+        def __init__(self, model, p, s):
+            built.append(s)
+            self.model, self.p, self.s, self.col, self.cum, self.dev, self.q = model, p[s], s, EM.Columns(s), cum, "cpu", steps[s]
+            self.x_all, self.grids = p[s]["sym"] * self.q, types.SimpleNamespace(xyz=p[s]["xyz"], n=n, cum=cum)
+
+        def rows(self, stage, idx):
+            assert all(cum[stage] <= i < cum[stage + 1] for i in idx.tolist())
+            return {"x": self.x_all[idx], "q": self.q.expand(len(idx), -1), "idx": idx, "p": self.p}
+
+        def steps(self, r):
+            return torch.round(r["x"][:, self.col.live] / self.q[self.col.live])
+
+    def at(r, which):
+        return [tuple(t[r["idx"]] for t in c) for c in r["p"]["comps"][which]]
+
+    def add_part(banks, p, world):
+        for s in SE.STREAMS:
+            banks[s].add(p[s]["xyz"].double().numpy(), p[s]["sym"] * steps[s], steps[s])
+
+    monkeypatch.setattr(SE, "Stream", Part)
+    monkeypatch.setattr(SE, "fcgs_components", lambda model, s, r: at(r, slice(0, -1)))
+    monkeypatch.setattr(SE, "in_colour_steps", lambda model, colours, device: colours.half())
+    monkeypatch.setattr(SE.T, "base_components", lambda model, extra, s, r: (at(r, slice(None)), [y[r["idx"]] for y in r["p"]["ys"]]))
+    monkeypatch.setattr(SE.lean, "stream_view", lambda p, s: p)
+    monkeypatch.setattr(SE.SM, "add_part", add_part)
+    monkeypatch.setattr(SE.ET, "PIECE", 30)
+    parts, frames = [made(), made()], [(None, np.zeros(3), np.ones(3))] * 2
+    extras = {s: (lambda r: at(r, slice(-1, None))[0]) for s in SE.STREAMS}
+    heads = {"R": {s: SE.Reach(s, chunk=60) for s in SE.STREAMS}, "M": {s: MemoryHead(s, "memory", seed=7) for s in SE.STREAMS}}
+    for part in (0, 1):
+        def drawn(which):
+            built.clear()
+            return SE.drawn_rows(None, extras, which, parts, frames, part, 200, torch.Generator().manual_seed(6), True, True)
+
+        both = drawn(heads)
+        assert built == [s for s in SE.STREAMS for _ in range(1 + part)]                           # (the part, and the earlier one's record for R)
+        assert set(both) == {"R", "M"}
+        for name, h in heads.items():
+            alone = drawn(h)
+            for s in SE.STREAMS:
+                a, b = both[name][s], alone[s]
+                assert a["f"].keys() == b["f"].keys() and all(torch.equal(v, b["f"][k]) for k, v in a["f"].items()), (part, name, s)
+                assert torch.equal(a["x"], b["x"]) and len(a["x"]) == 200 and {k: v for k, v in a.items() if k not in "fx"} == {k: v for k, v in b.items() if k not in "fx"}
+        for s in SE.STREAMS:                                            # the same rows and FM's mixture there; M has no candidates in stage 0
+            r, m = both["R"][s], both["M"][s]
+            assert torch.equal(r["x"], m["x"]) and all(torch.equal(r["f"][k], m["f"][k]) for k in ("m", "ls", "lw", "y"))
+            assert m["f"]["bare"].any() and r["f"]["bare"].any() == (part == 0) and ("hue" in r["f"]) == (s == "geo")
+
+
 @pytest.mark.parametrize("stream", ["fea", "feq", "geo"])
 def test_fcgs_scene_errors_stream_bits_of_a_made_up_part(stream, monkeypatch):
     """The whole-scene measurement over a memory without a head, piece by piece as the decoder goes, gives every arm the bits of its
@@ -9947,9 +10124,11 @@ def test_fcgs_scene_errors_stream_bits_of_a_made_up_part(stream, monkeypatch):
     alive = weakref.WeakSet()
 
     class Part:
+        symbols = staticmethod(lambda: sym * q)
+
         def __init__(self, *_):
             alive.add(self)
-            self.s, self.col, self.cum, self.dev, self.x_all, self.q = stream, col, cum, "cpu", sym * q, q
+            self.s, self.col, self.cum, self.dev, self.x_all, self.q = stream, col, cum, "cpu", type(self).symbols(), q
             self.grids = types.SimpleNamespace(xyz=xyz, n=n, cum=cum)
 
         def rows(self, stage, idx):
@@ -10023,6 +10202,10 @@ def test_fcgs_scene_errors_stream_bits_of_a_made_up_part(stream, monkeypatch):
         assert abs(there["ideal"][k] - v[taken].sum().item()) < 1e-4 * v.sum().item(), k
         assert k == "FM" or 0.95 * there["ideal"][k] < there["coded"][k] < out["coded"][k], k
     assert RUN == 10000
+    whole = sym * q                                                     # the symbols on the CPU, their rows on call: the same bits
+    monkeypatch.setattr(Part, "symbols", lambda: SE.lean.OnCall(whole, "cpu"), raising=False)
+    again, _ = SE.stream_bits(None, None, head, readers, None, stream, names, "R", file_rows=60)
+    assert again == out
 
 
 @pytest.mark.parametrize("stream", ["feq", "fea"])

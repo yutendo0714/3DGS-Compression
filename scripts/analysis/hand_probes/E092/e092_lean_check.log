@@ -1,0 +1,157 @@
+held over 30 s: at most 16.95 GB, now 15.73
+[2026-12-26T07:16:17] e092_lean starts (2.2 GB)
+1. f49418591f84: 400000 rows, 256774 of fea: equal; peak 0.88 GiB -> peak 0.43 GiB, 22 s
+1. 5a2052e2cf6a: 400000 rows, 235031 of fea: equal; peak 0.84 GiB -> peak 0.43 GiB, 31 s
+[rows] R train 55cd9e67891d: parts ['0'] of 3, 22.6 s, its bits off by 2.4e-05, peak 1.21 GiB
+[rows] R train 09faef52cd70: parts ['0'] of 3, 13.6 s, its bits off by 5.6e-05, peak 1.21 GiB
+[rows] R train f30d62c7777f: parts ['1'] of 3, 19.8 s, its bits off by 4.8e-05, peak 1.25 GiB
+[rows] R train b0f89c43992d: parts ['2'] of 3, 16.9 s, its bits off by 6.6e-05, peak 1.25 GiB
+[rows] R dev f49418591f84: parts ['0', '1', '2'] of 3, 43.9 s, its bits off by 1.4e-04, peak 1.25 GiB
+  seed0/dev/f49418591f84_0: equal
+  seed0/dev/f49418591f84_1: equal
+  seed0/dev/f49418591f84_2: equal
+  seed0/train/09faef52cd70_0: equal
+  seed0/train/55cd9e67891d_0: equal
+  seed0/train/b0f89c43992d_2: equal
+  seed0/train/f30d62c7777f_1: equal
+2. row files peak 1.25 GiB 174 s
+[scenes] f49418591f84: 3 parts, 108 s, peak 1.276 GiB; ideal bits, points of FM's: R +0.000; less than R: EPADK.att +7.460, FAK.att +0.464, EPAD.att +7.308, EPADK.net +7.063
+2. whole scene f49418591f84: equal, largest relative difference 0.0e+00; peak 1.276 GiB, 108 s
+[rows] M dev f49418591f84: parts ['0', '1', '2'] of 3, 72.4 s, its bits off by 3.6e-06, peak 1.77 GiB
+[rows] M dev 5a2052e2cf6a: parts ['0'] of 1, 23.0 s, its bits off by 5.6e-06, peak 1.77 GiB
+3. row files peak 1.77 GiB 390 s
+  seed0/dev/5a2052e2cf6a_0: equal
+  seed0/dev/f49418591f84_0: equal
+  seed0/dev/f49418591f84_1: equal
+  seed0/dev/f49418591f84_2: equal
+[rows] R train 55cd9e67891d: parts ['0'] of 3, 43.5 s, its bits off by 1.8e-05, peak 1.76 GiB
+[rows] R train 09faef52cd70: parts ['0'] of 1, 39.5 s, its bits off by 9.4e-05, peak 1.76 GiB
+4. R's row files peak 1.76 GiB 505 s
+         560043 function calls (508387 primitive calls) in 84.946 seconds
+
+   Ordered by: cumulative time
+   List reduced from 952 to 45 due to restriction <45>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1    0.157    0.157   84.967   84.967 /workspace/3DGS-Compression/src/gsclab/fcgs_combined_train.py:125(make_rows)
+    76/10    0.007    0.000   62.057    6.206 /workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/torch/utils/_contextlib.py:117(decorate_context)
+        2    0.096    0.048   54.422   27.211 /workspace/3DGS-Compression/src/gsclab/fcgs_scene_errors.py:295(drawn_rows)
+       24    0.030    0.001   25.628    1.068 /workspace/3DGS-Compression/src/gsclab/fcgs_scene_errors.py:273(record_rows)
+        6    0.000    0.000   19.503    3.251 /workspace/3DGS-Compression/src/gsclab/fcgs_scene_errors.py:77(near)
+        6    0.000    0.000   19.503    3.251 /workspace/3DGS-Compression/src/gsclab/fcgs_scene_memory.py:133(scene_near)
+        6    0.113    0.019   19.502    3.250 /workspace/3DGS-Compression/src/gsclab/fcgs_window_memory.py:92(near)
+      152   16.206    0.107   18.801    0.124 /workspace/3DGS-Compression/src/gsclab/fcgs_window_memory.py:85(subtree)
+26169/2127    0.071    0.000   18.144    0.009 /workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/torch/nn/modules/module.py:1771(_wrapped_call_impl)
+26169/2127    0.102    0.000   18.137    0.009 /workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/torch/nn/modules/module.py:1779(_call_impl)
+      205   13.992    0.068   17.555    0.086 /workspace/3DGS-Compression/src/gsclab/fcgs_dict.py:301(forward)
+        2    0.139    0.069   12.392    6.196 /workspace/3DGS-Compression/src/gsclab/fcgs_train.py:66(parts_of)
+        2    0.824    0.412   12.254    6.127 /workspace/3DGS-Compression/src/gsclab/fcgs_bridge.py:94(read_gaussians_cpu)
+       10   10.836    1.084   10.836    1.084 /workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/numpy/_core/shape_base.py:380(stack)
+        2    0.000    0.000    8.228    4.114 /workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/torch/serialization.py:908(save)
+        2    8.183    4.092    8.209    4.104 /workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/torch/serialization.py:1143(_save)
+        2    0.020    0.010    7.078    3.539 /workspace/3DGS-Compression/src/gsclab/fcgs_lean.py:90(prepared)
+        2    0.177    0.088    7.058    3.529 /workspace/3DGS-Compression/src/gsclab/fcgs_lean.py:101(_prepared)
+     1226    6.560    0.005    6.560    0.005 {method 'cpu' of 'torch._C.TensorBase' objects}
+      247    0.036    0.000    5.941    0.024 /workspace/3DGS-Compression/src/gsclab/fcgs_scene_errors.py:260(rows)
+      512    4.867    0.010    4.867    0.010 {method 'item' of 'torch._C.TensorBase' objects}
+       18    0.004    0.000    4.587    0.255 /workspace/3DGS-Compression/src/gsclab/fcgs_entropy.py:132(build)
+      760    0.010    0.000    4.436    0.006 /workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/torch/autograd/function.py:565(apply)
+      760    0.021    0.000    4.412    0.006 {built-in method apply}
+      760    0.005    0.000    4.391    0.006 /workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/torch/amp/autocast_mode.py:522(decorate_fwd)
+       72    0.215    0.003    4.288    0.060 /workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:26(forward)
+     2672    3.510    0.001    3.510    0.001 {method 'to' of 'torch._C.TensorBase' objects}
+       42    0.000    0.000    3.505    0.083 /workspace/3DGS-Compression/src/gsclab/fcgs_error_memory.py:182(pack)
+       42    0.009    0.000    3.504    0.083 /workspace/3DGS-Compression/src/gsclab/fcgs_error_memory.py:184(<dictcomp>)
+      627    3.360    0.005    3.456    0.006 /workspace/3DGS-Compression/src/gsclab/fcgs_dict.py:288(query)
+     1000    2.763    0.003    2.763    0.003 {method 'reduce' of 'numpy.ufunc' objects}
+       16    0.568    0.035    2.649    0.166 /workspace/3DGS-Compression/src/gsclab/fcgs_lean.py:71(_rounded)
+      456    0.006    0.000    2.582    0.006 /workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/numpy/_core/fromnumeric.py:69(_wrapreduction)
+       36    0.014    0.000    2.289    0.064 /workspace/3DGS-Compression/src/gsclab/fcgs_scene_errors.py:194(features)
+        2    0.000    0.000    2.223    1.112 /workspace/3DGS-Compression/third_party/FCGS/model/gpcc_utils.py:125(sorted_orig_voxels)
+      108    0.011    0.000    2.008    0.019 /workspace/3DGS-Compression/src/gsclab/fcgs_scene_errors.py:138(read)
+        2    1.859    0.929    1.978    0.989 /workspace/3DGS-Compression/third_party/FCGS/model/gpcc_utils.py:113(sorted_voxels)
+        1    0.000    0.000    1.956    1.956 /workspace/3DGS-Compression/src/gsclab/fcgs_combined_train.py:61(frozen)
+        1    0.001    0.001    1.956    1.956 /workspace/3DGS-Compression/src/gsclab/fcgs_memory_train.py:62(base)
+        1    0.001    0.001    1.939    1.939 /workspace/3DGS-Compression/src/gsclab/fcgs_train.py:246(trained)
+      108    0.045    0.000    1.618    0.015 /workspace/3DGS-Compression/src/gsclab/fcgs_scene_memory.py:168(scene_features)
+      784    1.502    0.002    1.502    0.002 {built-in method torch.as_tensor}
+      294    0.205    0.001    1.373    0.005 /workspace/3DGS-Compression/src/gsclab/fcgs_lean.py:34(__getitem__)
+        2    0.001    0.000    1.344    0.672 /workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/torch/serialization.py:1271(load)
+        2    0.003    0.001    1.321    0.660 /workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/torch/serialization.py:1889(_load)
+
+
+         560043 function calls (508387 primitive calls) in 84.946 seconds
+
+   Ordered by: internal time
+   List reduced from 952 to 30 due to restriction <30>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+      152   16.206    0.107   18.801    0.124 /workspace/3DGS-Compression/src/gsclab/fcgs_window_memory.py:85(subtree)
+      205   13.992    0.068   17.555    0.086 /workspace/3DGS-Compression/src/gsclab/fcgs_dict.py:301(forward)
+       10   10.836    1.084   10.836    1.084 /workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/numpy/_core/shape_base.py:380(stack)
+        2    8.183    4.092    8.209    4.104 /workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/torch/serialization.py:1143(_save)
+     1226    6.560    0.005    6.560    0.005 {method 'cpu' of 'torch._C.TensorBase' objects}
+      512    4.867    0.010    4.867    0.010 {method 'item' of 'torch._C.TensorBase' objects}
+     2672    3.510    0.001    3.510    0.001 {method 'to' of 'torch._C.TensorBase' objects}
+      627    3.360    0.005    3.456    0.006 /workspace/3DGS-Compression/src/gsclab/fcgs_dict.py:288(query)
+     1000    2.763    0.003    2.763    0.003 {method 'reduce' of 'numpy.ufunc' objects}
+        2    1.859    0.929    1.978    0.989 /workspace/3DGS-Compression/third_party/FCGS/model/gpcc_utils.py:113(sorted_voxels)
+      784    1.502    0.002    1.502    0.002 {built-in method torch.as_tensor}
+        2    0.824    0.412   12.254    6.127 /workspace/3DGS-Compression/src/gsclab/fcgs_bridge.py:94(read_gaussians_cpu)
+    11712    0.819    0.000    0.819    0.000 {built-in method torch._C._nn.linear}
+      366    0.657    0.002    1.181    0.003 /workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/torch/serialization.py:2002(load_tensor)
+       16    0.568    0.035    2.649    0.166 /workspace/3DGS-Compression/src/gsclab/fcgs_lean.py:71(_rounded)
+      308    0.566    0.002    0.566    0.002 {method 'reshape' of 'numpy.ndarray' objects}
+      366    0.359    0.001    0.359    0.001 {method 'copy_' of 'torch._C.StorageBase' objects}
+      314    0.357    0.001    0.357    0.001 {method 'cuda' of 'torch._C.TensorBase' objects}
+     2902    0.355    0.000    0.355    0.000 {built-in method torch.cat}
+     3040    0.354    0.000    0.354    0.000 {method 'acquire' of '_thread.lock' objects}
+       42    0.281    0.007    0.281    0.007 {method 'tolist' of 'torch._C.TensorBase' objects}
+       72    0.215    0.003    4.288    0.060 /workspace/3DGS-Compression/third_party/FCGS/model/grid_utils.py:26(forward)
+      294    0.205    0.001    1.373    0.005 /workspace/3DGS-Compression/src/gsclab/fcgs_lean.py:34(__getitem__)
+     1612    0.196    0.000    0.261    0.000 /workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/torch/distributions/normal.py:103(cdf)
+      532    0.191    0.000    0.191    0.000 {built-in method torch.zeros}
+        2    0.177    0.088    7.058    3.529 /workspace/3DGS-Compression/src/gsclab/fcgs_lean.py:101(_prepared)
+        6    0.173    0.029    0.174    0.029 /workspace/3DGS-Compression/src/gsclab/fcgs_scene_memory.py:155(scene_offsets)
+        1    0.157    0.157   84.967   84.967 /workspace/3DGS-Compression/src/gsclab/fcgs_combined_train.py:125(make_rows)
+       10    0.152    0.015    0.152    0.015 {built-in method torch._C._cuda_emptyCache}
+       66    0.142    0.002    0.142    0.002 {built-in method torch.tensor}
+
+
+all equal 506 s
+guard: the most the card held was 20.72 GB
+[2026-12-26T07:25:17] e092_lean exit 0
+rc=0
+
+=== check 5 (the row files of R and M from one pass)
+held over 30 s: at most 17.83 GB, now 15.67
+[2026-12-26T07:26:21] e092_lean starts (2.2 GB)
+[rows] train 55cd9e67891d: parts ['0'] of 3, 32.1 s, R's bits off by 2.4e-05, M's bits off by 3.4e-06, peak 1.22 GiB
+[rows] train 09faef52cd70: parts ['0'] of 3, 20.9 s, R's bits off by 5.6e-05, M's bits off by 4.2e-05, peak 1.22 GiB
+[rows] train f30d62c7777f: parts ['1'] of 3, 27.2 s, R's bits off by 4.8e-05, M's bits off by 5.9e-06, peak 1.24 GiB
+[rows] train b0f89c43992d: parts ['2'] of 3, 25.1 s, R's bits off by 6.6e-05, M's bits off by 2.5e-05, peak 1.24 GiB
+[rows] train 55cd9e67891d: parts ['0'] of 3, 20.3 s, M's bits off by 3.4e-06, peak 1.24 GiB
+[rows] train 09faef52cd70: parts ['0'] of 3, 14.8 s, M's bits off by 4.2e-05, peak 1.24 GiB
+[rows] train f30d62c7777f: parts ['1'] of 3, 19.7 s, M's bits off by 5.9e-06, peak 1.24 GiB
+[rows] train b0f89c43992d: parts ['2'] of 3, 12.9 s, M's bits off by 2.5e-05, peak 1.24 GiB
+[rows] dev f49418591f84: parts ['0', '1', '2'] of 3, 60.0 s, R's bits off by 1.4e-04, M's bits off by 1.5e-05, peak 1.24 GiB
+[rows] dev f49418591f84: parts ['0', '1', '2'] of 3, 28.0 s, M's bits off by 1.5e-05, peak 1.24 GiB
+  seed0/dev/f49418591f84_0: equal
+  seed0/dev/f49418591f84_1: equal
+  seed0/dev/f49418591f84_2: equal
+  seed0/train/09faef52cd70_0: equal
+  seed0/train/55cd9e67891d_0: equal
+  seed0/train/b0f89c43992d_2: equal
+  seed0/train/f30d62c7777f_1: equal
+  seed0/dev/f49418591f84_0: equal
+  seed0/dev/f49418591f84_1: equal
+  seed0/dev/f49418591f84_2: equal
+  seed0/train/09faef52cd70_0: equal
+  seed0/train/55cd9e67891d_0: equal
+  seed0/train/b0f89c43992d_2: equal
+  seed0/train/f30d62c7777f_1: equal
+5. row files of both peak 1.24 GiB 329 s
+all equal 329 s
+guard: the most the card held was 19.30 GB
+[2026-12-26T07:32:18] e092_lean exit 0
+rc=0

@@ -12,8 +12,8 @@ the training passes at a time, `graphs`: as captured CUDA graphs (gsclab.fcgs_pa
 heads as well, their memory covered; without it they keep FM's mixture, as in E091.
 
     mode=rows    split=train|dev: the row files of a memory (fcgs_scene_errors.drawn_rows; the rows drawn are those of E091's files of
-                 M, which an arm over M reads as they are). `colours`: with geo's colours; `rows_from`: E091's files, where they
-                 exist, are taken from there and get the colours only;
+                 M, which an arm over M reads as they are), or of several (`memory` "R,M") from one pass, in rows_dir/<memory>.
+                 `colours`: with geo's colours; `rows_from`: E091's files, where they exist, are taken from there and get the colours only;
     mode=train   the arms on the same batches (fcgs_error_train.fit: resumable with the same bits), then the bits of FM, the memory
                  itself ("M" in the records of row files, whichever memory it is) and every arm on dev's row files;
     mode=scenes  FM, the memory and the arms of a checkpoint on whole scenes (fcgs_scene_errors.scene_record); with `share` n the memory's
@@ -27,6 +27,7 @@ import json
 import os
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import torch
@@ -34,6 +35,7 @@ import yaml
 
 from . import fcgs_bridge as fb
 from . import fcgs_error_train as ET
+from . import fcgs_lean as lean
 from . import fcgs_memory_train as T
 from . import fcgs_scene_errors as SE
 from . import fcgs_scene_memory as SM
@@ -41,7 +43,6 @@ from . import fcgs_window_memory as WM
 from .exact_resume import ExactResume
 from .fcgs_colours import Tints, in_steps
 from .fcgs_combined_reader import CombinedReader
-from .fcgs_entropy import prepare
 from .fcgs_error_memory import LIVE, STREAMS, pack
 from .fcgs_memory import NEAR, Positions
 from .fcgs_passes import Passes
@@ -124,52 +125,75 @@ def with_colours(model, known: dict, p: dict, rows: int, generator: torch.Genera
 
 def make_rows(cfg: dict) -> dict:
     """fcgs_error_train.make_rows for any of the memories: per scene the parts up to the ones it draws from (M: only those), prepared
-    once and kept on the CPU."""
-    seed, split, memory = int(cfg["seed"]), cfg["split"], cfg["memory"]
-    model, extras, heads = frozen(memory, seed, cfg)
-    done, t0, way = 0, time.time(), ET.guest(cfg)
-    for base, ply, _ in ET.row_files(cfg, split):
-        mark = base.with_name(base.name + ".done")
-        if mark.exists():
-            continue
+    once and kept on the CPU. `memory` "R,M": the files of each from one pass over the scene, in rows_dir/<memory>. The next scene is read
+    and the last one's files are written while the card works on this one."""
+    seed, split, memories = int(cfg["seed"]), cfg["split"], [m.strip() for m in str(cfg["memory"]).split(",")]
+    several, model, extras = {}, None, None
+    for m in memories:
+        model, extras, several[m] = frozen(m, seed, cfg)
+    folder = {m: ET.row_files({**cfg, "rows_dir": str(Path(cfg["rows_dir"]) / m) if len(memories) > 1 else cfg["rows_dir"]}, split) for m in memories}
+    done, t0, way, colours, bare = 0, time.time(), ET.guest(cfg), bool(cfg.get("colours")), bool(cfg.get("bare"))
+    todo = []
+    for at, (_, ply, _) in enumerate(folder[memories[0]]):
+        base = {m: folder[m][at][0] for m in memories}
+        base = {m: b for m, b in base.items() if not b.with_name(b.name + ".done").exists()}
+        if base:
+            todo.append((ply, base))
+    reader, writer, ahead, last = ThreadPoolExecutor(1), ThreadPoolExecutor(1), None, None         # (they finish what they do at an exit)
+
+    def written(files: list, marks: dict) -> None:
+        for f, res in files:
+            torch.save(res, f.with_suffix(".tmp"))
+            f.with_suffix(".tmp").replace(f)
+        for mark, text in marks.items():
+            mark.write_text(text)
+
+    for at, (ply, base) in enumerate(todo):
         if way is not None:
             way.check()
         t1, sid = time.time(), scene_id(ply)
-        base.parent.mkdir(parents=True, exist_ok=True)
-        xyz, fea, count = parts_of(ply, device="cpu")
+        for b in base.values():
+            b.parent.mkdir(parents=True, exist_ok=True)
+        xyz, fea, count = (ahead or reader.submit(parts_of, ply, "cpu")).result()
+        ahead = reader.submit(parts_of, todo[at + 1][0], "cpu") if at + 1 < len(todo) else None
         chosen, generator = ET.draw_of(seed, sid, count)
-        want, names, parts, frames = range(count) if split == "dev" else [chosen], [], [], []
+        want, names, parts, frames, files = range(count) if split == "dev" else [chosen], {m: [] for m in base}, [], [], []
         before = Path(cfg["rows_from"]) / f"seed{seed}" / split if cfg.get("rows_from") else None
-        before = before if before is not None and (before / mark.name).exists() else None
+        before = before if before is not None and (before / f"{sid}.done").exists() else None
         for part in range(max(want) + 1):
-            if part not in want and not SE.of_scene(heads["geo"]):
+            if part not in want and not any(SE.of_scene(several[m]["geo"]) for m in base):
                 parts.append(None)
                 frames.append(None)
                 continue
             sl = slice(part * fb.STEP, (part + 1) * fb.STEP)
-            p = prepare(model, xyz[sl].cuda(), fea[sl].cuda())
+            p = lean.prepared(model, xyz[sl], fea[sl])
             frames.append(SM.part_frame(model, p))
             parts.append(T.parked(p))
             del p
             torch.cuda.empty_cache()
             if part not in want:
                 continue
-            f, colours = base.with_name(f"{base.name}_{part}.pt"), bool(cfg.get("colours"))
             if before is not None:
-                assert memory == "M" and colours and not cfg.get("bare")
-                res = with_colours(model, torch.load(before / f.name, weights_only=True, map_location="cpu"), parts[part], int(cfg["rows"]), generator)
+                assert memories == ["M"] and colours and not bare
+                known = torch.load(before / f"{sid}_{part}.pt", weights_only=True, map_location="cpu")
+                res = {"M": with_colours(model, known, parts[part], int(cfg["rows"]), generator)}
             else:
-                res = SE.drawn_rows(model, extras, heads, parts, frames, part, int(cfg["rows"]), generator, bool(cfg.get("bare")), colours)
-            torch.save(res, f.with_suffix(".tmp"))
-            f.with_suffix(".tmp").replace(f)
-            names.append(f.name)
-        mark.write_text(json.dumps({"files": names, "parts": count, "seconds": round(time.time() - t1, 1)}))
+                res = SE.drawn_rows(model, extras, {m: several[m] for m in base}, parts, frames, part, int(cfg["rows"]), generator, bare, colours)
+            for m, b in base.items():
+                files.append((b.with_name(f"{b.name}_{part}.pt"), res[m]))
+                names[m].append(files[-1][0].name)
+        if last is not None:
+            last.result()
+        last = writer.submit(written, files, {b.with_name(b.name + ".done"): json.dumps({"files": names[m], "parts": count, "seconds": round(time.time() - t1, 1)})
+                                              for m, b in base.items()})
         done += 1
-        off = max(abs(v["e084_bits"]["m_live"] - ET.m_bits(v)) / v["e084_bits"]["m_live"] for v in res.values())
-        print(f"[rows] {memory} {split} {sid[:12]}: parts {[n[-4:-3] for n in names]} of {count}, {time.time() - t1:.1f} s, its bits off by {off:.1e}, "
-              f"peak {torch.cuda.max_memory_allocated() / 2 ** 30:.2f} GiB", flush=True)
-        del res, xyz, fea, parts, frames
+        off = {m: max(abs(v["e084_bits"]["m_live"] - ET.m_bits(v)) / v["e084_bits"]["m_live"] for v in r.values()) for m, r in res.items()}
+        print(f"[rows] {split} {sid[:12]}: parts {[n[-4:-3] for n in names[next(iter(base))]]} of {count}, {time.time() - t1:.1f} s, "
+              + ", ".join(f"{m}'s bits off by {v:.1e}" for m, v in off.items()) + f", peak {torch.cuda.max_memory_allocated() / 2 ** 30:.2f} GiB", flush=True)
+        del res, xyz, fea, parts, frames, files
         torch.cuda.empty_cache()
+    if last is not None:
+        last.result()
     return {"split": split, "seed": seed, "made": done, "seconds": round(time.time() - t0)}
 
 

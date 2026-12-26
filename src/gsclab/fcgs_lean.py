@@ -1,0 +1,141 @@
+"""A part of a scene prepared and read with less of the card's memory, the values unchanged. FCGS's latents (fea's [rows, 256] symbols, 1 GB
+for a part whose 1,000,000 Gaussians are all fea's, and their hyperprior's [rows, 64]) are made piece by piece and stay on the CPU; the card
+gets the rows a pass asks for.
+
+    prepared     what fcgs_entropy.prepare returns, the streams' tensors on the CPU already (fcgs_memory_train.parked moves the rest);
+    stream_view  fcgs_memory_train.stream_view with fea's two tensors as OnCall;
+    OnCall       a tensor on the CPU whose rows arrive on the card: rows are all fcgs_dict._rows, fcgs_entropy.Grids and the candidates'
+                 features ask of a stream's symbols;
+    Some         some columns of such a tensor (or of any), the same way: a memory without a head of its own reads the channels that move only.
+"""
+from __future__ import annotations
+
+import torch
+
+from . import fcgs_memory_train as T
+from .fcgs_bridge import fcgs
+from .fcgs_entropy import NET_CHUNK, _groups, _rows_apply, prepare
+
+CLAMP = 15_000                                                          # FCGS_model.clamp: the mean +- this many steps
+
+
+class OnCall:
+    """The rows of `kept` (on the CPU) on `onto`; indexed by a slice or by rows on any device."""
+
+    device = torch.device("cpu")                                        # where its rows are looked up (fcgs_scene_memory.scene_features)
+
+    def __init__(self, kept: torch.Tensor, onto="cuda"):
+        assert kept.device.type == "cpu", kept.device
+        self.kept, self.onto, self.shape, self.dtype, self.some = kept, onto, kept.shape, kept.dtype, {}
+
+    def __len__(self) -> int:
+        return len(self.kept)
+
+    def __getitem__(self, rows) -> torch.Tensor:
+        return self.kept[rows if isinstance(rows, slice) else rows.cpu()].to(self.onto)
+
+    def new_zeros(self, *size) -> torch.Tensor:
+        return torch.zeros(*size, dtype=self.dtype, device=self.onto)
+
+    def columns(self, which: torch.Tensor) -> torch.Tensor:
+        """These columns of every row, on `onto` (made once)."""
+        key = tuple(which.tolist())
+        if key not in self.some:
+            self.some[key] = self.kept[:, which.cpu()].to(self.onto)
+        return self.some[key]
+
+
+class Some:
+    """The columns `which` of a [rows, columns] tensor (or an OnCall): `Some(x, which)[rows]` is x[rows][..., which]."""
+
+    def __init__(self, x, which: torch.Tensor):
+        self.whole = isinstance(x, OnCall)                              # (its columns are on the card, nothing else left to choose)
+        self.x = x.columns(which) if self.whole else x
+        self.device, self.which = self.x.device, which.to(self.x.device)
+
+    def __getitem__(self, rows: torch.Tensor) -> torch.Tensor:
+        return self.x[rows] if self.whole else self.x[rows[..., None], self.which]
+
+
+def stream_view(p: dict, stream: str, device="cuda") -> dict:
+    """The parked part with the stream's own tensors on `device`, fea's as OnCall."""
+    if stream != "fea":
+        return T.stream_view(p, stream, device)
+    return {**p, **{k: OnCall(p[k], device) for k in T.STREAM_KEYS["fea"]}}
+
+
+class Clamped(Exception):
+    """FCGS's clamp may be at work: the original has to do it."""
+
+
+def _rounded(fn, x: torch.Tensor, step, device="cuda") -> torch.Tensor:
+    """FCGS_model.quantize(fn(x), step, True) of rows on the CPU, computed on `device` piece by piece and kept on the CPU:
+    round(v / step) * step, then the clamp to the mean +- CLAMP steps, which changes nothing when the values' whole range is narrower than
+    CLAMP steps (step: a number, or a tensor that broadcasts over the rows)."""
+    n, out, low, high = len(x), None, float("inf"), float("-inf")
+    for i in range(0, max(n, 1), NET_CHUNK):
+        z = torch.round(fn(x[i: i + NET_CHUNK].to(device)) / step) * step
+        if out is None:
+            out = torch.empty(n, z.shape[1], dtype=z.dtype)
+        if n:
+            a, b = z.aminmax()
+            low, high = min(low, a.item()), max(high, b.item())
+            out[i: i + len(z)] = z.cpu()
+        del z
+    if n and not high - low < 0.99 * CLAMP * float(torch.as_tensor(step).min()):
+        raise Clamped(f"values from {low} to {high}")
+    return out
+
+
+@torch.no_grad()
+def prepared(model, xyz: torch.Tensor, fea: torch.Tensor, device="cuda") -> dict:
+    """prepare(model, xyz.to(device), fea.to(device)) of a part given on the CPU; the positions, frequencies, masks and `xyz_sorted` on
+    `device`, the rest on the CPU."""
+    try:
+        return _prepared(model, xyz, fea, device)
+    except Clamped:
+        p = prepare(model, xyz.to(device), fea.to(device))
+        return {**T.parked(p), "xyz_sorted": p["xyz_sorted"]}
+
+
+def _prepared(model, xyz: torch.Tensor, fea: torch.Tensor, device) -> dict:
+    fm = fcgs()
+    xyz, fea = fm.sorted_orig_voxels(xyz.to(device), fea.to(device))
+    xyz_sorted = xyz
+    torch.manual_seed(1)
+    order = torch.randperm(xyz.size(0))
+    xyz, fea = xyz[order], fea[order]
+    _, norm_xyz, _ = fm.normalize_xyz(xyz, K=model.norm_radius)
+    n = xyz.shape[0]
+    mask_fea = (_rows_apply(model.Encoder_mask, fea) > 0.01)[:, 0]
+    mask_feq = ~mask_fea
+    fea = fea.cpu()
+    at_fea, at_feq = mask_fea.cpu(), mask_feq.cpu()
+
+    def step(base, ad):
+        return (base * ad[:, 0:1] + ad[:, 1:2]) * (1 + torch.tanh(ad[:, 2:3]))
+
+    def decode(z):
+        out = model.Decoder_fea(z)
+        return torch.cat([model.head_f_dc(out), model.head_f_rst(out)], -1)
+
+    def same(x):
+        return x
+
+    q_fe = step(model.Q_fe, model.ad_fe)                                # one step for the 48 colour channels, [1, 1]
+    q_geo = torch.cat([step(b, a).repeat(1, k) for b, a, k in ((model.Q_op, model.ad_op, 1), (model.Q_sc, model.ad_sc, 3), (model.Q_ro, model.ad_ro, 4))], -1)
+    out = {"n": n, "norm_xyz": norm_xyz, "mask_fea": mask_fea, "mask_feq": mask_feq, "determ": True, "xyz_sorted": xyz_sorted}
+    out["lat_q"] = _rounded(model.Encoder_fea, fea[at_fea], model.Q, device)
+    out["lat_hyp_q"] = _rounded(model.Encoder_fea_hyp, out["lat_q"], model.Q, device)
+    out["fe_q"] = _rounded(same, fea[at_feq, :48], q_fe, device)
+    out["fe_hyp_q"] = _rounded(model.Encoder_feq_hyp, out["fe_q"], model.Q, device)
+    out["geo_q"] = torch.cat([_rounded(same, fea[:, 48 + a: 48 + b], q_geo[:, a: b], device) for a, b in ((0, 1), (1, 4), (4, 8))], -1)       # (a clamp each)
+    out["geo_hyp_q"] = _rounded(model.Encoder_geo_hyp, out["geo_q"], model.Q, device)
+    out["q_fe"], out["q_geo"] = q_fe.cpu().repeat(len(out["fe_q"]), 48), q_geo.cpu().repeat(n, 1)
+    fe_final = torch.zeros(n, 48)
+    if len(out["lat_q"]):
+        fe_final[at_fea] = torch.cat([decode(z.to(device)).cpu() for z in out["lat_q"].split(NET_CHUNK)])
+    fe_final[at_feq] = out["fe_q"]
+    sn = _groups(n)
+    return {**out, "fe_final": fe_final, "freq": _rows_apply(model.freq_enc, norm_xyz), "sn": sn,
+            "kn": [int(mask_fea[:s].sum()) for s in sn], "tn": [int(mask_feq[:s].sum()) for s in sn]}
