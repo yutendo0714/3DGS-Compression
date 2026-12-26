@@ -2,8 +2,9 @@
 E087's W or the memories without a head R, Rn, Rp (fcgs_scene_errors.Reach): `E092:<memory>.<E|V|C|F>[P][A][D][K][G][L].<form>`, with a checkpoint of gsclab.fcgs_combined_train. Everything a mixture reads is made of the
 decoder's own rows: the part's and, for S and W, those of the scene's earlier parts, beside what FM predicted at each of them. With
 the update by the row's symbols feq's and geo's channel groups are coded block by block (fcgs_combined_reader.Order), a coder call
-per block. `...<form>@head=1e-3+ramp=64`: the readers go on learning on the files once they are decoded (gsclab.fcgs_head_learning; the
-words after the @ are its `learn`), the encoder and the decoder alike.
+per block. `...<form>@head=1e-3+ramp=64+replay=3`: the readers go on learning on the files once they are decoded (gsclab.fcgs_head_learning,
+gsclab.fcgs_replay; the words after the @ are its `learn`), the encoder and the decoder alike. `...<form>+AJ`: a refined head (gsclab.fcgs_refined_reader; one
+with a third stage, T, has no Gaussian mixture to give FCGS's coder: gsclab.fcgs_quick_codec codes it).
 """
 from __future__ import annotations
 
@@ -16,10 +17,12 @@ from . import fcgs_combined_train as CT
 from . import fcgs_scene_errors as SE
 from .fcgs_error_memory import Columns, Kept, in_steps, moments
 from .fcgs_error_train import PIECE, group_lists, rounded
-from .fcgs_head_learning import LearningReader, learning, split
+from .fcgs_final import install, learning
+from .fcgs_head_learning import LearningReader, split
 from .fcgs_memory import NEAR
 from .fcgs_memory_train import base_components, mixture_lists
 from .fcgs_sites import sites, told
+from .fcgs_third_stage import has_third
 
 
 class CombinedArm(C.SceneArm):
@@ -40,6 +43,8 @@ class CombinedArm(C.SceneArm):
                      f"{reader.size} {reader.alone} {reader.colour} {reader.pick} {reader.around} {reader.local}".encode())
             if isinstance(reader, LearningReader):
                 h.update(f"{sorted(reader.learn.items())} {reader.rates} {reader.clip} {reader.step} {reader.rows}".encode())
+                h.update(getattr(reader, "way", "").encode())
+            h.update(getattr(reader, "letters", "").encode())
             for key, value in sorted((getattr(reader, "start", None) or reader.state_dict()).items()):                # (a learning reader's: as trained)
                 h.update(key.encode() + value.detach().cpu().contiguous().numpy().tobytes())
         return h.digest()[:8]
@@ -100,6 +105,7 @@ class CombinedArm(C.SceneArm):
 
     def group(self, stream: str, r: dict, j: int, cols: torch.Tensor, state: dict, feats: list, g: int, rows: torch.Tensor, block) -> None:
         q, col, head, reader = r["q"][0], state["col"], self.heads[stream], self.readers[stream]
+        assert not has_third(reader), "FCGS's coder takes Gaussian mixtures: gsclab.fcgs_quick_codec codes a head with a third stage"
         own, none = col.own[j], feats[0]["none"] is not None and not reader.bare
         for p in feats:
             piece = {k: v[p["rows"]] for k, v in r.items()}
@@ -164,6 +170,7 @@ class CombinedArm(C.SceneArm):
 
 def load(arm: str, checkpoint: str) -> CombinedArm:
     """The arm `E092:<memory>.<reader>[@<learn>]` of a checkpoint of gsclab.fcgs_combined_train."""
+    install()
     memory, name = arm.split(":", 1)[1].split(".", 1)
     name, learn = split(name)
     readers, cfg = CT.load_readers(str(checkpoint), [name])
@@ -172,7 +179,7 @@ def load(arm: str, checkpoint: str) -> CombinedArm:
     base = {"arm": memory, "seed": seed, "eval_chunk": PIECE, "candidates": NEAR} if memory in CT.REACH else \
         dict(torch.load(CT.checkpoint_of(memory, seed), map_location="cpu", weights_only=False)["cfg"])
     model, extras, heads = CT.frozen(memory, seed, cfg)
-    per = learning(readers[name], learn, extras, cfg, CT.file_rows_of(cfg)) if learn else readers[name]
+    per = learning(readers[name], learn, extras, cfg, name) if learn else readers[name]
     out = CombinedArm(arm, model, extras, heads, base, memory, per, CT.file_rows_of(cfg))
     out.lam = CT.lam_of(cfg)                                               # (the rate of its FM, for a header that names it: gsclab.fcgs_quick_codec)
     return out

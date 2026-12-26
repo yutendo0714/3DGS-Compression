@@ -24,15 +24,17 @@ WORD = 2 ** 32
 ROOM = 2 ** 24                                       # numbers of a table computed at once
 
 
-def table(means: torch.Tensor, scales: torch.Tensor, probs: torch.Tensor, lo: torch.Tensor, levels: torch.Tensor, size: int) -> torch.Tensor:
+def table(means: torch.Tensor, scales: torch.Tensor, probs: torch.Tensor, lo: torch.Tensor, levels: torch.Tensor, size: int, warp=None) -> torch.Tensor:
     """[n, size + 1] int64: the cumulative probabilities of the mixtures [n, K] (in steps: a symbol v has the bin v -/+ 1/2) at the lower edges
     of the symbols lo, lo + 1, ... (`lo`, `levels`: tensors of one whole number; the graphs keep them). 0 at the first, 2^16 from the edge `levels`
-    on (what lies beyond the levels goes to the outermost two), at least 1 between two edges before."""
+    on (what lies beyond the levels goes to the outermost two), at least 1 between two edges before. `warp`: what is done to the mixtures' cumulative
+    probabilities [n, size + 1] first (it keeps their order)."""
     i, K = torch.arange(size + 1, device=means.device), means.shape[1]
     edge, total, part = lo + i - 0.5, 0.0, max(1, ROOM // (len(means) * (size + 1)))
     for a in range(0, K, part):
         m, s, p = (t[:, a: a + part, None] for t in (means, scales, probs))
         total = total + (p * 0.5 * torch.erfc((m - edge) / (s * math.sqrt(2.0)))).sum(1)
+    total = total if warp is None else warp(total.clamp(0, 1))
     left = 2 ** BITS - levels
     t = torch.where((i > 0) & (i < levels), torch.floor(total.clamp(0, 1) * left).long(), torch.where(i > 0, left, 0))
     return torch.cummax(t, 1).values + torch.minimum(i, levels)      # (a sum of rounded parts may fall by a hair)

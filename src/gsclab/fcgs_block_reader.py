@@ -16,6 +16,7 @@ import torch
 
 from .fcgs_combined_reader import CombinedReader
 from .fcgs_local import CUT, RIDGE, TINY, Relations
+from .fcgs_refined_reader import RefinedReader
 
 ROWS = 1024                                          # rows whose factors are made at once
 
@@ -56,9 +57,9 @@ class BlockReader(CombinedReader):
     def of(cls, reader: CombinedReader) -> CombinedReader:
         if not reader.local:
             return reader
-        assert type(reader) is CombinedReader and reader.own and [u.start for u in reader.by_block.here] == torch.sort(reader.by_block.of, stable=True).indices.tolist()
+        assert type(reader) in KINDS and reader.own and [u.start for u in reader.by_block.here] == torch.sort(reader.by_block.of, stable=True).indices.tolist()
         out = copy.copy(reader)
-        out.__class__ = cls
+        out.__class__ = KINDS[type(reader)]
         out.known = None
         return out
 
@@ -115,6 +116,13 @@ class BlockReader(CombinedReader):
     def decoded(self, g: dict, ev: dict, b: int, x: torch.Tensor) -> None:
         super().decoded(g, ev, b, x)
         self._join(ev, self.relations.front + b, ev["t"][:, self.by_block.here[b]], ev["at"])
+
+
+class BlockRefinedReader(BlockReader, RefinedReader):
+    """The same for the heads of gsclab.fcgs_refined_reader."""
+
+
+KINDS = {CombinedReader: BlockReader, RefinedReader: BlockRefinedReader}
 
 
 def blockwise(reader):

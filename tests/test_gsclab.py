@@ -10738,6 +10738,56 @@ def test_fcgs_combined_scenes_take_sets_and_learning_arms(tmp_path, monkeypatch)
         CT.asked_readers(str(tmp_path / "checkpoint.pt"), arms, ["EPADKG.att"], 4, extras_of)
 
 
+def test_fcgs_final_heads_and_ways_of_learning_by_their_names(tmp_path, monkeypatch):
+    """gsclab.fcgs_final: in the place of fcgs_combined_train's own, its functions make the refined arms of a checkpoint, with the ways of learning of gsclab.fcgs_replay; `fresh`
+    begins at the weights no training has touched; E092's own names give what they gave."""
+    from types import SimpleNamespace
+
+    import torch
+
+    from gsclab import fcgs_combined_train as CT
+    from gsclab import fcgs_final as FN
+    from gsclab import fcgs_passes
+    from gsclab import fcgs_third_stage as TS
+    from gsclab.fcgs_combined_reader import CombinedReader
+    from gsclab.fcgs_error_memory import STREAMS
+    from gsclab.fcgs_head_learning import LearningReader
+    from gsclab.fcgs_refined_reader import RefinedReader
+    from gsclab.fcgs_replay import ReplayingReader
+
+    for module, name in ((CT, "reader_of"), (CT, "asked_readers"), (fcgs_passes, "answer")):
+        monkeypatch.setattr(module, name, getattr(module, name))        # (put back at the end)
+    FN.install()
+    assert CT.reader_of is FN.reader_of and CT.asked_readers is FN.asked_readers and fcgs_passes.answer is TS.answer
+    cfg = {"hidden": 16, "rep": 8, "emb": 4, "heads": 2, "key_dim": 4, "blocks": {"fea": 1, "feq": 1, "geo": 1}, "file_rows": 8192, "bare": True, "memory": "R", "seed": 1,
+           "constants_lr": 10, "clip": 1.0}
+    made = CT.readers_of(["EPADKG.att", "EPADKG.att+T"], "R", 1, cfg)
+    start = {a: {s: {k: v.clone() for k, v in r.state_dict().items()} for s, r in per.items()} for a, per in made.items()}
+    with torch.no_grad():
+        for per in made.values():
+            for r in per.values():
+                for w in r.parameters():
+                    w.add_(0.01)
+    torch.save({"cfg": cfg, "readers": {a: {s: r.state_dict() for s, r in per.items()} for a, per in made.items()}}, tmp_path / "checkpoint.pt")
+    load = CT.load_readers
+    monkeypatch.setattr(CT, "load_readers", lambda path, arms: load(path, arms, "cpu"))
+    out_ = torch.nn.ModuleDict({k: torch.nn.Linear(512, 8) for k in ("mean", "scale", "logit")})
+    way = "@head=1e-3+fm=1e-4+ramp=64+replay=3"
+    arms = ["EPADKG.att", "EPADKG.att+T", "EPADKG.att+T@head=1e-3+ramp=64", "EPADKG.att+T" + way, "EPADKG.att+T" + way + "+fresh=1"]
+    out, trained, _ = CT.asked_readers(str(tmp_path / "checkpoint.pt"), arms, arms, 4, lambda c: (None, {s: SimpleNamespace(heads_out=out_) for s in STREAMS}, None))
+    assert list(out) == arms and trained == cfg
+    for s in STREAMS:
+        plain, third, learns, again, alone = (out[a][s] for a in arms)
+        assert type(plain) is CombinedReader and type(third) is RefinedReader and TS.has_third(third) and not TS.has_third(plain)
+        assert type(learns) is LearningReader and type(again) is type(alone) is ReplayingReader and all(TS.has_third(r) for r in (learns, again, alone))
+        assert (again.replay, again.learn, again.file_rows) == (3, {"head": 1e-3, "fm": 1e-4, "ramp": 64}, 8192) and again.way != alone.way
+        for k, v in made["EPADKG.att+T"][s].state_dict().items():
+            assert torch.equal(third.state_dict()[k], v) and torch.equal(again.reader.state_dict()[k], v), k
+            assert torch.equal(alone.reader.state_dict()[k], start["EPADKG.att+T"][s][k]), k
+    with pytest.raises(AssertionError, match="cannot be measured on a share"):
+        CT.asked_readers(str(tmp_path / "checkpoint.pt"), arms, arms[:3], 4, lambda c: (None, {s: SimpleNamespace(heads_out=out_) for s in STREAMS}, None))
+
+
 def test_fcgs_combined_rates_read_a_made_up_run():
     """E094's analysis: a head that takes the same share off every file changes the curve by just that share; the scenes whose pictures do not follow the rates get
     their mean saving; the registered words."""
@@ -11052,6 +11102,107 @@ def test_fcgs_head_learning_starts_adam_from_the_training_rows():
         assert torch.allclose(p - now, move, atol=2e-5, rtol=5e-2), i
 
 
+@pytest.mark.parametrize("arm,learn", [("EPAD.net", {"head": 1e-3, "fm": 1e-3, "replay": 2}), ("EPADL.net", {"head": 1e-3, "ramp": 3, "replay": 1, "mean": 1}),
+                                       ("EPAD.net", {"head": 2e-3, "mean": 1}), ("EPAD.net", {"head": 3e-3, "replay": 1, "fresh": 1})])
+def test_fcgs_replay_takes_more_steps_on_the_decoded_rows(arm, learn):
+    """A reader that learns more than once on the decoded rows (gsclab.fcgs_replay): after every step on new rows, steps on rows drawn from the last ones decoded, as a plain
+    loop takes them; the rows are coded with the running mean of the weights if it is asked for; `fresh` begins with untrained weights."""
+    import copy
+
+    import torch
+
+    from gsclab import fcgs_combined_train as CT
+    from gsclab import fcgs_error_memory as EM
+    from gsclab import fcgs_replay as RP
+    from gsclab.fcgs_head_learning import LearningReader, split
+    from gsclab.fcgs_memory import group_slices
+
+    assert split("EPADKGL.att@head=1e-3+fm=1e-4+ramp=64+replay=3+mean=1")[1] == {"head": 1e-3, "fm": 1e-4, "ramp": 64, "replay": 3, "mean": 1}
+    cfg = {"hidden": 32, "rep": 8, "emb": 4, "heads": 2, "key_dim": 4, "blocks": {"fea": 1, "feq": 1, "geo": 1}, "constants_lr": 10.0, "clip": 1.0}
+    d = _error_memory_rows("geo", seed=5)
+    f, _ = EM.features("geo", d["col"], d["head"], d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
+    f, x, q = EM.unpack(EM.pack(f), "cpu"), d["x"].float(), d["q"][d["col"].live]
+    f = {**f, "bare": torch.zeros(len(x))}
+    head, other = (CT.reader_of(arm, "geo", "M", s, cfg) for s in (0, 1))
+    g = torch.Generator().manual_seed(9)
+    with torch.no_grad():
+        for p in [*head.parameters(), *other.parameters()]:
+            p.add_(0.02 * torch.randn(p.shape, generator=g))
+    width = max(len(range(*c.indices(10 ** 6))) for c in group_slices("geo"))
+    out = torch.nn.ModuleDict({k: torch.nn.Linear(512, width) for k in ("mean", "scale", "logit")})
+    extras = {"geo": type("Extra", (), {"heads_out": out})()}
+    plain = {k: v for k, v in learn.items() if k not in RP.OWN}
+    monkey = RP.learning({"geo": head}, plain, extras, cfg, 1024)["geo"]                          # nothing of its own: fcgs_head_learning's reader
+    assert type(monkey) is LearningReader
+    assert isinstance(RP.learning({"geo": head}, learn, extras, cfg, 1024, fresh=lambda s: other)["geo"], RP.ReplayingReader)
+    file, step, kept, stages = 64, 32, 100, [150, 90]
+    start = other if learn.get("fresh") else head
+    learning = RP.ReplayingReader(start, learn, file, step=step, rows=16, heads_out=out, kept=kept)
+    many, mean = int(learn.get("replay", 0)), bool(learn.get("mean"))
+
+    def plain_run():
+        """The weights that code after every file: LearningReader's own steps, one call a step, on the rows a list of the last `kept` ones gives."""
+        r, gen, ring, at, n, after = LearningReader(start, plain, step, step=step, rows=16, heads_out=out), torch.Generator().manual_seed(0), [None] * kept, 0, 0, []
+        r.begin_stream(0, q)
+        slow = {k: v.clone() for k, v in r.state_dict().items()}
+
+        def one(rows):
+            nonlocal n
+            r.follow({k: v[rows] for k, v in f.items()}, x[rows], 0, len(rows))
+            n += 1
+            w = 1 - min(0.99, (1 + n) / (10 + n))
+            for k, v in r.state_dict().items():
+                slow[k].add_(w * (v - slow[k]))
+
+        first = 0
+        for stage in stages:
+            for a in range(0, stage, file):
+                b = min(a + file, stage)
+                for i in range(first + a, first + b):
+                    ring[at % kept], at = i, at + 1
+                for i in range(first + a, first + b, step):
+                    one(torch.arange(i, min(i + step, first + b)))
+                    for _ in range(many):
+                        one(torch.tensor([ring[int(k)] for k in torch.randint(min(at, kept), (step,), generator=gen)]))
+                asked = copy.deepcopy(r)
+                if mean:
+                    asked.load_state_dict(slow)
+                with torch.no_grad():
+                    after.append(asked.bits(f, x))
+            first += stage
+        return after
+
+    want = plain_run()
+    with torch.no_grad():
+        begun = LearningReader(start, plain, file, step=step, rows=16, heads_out=out)
+        begun.begin_stream(0, q)
+        begun = begun.bits(f, x)
+    for scene in range(2):
+        got, first = [], 0
+        learning.begin_stream(0, q)
+        with torch.no_grad():
+            assert torch.allclose(learning.bits(f, x), begun, atol=2e-4)
+        for stage in stages:
+            for a in range(0, stage, 32):
+                k = slice(first + a, first + min(a + 32, stage))
+                learning.follow({k_: v[k] for k_, v in f.items()}, x[k], a, stage)
+                if (a + 32) % file == 0 or k.stop == first + stage:
+                    with torch.no_grad():
+                        got.append(learning.bits(f, x))
+            first += stage
+        assert len(got) == len(want) == 5 and learning.steps == (1 + many) * 8
+        moved = (want[-1] - begun).abs().mean()
+        assert moved > 1e-3
+        for a, b in zip(got, want):
+            assert (a - b).abs().mean() < 0.02 * moved, float((a - b).abs().mean() / moved)
+    # the codec's way of asking goes by the same weights as the bits
+    ev = learning.begin(len(x), "cpu")
+    slow = copy.deepcopy(learning.reader)
+    with torch.no_grad():
+        for a, b in zip(slow.block(slow.group(learning.corrected(f), 0), ev, 0), learning.block(learning.group(f, 0), ev, 0)):
+            assert torch.allclose(a, b, atol=1e-5)
+
+
 # ---------------------------------------------------------------- the quick codec
 
 @pytest.mark.parametrize("lanes", [8, 256])
@@ -11098,17 +11249,20 @@ def test_fcgs_lanes_decode_what_they_encode(lanes):
         dec.done()
 
 
-@pytest.mark.parametrize("stream,local", [("fea", False), ("geo", False), ("fea", True), ("geo", True), ("feq", True)])
-def test_fcgs_quick_codec_steps_code_the_rows(stream, local, monkeypatch):
+@pytest.mark.parametrize("stream,local,letters", [("fea", False, ""), ("geo", False, ""), ("fea", True, ""), ("geo", True, ""), ("feq", True, ""),
+                                                  ("geo", False, "T"), ("feq", True, "T"), ("geo", True, "AJT"), ("fea", True, "AJ")])
+def test_fcgs_quick_codec_steps_code_the_rows(stream, local, letters, monkeypatch):
     """gsclab.fcgs_quick_codec's Steps between Writing and Reading, on made-up features in three files (the last one short, its places filled with the rows of the file
     before): every block's mixture is the whole row's, though the decoder is shown a group's features only when the groups before are decoded; the symbols come back
-    from the ranges and the lanes; the size is that of the mixtures."""
+    from the ranges and the lanes; the size is that of the mixtures. The same for the refined heads (`letters`), whose third stage changes the tables."""
     import numpy as np
     import torch
 
     from gsclab import fcgs_quick_codec as Q
+    from gsclab import fcgs_third_stage as TS
     from gsclab.fcgs_combined_reader import CombinedReader
     from gsclab.fcgs_error_memory import LIVE
+    from gsclab.fcgs_refined_reader import RefinedReader
 
     monkeypatch.setattr(Q, "LANES", 32)
     f, x, g = _combined_rows(stream, seed=3)
@@ -11116,12 +11270,16 @@ def test_fcgs_quick_codec_steps_code_the_rows(stream, local, monkeypatch):
     f.update(lay=torch.randn(len(x), 24, generator=g), apart=torch.cat([torch.randn(len(x), 64, 6, generator=g), torch.rand(len(x), 64, 4, generator=g)], -1))
     if stream == "geo":
         f.update(like=36 * torch.rand(len(x), 64, 4, generator=g) ** 3, hue=torch.randn(len(x), 48, generator=g).clamp(-3, 3))
-    r = CombinedReader(stream, "att", True, True, seed=2, past=True, block=1, alone=True, colour=stream == "geo", around=True, local=local)
+    kw = dict(seed=2, past=True, block=1, alone=True, colour=stream == "geo", around=True, local=local)
+    r = RefinedReader(stream, "att", True, True, letters, **kw) if letters else CombinedReader(stream, "att", True, True, **kw)
     with torch.no_grad():
         for p in r.parameters():
             p.add_(0.03 * torch.randn(p.shape, generator=g))
     r.requires_grad_(False)
     live, q = torch.tensor(LIVE[stream]), 0.01 * torch.arange(1, 1 + max(LIVE[stream]) + 1)
+    if "T" in letters:
+        moves = r.moved(TS.middle(*TS.edges_of(x, *r(f, x))))
+        assert (moves[0].abs() > 0.02).float().mean() > 0.2             # (it does something)
     values = torch.zeros(n, len(q))
     values[:, live] = x[:n] * q[live]
     files, whole = [(0, 256), (256, 512), (512, n)], r(f, x)
@@ -11144,6 +11302,9 @@ def test_fcgs_quick_codec_steps_code_the_rows(stream, local, monkeypatch):
                     steps.net(k)
                     c = r.by_block.here[k].start
                     assert all(torch.allclose(m[: b - a], w[a:b, c], rtol=1e-3, atol=1e-3) for m, w in zip(steps.mix, whole)), (a, k)
+                    assert len(steps.mix) == (5 if "T" in letters else 3)
+                    if "T" in letters:
+                        assert all(torch.allclose(m[: b - a], w[a:b, c], rtol=1e-2, atol=1e-2) for m, w in zip(steps.mix[3:], moves)), (a, k)
                     side.block(stream, steps, k, b - a)
                     steps.take(k)
             if writes:
@@ -11333,6 +11494,51 @@ def test_fcgs_refined_reader_starts_as_the_head_and_reads_only_decoded_symbols(s
         assert torch.allclose(between(low, high)[want > 1e-6], want[want > 1e-6], rtol=2e-2)
         one = torch.linspace(-5, 5, 21)[None]
         assert torch.allclose(score(2 * one + 1, torch.ones(1, 21, 1), torch.full((1, 21, 1), 2.0), torch.ones(1, 21, 1)), one, atol=2e-3)
+
+
+@pytest.mark.parametrize("stream", ["fea", "geo"])
+def test_fcgs_third_stage_as_cumulative_probabilities(stream):
+    """gsclab.fcgs_third_stage: the bits asked of a head with a third stage are its own, the probabilities at a symbol's edges leave its bin the same mass; a channel asked alone is
+    moved as among all; the probabilities rise from level to level; a head without the stage is asked as ever, one that goes on learning with what it has learnt."""
+    import torch
+
+    from gsclab import fcgs_passes
+    from gsclab import fcgs_third_stage as TS
+    from gsclab.fcgs_head_learning import LearningReader
+    from gsclab.fcgs_refined_reader import RefinedReader
+
+    f, x, g = _combined_rows(stream, seed=9)
+    x = x.float()
+    f.update(lay=torch.randn(len(x), 24, generator=g), apart=torch.cat([torch.randn(len(x), 64, 6, generator=g), torch.rand(len(x), 64, 4, generator=g)], -1))
+    if stream == "geo":
+        f.update(like=36 * torch.rand(len(x), 64, 4, generator=g) ** 3, hue=torch.randn(len(x), 48, generator=g).clamp(-3, 3))
+    kw = dict(seed=2, past=True, block=1, alone=True, colour=stream == "geo", around=True)
+    r, plain = RefinedReader(stream, "att", True, True, "AT", **kw), RefinedReader(stream, "att", True, True, "A", **kw)
+    with torch.no_grad():
+        for p in [*r.parameters(), *plain.parameters()]:
+            p.add_(0.03 * torch.randn(p.shape, generator=g))
+    r.requires_grad_(False)
+    q = 0.1 * torch.arange(1, r.C + 1)
+    bits, edges = TS.answer(r, f, x, q)
+    assert torch.allclose(bits, r.bits(f, x), atol=1e-4)
+    seen = bits < 10
+    assert seen.float().mean() > 0.5 and torch.allclose(-torch.log2((edges[1] - edges[0])[seen]), bits[seen], atol=5e-3)
+    assert not torch.allclose(bits, fcgs_passes.answer(r, f, x, q)[0], atol=0.05) and TS._plain is fcgs_passes.answer
+    mix = r(f, x)
+    scores = TS.middle(*TS.edges_of(x, *mix))
+    shift, stretch = r.moved(scores)
+    for c in range(r.C):
+        known = torch.where(r.earlier[c] > 0, scores, torch.full_like(scores, 7.0))                  # (what is not decoded yet)
+        a, b = TS.moved_one(r, known, c)
+        assert torch.allclose(a, shift[:, c], atol=1e-4) and torch.allclose(b, stretch[:, c], rtol=1e-4), c
+    steps = TS.warped(torch.linspace(0, 1, 10_001).expand(6, -1), torch.tensor([-3.0, 0, 3, -3, 0, 3])[:, None], torch.tensor([0.14, 0.14, 0.14, 7.3, 1, 7.3])[:, None])
+    assert (steps.diff(dim=1) >= 0).all() and steps.min() >= 0 and steps.max() <= 1 and torch.allclose(steps[4], torch.linspace(0, 1, 10_001), atol=1e-4)
+    assert not TS.has_third(plain) and torch.equal(TS.answer(plain, f, x, q)[0], fcgs_passes.answer(plain, f, x, q)[0])
+    learning = LearningReader(r, {"head": 1e-2}, 64, step=32, rows=16)
+    learning.begin_stream(0)
+    f = {**f, "bare": torch.zeros(len(x))}
+    learning.follow({k: v[:64] for k, v in f.items()}, x[:64], 0, 64)
+    assert TS.has_third(learning) and torch.allclose(TS.answer(learning, f, x, q)[0], learning.reader.bits(f, x), atol=1e-4) and not torch.allclose(TS.answer(learning, f, x, q)[0], bits, atol=1e-3)
 
 
 def test_fcgs_refined_train_makes_and_asks_its_variants(monkeypatch):

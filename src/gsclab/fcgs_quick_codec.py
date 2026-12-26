@@ -48,6 +48,7 @@ from .fcgs_memory import NEAR, content_value
 from .fcgs_memory_train import base_components, mixture_lists
 from .fcgs_near import OnCard, surroundings
 from .fcgs_passes import captured
+from .fcgs_third_stage import edges_of, has_third, inner, middle, moved_one, warped
 from .fcgs_sites import told
 
 MAGIC, VERSION, LANES = b"GSQK", 3, 512
@@ -76,6 +77,9 @@ class Steps:
         self.lo, self.levels = (torch.zeros((), dtype=torch.int64, device=device) for _ in range(2))
         self.counted, self.place = torch.zeros(rows, dtype=torch.bool, device=device), torch.arange(rows, device=device)
         self.blocks = [[b for b, k in enumerate(reader.by_block.group.tolist()) if k == j] for j in range(len(reader.col.here))]
+        self.third = has_third(reader)                                  # (a last stage on the coded mixture: gsclab.fcgs_third_stage)
+        if self.third:
+            self.ev["r"] = torch.zeros(rows, reader.C, device=device)
 
     def do(self, key, work) -> None:
         """A piece of the work: as it is, or (`live`) captured the first time and replayed."""
@@ -116,11 +120,13 @@ class Steps:
     def net(self, b: int) -> None:
         """Block b's mixture [rows, components] into `mix`."""
         def work():
-            got = self.reader.block(self.now, self.ev, b)
+            got = [t[:, 0] for t in self.reader.block(self.now, self.ev, b)]
+            if self.third:
+                got += moved_one(inner(self.reader), self.ev["r"], self.reader.by_block.here[b].start)
             if self.mix is None:
-                self.mix = [torch.zeros_like(t[:, 0]) for t in got]
+                self.mix = [torch.zeros_like(t) for t in got]
             for t, g in zip(self.mix, got):
-                t.copy_(g[:, 0])
+                t.copy_(g)
 
         self.do(("net", b), work)
 
@@ -129,8 +135,15 @@ class Steps:
         def work():
             self.reader.decoded(self.now, self.ev, b, self.value[:, None])
             self.symbols[:, self.reader.by_block.here[b]] = self.value[:, None]
+            if self.third:
+                self.ev["r"][:, self.reader.by_block.here[b]] = middle(*edges_of(self.value[:, None], *(t[:, None] for t in self.mix[:3])))
 
         self.do(("take", b), work)
+
+    def table(self, size: int) -> torch.Tensor:
+        """The cumulative probabilities of the block's levels (fcgs_lanes.table)."""
+        warp = (lambda total: warped(total, *(t[:, None] for t in self.mix[3:]))) if self.third else None
+        return table(*self.mix[:3], self.lo, self.levels, size, warp)
 
 
 class Reading:
@@ -158,7 +171,7 @@ class Reading:
         size = 2 ** (levels - 1).bit_length()
 
         def work():
-            t = table(*steps.mix, steps.lo, steps.levels, size)
+            t = steps.table(size)
             steps.value.copy_((self.lanes.block(t, steps.counted) + steps.lo).float())
 
         coded(self, steps, (stream, size), work)
@@ -211,7 +224,7 @@ class Writing:
             room[stream] = torch.zeros(2, steps.rows, dtype=torch.int64, device=self.device)
 
         def work():
-            t = table(*steps.mix, steps.lo, steps.levels, size)
+            t = steps.table(size)
             level = (steps.value.long() - steps.lo)[:, None]
             start = torch.gather(t, 1, level)
             room[stream].copy_(torch.cat([start, torch.gather(t, 1, level + 1) - start], 1).T)
