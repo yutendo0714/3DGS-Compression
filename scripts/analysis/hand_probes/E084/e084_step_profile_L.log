@@ -1,0 +1,56 @@
+held over 30 s: at most 17.04 GB, now 14.44
+[2026-12-26T01:21:13] e084_prof starts (2.0 GB)
+{'batch': 16384, 'train_chunk': 2048, 'candidates': 64, 'components': 16, 'width': 256}
+L: rows {'fea': 10088, 'feq': 6296, 'geo': 16384}; 1.912 s a step; peak 1.69 GiB
+kernels and copies on the GPU in 2 steps: 22514 total ms 3587.8
+  wait for the batch     cpu      0.1 ms  gpu      0.0 ms a step
+  fea rows and FM        cpu    112.3 ms  gpu    116.1 ms a step
+  fea rows and FM        cpu      0.0 ms  gpu    149.4 ms a step
+  fea features           cpu      0.4 ms  gpu      0.0 ms a step
+  fea forward            cpu    420.8 ms  gpu    103.2 ms a step
+  fea backward           cpu    334.0 ms  gpu      0.0 ms a step
+  fea forward            cpu      0.0 ms  gpu    524.7 ms a step
+  fea backward           cpu      0.0 ms  gpu      0.0 ms a step
+  feq rows and FM        cpu    202.8 ms  gpu     50.9 ms a step
+  feq rows and FM        cpu      0.0 ms  gpu     74.2 ms a step
+  feq features           cpu      0.5 ms  gpu      0.0 ms a step
+  feq forward            cpu    195.4 ms  gpu     28.2 ms a step
+  feq backward           cpu    214.0 ms  gpu      0.0 ms a step
+  feq forward            cpu      0.0 ms  gpu    331.9 ms a step
+  feq backward           cpu      0.0 ms  gpu      0.0 ms a step
+  geo rows and FM        cpu      7.3 ms  gpu     51.8 ms a step
+  geo features           cpu      0.9 ms  gpu      0.0 ms a step
+  geo forward            cpu    208.5 ms  gpu     26.8 ms a step
+  geo backward           cpu    172.0 ms  gpu      0.0 ms a step
+  geo rows and FM        cpu      0.0 ms  gpu     59.5 ms a step
+  geo forward            cpu      0.0 ms  gpu    185.6 ms a step
+  geo backward           cpu      0.0 ms  gpu      0.0 ms a step
+  the wait               cpu    172.8 ms  gpu      0.0 ms a step
+  the wait               cpu      0.0 ms  gpu      0.0 ms a step
+  clip and Adam          cpu      6.0 ms  gpu      0.3 ms a step
+  clip and Adam          cpu      0.0 ms  gpu      3.2 ms a step
+------------------------------------------------------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  
+                                                        Name    Self CPU %      Self CPU   CPU total %     CPU total  CPU time avg     Self CUDA   Self CUDA %    CUDA total  CUDA time avg    # of Calls  
+------------------------------------------------------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  
+                                                 fea forward         0.00%       0.000us         0.00%       0.000us       0.000us        1.049s       113.27%        1.049s     104.947ms            10  
+                                                 feq forward         0.00%       0.000us         0.00%       0.000us       0.000us     663.725ms        71.64%     663.725ms      82.966ms             8  
+                                                 aten::addmm         0.91%      50.007ms         2.80%     152.825ms     179.794us     620.572ms        66.98%     634.693ms     746.698us           850  
+                                                 geo forward         0.00%       0.000us         0.00%       0.000us       0.000us     371.294ms        40.07%     371.294ms      23.206ms            16  
+void cutlass::Kernel2<cutlass_80_simt_sgemm_128x256_8x4_t...         0.00%       0.000us         0.00%       0.000us       0.000us     302.522ms        32.65%     302.522ms       2.130ms           142  
+                                             fea rows and FM         0.00%       0.000us         0.00%       0.000us       0.000us     298.872ms        32.26%     298.872ms     149.436ms             2  
+                                             feq rows and FM         0.00%       0.000us         0.00%       0.000us       0.000us     148.400ms        16.02%     148.400ms      74.200ms             2  
+void cutlass::Kernel2<cutlass_80_simt_sgemm_128x64_8x5_tn...         0.00%       0.000us         0.00%       0.000us       0.000us     127.550ms        13.77%     127.550ms     585.090us           218  
+                                             geo rows and FM         0.00%       0.000us         0.00%       0.000us       0.000us     118.963ms        12.84%     118.963ms      59.481ms             2  
+void magma_sgemmEx_kernel<float, float, float, true, fals...         0.00%       0.000us         0.00%       0.000us       0.000us     111.806ms        12.07%     111.806ms     822.101us           136  
+                                                   aten::mul         1.69%      92.368ms         9.82%     537.149ms     108.559us      70.497ms         7.61%      71.107ms      14.371us          4948  
+                                                    aten::mm         0.79%      42.976ms         3.52%     192.434ms     240.543us      64.357ms         6.95%      64.357ms      80.447us           800  
+void at::native::elementwise_kernel<128, 2, at::native::g...         0.00%       0.000us         0.00%       0.000us       0.000us      51.369ms         5.54%      51.369ms      32.430us          1584  
+void cutlass::Kernel2<cutlass_80_simt_sgemm_64x64_8x5_tn_...         0.00%       0.000us         0.00%       0.000us       0.000us      47.366ms         5.11%      47.366ms     169.164us           280  
+void cutlass::Kernel2<cutlass_80_simt_sgemm_256x128_8x4_t...         0.00%       0.000us         0.00%       0.000us       0.000us      30.115ms         3.25%      30.115ms     752.869us            40  
+void cutlass::Kernel2<cutlass_80_simt_sgemm_128x128_8x4_n...         0.00%       0.000us         0.00%       0.000us       0.000us      30.037ms         3.24%      30.037ms     159.771us           188  
+------------------------------------------------------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  ------------  
+Self CPU time total: 5.468s
+Self CUDA time total: 926.528ms
+
+guard: the most the card held was 19.78 GB
+[2026-12-26T01:23:54] e084_prof exit 0
