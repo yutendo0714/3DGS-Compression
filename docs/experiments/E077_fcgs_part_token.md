@@ -445,6 +445,18 @@
   - streamごとには打ち消し合いがある。FDpT vs FMpTは、feaで+1.208%、feqで−0.282%、geoで−0.365%。FDrpT（乱数の表）も同じ形（+1.110・−0.242・−0.342%）なので、違いは学んだ中身ではなく、読み出しの形から来ている。
   - 24本のうち21本が終わった。残りは、λ16e-4・seed 1のFMpT・FDpT・FDrpTである。
   - 出力：[`e077_lambda_describe_lmb0.0016_FDpT_seed0.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0016_FDpT_seed0.txt)。
+- 2026-12-26 16:12、第2段の22本目（λ16e-4・seed 1のFMpT、heldout100b）が16:03に終わった（[cyh0n84m](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/cyh0n84m)、08:30:14〜、7.6時間）。記述である。
+  - Tokenのビットを足した主な記号（シーンごとの平均 ± SE）、FMpT vs FM：
+
+    | seed | 理想のビット | 実際のビット |
+    |---|---|---|
+    | 0 | +0.821 ± 0.018%（100/100） | +0.795 ± 0.018%（100/100） |
+    | 1 | +0.901 ± 0.021%（100/100） | +0.870 ± 0.020%（100/100） |
+    | 2本の平均 | +0.861 ± 0.018%（100/100） | +0.832 ± 0.017%（100/100） |
+
+  - 読み（判定ではない）：λ16e-4のTokenの得は、seedが変わっても残る。streamごと（seed 1、理想のビット）は、feaで+1.538%、feqで+1.397%、geoで+0.583%。
+  - 24本のうち22本が終わった。残りは、λ16e-4・seed 1のFDpTとFDrpTである。
+  - 出力：[`e077_lambda_describe_lmb0.0016_FMpT_seed1.txt`](../../scripts/analysis/hand_probes/E077/e077_lambda_describe_lmb0.0016_FMpT_seed1.txt)。
 
 ## 結論
 
