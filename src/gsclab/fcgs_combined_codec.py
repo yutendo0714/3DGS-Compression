@@ -35,7 +35,7 @@ class CombinedArm(C.SceneArm):
         h = hashlib.sha256(super().identity() + self.memory.encode())
         for s, reader in sorted(self.readers.items()):
             h.update(f"{s} {reader.form} {reader.own} {reader.post} {reader.past} {reader.blind} {reader.copies} {reader.bare} {reader.gaps} "
-                     f"{reader.size} {reader.alone} {reader.colour}".encode())
+                     f"{reader.size} {reader.alone} {reader.colour} {reader.pick}".encode())
             for key, value in sorted(reader.state_dict().items()):
                 h.update(key.encode() + value.detach().cpu().contiguous().numpy().tobytes())
         return h.digest()[:8]
@@ -150,4 +150,4 @@ def load(arm: str, checkpoint: str) -> CombinedArm:
     assert cfg["memory"] == memory, (arm, cfg["memory"])
     seed = int(cfg["seed"])
     base = dict(torch.load(CT.checkpoint_of(memory, seed), map_location="cpu", weights_only=False)["cfg"])
-    return CombinedArm(arm, *CT.frozen(memory, seed), base, memory, readers[name], CT.file_rows_of(cfg))
+    return CombinedArm(arm, *CT.frozen(memory, seed, cfg), base, memory, readers[name], CT.file_rows_of(cfg))

@@ -1,0 +1,12 @@
+held over 30 s: at most 17.03 GB, now 15.65
+[2026-12-26T05:28:16] e091_without_m starts (2.3 GB)
+step 100, 321 s, peak 1.56 GiB; bits a row less than probe 2's E: EPA one att +0.4932 +12.6256 +1.3503; EPAD one att +0.2457 +12.7325 +1.0203; EPAD one +0.1533 +11.8614 +0.8966
+step 200, 628 s, peak 1.56 GiB; bits a row less than probe 2's E: EPA one att +0.6720 +17.1421 +1.6045; EPAD one att +0.5537 +17.8669 +1.4045; EPAD one +0.4106 +16.5350 +1.2775
+step 300, 942 s, peak 1.56 GiB; bits a row less than probe 2's E: EPA one att +0.7252 +17.3544 +1.6264; EPAD one att +0.6399 +17.8733 +1.4856; EPAD one +0.4672 +16.4904 +1.3383
+step 400, 1223 s, peak 1.56 GiB; bits a row less than probe 2's E: EPA one att +0.7511 +18.4289 +1.7044; EPAD one att +0.6803 +18.8152 +1.5582; EPAD one +0.4869 +17.3236 +1.3667
+step 500, 1468 s, peak 1.56 GiB; bits a row less than probe 2's E: EPA one att +0.7651 +17.4959 +1.6988; EPAD one att +0.6964 +17.7089 +1.5736; EPAD one +0.4939 +16.3160 +1.3760
+step 600, 1728 s, peak 1.56 GiB; bits a row less than probe 2's E: EPA one att +0.7518 +16.8764 +1.7320; EPAD one att +0.6835 +17.0682 +1.6125; EPAD one +0.4846 +15.7062 +1.4028
+done, 2151 s
+guard: the most the card held was 22.11 GB
+[2026-12-26T06:06:57] e091_without_m exit 0
+rc=0

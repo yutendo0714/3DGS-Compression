@@ -9809,6 +9809,96 @@ def test_fcgs_scene_errors_block_files_are_the_posterior_coder_s(stream, block):
     assert sizes.bits["a"] == bits
 
 
+def test_fcgs_reach_candidates_are_the_nearest_of_everything_decoded_before():
+    """A Reach's sub-stages start at the files' ends, where the part's decoded rows have grown by an eighth, and at every stage; a row's
+    candidates are the 64 nearest of the rows before its sub-stage and of the earlier parts' (against brute force)."""
+    import numpy as np
+    import torch
+
+    from gsclab import fcgs_scene_errors as SE
+    from gsclab import fcgs_scene_memory as SM
+    from gsclab import fcgs_window_memory as WM
+
+    cum, chunk = [0, 1000, 2100, 4000, 7000], 128
+    reach = SE.Reach("geo", chunk=chunk)
+    starts = reach.starts(cum)
+    assert starts[0] == 0 and set(cum[1:4]) <= set(starts.tolist()) and (np.diff(starts) > 0).all()
+    for a, b in zip(starts[1:-1], starts[2:]):
+        lo = max(c for c in cum if c <= b)
+        assert (b - lo) % chunk == 0                                                               # a file's end
+        assert b == lo or (b >= 1.125 * a and (b - chunk < 1.125 * a or b - chunk <= lo))          # the first one far enough
+    assert starts[1] == chunk and SE.Reach("geo", grow=None).starts(cum).tolist() == [0, 1000, 2100, 4000]
+    g = np.random.default_rng(3)
+    xyz, bank = g.random((7000, 3)), g.random((3000, 3))
+
+    class Rows:
+        pass
+
+    grids = Rows()
+    grids.xyz = torch.from_numpy(xyz)
+    rows = np.sort(g.permutation(7000)[:400])
+    for view in (None, SM.BankView(bank, torch.zeros(3000, 8, dtype=torch.int16))):
+        pos = SE.positions(reach, grids, cum, view)
+        found = pos.near(rows, 64)
+        before = starts[np.searchsorted(starts, rows, side="right") - 1]
+        assert (found["valid"] == ((before >= 64) | (view is not None))).all()
+        for n, (row, end) in enumerate(zip(rows, before)):
+            if not found["valid"][n]:
+                continue
+            own = ((xyz[:end] - xyz[row]) ** 2).sum(-1)
+            every = np.concatenate([own, ((bank - xyz[row]) ** 2).sum(-1)]) if view is not None else own
+            assert np.allclose(np.sort(every)[:64], found["d2"][n], rtol=1e-9, atol=1e-15)
+            i, b = found["i"][n], found["bank"][n]
+            assert (i[~b] < end).all() and (b.any() if view is not None and end < 1000 else True)
+            stage = np.searchsorted(cum[1:4], row, side="right")
+            gap = stage - np.searchsorted(cum[1:4], i, side="right")
+            assert (found["gap"][n] == np.where(b, SM.BANK_GAP + 1, np.where(gap == 0, WM.OWN_GAP + 1, gap))).all()
+    assert SE.of_scene(reach) and SE.of_window(reach) and not SE.of_window(SE.Reach("geo", grow=None)) and not SE.of_scene(SE.Reach("geo", bank=False))
+
+
+@pytest.mark.parametrize("stream", ["fea", "feq", "geo"])
+def test_fcgs_reach_gives_what_a_reader_without_the_head_reads(stream):
+    """Over the same candidates a Reach (no head) and E084's M give a reader without the memory's head (`alone`) the same features, the
+    statistics' fourth stage aside, and the coder FM's mixture for the channels that never move."""
+    import numpy as np
+    import torch
+
+    from gsclab import fcgs_error_memory as EM
+    from gsclab import fcgs_scene_errors as SE
+    from gsclab.fcgs_combined_reader import CombinedReader, by_distance
+
+    d = _error_memory_rows(stream)
+    a, _ = EM.features(stream, d["col"], d["head"], d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
+    found = {**d["found"], "bank": np.zeros(d["found"]["i"].shape, dtype=bool)}
+    b, mem = SE.features(stream, d["col"], SE.Reach(stream), d["comps"], d["ys"], d["x_all"], d["q"], found, d["offsets"], d["kept"])
+    assert mem == [None] * len(d["ys"])
+    x, y = by_distance(a), by_distance(b)
+    assert x.keys() == y.keys()
+    for k in x:
+        if k == "stats":
+            assert torch.equal(x[k], y[k][..., :6]) and not y[k][..., 6].any()
+        else:
+            assert torch.equal(x[k], y[k]), k
+    f3, f5 = (EM.unpack(EM.pack(f), "cpu") for f in (a, b))
+    for j, here in enumerate(d["col"].here):                            # read as a memory with a head it is FM
+        fm, own = (EM.mixture_bits(d["x"][:, here], *EM.model_mixture(f5, j, d["col"], memory)) for memory in (False, True))
+        assert torch.allclose(fm, own, atol=1e-4)
+    three = CombinedReader(stream, "att", True, True, past=True, block=1, alone=True, seed=2)
+    five = CombinedReader(stream, "att", True, True, gaps=5, past=True, block=1, alone=True, seed=2)
+    with torch.no_grad():
+        for name, q in five.named_parameters():                         # the same head but for the inputs only more gaps have
+            old = dict(three.named_parameters())[name]
+            q.zero_()
+            if name == "net.0.weight":                                  # the statistics' last column, stage 0, comes before the own numbers
+                at = old.shape[1] - 4 - 32
+                q[:, :at], q[:, at + 1:] = old[:, :at], old[:, at:]
+            else:
+                q[tuple(slice(0, k) for k in old.shape)] = old
+        assert torch.allclose(three.bits(f3, d["x"]), five.bits(f5, d["x"]), rtol=1e-5, atol=1e-5)
+        bare = SE.bare_features(d["col"], SE.Reach(stream), d["comps"], d["ys"], d["q"])
+        assert bare["stats"].shape[-1] == 7 and bare["bare"].all() and torch.isfinite(five.bits(EM.unpack(EM.pack(bare), "cpu"), d["x"])).all()
+
+
 @pytest.mark.parametrize("stream", ["feq", "fea"])
 def test_fcgs_scene_errors_mixtures_of_many_blocks_come_in_parts(stream):
     """The measurement gives a reader with many blocks a part of the rows at a time: the mixtures are those of all rows at once."""

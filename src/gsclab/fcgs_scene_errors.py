@@ -1,11 +1,13 @@
 """The memory of a scene that keeps, beside the symbols, what FM predicted there: gsclab.fcgs_error_memory's record (E091, over
 E084's M) for E085's scene memory S (gsclab.fcgs_scene_memory: a row's candidates are the 64 nearest decoded rows of the part's
 earlier stages and of the scene's earlier parts) and E087's window memory W (gsclab.fcgs_window_memory: also the rows of the row's
-own stage before its sub-stage). The decoder computed FM's mixture at every row of the scene it has decoded.
+own stage before its sub-stage), or a memory without a head of its own (Reach). The decoder computed FM's mixture at every row of
+the scene it has decoded.
 
     KeptScene    the record (error and log sig of fcgs_error_memory.Kept) of a stream's rows of the earlier parts, in the order of
                  fcgs_scene_memory.Bank's rows;
     ScenePositions   the candidates of S and W as fcgs_memory.Positions gives those of M;
+    Reach        a memory of which the readers use the candidates only (fcgs_combined_reader.by_distance): it stands where a head does;
     features     fcgs_error_memory.features for any of the memories: M's candidates and head, or S's and W's (then the gap has a
                  fourth value, W's a fifth, and the statistics a seventh column, the rows of stage 0);
     bare_features   the same tensors for rows that have no candidates;
@@ -30,7 +32,7 @@ from . import fcgs_window_memory as WM
 from .fcgs_coded_sizes import Sizes, at_edges, bounds
 from .fcgs_colours import Tints
 from .fcgs_colours import in_steps as in_colour_steps
-from .fcgs_combined_reader import covered
+from .fcgs_combined_reader import HIDDEN, covered
 from .fcgs_dict import CODER_CHUNK, _rows, _stream_tensors, fcgs_components
 from .fcgs_entropy import Grids, prepare
 from .fcgs_error_memory import STREAMS, TOP, Columns, Kept, in_steps, mixture_bits, moments, pack
@@ -76,16 +78,48 @@ class ScenePositions:
         return SM.scene_offsets(self.pos, rows, found, self.view)
 
 
+class Reach:
+    """A memory that has no head: the 64 nearest rows of the part's earlier stages; with `bank` of the scene's earlier parts too; with
+    `grow` also of the row's own stage before its sub-stage, a new sub-stage at the first file end (`chunk` rows) by which the part's
+    decoded rows have grown by this share since the last one. The coder writes the files of a stage in turn, so more sub-stages ask
+    for no more steps of the decoder, for searches only."""
+
+    def __init__(self, stream: str, bank: bool = True, grow: float | None = 0.125, chunk: int = 8192):
+        self.stream, self.bank, self.grow, self.chunk = stream, bank, grow, chunk
+
+    def starts(self, cum: list[int]) -> np.ndarray:
+        """The first rows of the sub-stages."""
+        out = [0]
+        for g in range(4):
+            lo, hi = int(cum[g]), int(cum[g + 1])
+            if lo > out[-1]:
+                out.append(lo)
+            for at in range(lo + self.chunk, hi, self.chunk) if self.grow is not None else ():
+                if at >= (1 + self.grow) * out[-1]:
+                    out.append(at)
+        return np.asarray(out, dtype=np.int64)
+
+
+class ReachPositions(WM.WindowPositions):
+    """WindowPositions with a Reach's sub-stages."""
+
+    def __init__(self, xyz, cum: list[int], reach: Reach, workers: int = 4):
+        super().__init__(xyz, cum, 1, reach.chunk, workers)
+        self.starts = reach.starts(self.cum)
+
+
 def of_scene(head) -> bool:
-    return isinstance(head, SM.SceneMemoryHead)
+    return head.bank if isinstance(head, Reach) else isinstance(head, SM.SceneMemoryHead)
 
 
 def of_window(head) -> bool:
-    return isinstance(head, WM.WindowMemoryHead)
+    return head.grow is not None if isinstance(head, Reach) else isinstance(head, WM.WindowMemoryHead)
 
 
 def positions(head, grids, cum: list[int], view):
     """Where the head's memory finds its candidates (W's head carries its `sub_stages`: fcgs_combined_train.frozen)."""
+    if isinstance(head, Reach):
+        return ScenePositions(ReachPositions(grids.xyz, cum, head) if of_window(head) else Positions(grids.xyz, cum), view)
     if of_window(head):
         return ScenePositions(WM.WindowPositions(grids.xyz, cum, head.sub_stages, ET.PIECE), view)
     pos = Positions(grids.xyz, cum)
@@ -99,7 +133,7 @@ def read_rows(head, cum: list[int], keep: bool = False) -> int:
 
 def read(head, x_all: torch.Tensor, q: torch.Tensor, found: dict, offsets, device, view) -> dict:
     """What the memory's own head reads of the candidates."""
-    if of_scene(head):
+    if of_scene(head) or isinstance(head, Reach):
         return SM.scene_features(x_all, q, found, offsets, device, view)
     return candidate_features(x_all, q, found, offsets, device)
 
@@ -108,12 +142,19 @@ def read(head, x_all: torch.Tensor, q: torch.Tensor, found: dict, offsets, devic
 
 def head_part(head, ys: list, feats: dict, q: torch.Tensor) -> list:
     """fcgs_error_memory.memory_part for any of the heads: per channel group the head's outputs (means, width, logit, log w), the
-    candidates of its components, log w over the 64 and its statistics."""
-    out, keys, st = [], head.keys(feats), feats["stage"].long()
-    if of_scene(head):
+    candidates of its components, log w over the 64 and its statistics. A Reach has no outputs (None) and leaves the others empty but for
+    the nearest one's distance and the stage: its readers go by the distance."""
+    st = feats["stage"].long()
+    if of_scene(head) or isinstance(head, Reach):
         stage = nn.functional.one_hot(torch.where(st == 0, SM.BANK_STAGE, (st - 1).clamp(0, 2)), 4).float()
     else:
         stage = nn.functional.one_hot((st - 1).clamp(0, 2), 3).float()
+    if isinstance(head, Reach):
+        n, none = len(st), torch.zeros(len(st), 2, device=st.device)
+        stats = torch.cat([none, feats["log_d2_1"][:, None] / 10.0, stage], -1)
+        top = torch.arange(TOP, device=st.device).expand(n, TOP)
+        return [(None, top, none.new_zeros(n, NEAR), stats)] * len(ys)
+    out, keys = [], head.keys(feats)
     valid = feats["valid"]
     for j, cols in enumerate(head.groups):
         y, c, n, sl = ys[j], len(cols), ys[j].shape[0], head.slices[j]
@@ -152,7 +193,7 @@ def features(stream: str, col: Columns, head, comps: list, ys: list, x_all: torc
     total = torch.logsumexp(torch.stack([c[2][:, col.live] for c in comps], -1), -1)
     C = len(col.live)
     out = {"m": m, "ls": ls, "lw": lw, "y": torch.stack([content_value(y) for y in ys], 1),
-           "A": torch.empty(n, C, device=device), "h": torch.empty(n, C, device=device)}
+           "A": torch.full((n, C), HIDDEN, device=device), "h": torch.ones(n, C, device=device)}         # (a Reach's: FM's mixture)
     parts, mem = {k: [] for k in ("v", "e", "lk", "logd", "offsets", "gap", "stage", "top", "lw_all", "logw", "stats")}, []
     for a in range(0, n, EVAL_ROWS):
         sl = slice(a, min(a + EVAL_ROWS, n))
@@ -161,18 +202,20 @@ def features(stream: str, col: Columns, head, comps: list, ys: list, x_all: torc
         e, lk = kept_at(here, kept, earlier, device)
         got = head_part(head, [y[sl] for y in ys], f, q)
         mem.append([g[0] for g in got])
-        for j, ((_, width, logit, _), _, _, _) in enumerate(got):
-            cols, own = col.here[j], col.own[j]
-            out["h"][sl, cols] = width[:, own] / q[head.slices[j]][own]
-            out["A"][sl, cols] = logit[:, own] - total[sl][:, cols]
+        for j, (outputs, _, _, _) in enumerate(got):
+            if outputs is not None:
+                cols, own, (_, width, logit, _) = col.here[j], col.own[j], outputs
+                out["h"][sl, cols] = width[:, own] / q[head.slices[j]][own]
+                out["A"][sl, cols] = logit[:, own] - total[sl][:, cols]
         for key, value in (("v", torch.round(f["steps"][:, :, col.live])), ("e", e), ("lk", lk), ("logd", f["logd"]),
                            ("offsets", f["offsets"]), ("gap", f["gap"]), ("stage", f["stage"]),
                            ("top", torch.stack([g[1] for g in got], 1)), ("lw_all", torch.stack([g[2] for g in got], 1).half()),
-                           ("logw", torch.stack([g[0][3] for g in got], 1)), ("stats", torch.stack([g[3] for g in got], 1))):
+                           ("logw", torch.stack([torch.zeros_like(g[2][:, :TOP]) if g[0] is None else g[0][3] for g in got], 1)),
+                           ("stats", torch.stack([g[3] for g in got], 1))):
             parts[key].append(value)
         del f, got, e, lk
     out.update({k: torch.cat(v) for k, v in parts.items()})
-    return out, [tuple(torch.cat([p[j][t] for p in mem]) for t in range(4)) for j in range(len(ys))]
+    return out, [None if mem[0][j] is None else tuple(torch.cat([p[j][t] for p in mem]) for t in range(4)) for j in range(len(ys))]
 
 
 @torch.no_grad()
@@ -181,11 +224,11 @@ def bare_features(col: Columns, head, comps: list, ys: list, q: torch.Tensor) ->
     fcgs_combined_reader.covered shows it, and "bare" [n] ones."""
     n, C, G, device = ys[0].shape[0], len(col.live), len(ys), ys[0].device
     m, ls, lw = in_steps(comps, q, col.live)
-    h = torch.empty(n, C, device=device)
-    for j, y in enumerate(ys):
+    h = torch.ones(n, C, device=device)
+    for j, y in enumerate(ys) if not isinstance(head, Reach) else ():
         h[:, col.here[j]] = (nn.functional.softplus(head.width_head(y)) + 1e-3)[:, col.own[j]]
     none = {"v": (n, NEAR, C), "e": (n, NEAR, C), "lk": (n, NEAR, C), "A": (n, C), "logd": (n, NEAR), "offsets": (n, NEAR, 3), "lw_all": (n, G, NEAR),
-            "logw": (n, G, TOP), "stats": (n, G, 7 if of_scene(head) else 6)}
+            "logw": (n, G, TOP), "stats": (n, G, 7 if of_scene(head) or isinstance(head, Reach) else 6)}
     f = {"m": m, "ls": ls, "lw": lw, "y": torch.stack([content_value(y) for y in ys], 1), "h": h, "bare": torch.ones(n, device=device),
          **{k: torch.zeros(size, device=device) for k, size in none.items()},
          **{k: torch.zeros(size, dtype=torch.int64, device=device) for k, size in {"gap": (n, NEAR), "stage": (n,), "top": (n, G, TOP)}.items()}}
@@ -427,7 +470,7 @@ def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[
             f = ET.rounded({**f, **(tints.cues(idx, found) if tints else {})})
             got = {a: mixtures(per[s], f, x) for a, per in readers.items()}
         else:                                                           # the memory's own mixture is FM's; the readers' too, or their own
-            mem = head(ys, read(head, st.x_all, st.q, found, offsets, st.dev, view), st.q)
+            mem = [None] * len(ys) if isinstance(head, Reach) else head(ys, read(head, st.x_all, st.q, found, offsets, st.dev, view), st.q)
             if any(per[s].bare for per in readers.values()):
                 f = ET.rounded({**bare_features(col, head, comps, ys, st.q), **(tints.cues(idx, None) if tints else {})})
                 got = {a: mixtures(per[s], f, x) for a, per in readers.items() if per[s].bare}
@@ -443,9 +486,9 @@ def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[
                     ideal[a] += mixture_bits(x[:, here], *(t[:, here] for t in got[a])).double().sum() - b_m[:, col.own[j]].sum()
             whole = [a for a in coded if a not in blocked]              # a coder call takes the group
             if whole:
-                m, arms = ET.coded_intervals(col, j, xg, qg, T.mixture_lists(sub, mem[j]), {a: tuple(t[:, here] for t in got[a]) for a in whole if a in got})
+                m, own = ET.coded_intervals(col, j, xg, qg, T.mixture_lists(sub, mem[j]), {a: tuple(t[:, here] for t in got[a]) for a in whole if a in got})
                 for name in whole:                                      # (an arm without a mixture of its own here codes the memory's)
-                    sizes.add(name, *arms.get(name, m))
+                    sizes.add(name, *own.get(name, m))
         if files is not None:
             files.add(g, r["x"], comps, mem, {a: got[a] for a in blocked if a in got})
         del r, comps, ys, mem, got

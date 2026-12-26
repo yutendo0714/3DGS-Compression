@@ -46,18 +46,22 @@ from .fcgs_passes import Passes
 from .fcgs_train import parts_of, scene_id, splits
 
 ROOT = Path(__file__).resolve().parents[2]
-GAPS = {"M": 3, "S": 4, "W": 5}                                         # the values of a candidate's gap
+GAPS = {"M": 3, "S": 4, "W": 5, "R": 5}                                 # the values of a candidate's gap
 
 
 def checkpoint_of(memory: str, seed: int) -> Path:
+    if memory == "R":
+        return T.E069 / f"FM_seed{seed}_80k" / "checkpoint.pt"
     runs = {"M": ET.E084, "S": ROOT / "outputs" / "E085" / "phase1" / "lmb0.0004", "W": ROOT / "outputs" / "E087" / "phase1" / "lmb0.0004"}
     return runs[memory] / f"{memory}_seed{seed}_40k" / "checkpoint.pt"
 
 
-def frozen(memory: str, seed: int) -> tuple:
-    """(model, extras, the memory's heads) of the seed, frozen."""
+def frozen(memory: str, seed: int, cfg: dict) -> tuple:
+    """(model, extras, the memory's heads) of the seed, frozen; R has none, its candidates are fcgs_scene_errors.Reach's by `reach`."""
     if memory == "M":
         return ET.frozen(seed)
+    if memory == "R":
+        return (*T.base(seed), {s: SE.Reach(s, chunk=file_rows_of(cfg), **(cfg.get("reach") or {})) for s in STREAMS})
     if memory == "W":
         state = torch.load(checkpoint_of("W", seed), map_location="cuda", weights_only=False)
         heads = WM.frozen(WM.window_heads(seed, state["cfg"]), state)
@@ -79,6 +83,7 @@ def reader_of(name: str, stream: str, memory: str, seed: int, cfg: dict) -> Comb
     kind, form = name.split(".")
     rest = kind[1:].removesuffix("K")
     assert kind[0] in "EVCF" and rest in (("", "A") if kind[0] == "F" else ("", "P", "A", "PA", "D", "PD", "AD", "PAD")), name
+    assert memory != "R" or "D" in kind or kind[0] == "F", f"{name}: R has no head to go by"
     r = CombinedReader(stream, form, kind[0] != "V", "P" in kind, gaps=GAPS[memory], seed=1000 * seed + STREAMS.index(stream), hidden=int(cfg["hidden"]),
                        rep=int(cfg["rep"]), emb=int(cfg["emb"]), heads=int(cfg["heads"]), key_dim=int(cfg["key_dim"]), past="A" in kind,
                        blind=kind[0] == "F", copies=kind[0] != "C", block=(cfg.get("blocks") or {}).get(stream), alone="D" in kind,
@@ -119,7 +124,7 @@ def make_rows(cfg: dict) -> dict:
     """fcgs_error_train.make_rows for any of the memories: per scene the parts up to the ones it draws from (M: only those), prepared
     once and kept on the CPU."""
     seed, split, memory = int(cfg["seed"]), cfg["split"], cfg["memory"]
-    model, extras, heads = frozen(memory, seed)
+    model, extras, heads = frozen(memory, seed, cfg)
     done, t0, way = 0, time.time(), ET.guest(cfg)
     for base, ply, _ in ET.row_files(cfg, split):
         mark = base.with_name(base.name + ".done")
@@ -135,7 +140,7 @@ def make_rows(cfg: dict) -> dict:
         before = Path(cfg["rows_from"]) / f"seed{seed}" / split if cfg.get("rows_from") else None
         before = before if before is not None and (before / mark.name).exists() else None
         for part in range(max(want) + 1):
-            if part not in want and memory == "M":
+            if part not in want and not SE.of_scene(heads["geo"]):
                 parts.append(None)
                 frames.append(None)
                 continue
@@ -233,7 +238,7 @@ def scenes(cfg: dict) -> dict:
     readers, trained = load_readers(str(cfg["checkpoint"]), arms) if arms else ({}, None)
     seed, memory = int(cfg["seed"]), cfg["memory"]
     assert trained is None or (int(trained["seed"]), trained["memory"]) == (seed, memory), (trained["seed"], trained["memory"])
-    model, extras, heads = frozen(memory, seed)
+    model, extras, heads = frozen(memory, seed, trained or cfg)
     store = SceneStore(cfg["data.model_path"], cfg, plys, [*([cfg["checkpoint"]] if arms else []), checkpoint_of(memory, seed)])
     for ply in plys:
         if store.has(ply):
