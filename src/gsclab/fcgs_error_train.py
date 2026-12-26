@@ -578,20 +578,23 @@ def _m_components(sub: list, mem: tuple | None):
         yield m_means[:, k], width, probs[..., len(sub) + k]
 
 
-def searched(pos: Positions, cum: list[int], ahead: int = 2):
+def searched(pos: Positions, cum: list[int], ahead: int = 2, wanted=None):
     """(stage, rows, their candidates, the offsets) of every piece of a stream in the coding order. A thread searches the next
-    pieces' candidates (on the CPU; the positions are known from the start) while the GPU works on the last one."""
-    pieces = iter([np.arange(i, min(i + PIECE, cum[g + 1])) for g in range(4) for i in range(cum[g], cum[g + 1], PIECE)])
+    pieces' candidates (on the CPU; the positions are known from the start) while the GPU works on the last one. A piece whose first
+    row is not `wanted`(stage, row) comes without them (None, None)."""
+    pieces = iter([(g, np.arange(i, min(i + PIECE, cum[g + 1]))) for g in range(4) for i in range(cum[g], cum[g + 1], PIECE)])
 
-    def search(rows):
+    def search(g, rows):
+        if wanted is not None and not wanted(g, int(rows[0])):
+            return g, rows, None, None
         found = pos.near(rows, NEAR)
         return int(found["stage"][0]), rows, found, pos.offsets(rows, found)
 
     with ThreadPoolExecutor(1) as thread:
-        waiting = deque(thread.submit(search, rows) for rows in itertools.islice(pieces, ahead))
+        waiting = deque(thread.submit(search, *piece) for piece in itertools.islice(pieces, ahead))
         while waiting:
             done = waiting.popleft().result()
-            waiting.extend(thread.submit(search, rows) for rows in itertools.islice(pieces, 1))
+            waiting.extend(thread.submit(search, *piece) for piece in itertools.islice(pieces, 1))
             yield done
 
 

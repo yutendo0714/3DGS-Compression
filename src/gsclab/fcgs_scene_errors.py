@@ -622,7 +622,8 @@ def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[
     one stream of a part, ideal and, for the names in `coded`, as FCGS's coder writes them (the readers that go block by block in
     files of `file_rows` rows, BlockFiles); and the record of its rows (`keep`: of all, for the later parts). `makers`: what gives
     the rows the cues the readers may ask (cue_makers). With `share` the arms `on_share` are measured on its files only, and "on_share" holds the bits of
-    all names on these files (`part`: the part's place in the scene). `frame`: the part's (`positions`). `answers`: how the readers are asked
+    all names on these files (`part`: the part's place in the scene); if these are all the arms, over a memory without a head of its own, the other
+    files are passed over but for what the memory keeps of their rows, and the record of all rows is empty. `frame`: the part's (`positions`). `answers`: how the readers are asked
     (gsclab.fcgs_passes.Answers; its captured graphs serve all streams, parts and scenes). A reader with a method `follow` is
     shown every piece of rows after its bits were taken: (its features, None where the reader has no mixture of its own; the symbols; the
     piece's first row and the number of rows of the stage)."""
@@ -637,16 +638,25 @@ def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[
     some = Tally("share", base, readers, coded, sizes, st.dev) if share is not None else None
     blocked = {a: r for a, r in readers.items() if a in coded and r.blocked}
     files = BlockFiles(sizes, s, col, st.q, blocked, file_rows) if blocked else None
-    for g, rows, found, offsets in ET.searched(positions(head, st.grids, cum, view, frame), cum):
+
+    def shared(g: int, row: int) -> bool:
+        return some is not None and share.takes(part, s, g, row - cum[g])
+
+    passes = some is not None and not whole.readers and isinstance(head, Reach)                    # (over all files but the share's)
+    for g, rows, found, offsets in ET.searched(positions(head, st.grids, cum, view, frame), cum, wanted=shared if passes else None):
+        if found is None and rows[-1] >= len(kept.e):
+            continue
         idx = torch.from_numpy(rows).to(st.dev)
         r = st.rows(g, idx)
         comps, ys = T.base_components(model, extra, s, r)
         x = st.steps(r)
         if rows[-1] < len(kept.e):
             kept.write(slice(int(rows[0]), int(rows[-1]) + 1), slice(None), x, *moments(*in_steps(comps, st.q, col.live)))
+        if found is None:
+            continue
         has = bool(found["valid"].all())
         assert has or not found["valid"].any(), (s, g, int(rows[0]))
-        into = [whole, some] if some is not None and share.takes(part, s, g, int(rows[0]) - cum[g]) else [whole]
+        into = [some] if passes else [whole, some] if shared(g, int(rows[0])) else [whole]
         asked, f = into[-1].readers, None
         if has:
             f, mem = features(s, col, head, comps, ys, st.x_all, st.q, found, offsets, kept, view, earlier)
@@ -680,8 +690,8 @@ def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[
     if files is not None:
         files.write()
     sizes.flush()
-    out = whole.done(first, arms, names)
-    assert out["rows"] == st.grids.n
+    out = {"ideal": {}, "coded": {}, "rows": 0} if passes else whole.done(first, arms, names)
+    assert passes or out["rows"] == st.grids.n
     return {**out, **({"on_share": some.done(first, arms, names)} if some is not None else {})}, kept
 
 

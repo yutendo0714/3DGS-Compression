@@ -10439,6 +10439,18 @@ def test_fcgs_scene_errors_stream_bits_of_a_made_up_part(stream, monkeypatch):
     for k, v in want.items():
         assert abs(there["ideal"][k] - v[taken].sum().item()) < 1e-4 * v.sum().item(), k
         assert k == "FM" or 0.95 * there["ideal"][k] < there["coded"][k] < out["coded"][k], k
+    # nobody asked on every row: the other files are passed over, the same bits on the share
+    asked = []
+    monkeypatch.setattr(SE.T, "base_components", lambda model, extra, s, r: (asked.append(len(r["idx"])), base_components(model, extra, s, r))[1])
+    only, k = SE.stream_bits(None, None, head, readers, None, stream, names, "R", file_rows=60, makers=makers, share=share, on_share=tuple(readers), part=1)
+    assert only == {"rows": 0, "ideal": {}, "coded": {}, "on_share": there} and sum(asked) == n        # (the window memory keeps every row)
+    assert torch.equal(k.e, kept.e) and torch.equal(k.lk, kept.lk)
+    asked.clear()
+    few = SE.Reach(stream, bank=False, grow=None, chunk=60)            # (Rp: nothing is kept of the last stage)
+    a_few = [SE.stream_bits(None, None, few, readers, None, stream, names, "R", file_rows=60, makers=makers, share=share, on_share=on, part=1)[0]
+             for on in (("b", "c", "same"), tuple(readers))]
+    assert a_few[1]["on_share"] == a_few[0]["on_share"] and sum(asked) == n + 600 + int(taken[600:].sum())
+    monkeypatch.setattr(SE.T, "base_components", base_components)
     assert RUN == 10000
     whole = sym * q                                                     # the symbols on the CPU, their rows on call: the same bits
     monkeypatch.setattr(Part, "symbols", lambda: SE.lean.OnCall(whole, "cpu"), raising=False)

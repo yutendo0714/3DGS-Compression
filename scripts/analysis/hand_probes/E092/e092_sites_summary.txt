@@ -1,0 +1,12 @@
+# probe 15: does the head read the lie of the positions (letter G)? memory R (real space), 600 steps of 2,048 rows, width 128; dev's 20 scenes, 49 parts
+# G = EPADKG.att, K = EPADK.att (both trained together, W&B pmuxrp02), K_before = probe 14's EPADK.att (5e5g11j5, row files without the cues)
+# points of FM's bits (main, or the stream's), mean +- SE over scenes
+| less than | run | main | fea | feq | geo | training (s) |
+|---|---|---|---|---|---|---|
+| FM | G | +18.603 ± 0.373 (20/20) | +19.553 ± 0.411 (20/20) | +25.900 ± 0.741 (20/20) | +13.816 ± 0.464 (20/20) | 766 |
+| FM | K | +18.471 ± 0.375 (20/20) | +19.270 ± 0.419 (20/20) | +25.752 ± 0.744 (20/20) | +13.731 ± 0.464 (20/20) | 766 |
+| FM | K_before | +18.464 ± 0.375 (20/20) | +19.256 ± 0.419 (20/20) | +25.753 ± 0.744 (20/20) | +13.720 ± 0.463 (20/20) | 469 |
+| K | G | +0.132 ± 0.011 (20/20) | +0.284 ± 0.026 (20/20) | +0.149 ± 0.010 (20/20) | +0.085 ± 0.011 (20/20) | 766 |
+| K | K_before | -0.007 ± 0.001 (3/20) | -0.013 ± 0.007 (7/20) | +0.001 ± 0.001 (11/20) | -0.010 ± 0.002 (4/20) | 469 |
+
+# G less than K, stage by stage (points of FM's main bits of the stage): 0 +0.108 +- 0.011, 1 +0.118 +- 0.012, 2 +0.143 +- 0.013, 3 +0.142 +- 0.011 (each 20/20)

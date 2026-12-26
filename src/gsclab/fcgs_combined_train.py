@@ -19,7 +19,8 @@ heads as well, their memory covered; without it they keep FM's mixture, as in E0
                  itself ("M" in the records of row files, whichever memory it is) and every arm on dev's row files;
     mode=scenes  FM, the memory and the arms of a checkpoint on whole scenes (fcgs_scene_errors.scene_record); with `share` n the memory's
                  own mixture and the arms `everywhere` on every row, the others on one file in n ("on_share" in the records: every
-                 name's bits there); with `graphs` the readers answer from captured graphs (gsclab.fcgs_passes.Answers).
+                 name's bits there; without any arm `everywhere`, over a memory of REACH, the other files are not measured at all); with `graphs`
+                 the readers answer from captured graphs (gsclab.fcgs_passes.Answers).
 """
 from __future__ import annotations
 
