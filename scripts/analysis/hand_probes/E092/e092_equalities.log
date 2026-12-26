@@ -1,0 +1,26 @@
+held over 30 s: at most 16.29 GB, now 14.44
+[2026-12-26T03:20:55] e092_eq starts (2.3 GB)
+f49418591f84: networks ready, 18 s
+part 0 fea: FM off 1.5e-16, S off 1.6e-16, coded 403504 against 403504
+part 0 fea, memory M: equal to fcgs_error_train's True
+part 0 feq: FM off 0.0e+00, S off 0.0e+00, coded 2566344 against 2566344
+part 0 feq, memory M: equal to fcgs_error_train's True
+part 0 geo: FM off 0.0e+00, S off 0.0e+00, coded 1926528 against 1926528
+part 0 geo, memory M: equal to fcgs_error_train's True
+part 1 fea: FM off 1.3e-16, S off 2.7e-16, coded 462936 against 462936
+part 1 feq: FM off 0.0e+00, S off 0.0e+00, coded 2056960 against 2056960
+part 1 geo: FM off 0.0e+00, S off 0.0e+00, coded 1884128 against 1884128
+part 2 fea: FM off 1.2e-16, S off 0.0e+00, coded 479512 against 479512
+part 2 fea: coded/ideal S 1.0874, E.net 1.0877, EP.net 1.0873, VP.const 1.0873, EPA.att 1.0872, EA.net 1.0850; ideal less than S (%) E.net +0.10, EP.net -0.73, VP.const -0.59, EPA.att -0.94, EA.net -3.18
+part 2 feq: FM off 0.0e+00, S off 0.0e+00, coded 1756408 against 1756408
+part 2 feq: coded/ideal S 1.0044, E.net 1.0044, EP.net 1.0052, VP.const 1.0051, EPA.att 1.0052, EA.net 1.0049; ideal less than S (%) E.net +0.10, EP.net +1.77, VP.const +1.59, EPA.att +1.17, EA.net -1.20
+part 2 geo: FM off 0.0e+00, S off 0.0e+00, coded 1862600 against 1862600
+part 2 geo: coded/ideal S 1.0020, E.net 1.0019, EP.net 1.0031, VP.const 1.0030, EPA.att 1.0031, EA.net 1.0030; ideal less than S (%) E.net -0.22, EP.net +0.10, VP.const +0.52, EPA.att +0.51, EA.net -0.24
+the drawn rows under M equal fcgs_error_train's: [True, True, True]
+rows fea: 25245 of 25245, 0.782 of the candidates from earlier parts; S's bits off 2.4e-07 (packed), 0.0e+00 (all channels); the readers' off E.net 6.1e-10, EP.net 1.2e-09, VP.const 2.7e-14, EPA.att 3.2e-09, EA.net 2.1e-09; block by block off {'E.net': '3.8e-06', 'EP.net': '2.4e-06', 'VP.const': '1.4e-06', 'EPA.att': '6.0e-06', 'EA.net': '1.9e-06'}
+rows feq: 14755 of 14755, 0.838 of the candidates from earlier parts; S's bits off 6.0e-06 (packed), 0.0e+00 (all channels); the readers' off E.net 4.4e-08, EP.net 4.9e-09, VP.const 4.3e-12, EPA.att 4.4e-09, EA.net 9.3e-09; block by block off {'E.net': '1.2e-05', 'EP.net': '4.0e-05', 'VP.const': '2.3e-05', 'EPA.att': '1.0e-04', 'EA.net': '1.5e-05'}
+rows geo: 40000 of 40000, 0.800 of the candidates from earlier parts; S's bits off 1.8e-07 (packed), 0.0e+00 (all channels); the readers' off E.net 5.0e-09, EP.net 3.8e-09, VP.const 0.0e+00, EPA.att 2.3e-08, EA.net 1.2e-08; block by block off {'E.net': '0.0e+00', 'EP.net': '1.5e-05', 'VP.const': '1.5e-05', 'EPA.att': '2.7e-05', 'EA.net': '1.5e-05'}
+done, 194 s, peak 1.76 GiB
+guard: the most the card held was 20.64 GB
+[2026-12-26T03:24:48] e092_eq exit 0
+rc=0

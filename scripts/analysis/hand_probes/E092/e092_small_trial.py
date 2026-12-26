@@ -3,7 +3,7 @@ experiment, no criterion): the row files of a memory (S; M's as E091 makes them)
 training of four arms, the same training stopped after a save and resumed (the readers, the records and dev's bits must be
 equal), the dev scene's bits with the coder's. The checkpoint serves the codec's round trip (e092_codec_roundtrip.py).
 
-Usage (PYTHONPATH src): python e092_small_trial.py cap_gb work_dir [memory]
+Usage (PYTHONPATH src): python e092_small_trial.py cap_gb work_dir [memory [arms]]
 """
 import json
 import sys
@@ -30,11 +30,12 @@ def cut(ply, device="cpu"):
 
 def main() -> None:
     cap, work, memory = float(sys.argv[1]), Path(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else "S"
+    arms = sys.argv[4] if len(sys.argv) > 4 else ARMS
     torch.cuda.set_per_process_memory_fraction(cap / 23.99)
     fb.STEP, CT.parts_of, SE.parts_of, ET.parts_of = STEP, cut, cut, cut
     make = ET.make_rows if memory == "M" else CT.make_rows
     cfg = T.load_config("/workspace/3DGS-Compression/configs/fcgs/e091.yaml",
-                        [f"memory={memory}", "seed=0", f"arms={ARMS}", f"rows_dir={work / 'rows'}", "rows=4096", "steps=24", "batch=1024", f"train_scenes={TRAIN}",
+                        [f"memory={memory}", "seed=0", f"arms={arms}", f"rows_dir={work / 'rows'}", "rows=4096", "steps=24", "batch=1024", f"train_scenes={TRAIN}",
                          "buffer_scenes=2", "refresh_every=5", "log_every=4", "curve_every=12", "save_every=10", "curve_scenes=1", "dev_scenes=1"])
     t0 = time.time()
     make({**cfg, "split": "train", "scenes": TRAIN})
@@ -71,15 +72,16 @@ def main() -> None:
     print("resumed after step", again[0]["earlier_attempt"]["resumed_after_step"], "- readers equal:", equal, "records equal:", whole[1] == again[1],
           "dev's bits equal:", whole[0]["dev_rows"] == again[0]["dev_rows"], f"; peak {whole[0]['peak_gib']} GiB", flush=True)
     for line in whole[1]:
-        if "test_dev_saving_E.net" in line:
+        if any(k.startswith("test_dev_saving") for k in line):
             print({k: (round(v, 3) if isinstance(v, float) else v) for k, v in line.items()}, flush=True)
+    (work / "scenes").mkdir(exist_ok=True)
     rec = CT.scenes({**cfg, "data.model_path": str(work / "scenes"), "scene_set": "dev", "limit": 1, "checkpoint": str(work / "whole" / "checkpoint.pt"),
-                     "coded": f"{memory},{ARMS}"})
+                     "coded": f"{memory},{arms}"})
     (sid, r), = rec["scenes"].items()
     for s in CT.STREAMS:
         print(sid[:12], s, "coded over ideal:", {a: round(v / r[s]["ideal"][a], 4) for a, v in r[s]["coded"].items()}, flush=True)
     fm = sum(r[s]["ideal"]["FM"] for s in CT.STREAMS)                   # the whole scene against its drawn rows
-    for a in ARMS.split(","):
+    for a in arms.split(","):
         drawn = {k: sum(ET.main_bits(p, k) for p in whole[0]["dev_rows"][sid]) for k in ("FM", "M", a)}
         print(a, "less than the memory, points of FM's: every row", round(100 * sum(r[s]["ideal"][memory] - r[s]["ideal"][a] for s in CT.STREAMS) / fm, 3),
               "the drawn rows", round(100 * (drawn["M"] - drawn[a]) / drawn["FM"], 3), flush=True)
