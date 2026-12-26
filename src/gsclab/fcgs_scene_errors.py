@@ -27,7 +27,7 @@ from . import fcgs_error_train as ET
 from . import fcgs_memory_train as T
 from . import fcgs_scene_memory as SM
 from . import fcgs_window_memory as WM
-from .fcgs_coded_sizes import Sizes, intervals, spans
+from .fcgs_coded_sizes import Sizes, at_edges, bounds
 from .fcgs_combined_reader import covered
 from .fcgs_dict import CODER_CHUNK, _rows, _stream_tensors, fcgs_components
 from .fcgs_entropy import Grids, prepare
@@ -316,35 +316,95 @@ def drawn_rows(model, extras: dict, heads: dict, parts: list, frames: list, part
 
 # ---------------------------------------------------------------- whole scenes, as the decoder goes
 
-def block_sizes(sizes: Sizes, name: str, reader, j: int, x: torch.Tensor, q: torch.Tensor, whole: tuple) -> None:
-    """The coder's bits of channel group j's symbols x [n, c] (every channel live; steps q) under the mixtures `whole` [n, C, K] (in
-    steps) of a reader that updates block by block: one file for the group, a run of coder calls per block
-    (fcgs_posterior.GroupWriter)."""
-    n, width = x.shape
-    qf = q.contiguous().view(-1)
-    levels = spans(x.contiguous().view(-1), qf, n * width)              # one file: the group's lowest and highest level
-    blocks = [b for b, k in enumerate(reader.by_block.group.tolist()) if k == j]
-    for b in blocks:
-        inside, here = reader._inside(j, b), reader.by_block.here[b]
-        at = (torch.arange(n, device=x.device)[:, None] * width + torch.arange(width, device=x.device)[inside]).view(-1)
-        means, scales, probs = (t[:, here] for t in whole)
-        unit, K = q[:, inside, None], means.shape[-1]
-        assert len(at) <= CODER_CHUNK
-        sizes.add(name, *intervals(*(v[at] for v in levels), qf[at], *(t.reshape(-1, K) for t in (means * unit, scales * unit, probs))))
-    sizes.bits[name] -= 96 * (len(blocks) - 1)                          # one head for the group
+class BlockFiles:
+    """The coder's bits of the readers that code a stream block by block (`blocked`): per channel group one file for `rows` rows of a
+    stage (the codec's piece), in it the coder's runs of the channels that never move, under the memory's own mixture, then those
+    of every block (fcgs_posterior.GroupWriter's files; `rows` more than a piece of the measurement, or a block of one channel
+    would pay for a run every 2,048 symbols). A reader without a mixture of its own for these rows codes the group at once under the
+    memory's. The integers the coder reads depend on the file's lowest and highest level, so the CDF at the symbols' edges waits
+    here until the file is full."""
+
+    def __init__(self, sizes: Sizes, stream: str, col: Columns, q: torch.Tensor, readers: dict, rows: int):
+        assert rows % ET.PIECE == 0, rows
+        self.sizes, self.col, self.q, self.readers, self.rows = sizes, col, q, readers, rows
+        every = torch.arange(len(q), device=q.device)
+        self.groups = [every[c] for c in group_slices(stream)]
+        self.still = []                                                 # per group, the places in it of the channels that never move
+        for own, c in zip(col.own, self.groups):
+            still = torch.ones(len(c), dtype=torch.bool, device=q.device)
+            still[own] = False
+            self.still.append(still.nonzero()[:, 0])
+        self.stage, self.held, self.n = None, [], 0
+
+    @torch.no_grad()
+    def add(self, stage: int, x: torch.Tensor, comps: list, mem: list, got: dict) -> None:
+        """A piece's rows, of one stage (the end of a stage ends its file): their symbols x [n, all channels], the memory's mixture
+        and the readers' (in steps, on the live channels; {} for those that have none)."""
+        if stage != self.stage:
+            self.write()
+            self.stage = stage
+        v, q, live = torch.round(x / self.q), self.q, self.col.live
+        edges = {a: at_edges(v[:, live], q[live], means * q[live][:, None], scales * q[live][:, None], probs) for a, (means, scales, probs) in got.items()}
+        whole = []                                                      # per group [2, n, its channels] under the memory's mixture
+        for j, c in enumerate(self.groups):
+            if not len(self.still[j]) and len(got) == len(self.readers):
+                whole.append(None)
+                continue
+            lists = T.mixture_lists([(m[:, c], s[:, c], w[:, c]) for m, s, w in comps], mem[j])
+            whole.append(at_edges(v[:, c], q[c], *(torch.stack(t, -1).view(len(x), len(c), -1) for t in lists)))
+        self.held.append((v, edges, whole))
+        self.n += len(x)
+        if self.n >= self.rows:
+            self.write()
+
+    @torch.no_grad()
+    def write(self) -> None:
+        if not self.held:
+            return
+        v, live = torch.cat([h[0] for h in self.held]), self.col.live
+        of = {a: torch.cat([h[1][a] for h in self.held], 1) for a in self.readers if a in self.held[0][1]}
+        for j, c in enumerate(self.groups):
+            (lo, hi), still = v[:, c].aminmax(), self.still[j]
+            under = torch.cat([h[2][j] for h in self.held], 1) if self.held[0][2][j] is not None else None
+
+            def runs(total: torch.Tensor, columns: torch.Tensor) -> tuple:
+                return bounds(total.reshape(2, -1), v[:, columns].reshape(-1), lo, hi)
+
+            group = runs(under, c) if len(of) < len(self.readers) else None
+            first = [runs(under[:, :, still], c[still])] if len(still) else []
+            for a, r in self.readers.items():
+                calls = [group] if a not in of else first + [runs(of[a][:, :, r.by_block.here[b]], live[r.by_block.here[b]])
+                                                            for b, k in enumerate(r.by_block.group.tolist()) if k == j]
+                for low, high in calls:
+                    self.sizes.add(a, low, high)
+                self.sizes.bits[a] -= 96 * (sum(-(-len(low) // self.sizes.chunk) for low, _ in calls) - 1)          # one head for the group
+        self.held, self.n = [], 0
+
+
+def mixtures(reader, f: dict, x: torch.Tensor, units: int = 12) -> tuple:
+    """A reader's mixtures of a piece's rows, a part of the rows at a time where it computes more than `units` blocks at once: its
+    memory grows with rows times blocks (one-channel blocks of feq: 48)."""
+    parts = -(-len(reader.by_block.here) // units) if getattr(reader, "updates", False) else 1
+    if parts == 1:
+        return reader(f, x)
+    rows = -(-ET.PIECE // parts)
+    got = [reader({k: v[i:i + rows] for k, v in f.items()}, x[i:i + rows]) for i in range(0, len(x), rows)]
+    return tuple(torch.cat(t) for t in zip(*got))
 
 
 @torch.no_grad()
 def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[str], base: str, view=None,
-                earlier: KeptScene | None = None, keep: bool = False) -> tuple[dict, Kept]:
+                earlier: KeptScene | None = None, keep: bool = False, file_rows: int = ET.PIECE) -> tuple[dict, Kept]:
     """fcgs_error_train.stream_bits over any of the memories: FM's, the memory's own (`base`: its name) and every reader's bits of
-    one stream of a part, ideal and, for the names in `coded`, as FCGS's coder writes them; and the record of its rows (`keep`: of
-    all, for the later parts)."""
+    one stream of a part, ideal and, for the names in `coded`, as FCGS's coder writes them (the readers that go block by block in
+    files of `file_rows` rows, BlockFiles); and the record of its rows (`keep`: of all, for the later parts)."""
     st = Stream(model, p, s)
     col, cum = st.col, st.cum
     kept = Kept(read_rows(head, cum, keep), len(col.live), st.dev)
     ideal = {k: torch.zeros((), dtype=torch.float64, device=st.dev) for k in ("FM", base, *readers)}
-    sizes, no_update = Sizes(CODER_CHUNK), [a for a in readers if not (readers[a][s].updates and s != "fea")]
+    sizes = Sizes(CODER_CHUNK)
+    blocked = {a: readers[a][s] for a in coded if a in readers and readers[a][s].blocked}
+    files = BlockFiles(sizes, s, col, st.q, blocked, file_rows) if blocked else None
     for g, rows, found, offsets in ET.searched(positions(head, st.grids, cum, view), cum):
         idx = torch.from_numpy(rows).to(st.dev)
         r = st.rows(g, idx)
@@ -358,12 +418,12 @@ def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[
         if has:
             f, mem = features(s, col, head, comps, ys, st.x_all, st.q, found, offsets, kept, view, earlier)
             f = ET.rounded(f)
-            got = {a: per[s](f, x) for a, per in readers.items()}
+            got = {a: mixtures(per[s], f, x) for a, per in readers.items()}
         else:                                                           # the memory's own mixture is FM's; the readers' too, or their own
             mem = head(ys, read(head, st.x_all, st.q, found, offsets, st.dev, view), st.q)
             if any(per[s].bare for per in readers.values()):
                 f = ET.rounded(bare_features(col, head, comps, ys, st.q))
-                got = {a: per[s](f, x) for a, per in readers.items() if per[s].bare}
+                got = {a: mixtures(per[s], f, x) for a, per in readers.items() if per[s].bare}
         for j, c in enumerate(group_slices(s)):
             xg, qg, here = r["x"][:, c], r["q"][:, c], col.here[j]
             sub = [(a[:, c], b[:, c], l[:, c]) for a, b, l in comps]
@@ -374,21 +434,22 @@ def stream_bits(model, extra, head, readers: dict, p: dict, s: str, coded: list[
                 ideal[a] += b_m.sum()
                 if a in got:
                     ideal[a] += mixture_bits(x[:, here], *(t[:, here] for t in got[a])).double().sum() - b_m[:, col.own[j]].sum()
-            if coded:
-                m, arms = ET.coded_intervals(col, j, xg, qg, T.mixture_lists(sub, mem[j]),
-                                             {a: tuple(t[:, here] for t in got[a]) for a in coded if a in got and a in no_update})
-                for name in coded:                                      # (an arm without a mixture of its own here codes the memory's)
-                    if name in got and name not in no_update:
-                        block_sizes(sizes, name, readers[name][s], j, xg, qg, got[name])
-                    else:
-                        sizes.add(name, *arms.get(name, m))
+            whole = [a for a in coded if a not in blocked]              # a coder call takes the group
+            if whole:
+                m, arms = ET.coded_intervals(col, j, xg, qg, T.mixture_lists(sub, mem[j]), {a: tuple(t[:, here] for t in got[a]) for a in whole if a in got})
+                for name in whole:                                      # (an arm without a mixture of its own here codes the memory's)
+                    sizes.add(name, *arms.get(name, m))
+        if files is not None:
+            files.add(g, r["x"], comps, mem, {a: got[a] for a in blocked if a in got})
         del r, comps, ys, mem, got
+    if files is not None:
+        files.write()
     sizes.flush()
     return ({"ideal": {k: v.item() for k, v in ideal.items()}, "coded": {k: sizes.bits[k] for k in coded}, "rows": st.grids.n}, kept)
 
 
 @torch.no_grad()
-def scene_record(model, extras: dict, heads: dict, readers: dict, ply: Path, coded: list[str], base: str) -> dict:
+def scene_record(model, extras: dict, heads: dict, readers: dict, ply: Path, coded: list[str], base: str, file_rows: int = ET.PIECE) -> dict:
     """A scene's bits, its parts in turn; with S's or W's heads each part's rows, symbols and predictions join the later parts' memory."""
     xyz, fea, count = parts_of(ply, device="cpu")
     torch.cuda.reset_peak_memory_stats()
@@ -405,7 +466,7 @@ def scene_record(model, extras: dict, heads: dict, readers: dict, ply: Path, cod
         for s in STREAMS:
             view = banks[s].view(lower, upper) if scene and len(banks[s]) >= NEAR else None
             out[s], k = stream_bits(model, extras[s], heads[s], readers, T.stream_view(whole, s), s, coded, base, view, records[s],
-                                    keep=scene and not last)
+                                    keep=scene and not last, file_rows=file_rows)
             if scene and not last:
                 kept[s] = (k.e.cpu(), k.lk.cpu())
             del k, view

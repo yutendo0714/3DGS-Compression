@@ -1,0 +1,9 @@
+feq: rows ready, 60 s
+feq id: +0.003 +- 0.003 % of FM's bits less than EPA (12/20), 158 s
+feq factor: +0.050 +- 0.014 % of FM's bits less than EPA (14/20), 364 s
+feq factorhue: +0.051 +- 0.014 % of FM's bits less than EPA (14/20), 593 s
+fea: rows ready, 619 s
+fea id: +0.005 +- 0.004 % of FM's bits less than EPA (12/20), 639 s
+fea factor: +0.014 +- 0.008 % of FM's bits less than EPA (12/20), 663 s
+done, 663 s
+rc=0

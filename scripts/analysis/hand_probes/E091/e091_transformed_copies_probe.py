@@ -6,7 +6,8 @@ scales permuted alike, it is the same ellipsoid, q' = q g and s'_i = s_pi(i). Tw
 frames, and the copy of one is then no copy of the other. And a neighbour's numbers may fit up to a factor (the norm of a raw
 quaternion, the strength of a colour), as the local illumination compensation of video coding has it.
 
-Before block b (b >= 1) the candidates are (k, g): the row's TOP nearest-by-M candidates k (largest lw_all), g one of the
+Before block b (b >= 1) the candidates are (k, g): the row's TOP nearest-by-M candidates k (largest lw_all of the block's own channel
+group: a later group's weights know this one's symbols, which the first run's mean over the groups let through), g one of the
 transformations. With D_kg = sum over the prefix of min((x - c_kg)^2 / s_c^2, 9), s_c the median of FM's sig,
 
     G_c(x) = sum_kg u_kg N(x; c_kg,c, (kappa_c h_c)^2),   u prop. to exp(alpha lw_k + beta_class(g) - T D_kg / 2),
@@ -94,8 +95,9 @@ def scene_rows(reader, item: dict, stream: str, rows: int, device: str) -> dict:
         out["p"].append((probs * bin_mass(x[..., None], means, scales)).sum(-1).clamp_min(FLOOR).cpu())
         out["p_fm"].append((f["lw"].exp() * bin_mass(x[..., None], f["m"], f["ls"].exp())).sum(-1).clamp_min(FLOOR).cpu())
         out["h"].append(f["h"].cpu())
-        lw, k = f["lw_all"].mean(1).topk(TOP, -1)                          # the groups' mean weight
-        out["v"].append(torch.gather(f["v"], 1, k[..., None].expand(-1, -1, x.shape[1])).cpu())
+        lw, k = f["lw_all"].topk(TOP, -1)                                  # [n, G, TOP], per channel group
+        G, C = lw.shape[1], x.shape[1]
+        out["v"].append(torch.gather(f["v"][:, None].expand(-1, G, -1, -1), 2, k[..., None].expand(-1, -1, -1, C)).to(torch.int16).cpu())
         out["lw"].append(lw.cpu())
     res = {k: torch.cat(t) for k, t in out.items()}
     res["x"] = v["x"][at].float()
@@ -109,7 +111,7 @@ class Extra(torch.nn.Module):
         super().__init__()
         C = len(order.of)
         self.stream, self.kind, self.sig = stream, kind, sig
-        self.of, self.before = order.of, order.before
+        self.of, self.before, self.group = order.of, order.before, order.group
         self.g, self.pi, self.cls = group
         self.hue = torch.arange(C, device=sig.device) % 3
         self.b0 = torch.nn.Parameter(torch.full((C,), -3.0))
@@ -135,12 +137,14 @@ class Extra(torch.nn.Module):
     def forward(self, r: dict) -> torch.Tensor:
         """[n, C'] bits of the channels past block 0."""
         live = self.of > 0
-        x, v, h = r["x"], r["v"], r["h"]
-        c, cls, cand = self.centres(v)
-        prior = self.alpha * r["lw"][:, cand] + self.beta[cls] - self.beta[0]
+        x, h, now = r["x"], r["h"], None
         total = torch.zeros(len(x), len(self.of), device=x.device)
         logit = torch.zeros_like(total)
         for b in range(1, len(self.before)):
+            if int(self.group[b]) != now:                                  # the candidates of the block's channel group
+                now = int(self.group[b])
+                c, cls, cand = self.centres(r["v"][:, now].float())
+                prior = self.alpha * r["lw"][:, now][:, cand] + self.beta[cls] - self.beta[0]
             pre, here = self.before[b] > 0, (self.of == b).nonzero()[:, 0]
             size, got = int(pre.sum()), c
             xp, cp, sp = x[:, None, pre], c[..., pre], self.sig[pre]

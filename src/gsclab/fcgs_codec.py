@@ -569,7 +569,9 @@ def load_arm(arm: str, lam: float | None = None, checkpoint: str | None = None, 
 
 
 def arm_lam(arm, lam: float | None) -> float:
-    return MEMORY_LAM if isinstance(arm, MemoryArm) else float(lam)
+    """(An arm with a memory's heads; not by its class: E092's comes from another module, whose MemoryArm is not this one's when
+    this file runs as a program.)"""
+    return MEMORY_LAM if hasattr(arm, "heads") else float(lam)
 
 
 def digest(t: torch.Tensor) -> str:

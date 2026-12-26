@@ -1,0 +1,22 @@
+fea: 16 channels in 4 groups; per piece of 2048 rows: M 42.10 GFLOP (561,796 parameters)
+  EPA.net: 16 steps, 5.98 GFLOP (14.2 % of M's), 63,727 parameters
+  FA.net: 16 steps, 2.91 GFLOP (6.9 % of M's), 62,255 parameters
+  EA.net: 16 steps, 2.91 GFLOP (6.9 % of M's), 62,255 parameters
+  VPA.net: 16 steps, 5.98 GFLOP (14.2 % of M's), 63,727 parameters
+  CPA.net: 16 steps, 5.98 GFLOP (14.2 % of M's), 63,727 parameters
+  EPA.att: 16 steps, 12.29 GFLOP (29.2 % of M's), 74,079 parameters
+feq: 48 channels in 3 groups; per piece of 2048 rows: M 26.02 GFLOP (483,876 parameters)
+  EPA.net: 48 steps, 18.90 GFLOP (72.6 % of M's), 86,351 parameters
+  FA.net: 48 steps, 9.44 GFLOP (36.3 % of M's), 78,351 parameters
+  EA.net: 48 steps, 9.44 GFLOP (36.3 % of M's), 78,351 parameters
+  VPA.net: 48 steps, 18.90 GFLOP (72.6 % of M's), 86,351 parameters
+  CPA.net: 48 steps, 18.90 GFLOP (72.6 % of M's), 86,351 parameters
+  EPA.att: 48 steps, 27.47 GFLOP (105.6 % of M's), 105,279 parameters
+geo: 8 channels in 1 groups; per piece of 2048 rows: M 19.89 GFLOP (469,524 parameters)
+  EPA.net: 8 steps, 2.65 GFLOP (13.3 % of M's), 60,951 parameters
+  FA.net: 8 steps, 1.29 GFLOP (6.5 % of M's), 60,151 parameters
+  EA.net: 8 steps, 1.29 GFLOP (6.5 % of M's), 60,151 parameters
+  VPA.net: 8 steps, 2.65 GFLOP (13.3 % of M's), 60,951 parameters
+  CPA.net: 8 steps, 2.65 GFLOP (13.3 % of M's), 60,951 parameters
+  EPA.att: 8 steps, 4.38 GFLOP (22.0 % of M's), 70,439 parameters
+the three streams: M 88.0 GFLOP; EPA.net 27.5 GFLOP (31.3 % of M's); FA.net 13.6 GFLOP (15.5 % of M's); EA.net 13.6 GFLOP (15.5 % of M's); VPA.net 27.5 GFLOP (31.3 % of M's); CPA.net 27.5 GFLOP (31.3 % of M's); EPA.att 44.1 GFLOP (50.1 % of M's)

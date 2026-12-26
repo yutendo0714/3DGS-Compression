@@ -1,0 +1,46 @@
+held over 30 s: at most 17.87 GB, now 16.97
+[2026-12-26T04:11:28] e092_small starts (2.3 GB)
+row files: 9 s, peak 0.05 GiB
+[train] {"iteration": 0, "test_dev_saving_EPA.net": 0.5006098957940234, "test_dev_saving_FA.net": -1.3050258820986154, "test_dev_saving_EA.net": 0.05868953371401483, "test_dev_saving_VPA.net": 0.5006098957940234, "test_dev_saving_CPA.net": -1.3045794196419558, "test_dev_saving_EPA.att": 0.9307075528431993, "seconds": 5}; peak 1.32 GiB
+[train] {"iteration": 12, "test_dev_saving_EPA.net": 2.600909986700408, "test_dev_saving_FA.net": -0.8142993025862678, "test_dev_saving_EA.net": 1.129706372573563, "test_dev_saving_VPA.net": 2.374070967621518, "test_dev_saving_CPA.net": 2.3163381401575056, "test_dev_saving_EPA.att": 2.861154996706551, "seconds": 34}; peak 1.56 GiB
+[train] {"iteration": 24, "test_dev_saving_EPA.net": 2.967767447604737, "test_dev_saving_FA.net": -0.8796737513694372, "test_dev_saving_EA.net": 1.3072263241271764, "test_dev_saving_VPA.net": 2.634005127870423, "test_dev_saving_CPA.net": 2.641917191209393, "test_dev_saving_EPA.att": 3.185703021601131, "seconds": 58}; peak 1.56 GiB
+[train] {"iteration": 0, "test_dev_saving_EPA.net": 0.5006098957940234, "test_dev_saving_FA.net": -1.3050258820986154, "test_dev_saving_EA.net": 0.05868953371401483, "test_dev_saving_VPA.net": 0.5006098957940234, "test_dev_saving_CPA.net": -1.3045794196419558, "test_dev_saving_EPA.att": 0.9307075528431993, "seconds": 2}; peak 1.56 GiB
+[train] {"iteration": 12, "test_dev_saving_EPA.net": 2.600909986700408, "test_dev_saving_FA.net": -0.8142993025862678, "test_dev_saving_EA.net": 1.129706372573563, "test_dev_saving_VPA.net": 2.374070967621518, "test_dev_saving_CPA.net": 2.3163381401575056, "test_dev_saving_EPA.att": 2.861154996706551, "seconds": 29}; peak 1.57 GiB
+[resume] /workspace/3DGS-Compression/outputs/E092/_small/one/cut: goes on after step 10 (21 s of training); 3 later records of the stopped attempt to repeat
+[train] {"iteration": 12, "test_dev_saving_EPA.net": 2.600909986700408, "test_dev_saving_FA.net": -0.8142993025862678, "test_dev_saving_EA.net": 1.129706372573563, "test_dev_saving_VPA.net": 2.374070967621518, "test_dev_saving_CPA.net": 2.3163381401575056, "test_dev_saving_EPA.att": 2.861154996706551, "seconds": 25}; peak 1.59 GiB
+[train] {"iteration": 24, "test_dev_saving_EPA.net": 2.967767447604737, "test_dev_saving_FA.net": -0.8796737513694372, "test_dev_saving_EA.net": 1.3072263241271764, "test_dev_saving_VPA.net": 2.634005127870423, "test_dev_saving_CPA.net": 2.641917191209393, "test_dev_saving_EPA.att": 3.185703021601131, "seconds": 51}; peak 1.59 GiB
+resumed after step 10 - readers equal: True records equal: True dev's bits equal: True ; peak 1.559 GiB
+{'iteration': 0, 'test_dev_saving_EPA.net': 0.501, 'test_dev_saving_FA.net': -1.305, 'test_dev_saving_EA.net': 0.059, 'test_dev_saving_VPA.net': 0.501, 'test_dev_saving_CPA.net': -1.305, 'test_dev_saving_EPA.att': 0.931}
+{'iteration': 12, 'test_dev_saving_EPA.net': 2.601, 'test_dev_saving_FA.net': -0.814, 'test_dev_saving_EA.net': 1.13, 'test_dev_saving_VPA.net': 2.374, 'test_dev_saving_CPA.net': 2.316, 'test_dev_saving_EPA.att': 2.861}
+{'iteration': 24, 'test_dev_saving_EPA.net': 2.968, 'test_dev_saving_FA.net': -0.88, 'test_dev_saving_EA.net': 1.307, 'test_dev_saving_VPA.net': 2.634, 'test_dev_saving_CPA.net': 2.642, 'test_dev_saving_EPA.att': 3.186}
+Traceback (most recent call last):
+  File "/workspace/3DGS-Compression/scripts/analysis/hand_probes/E092/e092_small_trial.py", line 92, in <module>
+    main()
+  File "/workspace/3DGS-Compression/scripts/analysis/hand_probes/E092/e092_small_trial.py", line 78, in main
+    rec = CT.scenes({**cfg, "data.model_path": str(work / "scenes"), "scene_set": "dev", "limit": 1, "checkpoint": str(work / "whole" / "checkpoint.pt"),
+  File "/workspace/3DGS-Compression/src/gsclab/fcgs_combined_train.py", line 186, in scenes
+    rec = SE.scene_record(model, extras, heads, readers, ply, coded, memory, file_rows_of(trained or cfg))
+  File "/workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/torch/utils/_contextlib.py", line 120, in decorate_context
+    return func(*args, **kwargs)
+  File "/workspace/3DGS-Compression/src/gsclab/fcgs_scene_errors.py", line 457, in scene_record
+    out[s], k = stream_bits(model, extras[s], heads[s], readers, T.stream_view(whole, s), s, coded, base, view, records[s],
+  File "/workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/torch/utils/_contextlib.py", line 120, in decorate_context
+    return func(*args, **kwargs)
+  File "/workspace/3DGS-Compression/src/gsclab/fcgs_scene_errors.py", line 410, in stream_bits
+    got = {a: per[s](f, x) for a, per in readers.items()}
+  File "/workspace/3DGS-Compression/src/gsclab/fcgs_scene_errors.py", line 410, in <dictcomp>
+    got = {a: per[s](f, x) for a, per in readers.items()}
+  File "/workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/torch/nn/modules/module.py", line 1775, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+  File "/workspace/3DGS-Compression/.venv/lib/python3.10/site-packages/torch/nn/modules/module.py", line 1786, in _call_impl
+    return forward_call(*args, **kwargs)
+  File "/workspace/3DGS-Compression/src/gsclab/fcgs_combined_reader.py", line 330, in forward
+    got = self.mixture(f, s, self.by_block, update=self.so_far(self.evidence(f, s, got, x, slice(None))))
+  File "/workspace/3DGS-Compression/src/gsclab/fcgs_combined_reader.py", line 219, in mixture
+    D, Y, zz, yy = averages(weights, [s[key][:, :, cols] for key in ("z", "y", "zz", "yy")])
+  File "/workspace/3DGS-Compression/src/gsclab/fcgs_combined_reader.py", line 216, in averages
+    got = torch.bmm(w_.reshape(n * U, -1, NEAR), torch.cat([split(t) for t in fields], -1)).view(n, U, w_.shape[2], len(fields), -1)
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 96.00 MiB. GPU 0 has a total capacity of 23.89 GiB of which 20.24 GiB is free. Process 6424 has 17179869184.00 GiB memory in use. Process 493062 has 17179869184.00 GiB memory in use. Process 5794 has 17179869184.00 GiB memory in use. Process 5793 has 17179869184.00 GiB memory in use. Process 12295 has 17179869184.00 GiB memory in use. Process 740192 has 17179869184.00 GiB memory in use. Including non-PyTorch memory, this process has 17179869184.00 GiB memory in use. 2.29 GiB allowed; Of the allocated memory 1.98 GiB is allocated by PyTorch, and 286.35 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)
+guard: the most the card held was 19.11 GB
+[2026-12-26T04:18:07] e092_small exit 1
+rc=1

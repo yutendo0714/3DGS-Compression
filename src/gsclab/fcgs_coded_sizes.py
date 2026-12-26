@@ -38,16 +38,27 @@ def spans(x: torch.Tensor, q: torch.Tensor, chunk: int) -> tuple:
 
 
 @torch.no_grad()
-def intervals(v: torch.Tensor, lo: torch.Tensor, hi: torch.Tensor, q: torch.Tensor, means: torch.Tensor, scales: torch.Tensor,
-              probs: torch.Tensor) -> tuple:
-    """(c_low, c_high) [n], as floats holding integers, of symbols at levels v under mixtures [n, components] in the symbols' units."""
+def at_edges(v: torch.Tensor, q: torch.Tensor, means: torch.Tensor, scales: torch.Tensor, probs: torch.Tensor) -> torch.Tensor:
+    """[2, ...] the CDF of mixtures [..., components] in the symbols' units at the lower and the upper edge of the levels v."""
     d = q.double()
     edges = torch.stack([((v.double() - 0.5) * d).float(), ((v.double() + 0.5) * d).float()])                  # [2, n]
     cdf = 0.5 * torch.erfc(-(edges[..., None] - means) / (scales.clamp_min(1e-9) * SQRT2)) * probs             # [2, n, K]
     total = cdf[..., 0].clone()
     for k in range(1, cdf.shape[-1]):
         total += cdf[..., k]
-    total.clamp_(0.0, 1.0)
+    return total.clamp_(0.0, 1.0)
+
+
+@torch.no_grad()
+def intervals(v: torch.Tensor, lo: torch.Tensor, hi: torch.Tensor, q: torch.Tensor, means: torch.Tensor, scales: torch.Tensor,
+              probs: torch.Tensor) -> tuple:
+    """(c_low, c_high) [n], as floats holding integers, of symbols at levels v under mixtures [n, components] in the symbols' units."""
+    return bounds(at_edges(v, q, means, scales, probs), v, lo, hi)
+
+
+@torch.no_grad()
+def bounds(total: torch.Tensor, v: torch.Tensor, lo: torch.Tensor, hi: torch.Tensor) -> tuple:
+    """`intervals` from the CDF at the edges, for files whose lowest and highest levels are lo and hi."""
     sym = v - lo
     top = FULL - (hi - lo + 1)                                                                                 # 2^16 - (levels - 1)
     low = torch.round(total[0] * top) + sym

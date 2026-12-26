@@ -9542,11 +9542,15 @@ def test_fcgs_combined_reader_covers_the_memory(stream):
             assert all(torch.equal(a[some], b[some]) and torch.equal(a[~some], c[~some]) for a, b, c in zip(got, none, seen))
 
 
-def test_fcgs_scene_errors_block_sizes_are_the_posterior_coder_s():
-    """A reader that updates block by block is counted as fcgs_posterior.GroupCounter counts E086's blocks: the same intervals in the
-    same runs and one head per channel group."""
+@pytest.mark.parametrize("stream,block", [("feq", None), ("feq", 1), ("fea", 1), ("geo", 1)])
+def test_fcgs_scene_errors_block_files_are_the_posterior_coder_s(stream, block):
+    """A reader that goes block by block is counted as fcgs_posterior.GroupCounter counts E086's blocks: per channel group one file with
+    one head, in it the runs of the channels that never move, under the memory's mixture, then those of each block, over all the
+    pieces of rows the file holds; rows for which the reader has no mixture of its own are coded a whole group at once."""
     import torch
 
+    from gsclab import fcgs_error_memory as EM
+    from gsclab import fcgs_memory_train as T
     from gsclab import fcgs_posterior as PO
     from gsclab import fcgs_scene_errors as SE
     from gsclab.fcgs_coded_sizes import Sizes
@@ -9554,25 +9558,76 @@ def test_fcgs_scene_errors_block_sizes_are_the_posterior_coder_s():
     from gsclab.fcgs_dict import CODER_CHUNK
     from gsclab.fcgs_memory import group_slices
 
-    f, x, g = _combined_rows("feq", seed=5)
-    q = (torch.rand(48, generator=g) + 0.5).expand(len(x), -1)
-    r = CombinedReader("feq", "const", True, True, seed=2)
+    d = _error_memory_rows(stream, seed=5)
+    col, q, comps, n = d["col"], d["q"], d["comps"], len(d["rows"])
+    f, mem = EM.features(stream, col, d["head"], comps, d["ys"], d["x_all"], q, d["found"], d["offsets"], d["kept"])
+    f, x = EM.unpack(EM.pack(f), "cpu"), d["x_all"][d["rows"]]
+    r = CombinedReader(stream, "const", True, True, seed=2, block=block)
+    assert r.blocked and not CombinedReader(stream, "const", True, False, block=block).blocked
     with torch.no_grad():
-        whole = r(f, x)
-    sizes, held, bits = Sizes(CODER_CHUNK), [], 0
-    for j, c in enumerate(group_slices("feq")):
-        SE.block_sizes(sizes, "a", r, j, x[:, c] * q[:, c], q[:, c], whole)
-        counter = PO.GroupCounter(x[:, c] * q[:, c], q[:, c])
-        for b in range(4):
-            here = r.by_block.here[4 * j + b]
-            cols = slice(4 * b, 4 * b + 4)
-            lists = tuple([t[:, here][..., k].reshape(-1) for k in range(t.shape[-1])]
-                          for t in (whole[0] * q[..., None], whole[1] * q[..., None], whole[2]))
-            counter.block(cols, x[:, here] * q[:, here], q[:, here], lists)
+        whole = r(f, d["x"])
+    sizes = Sizes(CODER_CHUNK)
+    files, qs = SE.BlockFiles(sizes, stream, col, q, {"a": r}, 4 * SE.ET.PIECE), q.expand(n, -1)
+    pieces = [slice(a, min(a + 200, n)) for a in range(0, n, 200)]
+    for at in pieces:                                                   # one stage: one file
+        files.add(1, x[at], [tuple(t[at] for t in c) for c in comps], [tuple(t[at] for t in m) for m in mem], {"a": tuple(t[at] for t in whole)})
+    assert not sizes.held
+    first = slice(0, 100)
+    files.add(2, x[first], [tuple(t[first] for t in c) for c in comps], [tuple(t[first] for t in m) for m in mem], {})
+    blocks = len(sizes.held)
+    files.write()
+    held, bits = [], 0
+    for j, c in enumerate(group_slices(stream)):
+        columns = torch.arange(len(q))[c]
+        counter = PO.GroupCounter(x[:, c], qs[:, c])
+        still = torch.tensor([k for k in range(len(columns)) if k not in col.own[j].tolist()], dtype=torch.long)
+        if len(still):
+            lists = T.mixture_lists([tuple(t[:, c] for t in one) for one in comps], mem[j])
+            lists = tuple([t.view(n, -1)[:, still].reshape(-1) for t in one] for one in lists)
+            counter.block(still, x[:, columns[still]], qs[:, columns[still]], lists)
+        for b, k in enumerate(r.by_block.group.tolist()):
+            if k == j:
+                here = r.by_block.here[b]
+                unit = q[col.live[here]][:, None]
+                lists = tuple([t[..., k].reshape(-1) for k in range(t.shape[-1])]
+                              for t in (whole[0][:, here] * unit, whole[1][:, here] * unit, whole[2][:, here]))
+                counter.block(here, x[:, col.live[here]], qs[:, col.live[here]], lists)
         held += counter.sizes.held
         bits += counter.sizes.bits[""] + 96 * (1 - counter.files)
-    assert len(held) == len(sizes.held) == 12 and all(torch.equal(a, b) for a, b in zip(held, sizes.held))
+    assert blocks == len(held) and all(torch.equal(a, b) for a, b in zip(held, sizes.held))
+    for j, c in enumerate(group_slices(stream)):                        # the second stage's file: the memory's own mixture
+        counter = PO.GroupCounter(x[first][:, c], qs[first][:, c])
+        counter.block(c, x[first][:, c], qs[first][:, c], T.mixture_lists([tuple(t[first][:, c] for t in one) for one in comps], tuple(t[first] for t in mem[j])))
+        assert len(counter.sizes.held) == 1 and torch.equal(counter.sizes.held[0], sizes.held[blocks + j])
+        bits += counter.sizes.bits[""]
     assert sizes.bits["a"] == bits
+
+
+@pytest.mark.parametrize("stream", ["feq", "fea"])
+def test_fcgs_scene_errors_mixtures_of_many_blocks_come_in_parts(stream):
+    """The measurement gives a reader with many blocks a part of the rows at a time: the mixtures are those of all rows at once."""
+    import torch
+
+    from gsclab import fcgs_error_memory as EM
+    from gsclab import fcgs_scene_errors as SE
+    from gsclab.fcgs_combined_reader import CombinedReader
+
+    d = _error_memory_rows(stream, seed=6)
+    f, _ = EM.features(stream, d["col"], d["head"], d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
+    f, x = EM.unpack(EM.pack(f), "cpu"), d["x"]
+    times = -(-SE.ET.PIECE // len(x))                                   # a whole piece of rows
+    f, x = {k: v.repeat(times, *[1] * (v.dim() - 1))[: SE.ET.PIECE - 5] for k, v in f.items()}, x.repeat(times, 1)[: SE.ET.PIECE - 5]
+    for block in (1, None):
+        r, seen = CombinedReader(stream, "att", True, True, seed=2, block=block, past=True), []
+        with torch.no_grad():
+            for p in r.parameters():
+                p.add_(0.05 * torch.randn(p.shape, generator=d["g"]))
+            whole = r(f, x)
+            r.register_forward_hook(lambda _, args, out: seen.append(len(args[1])))
+            parts = SE.mixtures(r, f, x)
+        rows = {("feq", 1): 512, ("fea", 1): 1024}.get((stream, block), 2048)
+        assert sum(seen) == len(x) and max(seen) == min(rows, len(x)) and all(n == rows for n in seen[:-1]), seen
+        assert all(torch.allclose(a, b, rtol=1e-4, atol=1e-5) for a, b in zip(parts, whole))
 
 
 def test_fcgs_coded_sizes_give_the_coder_the_same_intervals():

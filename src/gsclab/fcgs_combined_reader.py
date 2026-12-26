@@ -57,7 +57,8 @@ class Order:
     """The order of a stream's live channels in units: its channel groups (`blocks` False) or its blocks, of `size` live channels
     (None: BLOCK's). `here`: per unit a slice
     of the live channels; `of` [C]: each channel's unit, `member` [C, U] the same as ones and zeros; `group` [U]: each unit's
-    channel group; `before` [U, C]: ones at the channels of the units before."""
+    channel group; `before` [U, C]: ones at the channels of the units before; `mine` [U, w]: each unit's channels, C where it has
+    fewer than the largest one; `place` [C]: a channel's place in its unit."""
 
     def __init__(self, stream: str, groups: torch.Tensor, blocks: bool, size: int | None = None):
         device, size = groups.device, (size or BLOCK[stream]) if blocks else None
@@ -75,6 +76,16 @@ class Order:
         units = torch.arange(len(of), device=device)
         self.member = (self.of[:, None] == units).float()
         self.before = (self.of[None] < units[:, None]).float()
+        mine = [[c for c, u in enumerate(unit) if u == b] for b in range(len(of))]
+        width = max(len(m) for m in mine)
+        self.mine = torch.tensor([m + [len(unit)] * (width - len(m)) for m in mine], device=device)
+        self.place = torch.tensor([mine[u].index(c) for c, u in enumerate(unit)], device=device)
+
+    def split(self, t: torch.Tensor) -> torch.Tensor:
+        """A field of all live channels [n, k, C] as [n U, k, w]: each unit with its own channels, zeros where it has fewer."""
+        n, k, _ = t.shape
+        t = nn.functional.pad(t, (0, 1))[:, :, self.mine]                                          # [n, k, U, w]
+        return t.permute(0, 2, 1, 3).reshape(n * len(self.here), k, -1)
 
 
 def covered(f: dict, who: torch.Tensor | None = None) -> dict:
@@ -130,6 +141,12 @@ class CombinedReader(Reader):
 
     def _orders(self) -> None:
         self.by_group, self.by_block = (Order(self.stream, self.col.group, b, self.size) for b in (False, True))
+
+    @property
+    def blocked(self) -> bool:
+        """Its symbols are coded in smaller blocks than FCGS's channel groups (else a coder call takes a whole group, the channels
+        that never move among them)."""
+        return self.updates and len(self.by_block.here) > len(self.by_group.here)
 
     def shown(self, f: dict) -> dict:
         """The features this head reads: all of them, or without the memory of every row (`blind`) or of those that have none."""
@@ -191,11 +208,15 @@ class CombinedReader(Reader):
             u = torch.softmax(a, 2).transpose(2, 3)                                                # [n, U, H, 64]
             weights.append(u)
         weights = torch.cat(weights, 2)
-        # the fields' means over the ranges; each channel takes its unit's
-        fields = torch.cat([s[key][:, :, cols] for key in ("z", "y", "zz", "yy")], -1)             # [n, 64, 4c]
-        means_ = torch.bmm(weights.reshape(n, U * self.R, NEAR), fields).view(n, U, self.R, 4, c)
-        chan = torch.arange(c, device=at.device)
-        D, Y, zz, yy = means_.permute(0, 2, 3, 1, 4)[..., at, chan].permute(2, 0, 3, 1)            # [n, c, R] each
+        # the fields' means over the ranges, each unit's over its own channels
+        split, place = (order.split, order.place) if unit is None else (lambda t: t, torch.arange(c, device=at.device))
+
+        def averages(w_: torch.Tensor, fields: list) -> torch.Tensor:
+            """The fields [n, 64, c] averaged by the units' weights w_ [n, U, r, 64]: [fields, n, c, r]."""
+            got = torch.bmm(w_.reshape(n * U, -1, NEAR), torch.cat([split(t) for t in fields], -1)).view(n, U, w_.shape[2], len(fields), -1)
+            return got.permute(0, 2, 3, 1, 4)[..., at, place].permute(2, 0, 3, 1)
+
+        D, Y, zz, yy = averages(weights, [s[key][:, :, cols] for key in ("z", "y", "zz", "yy")])
         l, m2 = torch.log((zz + 0.05) / 1.05), torch.log((yy + 0.05) / 1.05)
         rows = torch.stack([torch.log((v[:, :TOP].mean(1) + 0.05) / 1.05) for v in (zz_all, yy_all)], -1)[:, at]        # [n, c, 2]
         o = self.bias[cols].expand(n, c, self.O)
@@ -256,9 +277,7 @@ class CombinedReader(Reader):
         if self.form == "att":
             origin = k_m.detach()                                                                  # near them: their squares stay small
             around = (every - origin).transpose(1, 2)
-            uu = u.reshape(n, U * self.H, NEAR)
-            first, second = (torch.bmm(uu, t).view(n, U, self.H, c).permute(0, 2, 1, 3)[..., at, chan].transpose(1, 2)
-                             for t in (around, around ** 2))                                       # [n, c, H]
+            first, second = averages(u, [around, around ** 2])                                     # [n, c, H]
             k_m = torch.cat([k_m, origin + first], -1)
             k_v = torch.cat([k_v, (second - first ** 2).clamp_min(0)], -1)
         base = (hh * torch.exp(p["d"].clamp(-6, 4))) ** 2 + 1e-4                                   # at least 0.01 steps wide

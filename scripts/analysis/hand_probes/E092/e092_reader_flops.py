@@ -7,7 +7,7 @@ block's call prepares again.
 By hand, per row and live channel and pass: E091's 64 x 6 (the fields), 16 x 10 (centres), 16 x 6 (averaged kernel), 16 x 6 (spread);
 the first pass of a two-pass reader and the form att: 64 x 12 (the centres of 64 candidates); the evidence: 64 x 4 and 16 x 4.
 
-    python e092_reader_flops.py [arms]
+    python e092_reader_flops.py [arms [block size, live channels a coder call; default: the reader's own]]
 """
 import sys
 
@@ -23,6 +23,7 @@ from gsclab.fcgs_memory import NEAR, MemoryHead  # noqa: E402
 
 N = 2048
 ARMS = (sys.argv[1] if len(sys.argv) > 1 else "EPA.net,FA.net,EA.net,VPA.net,CPA.net,EPA.att").split(",")
+BLOCK = int(sys.argv[2]) if len(sys.argv) > 2 else None
 
 
 def count(fn) -> int:
@@ -53,7 +54,8 @@ for s in ("fea", "feq", "geo"):
     print(f"{s}: {C} channels in {G} groups; per piece of {N} rows: M {m / 1e9:.2f} GFLOP ({sum(p.numel() for p in head.parameters()):,} parameters)")
     for arm in ARMS:
         kind, form = arm.split(".")
-        r = CombinedReader(s, form, kind[0] != "V", "P" in kind, seed=1, past="A" in kind, blind=kind[0] == "F", copies=kind[0] != "C").eval()
+        r = CombinedReader(s, form, kind[0] != "V", "P" in kind, seed=1, past="A" in kind, blind=kind[0] == "F", copies=kind[0] != "C",
+                           block=BLOCK).eval()
         passes = 2 if r.post else 1
         hand = passes * (64 * 6 + 16 * 10 + 16 * 6 + (0 if form == "const" else 16 * 6)) + (64 * 12 if r.post or form == "att" else 0)
         if form == "att" and r.post:

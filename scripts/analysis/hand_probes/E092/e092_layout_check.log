@@ -1,0 +1,19 @@
+held over 30 s: at most 18.37 GB, now 18.25
+[2026-12-26T04:03:47] e092_layout starts (2.0 GB)
+/tmp/claude-0/-workspace-3DGS-Compression/9509fbe3-0ee3-460b-a4f5-fea0f5240a57/scratchpad/old/src/gsclab/fcgs_scene_errors.py 126 s, peak 1.484 GiB
+fea coded over ideal: {'M': 1.0801, 'EPA.net': 1.0806, 'FA.net': 1.0785, 'EA.net': 1.0807, 'VPA.net': 1.0805, 'CPA.net': 1.08}
+feq coded over ideal: {'M': 1.0039, 'EPA.net': 1.0047, 'FA.net': 1.0042, 'EA.net': 1.0046, 'VPA.net': 1.0045, 'CPA.net': 1.0046}
+geo coded over ideal: {'M': 1.002, 'EPA.net': 1.0029, 'FA.net': 1.0028, 'EA.net': 1.0029, 'VPA.net': 1.0029, 'CPA.net': 1.0029}
+guard: the most the card held was 21.53 GB
+[2026-12-26T04:06:33] e092_layout exit 0
+rc=0
+held over 30 s: at most 18.29 GB, now 16.50
+[2026-12-26T04:07:04] e092_layout starts (2.0 GB)
+/workspace/3DGS-Compression/src/gsclab/fcgs_scene_errors.py 129 s, peak 1.334 GiB
+fea coded over ideal: {'M': 1.0801, 'EPA.net': 1.0806, 'FA.net': 1.0785, 'EA.net': 1.0807, 'VPA.net': 1.0805, 'CPA.net': 1.08}
+feq coded over ideal: {'M': 1.0039, 'EPA.net': 1.0047, 'FA.net': 1.0042, 'EA.net': 1.0046, 'VPA.net': 1.0045, 'CPA.net': 1.0046}
+geo coded over ideal: {'M': 1.002, 'EPA.net': 1.0029, 'FA.net': 1.0028, 'EA.net': 1.0029, 'VPA.net': 1.0029, 'CPA.net': 1.0029}
+guard: the most the card held was 20.36 GB
+[2026-12-26T04:10:04] e092_layout exit 0
+rc=0
+8 numbers differ: [('feq', 'ideal', 'EPA.net', 6170449.384226776, 6170449.45833317), ('feq', 'ideal', 'EA.net', 6339531.197067726, 6339531.247501889), ('feq', 'ideal', 'VPA.net', 6210320.63999252, 6210320.691902271), ('feq', 'ideal', 'CPA.net', 6163749.6000753855, 6163749.633825082), ('feq', 'coded', 'EPA.net', 6199216, 6199224), ('feq', 'coded', 'EA.net', 6368600, 6368584)] ; 115 s and 107 s

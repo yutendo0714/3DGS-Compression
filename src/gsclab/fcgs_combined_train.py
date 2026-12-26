@@ -4,7 +4,8 @@ files, training and measurement. gsclab.fcgs_error_train (E091) with any of the 
 
 An arm is "<E|V|C|F>[P][A].<form>": E keeps FM's predictions beside the symbols, V the symbols only; C is E whose memory is a context
 only (no copies in the mixture), F reads no other row (the control without a memory); P infers the copies' source from the row's symbols decoded before; A reads FM's errors on them as a plain context;
-form const, net or att. `bare`: the rows that have no candidates (stage 0 of a scene's first part) are drawn, learnt and coded by the
+form const, net or att. `blocks` (per stream; none: fcgs_combined_reader.BLOCK): the live channels a coder call takes; `file_rows`: the
+rows of a stage that a file of such calls holds (fcgs_scene_errors.BlockFiles, the codec's piece). `bare`: the rows that have no candidates (stage 0 of a scene's first part) are drawn, learnt and coded by the
 heads as well, their memory covered; without it they keep FM's mixture, as in E091.
 
     mode=rows    split=train|dev: the row files of S or W (fcgs_scene_errors.drawn_rows; the rows drawn are those of E091's files of
@@ -60,12 +61,18 @@ def frozen(memory: str, seed: int) -> tuple:
     return model, extras, variants["S"][0]
 
 
+def file_rows_of(cfg: dict) -> int:
+    rows = int(cfg.get("file_rows") or ET.PIECE)
+    assert rows == ET.PIECE or cfg["memory"] != "W", "W's sub-stages end at the measurement's pieces"
+    return rows
+
+
 def reader_of(name: str, stream: str, memory: str, seed: int, cfg: dict) -> CombinedReader:
     kind, form = name.split(".")
     assert kind[0] in "EVCF" and kind[1:] in (("", "A") if kind[0] == "F" else ("", "P", "A", "PA")), name
     r = CombinedReader(stream, form, kind[0] != "V", "P" in kind, gaps=GAPS[memory], seed=1000 * seed + STREAMS.index(stream), hidden=int(cfg["hidden"]),
                        rep=int(cfg["rep"]), emb=int(cfg["emb"]), heads=int(cfg["heads"]), key_dim=int(cfg["key_dim"]), past="A" in kind,
-                       blind=kind[0] == "F", copies=kind[0] != "C")
+                       blind=kind[0] == "F", copies=kind[0] != "C", block=(cfg.get("blocks") or {}).get(stream))
     r.bare = bool(cfg.get("bare"))
     return r
 
@@ -176,7 +183,7 @@ def scenes(cfg: dict) -> dict:
     for ply in plys:
         if store.has(ply):
             continue
-        rec = SE.scene_record(model, extras, heads, readers, ply, coded, memory)
+        rec = SE.scene_record(model, extras, heads, readers, ply, coded, memory, file_rows_of(trained or cfg))
         store.keep(ply, rec)
         fm = sum(rec[s]["ideal"]["FM"] for s in STREAMS)
         print(f"[scenes] {scene_id(ply)[:12]}: {rec['parts']} parts, {rec['seconds']} s, peak {rec['peak_gib']} GiB; ideal bits, points of FM's: "

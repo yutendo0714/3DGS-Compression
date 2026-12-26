@@ -1,0 +1,14 @@
+geo: rows ready, 10 s
+geo id: +0.026 +- 0.005 % of FM's bits less than EPA (16/20), 41 s
+geo turn: +0.030 +- 0.005 % of FM's bits less than EPA (18/20), 165 s
+geo norm: +0.023 +- 0.005 % of FM's bits less than EPA (16/20), 177 s
+geo both: +0.022 +- 0.004 % of FM's bits less than EPA (19/20), 316 s
+feq: rows ready, 378 s
+feq id: +0.165 +- 0.017 % of FM's bits less than EPA (19/20), 448 s
+feq factor: +0.276 +- 0.017 % of FM's bits less than EPA (20/20), 598 s
+feq factorhue: +0.275 +- 0.017 % of FM's bits less than EPA (20/20), 762 s
+fea: rows ready, 796 s
+fea id: +10.671 +- 0.260 % of FM's bits less than EPA (20/20), 823 s
+fea factor: +10.695 +- 0.261 % of FM's bits less than EPA (20/20), 859 s
+done, 859 s
+rc=0

@@ -20,15 +20,20 @@ from .fcgs_memory_train import base_components, mixture_lists
 
 
 class CombinedArm(C.SceneArm):
-    def __init__(self, name: str, model, extras: dict, heads: dict, cfg: dict, memory: str, readers: dict):
+    """The arm's networks see pieces of PIECE rows, as in the measurement; a coder call holds the rows of `file_rows / PIECE` of
+    them (`piece`: a piece of the file), so that a block of one channel does not pay for its call every 2,048 symbols."""
+
+    def __init__(self, name: str, model, extras: dict, heads: dict, cfg: dict, memory: str, readers: dict, file_rows: int = PIECE):
         super().__init__(name, model, extras, heads, cfg, "scene")
         self.memory, self.readers, self.scene = memory, readers, memory != "M"
-        assert self.piece == PIECE, self.piece
+        assert self.piece == PIECE and file_rows % PIECE == 0, (self.piece, file_rows)
+        self.piece = file_rows
 
     def identity(self) -> bytes:
         h = hashlib.sha256(super().identity() + self.memory.encode())
         for s, reader in sorted(self.readers.items()):
-            h.update(f"{s} {reader.form} {reader.own} {reader.post} {reader.past} {reader.blind} {reader.copies} {reader.bare} {reader.gaps}".encode())
+            h.update(f"{s} {reader.form} {reader.own} {reader.post} {reader.past} {reader.blind} {reader.copies} {reader.bare} {reader.gaps} "
+                     f"{reader.size}".encode())
             for key, value in sorted(reader.state_dict().items()):
                 h.update(key.encode() + value.detach().cpu().contiguous().numpy().tobytes())
         return h.digest()[:8]
@@ -57,45 +62,77 @@ class CombinedArm(C.SceneArm):
         return {"stream": stream, "x": x, "q": q, "view": view, "col": col, "kept": self.kept[stream], "earlier": self.records[stream],
                 "pos": SE.positions(self.heads[stream], grids, cum, view)}
 
-    def begin_piece(self, state: dict, g: int, i: int, rows: torch.Tensor) -> dict:
-        rows_np, x, s = rows.cpu().numpy(), state["x"], state["stream"]
-        found = state["pos"].near(rows_np, NEAR)
-        offsets, has = state["pos"].offsets(rows_np, found), bool(found["valid"].all())
-        assert has or not found["valid"].any(), (s, g, i)
-        none = None if has else SE.read(self.heads[s], x, state["q"][0], found, offsets, x.device, state["view"])
-        return {"found": found, "offsets": offsets, "none": none, "evidence": self.readers[s].begin(len(rows), x.device)}
+    def begin_piece(self, state: dict, g: int, i: int, rows: torch.Tensor) -> list:
+        """Per PIECE rows: their slice of the piece, their candidates and what their symbols said so far."""
+        out, x, s = [], state["x"], state["stream"]
+        for a in range(0, len(rows), PIECE):
+            here = slice(a, min(a + PIECE, len(rows)))
+            rows_np = rows[here].cpu().numpy()
+            found = state["pos"].near(rows_np, NEAR)
+            offsets, has = state["pos"].offsets(rows_np, found), bool(found["valid"].all())
+            assert has or not found["valid"].any(), (s, g, i)
+            none = None if has else SE.read(self.heads[s], x, state["q"][0], found, offsets, x.device, state["view"])
+            out.append({"rows": here, "found": found, "offsets": offsets, "none": none, "evidence": self.readers[s].begin(len(rows_np), x.device)})
+        assert len({p["none"] is None for p in out}) == 1, (s, g, i)     # all of the piece's rows have a memory, or none
+        return out
 
-    def group(self, stream: str, r: dict, j: int, cols: torch.Tensor, state: dict, feats: dict, g: int, rows: torch.Tensor, block) -> None:
-        comps, ys = base_components(self.model, self.extras[stream], stream, r)
+    def group(self, stream: str, r: dict, j: int, cols: torch.Tensor, state: dict, feats: list, g: int, rows: torch.Tensor, block) -> None:
         q, col, head, reader = r["q"][0], state["col"], self.heads[stream], self.readers[stream]
-        sub, unit = [(m[:, cols], s[:, cols], lg[:, cols]) for m, s, lg in comps], r["q"][:, cols]
-        if feats["none"] is not None and not reader.bare:                  # no memory yet: the memory's outputs, its weight at zero
-            block(cols, *mixture_lists(sub, head(ys, feats["none"], q)[j]))
+        own, none = col.own[j], feats[0]["none"] is not None and not reader.bare
+        for p in feats:
+            piece = {k: v[p["rows"]] for k, v in r.items()}
+            p["comps"], ys = base_components(self.model, self.extras[stream], stream, piece)
+            p["unit"], p["sub"] = piece["q"][:, cols], [(m[:, cols], s[:, cols], lg[:, cols]) for m, s, lg in p["comps"]]
+            if p["none"] is not None:                                      # no memory yet: the memory's outputs, its weight at zero
+                p["mem"] = head(ys, p["none"], q)[j]
+                f = SE.bare_features(col, head, p["comps"], ys, q) if reader.bare else None
+            else:
+                f, mem = SE.features(stream, col, head, p["comps"], ys, state["x"], q, p["found"], p["offsets"], state["kept"], state["view"],
+                                     state["earlier"])
+                p["mem"] = mem[j]
+            p["now"] = None if none else reader.group(rounded(f), j)
+
+        def call(columns: torch.Tensor, lists: list) -> list:
+            """One coder call for the whole piece of the file; its values [n, columns] per PIECE rows."""
+            values = block(columns, *([torch.cat(k) for k in zip(*(one[i] for one in lists))] for i in range(3)))
+            return [values[p["rows"]] for p in feats]
+
+        def lists_of(means: torch.Tensor, scales: torch.Tensor, probs: torch.Tensor) -> tuple:
+            return tuple([t[..., k].contiguous().view(-1) for k in range(t.shape[-1])] for t in (means, scales, probs))
+
+        mine = [b for b, k in enumerate(reader.by_block.group.tolist()) if k == j]
+        if none:
+            call(cols, [mixture_lists(p["sub"], p["mem"]) for p in feats])
+        elif reader.blocked:                                               # a coder call per block, before them the channels that never move
+            still = torch.ones(len(cols), dtype=torch.bool, device=cols.device)
+            still[own] = False
+            still = still.nonzero()[:, 0]
+            if len(still):
+                under = [[torch.stack(t, -1).view(len(p["unit"]), len(cols), -1)[:, still] for t in mixture_lists(p["sub"], p["mem"])] for p in feats]
+                call(cols[still], [lists_of(*u) for u in under])
+            for b in mine:
+                inside, lists = own[reader._inside(j, b)], []
+                for p in feats:
+                    p["step"] = p["unit"][:, inside]
+                    means, scales, probs = reader.block(p["now"], p["evidence"], b)
+                    lists.append(lists_of(means * p["step"][..., None], scales * p["step"][..., None], probs))
+                for p, values in zip(feats, call(cols[inside], lists)):
+                    reader.decoded(p["now"], p["evidence"], b, torch.round(values / p["step"]))
         else:
-            if feats["none"] is not None:
-                f, mem = SE.bare_features(col, head, comps, ys, q), head(ys, feats["none"], q)
-            else:
-                f, mem = SE.features(stream, col, head, comps, ys, state["x"], q, feats["found"], feats["offsets"], state["kept"],
-                                     state["view"], state["earlier"])
-            now = reader.group(rounded(f), j)
-            mine = [b for b, k in enumerate(reader.by_block.group.tolist()) if k == j]
-            if reader.updates and len(mine) > 1:        # a coder call per block of channels (all of the group's channels move)
-                for b in mine:
-                    inside = reader._inside(j, b)
-                    means, scales, probs = reader.block(now, feats["evidence"], b)
-                    step = unit[:, inside]
-                    values = block(cols[inside], *([t[..., k].contiguous().view(-1) for k in range(t.shape[-1])]
-                                                   for t in (means * step[..., None], scales * step[..., None], probs)))
-                    reader.decoded(now, feats["evidence"], b, torch.round(values / step))
-            else:
-                got = reader.block(now, feats["evidence"], mine[0]) if reader.updates else tuple(now["one"][k] for k in ("means", "scales", "probs"))
-                values = block(cols, *group_lists(col, j, unit, sub, mem[j], got))
+            assert len(mine) == 1 or not reader.updates, (stream, j, mine)
+            lists = []
+            for p in feats:
+                now = p["now"]
+                got = reader.block(now, p["evidence"], mine[0]) if reader.updates else tuple(now["one"][k] for k in ("means", "scales", "probs"))
+                lists.append(group_lists(col, j, p["unit"], p["sub"], p["mem"], got))
+            for p, values in zip(feats, call(cols, lists)):
                 if reader.updates:
-                    own = col.own[j]
-                    reader.decoded(now, feats["evidence"], mine[0], torch.round(values[:, own] / unit[:, own]))
+                    reader.decoded(p["now"], p["evidence"], mine[0], torch.round(values[:, own] / p["unit"][:, own]))
         if (g < 3 or self.scene) and j == len(col.here) - 1:               # the rows are decoded: later ones may read what FM predicted there
-            steps = torch.round(state["x"][rows][:, col.live] / q[col.live])
-            state["kept"].write(rows, slice(None), steps, *moments(*in_steps(comps, q, col.live)))
+            for p in feats:
+                here = rows[p["rows"]]
+                steps = torch.round(state["x"][here][:, col.live] / q[col.live])
+                state["kept"].write(here, slice(None), steps, *moments(*in_steps(p["comps"], q, col.live)))
 
 
 def load(arm: str, checkpoint: str) -> CombinedArm:
@@ -105,4 +142,4 @@ def load(arm: str, checkpoint: str) -> CombinedArm:
     assert cfg["memory"] == memory, (arm, cfg["memory"])
     seed = int(cfg["seed"])
     base = dict(torch.load(CT.checkpoint_of(memory, seed), map_location="cpu", weights_only=False)["cfg"])
-    return CombinedArm(arm, *CT.frozen(memory, seed), base, memory, readers[name])
+    return CombinedArm(arm, *CT.frozen(memory, seed), base, memory, readers[name], CT.file_rows_of(cfg))

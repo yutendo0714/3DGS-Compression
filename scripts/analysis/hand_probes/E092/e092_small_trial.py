@@ -3,7 +3,7 @@ experiment, no criterion): the row files of a memory (S; M's as E091 makes them)
 training of four arms, the same training stopped after a save and resumed (the readers, the records and dev's bits must be
 equal), the dev scene's bits with the coder's. The checkpoint serves the codec's round trip (e092_codec_roundtrip.py).
 
-Usage (PYTHONPATH src): python e092_small_trial.py cap_gb work_dir [memory [arms]]
+Usage (PYTHONPATH src): python e092_small_trial.py cap_gb work_dir [memory [arms [key=value of the config ...]]]
 """
 import json
 import sys
@@ -36,7 +36,7 @@ def main() -> None:
     make = ET.make_rows if memory == "M" else CT.make_rows
     cfg = T.load_config("/workspace/3DGS-Compression/configs/fcgs/e091.yaml",
                         [f"memory={memory}", "seed=0", f"arms={arms}", f"rows_dir={work / 'rows'}", "rows=4096", "steps=24", "batch=1024", f"train_scenes={TRAIN}",
-                         "buffer_scenes=2", "refresh_every=5", "log_every=4", "curve_every=12", "save_every=10", "curve_scenes=1", "dev_scenes=1"])
+                         "buffer_scenes=2", "refresh_every=5", "log_every=4", "curve_every=12", "save_every=10", "curve_scenes=1", "dev_scenes=1", *sys.argv[5:]])
     t0 = time.time()
     make({**cfg, "split": "train", "scenes": TRAIN})
     make({**cfg, "split": "dev", "scenes": 1})

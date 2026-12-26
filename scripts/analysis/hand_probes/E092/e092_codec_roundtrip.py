@@ -4,7 +4,7 @@ process; another new process decodes it from the file and the checkpoint; every 
 `run`). Then the file's main streams against the measurement's bits of the same rows (fcgs_scene_errors.scene_record: ideal, and as
 FCGS's coder writes them; the two containers differ by their heads).
 
-usage: e092_codec_roundtrip.py <checkpoint> <out.json> <work dir> [parts]
+usage: e092_codec_roundtrip.py <checkpoint> <out.json> <work dir> [parts [arms ("": the checkpoint's) [cap in GiB of each process, default 1.8]]]
 """
 import json
 import sys
@@ -21,10 +21,12 @@ from gsclab import fcgs_scene_errors as SE  # noqa: E402
 from gsclab import fcgs_train as FT  # noqa: E402
 
 
-def main(ckpt: str, out: Path, work: Path, parts: int) -> int:
+def main(ckpt: str, out: Path, work: Path, parts: int, arms: str = "", cap: str = "") -> int:
+    if cap:                                                             # a piece of 8,192 rows holds the features of four pieces of 2,048
+        RT.FRACTION = float(cap) * 1024 / RT.TOTAL_MIB
     work.mkdir(parents=True, exist_ok=True)
     cfg = torch.load(ckpt, map_location="cpu", weights_only=False)["cfg"]
-    memory, names = cfg["memory"], [a.strip() for a in cfg["arms"].split(",")]
+    memory, names = cfg["memory"], [a.strip() for a in (arms or cfg["arms"]).split(",")]
     ply = FT.splits()["dev"][0 if parts == 1 else 2]                    # the third dev scene has 3 parts
     res = {"ply": str(ply), "rows": RT.ROWS, "parts": parts, "checkpoint": ckpt, "arms": {}}
     for name in names:
@@ -53,7 +55,7 @@ def main(ckpt: str, out: Path, work: Path, parts: int) -> int:
     fb.STEP = RT.ROWS
     SE.parts_of = lambda ply, device="cpu": (torch.cat([a for a, _ in cut]), torch.cat([b for _, b in cut]), len(cut))
     readers, _ = CT.load_readers(ckpt, names)
-    rec = SE.scene_record(*CT.frozen(memory, int(cfg["seed"])), readers, ply, names, memory)
+    rec = SE.scene_record(*CT.frozen(memory, int(cfg["seed"])), readers, ply, names, memory, CT.file_rows_of(cfg))
     res["measured"] = {s: rec[s] for s in C.STREAMS}
     for name in names:
         row = res["arms"][name]
@@ -67,4 +69,4 @@ def main(ckpt: str, out: Path, work: Path, parts: int) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]), int(sys.argv[4]) if len(sys.argv) > 4 else 1))
+    sys.exit(main(sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]), int(sys.argv[4]) if len(sys.argv) > 4 else 1, *sys.argv[5:7]))
