@@ -1,0 +1,75 @@
+[
+ {
+  "batch": 1024,
+  "pass": 1024,
+  "arms": [
+   "EPADKG.att",
+   "FAKG.att",
+   "EADKG.att",
+   "VPADKG.att",
+   "CPADKG.att",
+   "EPADG.att",
+   "EPDKG.att",
+   "EPADK.att",
+   "EPADKG.net"
+  ],
+  "s_per_step": 1.3812,
+  "capture_s": 8.8,
+  "peak_gib": 1.908,
+  "held_gib": 2.074
+ },
+ {
+  "batch": 1024,
+  "pass": 512,
+  "arms": [
+   "EPADKG.att",
+   "FAKG.att",
+   "EADKG.att",
+   "VPADKG.att",
+   "CPADKG.att",
+   "EPADG.att",
+   "EPDKG.att",
+   "EPADK.att",
+   "EPADKG.net"
+  ],
+  "s_per_step": 1.474,
+  "capture_s": 9.5,
+  "peak_gib": 0.989,
+  "held_gib": 1.143
+ },
+ {
+  "batch": 2048,
+  "pass": 1024,
+  "arms": [
+   "EPADKG.att",
+   "FAKG.att",
+   "EADKG.att",
+   "VPADKG.att",
+   "CPADKG.att",
+   "EPADG.att",
+   "EPDKG.att",
+   "EPADK.att",
+   "EPADKG.net"
+  ],
+  "s_per_step": 2.9755,
+  "capture_s": 12.5,
+  "peak_gib": 1.908,
+  "held_gib": 2.09
+ },
+ {
+  "batch": 2048,
+  "pass": 2048,
+  "arms": [
+   "EPADKG.att",
+   "FAKG.att",
+   "EADKG.att",
+   "VPADKG.att",
+   "CPADKG.att",
+   "EPADG.att",
+   "EPDKG.att",
+   "EPADK.att",
+   "EPADKG.net"
+  ],
+  "out_of_memory": "CUDA out of memory. Tried to allocate 168.00 MiB. GPU 0 has a total capacity of "
+ }
+]
