@@ -28,6 +28,7 @@ import e084_error_memory_probe as P11  # noqa: E402
 from gsclab.fcgs_dict import channel_groups  # noqa: E402
 
 BLOCK = {"feq": 4, "geo": 2}
+CHUNK = 8192                             # rows at a time
 K, NAMES = P11.K, P11.NAMES["ALL"]
 FORMS = {"M": (False, None, 0.0), "M+P": (False, "copies", 0.5), "ALL": (True, None, 0.0), "ALL+Pc": (True, "copies", 0.5),
          "ALL+Pa": (True, "all", 0.5), "ALL+Pa t0.25": (True, "all", 0.25), "ALL+Pa t1": (True, "all", 1.0)}
@@ -126,11 +127,11 @@ def main() -> None:
             has = d["valid"].nonzero()[:, 0]
             stage = d["stage"][has].long().cuda()
             sums = {f: torch.zeros(4, dtype=torch.float64, device="cuda") for f in FORMS}
-            for i in range(0, len(has), 2048):
-                part = rows_of(d, has[i: i + 2048], "cuda")
+            for i in range(0, len(has), CHUNK):
+                part = rows_of(d, has[i: i + CHUNK], "cuda")
                 for f, (use, update, tau) in FORMS.items():
                     b = bits(part, groups, size, pr if use else None, update, tau).sum(-1)
-                    sums[f].index_add_(0, stage[i: i + 2048], b)
+                    sums[f].index_add_(0, stage[i: i + CHUNK], b)
             old = eleven["streams"][s][sid]
             rec = {f: [old["fm"][0]] + v.tolist()[1:] for f, v in sums.items()}
             res["streams"][s][sid] = {"part_rows": old["part_rows"], "rows": old["rows"], "fm": old["fm"], **rec,

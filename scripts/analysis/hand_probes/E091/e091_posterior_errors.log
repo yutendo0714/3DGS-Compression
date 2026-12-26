@@ -1,0 +1,7 @@
+held over 30 s: at most 17.94 GB, now 15.85
+[2026-12-26T01:12:58] e091_add starts (1.0 GB)
+[E091 probe 1] feq: 292 s; against probe 11: M off by 0.0e+00, ALL by 6.4e-07; peak 0.40 GiB
+[E091 probe 1] geo: 398 s; against probe 11: M off by 0.0e+00, ALL by 5.7e-07; peak 0.40 GiB
+guard: the most the card held was 20.60 GB
+[2026-12-26T01:20:15] e091_add exit 0
+rc=0
