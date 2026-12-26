@@ -1,5 +1,5 @@
-"""The single-file codec's arm (gsclab.fcgs_codec) of the readers of gsclab.fcgs_combined_reader over E084's memory M, E085's S or
-E087's W: `E092:<M|S|W>.<E|V|C|F>[P][A][D][K].<form>`, with a checkpoint of gsclab.fcgs_combined_train. Everything a mixture reads is made of the
+"""The single-file codec's arm (gsclab.fcgs_codec) of the readers of gsclab.fcgs_combined_reader over E084's memory M, E085's S,
+E087's W or the memory without a head R (fcgs_scene_errors.Reach): `E092:<M|S|W|R>.<E|V|C|F>[P][A][D][K].<form>`, with a checkpoint of gsclab.fcgs_combined_train. Everything a mixture reads is made of the
 decoder's own rows: the part's and, for S and W, those of the scene's earlier parts, beside what FM predicted at each of them. With
 the update by the row's symbols feq's and geo's channel groups are coded block by block (fcgs_combined_reader.Order), a coder call
 per block.
@@ -27,12 +27,13 @@ class CombinedArm(C.SceneArm):
 
     def __init__(self, name: str, model, extras: dict, heads: dict, cfg: dict, memory: str, readers: dict, file_rows: int = PIECE):
         super().__init__(name, model, extras, heads, cfg, "scene")
-        self.memory, self.readers, self.scene = memory, readers, memory != "M"
+        self.memory, self.readers, self.scene = memory, readers, SE.of_scene(heads["geo"])
         assert self.piece == PIECE and file_rows % PIECE == 0, (self.piece, file_rows)
         self.piece = file_rows
 
     def identity(self) -> bytes:
         h = hashlib.sha256(super().identity() + self.memory.encode())
+        h.update("".join(f"{s} {r.bank} {r.grow} {r.chunk}" for s, r in sorted(self.heads.items()) if isinstance(r, SE.Reach)).encode())
         for s, reader in sorted(self.readers.items()):
             h.update(f"{s} {reader.form} {reader.own} {reader.post} {reader.past} {reader.blind} {reader.copies} {reader.bare} {reader.gaps} "
                      f"{reader.size} {reader.alone} {reader.colour} {reader.pick}".encode())
@@ -92,7 +93,7 @@ class CombinedArm(C.SceneArm):
             p["comps"], ys = base_components(self.model, self.extras[stream], stream, piece)
             p["unit"], p["sub"] = piece["q"][:, cols], [(m[:, cols], s[:, cols], lg[:, cols]) for m, s, lg in p["comps"]]
             if p["none"] is not None:                                      # no memory yet: the memory's outputs, its weight at zero
-                p["mem"] = head(ys, p["none"], q)[j]
+                p["mem"] = None if isinstance(head, SE.Reach) else head(ys, p["none"], q)[j]
                 f = SE.bare_features(col, head, p["comps"], ys, q) if reader.bare else None
             else:
                 f, mem = SE.features(stream, col, head, p["comps"], ys, state["x"], q, p["found"], p["offsets"], state["kept"], state["view"],
@@ -136,7 +137,7 @@ class CombinedArm(C.SceneArm):
             for p, values in zip(feats, call(cols, lists)):
                 if reader.updates:
                     reader.decoded(p["now"], p["evidence"], mine[0], torch.round(values[:, own] / p["unit"][:, own]))
-        if (g < 3 or self.scene) and j == len(col.here) - 1:               # the rows are decoded: later ones may read what FM predicted there
+        if (g < 3 or self.scene or SE.of_window(head)) and j == len(col.here) - 1:               # the rows are decoded: later ones may read what FM predicted there
             for p in feats:
                 here = rows[p["rows"]]
                 steps = torch.round(state["x"][here][:, col.live] / q[col.live])
@@ -149,5 +150,6 @@ def load(arm: str, checkpoint: str) -> CombinedArm:
     readers, cfg = CT.load_readers(str(checkpoint), [name])
     assert cfg["memory"] == memory, (arm, cfg["memory"])
     seed = int(cfg["seed"])
-    base = dict(torch.load(CT.checkpoint_of(memory, seed), map_location="cpu", weights_only=False)["cfg"])
+    base = {"arm": "R", "seed": seed, "eval_chunk": PIECE, "candidates": NEAR} if memory == "R" else \
+        dict(torch.load(CT.checkpoint_of(memory, seed), map_location="cpu", weights_only=False)["cfg"])
     return CombinedArm(arm, *CT.frozen(memory, seed, cfg), base, memory, readers[name], CT.file_rows_of(cfg))

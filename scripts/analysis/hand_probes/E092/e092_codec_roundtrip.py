@@ -55,7 +55,7 @@ def main(ckpt: str, out: Path, work: Path, parts: int, arms: str = "", cap: str 
     fb.STEP = RT.ROWS
     SE.parts_of = lambda ply, device="cpu": (torch.cat([a for a, _ in cut]), torch.cat([b for _, b in cut]), len(cut))
     readers, _ = CT.load_readers(ckpt, names)
-    rec = SE.scene_record(*CT.frozen(memory, int(cfg["seed"])), readers, ply, names, memory, CT.file_rows_of(cfg))
+    rec = SE.scene_record(*CT.frozen(memory, int(cfg["seed"]), cfg), readers, ply, names, memory, CT.file_rows_of(cfg))
     res["measured"] = {s: rec[s] for s in C.STREAMS}
     for name in names:
         row = res["arms"][name]

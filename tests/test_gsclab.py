@@ -9163,28 +9163,39 @@ def test_fcgs_error_readers_choice_and_verdict(tmp_path):
 
 
 def test_fcgs_combined_head_verdicts(tmp_path):
-    """E092's block: the full head against M and against itself without each part, on the coder's bits of the two seeds; dev's rows
-    in points of FM's bits."""
+    """E092's block over the runs of its two memories: the full head against M on every row, against itself without each part on the
+    shared files, and what doing without M's own head costs."""
     from gsclab.analysis import fcgs_combined_head as A
 
-    bits = {"FM": 1000.0, "M": 960.0, "EPA.net": 900.0, "FA.net": 950.0, "EA.net": 930.0, "VPA.net": 902.0, "CPA.net": 899.0}
-    arms = [a for a in bits if a not in ("FM", "M")]
-    for seed in (0, 1):
-        for stage in ("stage1", "stage2"):
-            (tmp_path / stage / f"seed{seed}").mkdir(parents=True)
-        dev = {f"s{i}": [{s: {"bits": {a: [0, b / 3, b / 3, b / 3 + i] for a, b in bits.items()}, "fm0": 0.0, "part_rows": 100, "drawn": 50}
-                          for s in A.STREAMS}] for i in range(5)}
-        (tmp_path / "stage1" / f"seed{seed}" / "results.json").write_text(json.dumps({"fcgs": {"dev_rows": dev}}))
-        scenes = {f"h{i}": {s: {k: {a: b + 0.01 * i * (a == "EPA.net") for a, b in bits.items()} for k in ("ideal", "coded")} for s in A.STREAMS}
-                  for i in range(8)}
-        (tmp_path / "stage2" / f"seed{seed}" / "results.json").write_text(json.dumps({"fcgs": {"arms": arms, "scenes": scenes}}))
+    bits = {"R": {"FM": 1000.0, "R": 1000.0, "EPADK.att": 860.0, "FAK.att": 980.0, "EADK.att": 900.0, "VPADK.att": 862.0, "CPADK.att": 859.0,
+                  "EPAD.att": 868.0, "EPDK.att": 866.0, "EPADK.net": 869.0},
+            "M": {"FM": 1000.0, "M": 960.0, "EPADK.att": 880.0, "EPAK.att": 879.0}}
+    for memory, per in bits.items():
+        for seed in (0, 1):
+            for stage in ("stage1", "stage2"):
+                (tmp_path / stage / memory / f"seed{seed}").mkdir(parents=True)
+            rows = {("M" if a == memory else a): b for a, b in per.items()}                        # the row files call any memory's own mixture M
+            dev = {f"s{i}": [{s: {"bits": {a: [0 if memory == "M" else 0.25 * b, b / 4, b / 4, b / 4 + i] for a, b in rows.items()},
+                                  "fm0": 250.0 if memory == "M" else 0.0, "part_rows": 100, "drawn": 50} for s in A.STREAMS}] for i in range(5)}
+            (tmp_path / "stage1" / memory / f"seed{seed}" / "results.json").write_text(json.dumps({"fcgs": {"dev_rows": dev}}))
+            every = [a for a in per if a in ("FM", memory, "EPADK.att" if memory == "R" else "")]
+            scenes = {f"h{i}": {s: {**{k: {a: 4 * per[a] + 0.01 * i * (a == "EPADK.att") for a in every} for k in ("ideal", "coded")},
+                                    "on_share": {**{k: {a: b + 0.01 * i * (a == "EPADK.att") for a, b in per.items()} for k in ("ideal", "coded")}, "rows": 7}}
+                                for s in A.STREAMS} for i in range(8)}
+            (tmp_path / "stage2" / memory / f"seed{seed}" / "results.json").write_text(json.dumps({"fcgs": {"scenes": scenes}}))
     text = "\n".join(A.stage1_lines(tmp_path / "stage1"))
-    assert "| M vs FM | " in text and "| EPA.net vs FA.net | " in text and "段3" in text
+    assert "| R.EPADK.att vs FM | " in text and "| R.EPADK.att vs R.FAK.att | " in text and "| M vs FM | " in text and "段3" in text
     text = "\n".join(A.stage2_lines(tmp_path / "stage2"))
     got = {line.split("|")[1].strip(): line for line in text.splitlines() if line.startswith("| H92")}
-    assert set(got) == {"H92-T", "H92-F", "H92-P", "H92-E", "H92-C"}
-    assert all("**成り立つ**" in got[k] for k in ("H92-T", "H92-F", "H92-P"))
-    assert "**小さな効き目**" in got["H92-E"] and "**成り立たない**" in got["H92-C"] and "EPA.net vs CPA.net" in got["H92-C"]
+    assert set(got) == {h[0] for h in A.HYPOTHESES} and len(got) == 9
+    assert all("**成り立つ**" in got[k] for k in ("H92-T", "H92-F", "H92-R", "H92-P", "H92-K", "H92-A", "H92-N"))
+    assert "**小さな効き目**" in got["H92-E"] and "**成り立たない**" in got["H92-C"] and "| 全部 |" in got["H92-T"] and "| 1/4 |" in got["H92-F"]
+    assert "H92-D（Mの頭を使わない損）：M.EPAK.att vs M.EPADK.att" in text and "**使わなくてよい**" in text
+    scenes = json.loads((tmp_path / "stage2" / "M" / "seed0" / "results.json").read_text())
+    scenes["fcgs"]["scenes"]["h0"]["geo"]["on_share"]["rows"] = 8                                  # another share of the files
+    (tmp_path / "stage2" / "M" / "seed0" / "results.json").write_text(json.dumps(scenes))
+    with pytest.raises(AssertionError):
+        A.stage2_lines(tmp_path / "stage2")
 
 
 # ---------------------------------------------------------------- the reader that also infers the copy's source (E091 + E086's idea)
@@ -9897,6 +9908,111 @@ def test_fcgs_reach_gives_what_a_reader_without_the_head_reads(stream):
         assert torch.allclose(three.bits(f3, d["x"]), five.bits(f5, d["x"]), rtol=1e-5, atol=1e-5)
         bare = SE.bare_features(d["col"], SE.Reach(stream), d["comps"], d["ys"], d["q"])
         assert bare["stats"].shape[-1] == 7 and bare["bare"].all() and torch.isfinite(five.bits(EM.unpack(EM.pack(bare), "cpu"), d["x"])).all()
+
+
+@pytest.mark.parametrize("stream", ["fea", "feq", "geo"])
+def test_fcgs_scene_errors_stream_bits_of_a_made_up_part(stream, monkeypatch):
+    """The whole-scene measurement over a memory without a head, piece by piece as the decoder goes, gives every arm the bits of its
+    mixtures over all rows at once; arms that share a reader get the same record; with a share, the arms on it are measured on its files
+    only, everyone's bits there beside; the coder's bits follow the ideal ones."""
+    import sys
+    import types
+
+    import numpy as np
+    import torch
+
+    from gsclab import fcgs_error_memory as EM
+    from gsclab import fcgs_scene_errors as SE
+    from gsclab.fcgs_coded_sizes import RUN
+    from gsclab.fcgs_combined_reader import CombinedReader
+    from gsclab.fcgs_dict import SIZES
+    from gsclab.fcgs_memory import group_bits, group_slices
+
+    def encode(sym, table, run, n, _):                                  # the coder's bytes without its extension: the runs' own entropy
+        p = (table[:, 1] - table[:, 0]).double().clamp_min(1e-9)
+        return None, torch.ceil(-torch.log2(p).view(-1, run).sum(1) / 8 + 1).long()
+
+    monkeypatch.setitem(sys.modules, "arithmetic", types.SimpleNamespace(arithmetic_encode=encode))
+    monkeypatch.setattr(SE.ET, "PIECE", 30)
+    g = torch.Generator().manual_seed(8)
+    channels, n, cum = SIZES[stream][2], 900, [0, 150, 300, 600, 900]
+    q = torch.ones(channels) if stream == "fea" else torch.rand(channels, generator=g) + 0.5
+    xyz, sym = torch.rand(n, 3, generator=g), torch.randint(-5, 5, (n, channels), generator=g).float()
+    comps = [(sym * q + torch.randn(n, channels, generator=g) * q, (torch.rand(n, channels, generator=g) + 0.3) * q,
+              torch.randn(n, channels, generator=g)) for _ in range(3 if stream == "geo" else 4)]
+    ys, col = [torch.randn(n, 512, generator=g) for _ in EM.channel_groups(stream)], EM.Columns(stream)
+
+    class Part:
+        def __init__(self, *_):
+            self.s, self.col, self.cum, self.dev, self.x_all, self.q = stream, col, cum, "cpu", sym * q, q
+            self.grids = types.SimpleNamespace(xyz=xyz, n=n, cum=cum)
+
+        def rows(self, stage, idx):
+            assert all(cum[stage] <= i < cum[stage + 1] for i in idx.tolist())
+            return {"x": self.x_all[idx], "q": q.expand(len(idx), -1), "idx": idx}
+
+        def steps(self, r):
+            return torch.round(r["x"][:, col.live] / q[col.live])
+
+    def base_components(model, extra, s, r):
+        return [tuple(t[r["idx"]] for t in c) for c in comps], [y[r["idx"]] for y in ys]
+
+    monkeypatch.setattr(SE, "Stream", Part)
+    monkeypatch.setattr(SE.T, "base_components", base_components)
+
+    def reader(form, post, seed):
+        r = CombinedReader(stream, form, True, post, gaps=5, past=True, block=1, alone=True, seed=seed)
+        r.bare = True
+        with torch.no_grad():
+            for p in r.parameters():
+                p.add_(0.03 * torch.randn(p.shape, generator=g))
+        return r
+
+    a, b, c = reader("att", True, 1), reader("net", False, 2), reader("const", True, 3)
+    readers = {k: {stream: r} for k, r in {"a": a, "b": b, "same": a, "c": c}.items()}
+    head, names = SE.Reach(stream, bank=False, chunk=60), ["R", *readers]
+    out, kept = SE.stream_bits(None, None, head, readers, None, stream, names, "R", file_rows=60)
+    # every arm over all rows at once
+    x, rows = torch.round(sym[:, col.live]), np.arange(n)
+    pos = SE.positions(head, types.SimpleNamespace(xyz=xyz), cum, None)
+    found = pos.near(rows)
+    has = found["valid"]
+    assert (has == (rows >= 120)).all()                                 # the first file with 64 rows before it
+    f, mem = SE.features(stream, col, head, *([tuple(t[has] for t in k) for k in comps], [y[has] for y in ys]), sym * q, q,
+                         {k: v[has] for k, v in found.items()}, pos.offsets(rows, found)[has], kept)
+    bare = SE.bare_features(col, head, [tuple(t[~has] for t in k) for k in comps], [y[~has] for y in ys], q)
+    fm = torch.zeros(n, dtype=torch.float64)
+    still = torch.zeros(n, dtype=torch.float64)
+    for j, cols in enumerate(group_slices(stream)):
+        got = group_bits(sym[:, cols] * q[cols], q[cols].expand(n, -1), [tuple(t[:, cols] for t in k) for k in comps], None).double()
+        fm += got.sum(1)
+        still += got.sum(1) - got[:, col.own[j]].sum(1)
+    want = {"FM": fm, "R": fm}
+    with torch.no_grad():
+        for k, r in (("a", a), ("b", b), ("c", c)):
+            v = torch.zeros(n, dtype=torch.float64)
+            v[has] = r.bits(EM.unpack(EM.pack(f), "cpu"), x[has]).double().sum(1)
+            v[~has] = r.bits(EM.unpack(EM.pack(bare), "cpu"), x[~has]).double().sum(1)
+            want[k] = v + still
+    want["same"] = want["a"]
+    assert out["rows"] == n and set(out["ideal"]) == {"FM", *names} and set(out["coded"]) == set(names)
+    for k, v in want.items():
+        assert abs(out["ideal"][k] - v.sum().item()) < 1e-4 * v.sum().item(), k
+    assert out["coded"]["same"] == out["coded"]["a"]
+    for k in names:                                                     # a head per file, a run per 10,000 symbols and block (and at most
+        #                                                                 16 bits for a symbol, the ideal bits up to 30)
+        assert 0.95 * out["ideal"][k] < out["coded"][k] < 1.02 * out["ideal"][k] + 16 * 4 * (96 + 60 * (channels + 1)), k
+    share = SE.Share("scene", 2, 60)
+    some, _ = SE.stream_bits(None, None, head, readers, None, stream, names, "R", file_rows=60, share=share, on_share=("b", "c", "same"), part=1)
+    taken = torch.tensor([share.takes(1, stream, s, i - cum[s]) for s in range(4) for i in range(cum[s], cum[s + 1])])
+    assert 0.2 < taken.float().mean() < 0.8 and all(len(set(taken[i: i + 60].tolist())) == 1 for i in (0, 60, 150, 210, 300, 540, 840))
+    assert some["ideal"] == {k: out["ideal"][k] for k in ("FM", "R", "a", "same")} and some["coded"] == {k: out["coded"][k] for k in ("R", "a", "same")}
+    there = some["on_share"]
+    assert there["rows"] == int(taken.sum()) and set(there["ideal"]) == {"FM", *names} and set(there["coded"]) == set(names)
+    for k, v in want.items():
+        assert abs(there["ideal"][k] - v[taken].sum().item()) < 1e-4 * v.sum().item(), k
+        assert k == "FM" or 0.95 * there["ideal"][k] < there["coded"][k] < out["coded"][k], k
+    assert RUN == 10000
 
 
 @pytest.mark.parametrize("stream", ["feq", "fea"])

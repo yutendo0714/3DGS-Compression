@@ -500,8 +500,12 @@ def group_lists(col: Columns, j: int, q: torch.Tensor, sub: list, mem: tuple, go
     return tuple([t[..., k].contiguous().view(-1) for k in range(t.shape[-1])] for t in (means, scales, probs))
 
 
-def _m_components(sub: list, mem: tuple):
-    """M's components of one group as (mean, scale, probability) [n, c] each (fcgs_memory_train.mixture_lists' numbers)."""
+def _m_components(sub: list, mem: tuple | None):
+    """M's components of one group (None: FM's alone) as (mean, scale, probability) [n, c] each (fcgs_memory_train.mixture_lists' numbers)."""
+    if mem is None:
+        probs = torch.softmax(torch.stack([c[2] for c in sub], -1), -1)
+        yield from ((c[0], c[1], probs[..., k]) for k, c in enumerate(sub))
+        return
     m_means, width, logit, logw = mem
     probs = torch.softmax(torch.cat([torch.stack([c[2] for c in sub], -1), logit[..., None] + logw[:, None, :]], -1), -1)
     for k, c in enumerate(sub):

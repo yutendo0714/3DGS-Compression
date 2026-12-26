@@ -16,7 +16,9 @@ heads as well, their memory covered; without it they keep FM's mixture, as in E0
                  exist, are taken from there and get the colours only;
     mode=train   the arms on the same batches (fcgs_error_train.fit: resumable with the same bits), then the bits of FM, the memory
                  itself ("M" in the records of row files, whichever memory it is) and every arm on dev's row files;
-    mode=scenes  FM, the memory and the arms of a checkpoint on whole scenes (fcgs_scene_errors.scene_record).
+    mode=scenes  FM, the memory and the arms of a checkpoint on whole scenes (fcgs_scene_errors.scene_record); with `share` n the memory's
+                 own mixture and the arms `everywhere` on every row, the others on one file in n ("on_share" in the records: every
+                 name's bits there).
 """
 from __future__ import annotations
 
@@ -239,11 +241,14 @@ def scenes(cfg: dict) -> dict:
     seed, memory = int(cfg["seed"]), cfg["memory"]
     assert trained is None or (int(trained["seed"]), trained["memory"]) == (seed, memory), (trained["seed"], trained["memory"])
     model, extras, heads = frozen(memory, seed, trained or cfg)
+    share, everywhere = int(cfg.get("share") or 0), [a.strip() for a in str(cfg.get("everywhere") or "").split(",") if a.strip()]
+    assert set(everywhere) <= set(arms) and (share or not everywhere), (share, everywhere)
+    on_share = tuple(a for a in arms if share and a not in everywhere)
     store = SceneStore(cfg["data.model_path"], cfg, plys, [*([cfg["checkpoint"]] if arms else []), checkpoint_of(memory, seed)])
     for ply in plys:
         if store.has(ply):
             continue
-        rec = SE.scene_record(model, extras, heads, readers, ply, coded, memory, file_rows_of(trained or cfg))
+        rec = SE.scene_record(model, extras, heads, readers, ply, coded, memory, file_rows_of(trained or cfg), share, on_share)
         store.keep(ply, rec)
         fm = sum(rec[s]["ideal"]["FM"] for s in STREAMS)
         print(f"[scenes] {scene_id(ply)[:12]}: {rec['parts']} parts, {rec['seconds']} s, peak {rec['peak_gib']} GiB; ideal bits, points of FM's: "
