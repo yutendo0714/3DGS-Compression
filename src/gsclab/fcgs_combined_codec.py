@@ -1,5 +1,5 @@
 """The single-file codec's arm (gsclab.fcgs_codec) of the readers of gsclab.fcgs_combined_reader over E084's memory M, E085's S,
-E087's W or the memory without a head R (fcgs_scene_errors.Reach): `E092:<M|S|W|R>.<E|V|C|F>[P][A][D][K].<form>`, with a checkpoint of gsclab.fcgs_combined_train. Everything a mixture reads is made of the
+E087's W or the memories without a head R, Rn, Rp (fcgs_scene_errors.Reach): `E092:<memory>.<E|V|C|F>[P][A][D][K].<form>`, with a checkpoint of gsclab.fcgs_combined_train. Everything a mixture reads is made of the
 decoder's own rows: the part's and, for S and W, those of the scene's earlier parts, beside what FM predicted at each of them. With
 the update by the row's symbols feq's and geo's channel groups are coded block by block (fcgs_combined_reader.Order), a coder call
 per block.
@@ -33,7 +33,7 @@ class CombinedArm(C.SceneArm):
 
     def identity(self) -> bytes:
         h = hashlib.sha256(super().identity() + self.memory.encode())
-        h.update("".join(f"{s} {r.bank} {r.grow} {r.chunk}" for s, r in sorted(self.heads.items()) if isinstance(r, SE.Reach)).encode())
+        h.update("".join(f"{s} {r.bank} {r.grow} {r.chunk} {r.real}" for s, r in sorted(self.heads.items()) if isinstance(r, SE.Reach)).encode())
         for s, reader in sorted(self.readers.items()):
             h.update(f"{s} {reader.form} {reader.own} {reader.post} {reader.past} {reader.blind} {reader.copies} {reader.bare} {reader.gaps} "
                      f"{reader.size} {reader.alone} {reader.colour} {reader.pick}".encode())
@@ -46,10 +46,12 @@ class CombinedArm(C.SceneArm):
         self.records, self.kept, self.seen = {s: SE.KeptScene() for s in C.STREAMS}, {}, []       # (seen: the earlier parts' colours)
 
     def begin_part(self, xyz: torch.Tensor) -> None:
+        self.views, self.frame = {s: None for s in C.STREAMS}, None
+        if self.scene or SE.in_real(self.heads["geo"]):
+            self.frame = C.scene_frame(self.model, xyz)
+            self.world = self.frame[0]
         if self.scene:
-            super().begin_part(xyz)
-        else:
-            self.views = {s: None for s in C.STREAMS}
+            self.views = {s: SE.bank_view(self.heads[s], self.banks[s], self.frame) for s in C.STREAMS}
 
     def end_part(self, dec: dict) -> None:
         """S and W: the part's rows, symbols and predictions join the memory of the later parts."""
@@ -68,7 +70,7 @@ class CombinedArm(C.SceneArm):
         if self.readers[stream].colour:
             tints = Tints(in_colour_steps(self.dec["fe_final"], x.device), self.seen if view is not None else None)
         return {"stream": stream, "x": x, "q": q, "view": view, "col": col, "kept": self.kept[stream], "earlier": self.records[stream],
-                "pos": SE.positions(self.heads[stream], grids, cum, view), "tints": tints}
+                "pos": SE.positions(self.heads[stream], grids, cum, view, self.frame), "tints": tints}
 
     def begin_piece(self, state: dict, g: int, i: int, rows: torch.Tensor) -> list:
         """Per PIECE rows: their slice of the piece, their candidates and what their symbols said so far."""
@@ -150,6 +152,6 @@ def load(arm: str, checkpoint: str) -> CombinedArm:
     readers, cfg = CT.load_readers(str(checkpoint), [name])
     assert cfg["memory"] == memory, (arm, cfg["memory"])
     seed = int(cfg["seed"])
-    base = {"arm": "R", "seed": seed, "eval_chunk": PIECE, "candidates": NEAR} if memory == "R" else \
+    base = {"arm": memory, "seed": seed, "eval_chunk": PIECE, "candidates": NEAR} if memory in CT.REACH else \
         dict(torch.load(CT.checkpoint_of(memory, seed), map_location="cpu", weights_only=False)["cfg"])
     return CombinedArm(arm, *CT.frozen(memory, seed, cfg), base, memory, readers[name], CT.file_rows_of(cfg))

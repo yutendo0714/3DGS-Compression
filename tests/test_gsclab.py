@@ -9867,6 +9867,53 @@ def test_fcgs_reach_candidates_are_the_nearest_of_everything_decoded_before():
     assert SE.of_scene(reach) and SE.of_window(reach) and not SE.of_window(SE.Reach("geo", grow=None)) and not SE.of_scene(SE.Reach("geo", bank=False))
 
 
+def test_fcgs_reach_looks_in_the_real_space():
+    """With `real` the candidates are the nearest in the scene, whatever the axes' spreads and however far out (against brute force over the
+    part's rows and an earlier part's); without it, as before, in FCGS's frame, which finds others. A stream's rows are its own."""
+    import types
+
+    import numpy as np
+    import torch
+
+    from gsclab import fcgs_scene_errors as SE
+    from gsclab import fcgs_scene_memory as SM
+
+    g = np.random.default_rng(5)
+    spread, cum, chunk = np.array([5.0, 1.0, 0.4]), [0, 700, 1400, 2800, 4200], 128
+    world, earlier = (g.standard_t(3, (n, 3)) * spread + 7 for n in (6000, 2500))                  # (heavy tails: some beyond the box)
+    lower, upper = world.mean(0) - 3 * world.std(0), world.mean(0) + 3 * world.std(0)
+    frame, side = (world, lower, upper), np.prod(upper - lower) ** (1 / 3)
+    norm = torch.from_numpy(SM.to_frame(world, lower, upper).astype(np.float32))
+    mine = torch.from_numpy(np.sort(g.permutation(6000)[:4200]))
+    sel = torch.zeros(6000, dtype=torch.bool)
+    sel[mine] = True
+    grids, own = types.SimpleNamespace(xyz=norm[sel], sel=sel), world[sel.numpy()]
+    bank = SM.Bank()
+    assert SE.bank_view(SE.Reach("fea", real=True), bank, frame) is None
+    bank.add(earlier, torch.ones(2500, 256), torch.ones(256))
+    rows, found = np.sort(g.permutation(4200)[:300]), {}
+    for real in (True, False):
+        reach = SE.Reach("fea", chunk=chunk, real=real)
+        view = SE.bank_view(reach, bank, frame)
+        pos = SE.positions(reach, grids, cum, view, frame)
+        f = found[real] = pos.near(rows, 64)
+        before = reach.starts(cum)[np.searchsorted(reach.starts(cum), rows, side="right") - 1]
+        where = (lambda w: (w - (lower + upper) / 2) / side) if real else (lambda w: np.clip((w - lower) / (upper - lower), 0, 1))
+        a, b = where(own), where(earlier)
+        for n, (row, end) in enumerate(zip(rows, before)):
+            d = np.concatenate([((a[:end] - a[row]) ** 2).sum(-1), ((b - a[row]) ** 2).sum(-1)])
+            assert np.allclose(np.sort(d)[:64], f["d2"][n], rtol=1e-3, atol=1e-9), (real, n)
+            there = np.where(f["bank"][n], end + f["i"][n], f["i"][n])
+            assert np.allclose(d[there], f["d2"][n], rtol=1e-3, atol=1e-9)
+        off = pos.offsets(rows, f)
+        assert np.allclose((off ** 2).sum(-1), f["d2"], rtol=1e-9, atol=1e-15)
+        assert np.abs(off).max() < 1 or real                            # (nothing is cut in the scene)
+    true = [np.linalg.norm(np.where(f["bank"][..., None], earlier[np.where(f["bank"], f["i"], 0)], own[np.where(f["bank"], 0, f["i"])]) - own[rows][:, None], axis=-1)
+            for f in (found[True], found[False])]
+    assert (np.sort(true[0], 1) <= np.sort(true[1], 1) + 1e-6).all() and true[0].mean() < 0.95 * true[1].mean()
+    assert np.allclose(np.exp(np.log(SE.real_frame(upper, lower, upper) - SE.real_frame(lower, lower, upper)).mean()), 1)
+
+
 @pytest.mark.parametrize("stream", ["fea", "feq", "geo"])
 def test_fcgs_reach_gives_what_a_reader_without_the_head_reads(stream):
     """Over the same candidates a Reach (no head) and E084's M give a reader without the memory's head (`alone`) the same features, the
@@ -10011,8 +10058,8 @@ def test_fcgs_lean_rows_are_the_tensor_s(stream):
 
 
 def test_fcgs_scene_errors_draws_the_rows_of_two_memories_at_once(monkeypatch):
-    """The row files of a memory without a head (over the scene's earlier part too) and of E084's M from one pass over a made-up scene are
-    those each of them gives alone: rows without candidates (`bare`) and geo's colours included."""
+    """The row files of a memory without a head (over the scene's earlier part too), near in the scene and in FCGS's frame, and of E084's M
+    from one pass over a made-up scene are those each of them gives alone: rows without candidates (`bare`) and geo's colours included."""
     import types
 
     import numpy as np
@@ -10028,20 +10075,23 @@ def test_fcgs_scene_errors_draws_the_rows_of_two_memories_at_once(monkeypatch):
     steps = {s: torch.ones(SIZES[s][2]) if s == "fea" else torch.rand(SIZES[s][2], generator=g) + 0.5 for s in SE.STREAMS}
 
     def made() -> dict:
-        p = {"fe_final": 5 * torch.randn(n, 48, generator=g)}
+        world = (torch.randn(n, 3, generator=g) * torch.tensor([5.0, 1.0, 0.4]) + 2).double().numpy()
+        lower, upper = world.mean(0) - 3 * world.std(0), world.mean(0) + 3 * world.std(0)
+        p = {"fe_final": 5 * torch.randn(n, 48, generator=g), "frame": (world, lower, upper), "norm_xyz": torch.from_numpy(SE.SM.to_frame(world, lower, upper)),
+             **{k: torch.ones(n, dtype=torch.bool) for k in ("mask_fea", "mask_feq")}, **{k: cum for k in ("kn", "tn", "sn")}}
         for s in SE.STREAMS:
             C, q = SIZES[s][2], steps[s]
             sym = torch.randint(-5, 5, (n, C), generator=g).float()
             comps = [(sym * q + torch.randn(n, C, generator=g) * q, (torch.rand(n, C, generator=g) + 0.3) * q, torch.randn(n, C, generator=g))
                      for _ in range(3 if s == "geo" else 4)]
-            p[s] = {"xyz": torch.rand(n, 3, generator=g), "sym": sym, "comps": comps, "ys": [torch.randn(n, 512, generator=g) for _ in EM.channel_groups(s)]}
+            p[s] = {"sym": sym, "comps": comps, "ys": [torch.randn(n, 512, generator=g) for _ in EM.channel_groups(s)]}
         return p
 
     class Part:
         def __init__(self, model, p, s):
             built.append(s)
             self.model, self.p, self.s, self.col, self.cum, self.dev, self.q = model, p[s], s, EM.Columns(s), cum, "cpu", steps[s]
-            self.x_all, self.grids = p[s]["sym"] * self.q, types.SimpleNamespace(xyz=p[s]["xyz"], n=n, cum=cum)
+            self.x_all, self.grids = p[s]["sym"] * self.q, types.SimpleNamespace(xyz=p["norm_xyz"], n=n, cum=cum)
 
         def rows(self, stage, idx):
             assert all(cum[stage] <= i < cum[stage + 1] for i in idx.tolist())
@@ -10055,7 +10105,7 @@ def test_fcgs_scene_errors_draws_the_rows_of_two_memories_at_once(monkeypatch):
 
     def add_part(banks, p, world):
         for s in SE.STREAMS:
-            banks[s].add(p[s]["xyz"].double().numpy(), p[s]["sym"] * steps[s], steps[s])
+            banks[s].add(world, p[s]["sym"] * steps[s], steps[s])
 
     monkeypatch.setattr(SE, "Stream", Part)
     monkeypatch.setattr(SE, "fcgs_components", lambda model, s, r: at(r, slice(0, -1)))
@@ -10064,17 +10114,19 @@ def test_fcgs_scene_errors_draws_the_rows_of_two_memories_at_once(monkeypatch):
     monkeypatch.setattr(SE.lean, "stream_view", lambda p, s: p)
     monkeypatch.setattr(SE.SM, "add_part", add_part)
     monkeypatch.setattr(SE.ET, "PIECE", 30)
-    parts, frames = [made(), made()], [(None, np.zeros(3), np.ones(3))] * 2
+    parts = [made(), made()]
+    frames = [p["frame"] for p in parts]
     extras = {s: (lambda r: at(r, slice(-1, None))[0]) for s in SE.STREAMS}
-    heads = {"R": {s: SE.Reach(s, chunk=60) for s in SE.STREAMS}, "M": {s: MemoryHead(s, "memory", seed=7) for s in SE.STREAMS}}
+    heads = {"R": {s: SE.Reach(s, chunk=60, real=True) for s in SE.STREAMS}, "Rn": {s: SE.Reach(s, chunk=60) for s in SE.STREAMS},
+             "M": {s: MemoryHead(s, "memory", seed=7) for s in SE.STREAMS}}
     for part in (0, 1):
         def drawn(which):
             built.clear()
             return SE.drawn_rows(None, extras, which, parts, frames, part, 200, torch.Generator().manual_seed(6), True, True)
 
         both = drawn(heads)
-        assert built == [s for s in SE.STREAMS for _ in range(1 + part)]                           # (the part, and the earlier one's record for R)
-        assert set(both) == {"R", "M"}
+        assert built == [s for s in SE.STREAMS for _ in range(1 + part)]                           # (the earlier part's record, once for R and Rn, and the part)
+        assert set(both) == set(heads)
         for name, h in heads.items():
             alone = drawn(h)
             for s in SE.STREAMS:
@@ -10085,6 +10137,7 @@ def test_fcgs_scene_errors_draws_the_rows_of_two_memories_at_once(monkeypatch):
             r, m = both["R"][s], both["M"][s]
             assert torch.equal(r["x"], m["x"]) and all(torch.equal(r["f"][k], m["f"][k]) for k in ("m", "ls", "lw", "y"))
             assert m["f"]["bare"].any() and r["f"]["bare"].any() == (part == 0) and ("hue" in r["f"]) == (s == "geo")
+            assert not torch.equal(r["f"]["v"], both["Rn"][s]["f"]["v"])                          # (other neighbours)
 
 
 @pytest.mark.parametrize("stream", ["fea", "feq", "geo"])

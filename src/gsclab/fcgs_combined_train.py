@@ -50,32 +50,34 @@ from .fcgs_train import parts_of, scene_id, splits
 from .fcgs_train import trained as base_of
 
 ROOT = Path(__file__).resolve().parents[2]
-GAPS = {"M": 3, "S": 4, "W": 5, "R": 5}                                 # the values of a candidate's gap
+GAPS = {"M": 3, "S": 4, "W": 5, "R": 5, "Rn": 5, "Rp": 5}               # the values of a candidate's gap
+# the memories without a head of their own: `reach` of the config, and what the two controls change of it
+REACH = {"R": {}, "Rn": {"real": False}, "Rp": {"bank": False, "grow": None}}      # Rn: near in FCGS's frame; Rp: the part's earlier stages only
 
 
 def lam_of(cfg: dict) -> float:
     """The rate of the frozen FM (E069 has 1e-4, 4e-4 and 16e-4; the memories with a head of their own 4e-4 only)."""
     lam = float(cfg.get("lam") or 0.0004)
-    assert lam == 0.0004 or cfg["memory"] == "R", (lam, cfg["memory"])
+    assert lam == 0.0004 or cfg["memory"] in REACH, (lam, cfg["memory"])
     return lam
 
 
 def checkpoint_of(memory: str, seed: int, lam: float = 0.0004) -> Path:
-    if memory == "R":
+    if memory in REACH:
         return T.E069.parent / f"lmb{lam}" / f"FM_seed{seed}_80k" / "checkpoint.pt"
     runs = {"M": ET.E084, "S": ROOT / "outputs" / "E085" / "phase1" / "lmb0.0004", "W": ROOT / "outputs" / "E087" / "phase1" / "lmb0.0004"}
     return runs[memory] / f"{memory}_seed{seed}_40k" / "checkpoint.pt"
 
 
 def frozen(memory: str, seed: int, cfg: dict) -> tuple:
-    """(model, extras, the memory's heads) of the seed, frozen; R has none, its candidates are fcgs_scene_errors.Reach's by `reach`."""
+    """(model, extras, the memory's heads) of the seed, frozen; those of REACH have none, their candidates are fcgs_scene_errors.Reach's."""
     if memory == "M":
         return ET.frozen(seed)
-    if memory == "R":
+    if memory in REACH:
         lam = lam_of(cfg)
         base = T.base(seed) if lam == 0.0004 else base_of({**yaml.safe_load(T.E069_CONFIG.read_text()), "arm": "FM", "lam": lam, "seed": seed,
                                                            "checkpoint": str(checkpoint_of("R", seed, lam))})
-        return (*base, {s: SE.Reach(s, chunk=file_rows_of(cfg), **(cfg.get("reach") or {})) for s in STREAMS})
+        return (*base, {s: SE.Reach(s, chunk=file_rows_of(cfg), **{**(cfg.get("reach") or {}), **REACH[memory]}) for s in STREAMS})
     if memory == "W":
         state = torch.load(checkpoint_of("W", seed), map_location="cuda", weights_only=False)
         heads = WM.frozen(WM.window_heads(seed, state["cfg"]), state)
@@ -97,7 +99,7 @@ def reader_of(name: str, stream: str, memory: str, seed: int, cfg: dict) -> Comb
     kind, form = name.split(".")
     rest = kind[1:].removesuffix("K")
     assert kind[0] in "EVCF" and rest in (("", "A") if kind[0] == "F" else ("", "P", "A", "PA", "D", "PD", "AD", "PAD")), name
-    assert memory != "R" or "D" in kind or kind[0] == "F", f"{name}: R has no head to go by"
+    assert memory not in REACH or "D" in kind or kind[0] == "F", f"{name}: {memory} has no head to go by"
     r = CombinedReader(stream, form, kind[0] != "V", "P" in kind, gaps=GAPS[memory], seed=1000 * seed + STREAMS.index(stream), hidden=int(cfg["hidden"]),
                        rep=int(cfg["rep"]), emb=int(cfg["emb"]), heads=int(cfg["heads"]), key_dim=int(cfg["key_dim"]), past="A" in kind,
                        blind=kind[0] == "F", copies=kind[0] != "C", block=(cfg.get("blocks") or {}).get(stream), alone="D" in kind,
