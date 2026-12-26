@@ -1,0 +1,19 @@
+fea +(none): 23.96 GFLOP (1.00 x), 156,511 parameters
+fea +A: 24.07 GFLOP (1.00 x), 159,071 parameters
+fea +J: 26.57 GFLOP (1.11 x), 157,126 parameters
+fea +T: 24.24 GFLOP (1.01 x), 162,081 parameters
+fea +W: 78.40 GFLOP (3.27 x), 507,423 parameters
+fea +AJT: 26.97 GFLOP (1.13 x), 165,256 parameters
+feq +(none): 60.64 GFLOP (1.00 x), 191,295 parameters
+feq +A: 62.24 GFLOP (1.03 x), 208,191 parameters
+feq +J: 69.30 GFLOP (1.14 x), 191,910 parameters
+feq +T: 61.92 GFLOP (1.02 x), 207,617 parameters
+feq +W: 191.96 GFLOP (3.17 x), 553,343 parameters
+feq +AJT: 72.17 GFLOP (1.19 x), 225,128 parameters
+geo +(none): 10.69 GFLOP (1.00 x), 162,199 parameters
+geo +A: 10.72 GFLOP (1.00 x), 163,095 parameters
+geo +J: 12.10 GFLOP (1.13 x), 162,878 parameters
+geo +T: 10.81 GFLOP (1.01 x), 166,361 parameters
+geo +W: 34.67 GFLOP (3.24 x), 520,055 parameters
+geo +AJT: 12.25 GFLOP (1.15 x), 167,936 parameters
+the three streams: +(none) 95.3 GFLOP (1.00 x), 510,005 parameters; +A 97.0 GFLOP (1.02 x), 530,357 parameters; +J 108.0 GFLOP (1.13 x), 511,914 parameters; +T 97.0 GFLOP (1.02 x), 536,059 parameters; +W 305.0 GFLOP (3.20 x), 1,580,821 parameters; +AJT 111.4 GFLOP (1.17 x), 558,320 parameters

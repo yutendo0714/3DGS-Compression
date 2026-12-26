@@ -11137,3 +11137,93 @@ def test_fcgs_near_finds_what_the_trees_find(grid):
     blocks = N.Blocks(torch.from_numpy(xyz[:50]))                        # fewer points than two blocks hold
     d, i = blocks.near(torch.from_numpy(xyz[100:103]), 50)
     assert (torch.sort(i, 1).values == torch.arange(50)).all() and (d[:, 1:] >= d[:, :-1]).all()
+
+
+@pytest.mark.parametrize("stream", ["fea", "feq", "geo"])
+def test_fcgs_refined_reader_starts_as_the_head_and_reads_only_decoded_symbols(stream):
+    """gsclab.fcgs_refined_reader: with its new weights at 0 every variant is the head it refines; with any weights a channel's bits do not depend on a symbol decoded later, and
+    the codec's way, block by block, gives the same mixtures."""
+    import torch
+
+    from gsclab.fcgs_combined_reader import CombinedReader
+    from gsclab.fcgs_error_memory import mixture_bits
+    from gsclab.fcgs_refined_reader import RefinedReader, between, score
+
+    f, x, g = _combined_rows(stream, seed=9)
+    f["stats"] = torch.cat([f["stats"], torch.rand_like(f["stats"][..., :1])], -1)                  # (the memory R tells five gaps and four stages apart)
+    f.update(lay=torch.randn(len(x), 24, generator=g), apart=torch.cat([torch.randn(len(x), 64, 6, generator=g), torch.rand(len(x), 64, 4, generator=g)], -1))
+    if stream == "geo":
+        f.update(like=36 * torch.rand(len(x), 64, 4, generator=g) ** 3, hue=torch.randn(len(x), 48, generator=g).clamp(-3, 3))
+    kw = dict(gaps=5, seed=2, past=True, block=1, alone=True, colour=stream == "geo", around=True)
+    base = CombinedReader(stream, "att", True, True, **kw)
+    with torch.no_grad():
+        want = base.bits(f, x)
+        for letters in ("A", "J", "T", "AJT"):
+            r = RefinedReader(stream, "att", True, True, letters, **kw)
+            got = r.bits(f, x)
+            assert torch.allclose(got, want, rtol=1e-3, atol=2e-2), (letters, float((got - want).abs().max()))          # (T: one part in a thousand in single precision)
+        wide = RefinedReader(stream, "att", True, True, "W", **kw)
+        assert wide.net[0].out_features == 2 * base.net[0].out_features and torch.isfinite(wide.bits(f, x)).all()
+        for letters in ("A", "J", "T", "AJT", "AJTW"):
+            r = RefinedReader(stream, "att", True, True, letters, **kw)
+            for p in r.parameters():
+                p.add_(0.03 * torch.randn(p.shape, generator=g))
+            bits, order = r.bits(f, x), r.by_block.of
+            for turn in (0, len(order) // 2, len(order) - 1):            # another symbol at the channel decoded at this turn
+                other = x.clone().float()
+                other[:, order == turn] += torch.where(torch.rand(len(x), 1, generator=g) < 0.5, -3.0, 4.0)
+                now = r.bits(f, other)
+                assert torch.equal(now[:, order < turn], bits[:, order < turn]), (letters, turn)
+                assert turn == len(order) - 1 or not torch.allclose(now[:, order > turn], bits[:, order > turn], atol=1e-4), (letters, turn)
+            whole, ev, shown = r(f, x), r.begin(len(x), "cpu"), []
+            for j in range(len(r.by_group.here)):
+                fj = {k: v.clone() for k, v in f.items()}                # (what the decoder does not have yet)
+                for key in ("m", "ls", "lw", "A", "h"):
+                    fj[key][:, r.col.group > j] = 0.7
+                for key in ("y", "stats", "lw_all", "logw"):
+                    fj[key][:, j + 1:] = -0.3
+                now = r.group(fj, j)
+                for b in [b for b, k in enumerate(r.by_block.group.tolist()) if k == j]:
+                    shown.append((r.by_block.here[b], r.block(now, ev, b)))
+                    r.decoded(now, ev, b, x[:, r.by_block.here[b]].float())
+            for here, got in shown:
+                assert all(torch.allclose(a, w[:, here], rtol=2e-3, atol=2e-3) for a, w in zip(got, whole)), (letters, here)
+        # the normal scores: the mass between two edges is the mixture's, and a mixture of one Gaussian gives back the distance from its mean
+        m, s, p = (t[:8, :3] for t in base(f, x))
+        at = x[:8, :3].float()
+        low, high = score(at - 0.5, m, s, p), score(at + 0.5, m, s, p)
+        want = 2.0 ** -mixture_bits(at, m, s, p)
+        assert torch.allclose(between(low, high)[want > 1e-6], want[want > 1e-6], rtol=2e-2)
+        one = torch.linspace(-5, 5, 21)[None]
+        assert torch.allclose(score(2 * one + 1, torch.ones(1, 21, 1), torch.full((1, 21, 1), 2.0), torch.ones(1, 21, 1)), one, atol=2e-3)
+
+
+def test_fcgs_refined_train_makes_and_asks_its_variants(monkeypatch):
+    """gsclab.fcgs_refined_train: a name with letters after a + is E092's arm with them, shared over the streams as E092's arms are; the bits asked of an arm with a third stage are
+    that stage's, those of the others the mixture's."""
+    import torch
+
+    from gsclab import fcgs_combined_train as CT
+    from gsclab import fcgs_refined_train as RT
+    from gsclab.fcgs_combined_reader import CombinedReader
+    from gsclab.fcgs_error_memory import Columns
+    from gsclab.fcgs_refined_reader import RefinedReader
+
+    cfg = {"hidden": 64, "rep": 48, "emb": 16, "heads": 4, "key_dim": 16, "blocks": {"fea": 1, "feq": 1, "geo": 1}, "bare": True}
+    monkeypatch.setattr(CT, "reader_of", RT.reader_of)
+    readers = CT.readers_of(["EPADKG.att", "EPADG.att+T", "EPADKG.att+T", "EPADKG.att+AJ"], "R", 1, cfg)
+    base, blind, third, two = readers.values()
+    assert third["feq"] is blind["feq"] and third["geo"] is not blind["geo"] and third["geo"].colour and not blind["geo"].colour
+    for s in ("fea", "feq", "geo"):
+        assert type(base[s]) is CombinedReader and type(third[s]) is type(two[s]) is RefinedReader and (third[s].letters, two[s].letters) == ("T", "AJ")
+        assert third[s].bare and third[s].gaps == 5 and third[s].net[0].out_features == 64 and torch.equal(third[s].net[-1].weight, base[s].net[-1].weight)
+    f, x, g = _combined_rows("geo", seed=9)
+    f["stats"] = torch.cat([f["stats"], torch.rand_like(f["stats"][..., :1])], -1)
+    f.update(lay=torch.randn(len(x), 24, generator=g), apart=torch.cat([torch.randn(len(x), 64, 6, generator=g), torch.rand(len(x), 64, 4, generator=g)], -1),
+             like=36 * torch.rand(len(x), 64, 4, generator=g) ** 3, hue=torch.randn(len(x), 48, generator=g).clamp(-3, 3))
+    q = torch.ones(len(Columns("geo").live))
+    with torch.no_grad():
+        third["geo"].lin_third.add_(0.1)
+        bits, edges = RT.answer(third["geo"], f, x.float(), q)
+        assert torch.equal(bits, third["geo"].bits(f, x.float())) and not torch.equal(bits, RT._answer(third["geo"], f, x.float(), q)[0]) and edges.shape == (2, *x.shape)
+        assert torch.equal(RT.answer(base["geo"], f, x.float(), q)[0], base["geo"].bits(f, x.float()))

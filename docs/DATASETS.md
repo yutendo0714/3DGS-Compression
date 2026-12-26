@@ -20,6 +20,7 @@
   - E074の取っておく100シーン（`configs/fcgs/heldout100.json`）。
 - 画像と姿勢：`imgs_undist/<subset>/<scene>/{images, sparse/0}`。
   - E069の500シーンを、2026-12-15に`gsclab.dl3dv_imgs`で取得した。171,705枚、143.4 GB。記録は`manifests/imgs_undist_e069.json`。
+  - 公式のtestの100シーンを、2026-12-26に同じ道具で取得した（E094の画質に使う）。34,399枚、zipの合計で29.2 GB。記録は`manifests/imgs_undist_official_test100.json`。
   - 3DGSが学んだ画像（978 × 544、PNG）である。`sparse/0`の`cameras.bin`は原寸（3912 × 2175）の内部パラメータを持つ。
   - `/datasets/DL3DV`の同じシーンの画像とは、姿勢（`images.bin`）は同じだが、高さが1画素違う（978 × 543）。
 - testの視点：名前順で8枚ごと（FCGSの検証スクリプトと同じ。`gsclab.fcgs_render`）。

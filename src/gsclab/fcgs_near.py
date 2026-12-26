@@ -14,7 +14,7 @@ import torch
 BLOCK = 64                 # points a block
 GROUP = 32                 # questions a group at the most
 BLOCKS = 48                # blocks a group asks first
-ENTRIES = 1 << 23          # distances held at once (fp64), and four times as many bounds (fp32)
+ENTRIES = 1 << 23          # distances (fp64) and bounds between boxes held at once
 SPARE = 16                 # neighbours taken beyond the k-th, to order equal distances
 ROWS = 1 << 15             # rows whose candidates are on the card at once
 
@@ -47,7 +47,8 @@ class Blocks:
         """Squared distances between boxes [g, 3] and the blocks' [g, m], never more than the true ones (fp32)."""
         out = torch.zeros((len(low), len(self.lows)), dtype=torch.float32, device=low.device)
         for d in range(3):
-            gap = torch.maximum(self.lows[None, :, d] - high[:, None, d], low[:, None, d] - self.highs[None, :, d]).clamp_(min=0).float()
+            gap = self.lows[None, :, d] - high[:, None, d]
+            gap = torch.maximum(gap, low[:, None, d] - self.highs[None, :, d], out=gap).clamp_(min=0).float()
             out.addcmul_(gap, gap)
         return out.mul_(1 - 1e-5)
 
@@ -58,7 +59,7 @@ class Blocks:
         groups = (n + group - 1) // group
         full = torch.cat([y, y[-1:].expand(groups * group - n, 3)]).view(groups, group, 3)
         d_out, i_out, sure = [], [], []
-        step = max(1, min(ENTRIES // (group * blocks * BLOCK), 4 * ENTRIES // m))
+        step = max(1, min(2 * ENTRIES // ((2 * group + 4) * blocks * BLOCK), ENTRIES // m))      # (per group: the blocks' points and indices, then two numbers a question)
         for a in range(0, groups, step):
             q = full[a:a + step]
             bound = self._bounds(q.amin(1), q.amax(1))
