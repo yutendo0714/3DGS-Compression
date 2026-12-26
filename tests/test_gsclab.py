@@ -9162,6 +9162,31 @@ def test_fcgs_error_readers_choice_and_verdict(tmp_path):
     assert text.count("**成り立つ**") == 2 and "H91-T | E.net vs M" in text and "H91-E | E.net vs V.net" in text
 
 
+def test_fcgs_combined_head_verdicts(tmp_path):
+    """E092's block: the full head against M and against itself without each part, on the coder's bits of the two seeds; dev's rows
+    in points of FM's bits."""
+    from gsclab.analysis import fcgs_combined_head as A
+
+    bits = {"FM": 1000.0, "M": 960.0, "EPA.net": 900.0, "FA.net": 950.0, "EA.net": 930.0, "VPA.net": 902.0, "CPA.net": 899.0}
+    arms = [a for a in bits if a not in ("FM", "M")]
+    for seed in (0, 1):
+        for stage in ("stage1", "stage2"):
+            (tmp_path / stage / f"seed{seed}").mkdir(parents=True)
+        dev = {f"s{i}": [{s: {"bits": {a: [0, b / 3, b / 3, b / 3 + i] for a, b in bits.items()}, "fm0": 0.0, "part_rows": 100, "drawn": 50}
+                          for s in A.STREAMS}] for i in range(5)}
+        (tmp_path / "stage1" / f"seed{seed}" / "results.json").write_text(json.dumps({"fcgs": {"dev_rows": dev}}))
+        scenes = {f"h{i}": {s: {k: {a: b + 0.01 * i * (a == "EPA.net") for a, b in bits.items()} for k in ("ideal", "coded")} for s in A.STREAMS}
+                  for i in range(8)}
+        (tmp_path / "stage2" / f"seed{seed}" / "results.json").write_text(json.dumps({"fcgs": {"arms": arms, "scenes": scenes}}))
+    text = "\n".join(A.stage1_lines(tmp_path / "stage1"))
+    assert "| M vs FM | " in text and "| EPA.net vs FA.net | " in text and "段3" in text
+    text = "\n".join(A.stage2_lines(tmp_path / "stage2"))
+    got = {line.split("|")[1].strip(): line for line in text.splitlines() if line.startswith("| H92")}
+    assert set(got) == {"H92-T", "H92-F", "H92-P", "H92-E", "H92-C"}
+    assert all("**成り立つ**" in got[k] for k in ("H92-T", "H92-F", "H92-P"))
+    assert "**小さな効き目**" in got["H92-E"] and "**成り立たない**" in got["H92-C"] and "EPA.net vs CPA.net" in got["H92-C"]
+
+
 # ---------------------------------------------------------------- the reader that also infers the copy's source (E091 + E086's idea)
 
 def _combined_rows(stream, seed=4):
