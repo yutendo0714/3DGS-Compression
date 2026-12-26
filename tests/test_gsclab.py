@@ -9249,9 +9249,11 @@ def test_fcgs_combined_reader_reads_only_decoded_symbols(stream):
     f, x, g = _combined_rows(stream, seed=8)
     n = len(x)
     for form in EM.FORMS:
-        for own, post, past, copies, block in ((True, True, False, True, None), (False, True, False, True, 3), (True, False, False, True, None),
-                                               (True, False, True, True, 1), (True, True, True, True, None), (True, True, True, False, None)):
-            r = CombinedReader(stream, form, own, post, seed=2, past=past, copies=copies, block=block)
+        for own, post, past, copies, block, alone in ((True, True, False, True, None, False), (False, True, False, True, 3, False),
+                                                      (True, False, False, True, None, False), (True, False, True, True, 1, False),
+                                                      (True, True, True, True, None, False), (True, True, True, False, None, False),
+                                                      (True, True, True, True, 1, True)):
+            r = CombinedReader(stream, form, own, post, seed=2, past=past, copies=copies, block=block, alone=alone)
             with torch.no_grad():
                 for p in r.parameters():
                     p.add_(0.05 * torch.randn(p.shape, generator=g))
@@ -9540,6 +9542,42 @@ def test_fcgs_combined_reader_covers_the_memory(stream):
             mixed = {k: torch.where(some.view(-1, *[1] * (v.dim() - 1)), bare[k], v) for k, v in {**f, "bare": torch.zeros(n)}.items()}
             got, seen, none = sees(mixed, x), sees(f, x), sees(bare, x)
             assert all(torch.equal(a[some], b[some]) and torch.equal(a[~some], c[~some]) for a, b, c in zip(got, none, seen))
+
+
+@pytest.mark.parametrize("stream", ["feq", "geo"])
+def test_fcgs_combined_reader_alone_reads_nothing_of_the_memory_s_head(stream):
+    """Without E084's head (`alone`) the mixture depends on none of its outputs (weights, choice, width, share, their statistics), it does
+    on the candidates; it starts from the nearest candidates, weighed by 1 / d^2, and its arm's name is read."""
+    import torch
+
+    from gsclab import fcgs_combined_train as CT
+    from gsclab import fcgs_error_memory as EM
+    from gsclab.fcgs_combined_reader import CombinedReader, by_distance
+
+    d = _error_memory_rows(stream, seed=11)
+    f, _ = EM.features(stream, d["col"], d["head"], d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
+    f, x, g, n = EM.unpack(EM.pack(f), "cpu"), d["x"], d["g"], len(d["x"])
+    shown = by_distance(f)
+    assert set(shown) == set(f) and all(shown[k].dtype == v.dtype and shown[k].shape == v.shape for k, v in f.items())
+    d2 = torch.exp(f["logd"])
+    assert (d2[:, 1:] >= d2[:, :-1]).all()                              # the nearest first
+    w = 1 / d2
+    assert torch.allclose(shown["lw_all"][:, 0].exp(), w / w.sum(-1, keepdim=True), rtol=1e-4)
+    assert torch.allclose(shown["logw"][:, 0].exp(), w[:, :16] / w[:, :16].sum(-1, keepdim=True), rtol=1e-4)
+    assert torch.equal(shown["stats"][..., 2:], f["stats"][..., 2:])
+    noise = {k: torch.randn(f[k].shape, generator=g) for k in ("logw", "lw_all", "A", "h")}
+    other = {**f, **noise, "top": torch.randint(0, 64, f["top"].shape, generator=g),
+             "stats": torch.cat([torch.randn(*f["stats"].shape[:2], 2, generator=g), f["stats"][..., 2:]], -1)}
+    for form in ("net", "att"):
+        r = CombinedReader(stream, form, True, True, seed=3, past=True, block=1, alone=True)
+        with torch.no_grad():
+            for p in r.parameters():
+                p.add_(0.05 * torch.randn(p.shape, generator=g))
+            want = r(f, x)
+            assert all(torch.equal(a, b) for a, b in zip(want, r(other, x)))
+            assert not torch.equal(want[0], r({**f, "v": f["v"] + 1}, x)[0])
+    cfg = {"hidden": 32, "rep": 8, "emb": 4, "heads": 2, "key_dim": 4}
+    assert CT.reader_of("EPAD.att", stream, "M", 0, cfg).alone and not CT.reader_of("EPA.att", stream, "M", 0, cfg).alone
 
 
 @pytest.mark.parametrize("stream,block", [("feq", None), ("feq", 1), ("fea", 1), ("geo", 1)])

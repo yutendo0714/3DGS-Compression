@@ -103,6 +103,18 @@ def covered(f: dict, who: torch.Tensor | None = None) -> dict:
     return out
 
 
+def by_distance(f: dict) -> dict:
+    """The features without what the memory's own head says (E084's: weights, width and share): the 16 nearest candidates, all 64
+    weighed by 1 / d^2, a width of half FM's own, an even share; the statistics keep the distance to the nearest and the stage."""
+    _, lp = moments(f["m"], f["ls"], f["lw"])
+    n, G = f["top"].shape[:2]
+    far = torch.log_softmax(-f["logd"], -1)                                                        # (logd: log d^2 over the nearest's)
+    stats = f["stats"].clone()
+    stats[..., 0], stats[..., 1] = -(far.exp() * far).sum(-1, keepdim=True), far.amax(-1, keepdim=True).exp()
+    return {**f, "top": torch.arange(TOP, device=lp.device).expand(n, G, TOP), "logw": torch.log_softmax(far[:, None, :TOP], -1).expand(n, G, TOP),
+            "lw_all": far[:, None].expand(n, G, NEAR), "h": 0.5 * torch.exp(lp).clamp_min(0.5), "A": torch.zeros_like(f["A"]), "stats": stats}
+
+
 def widened(layer: nn.Linear, extra: int) -> nn.Linear:
     """The layer with `extra` more inputs at the end, whose weights start at 0."""
     out = nn.Linear(layer.in_features + extra, layer.out_features)
@@ -115,14 +127,14 @@ def widened(layer: nn.Linear, extra: int) -> nn.Linear:
 
 class CombinedReader(Reader):
     """E091's reader (`own`: arm E, else its control V), with the update by the row's symbols if `post`, with the errors decoded
-    before as a context if `past`, without the memory if `blind`, with the memory as a context only if not `copies`. `bare`: it was
-    trained on rows without candidates too."""
+    before as a context if `past`, without the memory if `blind`, with the memory as a context only if not `copies`, without what the
+    memory's own head says of the candidates if `alone`. `bare`: it was trained on rows without candidates too."""
 
     def __init__(self, stream: str, form: str, own: bool, post: bool, gaps: int = 3, seed: int = 0, hidden: int = 128, rep: int = 48,
                  emb: int = 16, heads: int = 4, key_dim: int = 16, past: bool = False, blind: bool = False, copies: bool = True,
-                 block: int | None = None):
+                 block: int | None = None, alone: bool = False):
         super().__init__(stream, form, own, seed, hidden, rep, emb, heads, key_dim)
-        self.size, self.copies = block, copies
+        self.size, self.copies, self.alone = block, copies, alone
         self.post, self.past, self.blind, self.gaps, self.bare = post, past, blind, gaps, False
         self.updates = post or past                                                        # coded block by block
         more = int(gaps > 3) + (OWN if post else 0) + (PAST if past else 0)                # the statistics' fourth stage, ...
@@ -152,6 +164,8 @@ class CombinedReader(Reader):
         """The features this head reads: all of them, or without the memory of every row (`blind`) or of those that have none."""
         if self.blind:
             return covered(f)
+        if self.alone:
+            f = by_distance(f)
         return covered(f, f["bare"] > 0.5) if "bare" in f else f
 
     def constants(self) -> list:

@@ -1,0 +1,14 @@
+held over 30 s: at most 15.61 GB, now 15.61
+[2026-12-26T04:23:54] e092_codec starts (3.0 GB)
+E092:M.EPA.net {"all_equal": true, "fcgs_equal": true, "bytes": 548718, "encode_rc": 0, "decode_rc": 0, "encode_peak_gib": 1.6282854080200195, "decode_peak_gib": 1.603541374206543, "decode_process_seconds": 107.1}
+E092:M.CPA.net {"all_equal": true, "fcgs_equal": true, "bytes": 550236, "encode_rc": 0, "decode_rc": 0, "encode_peak_gib": 1.6282854080200195, "decode_peak_gib": 1.603541374206543, "decode_process_seconds": 102.5}
+E092:M.FA.net {"all_equal": true, "fcgs_equal": true, "bytes": 566555, "encode_rc": 0, "decode_rc": 0, "encode_peak_gib": 1.3999857902526855, "decode_peak_gib": 1.3719944953918457, "decode_process_seconds": 87.2}
+E092:M.EPA.att {"all_equal": true, "fcgs_equal": true, "bytes": 547585, "encode_rc": 0, "decode_rc": 0, "encode_peak_gib": 1.6691646575927734, "decode_peak_gib": 1.6435327529907227, "decode_process_seconds": 104.4}
+EPA.net the file's bits over the measured {"ideal": {"fea": 1.02884, "feq": 1.00308, "geo": 1.00099}, "coded": {"fea": 0.96453, "feq": 0.99833, "geo": 0.99914}}
+CPA.net the file's bits over the measured {"ideal": {"fea": 1.02834, "feq": 1.00307, "geo": 1.00094}, "coded": {"fea": 0.96474, "feq": 0.99834, "geo": 0.9991}}
+FA.net the file's bits over the measured {"ideal": {"fea": 1.0276, "feq": 1.0028, "geo": 1.00087}, "coded": {"fea": 0.9658, "feq": 0.99844, "geo": 0.99914}}
+EPA.att the file's bits over the measured {"ideal": {"fea": 1.02895, "feq": 1.00311, "geo": 1.00104}, "coded": {"fea": 0.96438, "feq": 0.99837, "geo": 0.99911}}
+all arms equal: True
+guard: the most the card held was 20.10 GB
+[2026-12-26T04:39:33] e092_codec exit 0
+rc=0

@@ -1,0 +1,281 @@
+{
+ "ply": "/datasets/DL3DV-GS-960P/3DGS/1K/f49418591f84e7a24711c67aa05b3074010af65debb06042adb444d806af9965/point_cloud/iteration_30000/point_cloud.ply",
+ "rows": 30000,
+ "parts": 1,
+ "checkpoint": "/workspace/3DGS-Compression/outputs/E092/_small/one/whole/checkpoint.pt",
+ "arms": {
+  "EPA.net": {
+   "encode_rc": 0,
+   "encode_process_seconds": 98.5,
+   "bytes": 548718,
+   "ledger": {
+    "total": 548718,
+    "header": 39,
+    "lengths": 18,
+    "xyz": 102955,
+    "mask": 3762,
+    "fea_hyp": 197,
+    "fea": 35703,
+    "feq_hyp": 79,
+    "feq": 227238,
+    "geo_hyp": 101,
+    "geo": 178626
+   },
+   "encode_peak_gib": 1.6282854080200195,
+   "encode_steps": [
+    {
+     "prepare": 0.707,
+     "xyz": 0.213,
+     "side": 0.34,
+     "fea": 24.447,
+     "feq": 30.203,
+     "geo": 8.677
+    }
+   ],
+   "decode_rc": 0,
+   "decode_process_seconds": 107.1,
+   "all_equal": true,
+   "fcgs_equal": true,
+   "decode_peak_gib": 1.603541374206543,
+   "decode_steps": [
+    {
+     "xyz": 0.193,
+     "side": 0.745,
+     "fea": 21.933,
+     "feq": 34.195,
+     "geo": 11.774
+    }
+   ],
+   "file_over": {
+    "ideal": {
+     "fea": 1.0288371324462404,
+     "feq": 1.0030794554507139,
+     "geo": 1.0009895805527333
+    },
+    "coded": {
+     "fea": 0.9645288523881564,
+     "feq": 0.9983261502774373,
+     "geo": 0.9991441947879784
+    }
+   }
+  },
+  "CPA.net": {
+   "encode_rc": 0,
+   "encode_process_seconds": 105.0,
+   "bytes": 550236,
+   "ledger": {
+    "total": 550236,
+    "header": 39,
+    "lengths": 18,
+    "xyz": 102955,
+    "mask": 3762,
+    "fea_hyp": 197,
+    "fea": 36034,
+    "feq_hyp": 79,
+    "feq": 227371,
+    "geo_hyp": 101,
+    "geo": 179680
+   },
+   "encode_peak_gib": 1.6282854080200195,
+   "encode_steps": [
+    {
+     "prepare": 0.689,
+     "xyz": 0.192,
+     "side": 0.368,
+     "fea": 27.299,
+     "feq": 32.415,
+     "geo": 9.59
+    }
+   ],
+   "decode_rc": 0,
+   "decode_process_seconds": 102.5,
+   "all_equal": true,
+   "fcgs_equal": true,
+   "decode_peak_gib": 1.603541374206543,
+   "decode_steps": [
+    {
+     "xyz": 0.24,
+     "side": 1.074,
+     "fea": 22.6,
+     "feq": 34.369,
+     "geo": 11.775
+    }
+   ],
+   "file_over": {
+    "ideal": {
+     "fea": 1.0283389461225623,
+     "feq": 1.0030668322809724,
+     "geo": 1.000944923635293
+    },
+    "coded": {
+     "fea": 0.964739899868812,
+     "feq": 0.998340278113186,
+     "geo": 0.9991047647644308
+    }
+   }
+  },
+  "FA.net": {
+   "encode_rc": 0,
+   "encode_process_seconds": 124.0,
+   "bytes": 566555,
+   "ledger": {
+    "total": 566555,
+    "header": 38,
+    "lengths": 18,
+    "xyz": 102955,
+    "mask": 3762,
+    "fea_hyp": 197,
+    "fea": 37222,
+    "feq_hyp": 79,
+    "feq": 239440,
+    "geo_hyp": 101,
+    "geo": 182743
+   },
+   "encode_peak_gib": 1.3999857902526855,
+   "encode_steps": [
+    {
+     "prepare": 0.835,
+     "xyz": 0.377,
+     "side": 0.286,
+     "fea": 24.289,
+     "feq": 43.053,
+     "geo": 8.485
+    }
+   ],
+   "decode_rc": 0,
+   "decode_process_seconds": 87.2,
+   "all_equal": true,
+   "fcgs_equal": true,
+   "decode_peak_gib": 1.3719944953918457,
+   "decode_steps": [
+    {
+     "xyz": 0.173,
+     "side": 0.645,
+     "fea": 22.305,
+     "feq": 29.791,
+     "geo": 10.102
+    }
+   ],
+   "file_over": {
+    "ideal": {
+     "fea": 1.027602831714029,
+     "feq": 1.0028002663893423,
+     "geo": 1.0008665746061847
+    },
+    "coded": {
+     "fea": 0.9658017644006227,
+     "feq": 0.9984446214342008,
+     "geo": 0.9991416074357572
+    }
+   }
+  },
+  "EPA.att": {
+   "encode_rc": 0,
+   "encode_process_seconds": 132.2,
+   "bytes": 547585,
+   "ledger": {
+    "total": 547585,
+    "header": 39,
+    "lengths": 18,
+    "xyz": 102955,
+    "mask": 3762,
+    "fea_hyp": 197,
+    "fea": 35602,
+    "feq_hyp": 79,
+    "feq": 226558,
+    "geo_hyp": 101,
+    "geo": 178274
+   },
+   "encode_peak_gib": 1.6691646575927734,
+   "encode_steps": [
+    {
+     "prepare": 0.748,
+     "xyz": 0.293,
+     "side": 0.295,
+     "fea": 25.143,
+     "feq": 50.025,
+     "geo": 19.631
+    }
+   ],
+   "decode_rc": 0,
+   "decode_process_seconds": 104.4,
+   "all_equal": true,
+   "fcgs_equal": true,
+   "decode_peak_gib": 1.6435327529907227,
+   "decode_steps": [
+    {
+     "xyz": 0.197,
+     "side": 0.737,
+     "fea": 25.79,
+     "feq": 40.737,
+     "geo": 12.271
+    }
+   ],
+   "file_over": {
+    "ideal": {
+     "fea": 1.028947436953176,
+     "feq": 1.0031071941477454,
+     "geo": 1.0010374583156705
+    },
+    "coded": {
+     "fea": 0.9643795541349514,
+     "feq": 0.9983695268983995,
+     "geo": 0.9991089092264324
+    }
+   }
+  }
+ },
+ "measured": {
+  "fea": {
+   "rows": 14850,
+   "ideal": {
+    "FM": 289826.08144250594,
+    "M": 282949.57263049594,
+    "EPA.net": 277618.28475307743,
+    "CPA.net": 280327.8054253936,
+    "FA.net": 289777.325256406,
+    "EPA.att": 276803.25522105466
+   },
+   "coded": {
+    "EPA.net": 296128,
+    "CPA.net": 298808,
+    "FA.net": 308320,
+    "EPA.att": 295336
+   }
+  },
+  "feq": {
+   "rows": 15150,
+   "ideal": {
+    "FM": 1921728.6551626828,
+    "M": 1899061.0916357506,
+    "EPA.net": 1812323.0319607742,
+    "CPA.net": 1813406.5861430885,
+    "FA.net": 1910171.0123163145,
+    "EPA.att": 1806849.7669781903
+   },
+   "coded": {
+    "EPA.net": 1820952,
+    "CPA.net": 1821992,
+    "FA.net": 1918504,
+    "EPA.att": 1815424
+   }
+  },
+  "geo": {
+   "rows": 30000,
+   "ideal": {
+    "FM": 1464831.47820127,
+    "M": 1445058.834534645,
+    "EPA.net": 1427595.2794742584,
+    "CPA.net": 1436083.0112204552,
+    "FA.net": 1460678.2133525014,
+    "EPA.att": 1424713.9186975956
+   },
+   "coded": {
+    "EPA.net": 1430232,
+    "CPA.net": 1438728,
+    "FA.net": 1463200,
+    "EPA.att": 1427464
+   }
+  }
+ }
+}
