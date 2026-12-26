@@ -2,10 +2,11 @@
 files, training and measurement. gsclab.fcgs_error_train (E091) with any of the memories and the two-pass reader; one memory a run
 (`memory`), its arms side by side.
 
-An arm is "<E|V|C|F>[P][A][D][K].<form>": E keeps FM's predictions beside the symbols, V the symbols only; C is E whose memory is a context
+An arm is "<E|V|C|F>[P][A][D][K][G].<form>": E keeps FM's predictions beside the symbols, V the symbols only; C is E whose memory is a context
 only (no copies in the mixture), F reads no other row (the control without a memory); P infers the copies' source from the row's symbols decoded before; A reads FM's errors on them as a plain context;
 D does without the memory's own head (the candidates are weighed by their distance only, fcgs_combined_reader.by_distance);
-K lets geo's head read the decoded colours (gsclab.fcgs_colours; the row files need them: `colours`);
+K lets geo's head read the decoded colours (gsclab.fcgs_colours; the row files need them: `colours`); G lets every head read how the
+decoded positions lie around the row and its candidates (gsclab.fcgs_sites; in the row files with `sites`);
 form const, net or att. `blocks` (per stream; none: fcgs_combined_reader.BLOCK): the live channels a coder call takes; `file_rows`: the
 rows of a stage that a file of such calls holds (fcgs_scene_errors.BlockFiles, the codec's piece). `pass_rows`: the rows of a batch
 the training passes at a time, `graphs`: as captured CUDA graphs (gsclab.fcgs_passes). `bare`: the rows that have no candidates (stage 0 of a scene's first part) are drawn, learnt and coded by the
@@ -13,7 +14,7 @@ heads as well, their memory covered; without it they keep FM's mixture, as in E0
 
     mode=rows    split=train|dev: the row files of a memory (fcgs_scene_errors.drawn_rows; the rows drawn are those of E091's files of
                  M, which an arm over M reads as they are), or of several (`memory` "R,M") from one pass, in rows_dir/<memory>.
-                 `colours`: with geo's colours; `rows_from`: E091's files, where they exist, are taken from there and get the colours only;
+                 `colours`: with geo's colours; `sites`: with the lie of the positions; `rows_from`: E091's files, where they exist, are taken from there and get the colours only;
     mode=train   the arms on the same batches (fcgs_error_train.fit: resumable with the same bits), then the bits of FM, the memory
                  itself ("M" in the records of row files, whichever memory it is) and every arm on dev's row files;
     mode=scenes  FM, the memory and the arms of a checkpoint on whole scenes (fcgs_scene_errors.scene_record); with `share` n the memory's
@@ -97,13 +98,13 @@ def file_rows_of(cfg: dict) -> int:
 
 def reader_of(name: str, stream: str, memory: str, seed: int, cfg: dict) -> CombinedReader:
     kind, form = name.split(".")
-    rest = kind[1:].removesuffix("K")
+    rest = kind[1:].removesuffix("G").removesuffix("K")
     assert kind[0] in "EVCF" and rest in (("", "A") if kind[0] == "F" else ("", "P", "A", "PA", "D", "PD", "AD", "PAD")), name
     assert memory not in REACH or "D" in kind or kind[0] == "F", f"{name}: {memory} has no head to go by"
     r = CombinedReader(stream, form, kind[0] != "V", "P" in kind, gaps=GAPS[memory], seed=1000 * seed + STREAMS.index(stream), hidden=int(cfg["hidden"]),
                        rep=int(cfg["rep"]), emb=int(cfg["emb"]), heads=int(cfg["heads"]), key_dim=int(cfg["key_dim"]), past="A" in kind,
                        blind=kind[0] == "F", copies=kind[0] != "C", block=(cfg.get("blocks") or {}).get(stream), alone="D" in kind,
-                       colour="K" in kind and stream == "geo")
+                       colour="K" in kind and stream == "geo", around="G" in kind)
     r.bare = bool(cfg.get("bare"))
     return r
 
@@ -113,7 +114,8 @@ def readers_of(arms: list[str], memory: str, seed: int, cfg: dict) -> dict:
     coded once for all of them."""
     made, out = {}, {}
     for a in arms:
-        same = {s: (a if s == "geo" else a.replace("K.", "."), s) for s in STREAMS}
+        kind, form = a.split(".")
+        same = {s: (a if s == "geo" else f"{kind.replace('K', '')}.{form}", s) for s in STREAMS}
         for s, key in same.items():
             if key not in made:
                 made[key] = reader_of(a, s, memory, seed, cfg)
@@ -153,6 +155,15 @@ def make_rows(cfg: dict) -> dict:
         if base:
             todo.append((ply, base))
     reader, writer, ahead, last = ThreadPoolExecutor(1), ThreadPoolExecutor(1), None, None         # (they finish what they do at an exit)
+    scene = any(SE.of_scene(h["geo"]) for h in several.values())
+
+    def loaded(ply) -> tuple:
+        """The scene, the parts to draw from, the generator of the rows, and with `sites` the lie of the positions of the parts it needs."""
+        xyz, fea, count = parts_of(ply, "cpu")
+        chosen, generator = ET.draw_of(seed, scene_id(ply), count)
+        want = range(count) if split == "dev" else [chosen]
+        lie = [SE.part_sites(xyz[k * fb.STEP: (k + 1) * fb.STEP]) if scene or k in want else None for k in range(max(want) + 1)] if cfg.get("sites") else None
+        return xyz, fea, count, want, generator, lie
 
     def written(files: list, marks: dict) -> None:
         for f, res in files:
@@ -167,20 +178,21 @@ def make_rows(cfg: dict) -> dict:
         t1, sid = time.time(), scene_id(ply)
         for b in base.values():
             b.parent.mkdir(parents=True, exist_ok=True)
-        xyz, fea, count = (ahead or reader.submit(parts_of, ply, "cpu")).result()
-        ahead = reader.submit(parts_of, todo[at + 1][0], "cpu") if at + 1 < len(todo) else None
-        chosen, generator = ET.draw_of(seed, sid, count)
-        want, names, parts, frames, files = range(count) if split == "dev" else [chosen], {m: [] for m in base}, [], [], []
+        xyz, fea, count, want, generator, lie = (ahead or reader.submit(loaded, ply)).result()
+        ahead = reader.submit(loaded, todo[at + 1][0]) if at + 1 < len(todo) else None
+        names, parts, frames, files = {m: [] for m in base}, [], [], []
         before = Path(cfg["rows_from"]) / f"seed{seed}" / split if cfg.get("rows_from") else None
         before = before if before is not None and (before / f"{sid}.done").exists() else None
         for part in range(max(want) + 1):
-            if part not in want and not any(SE.of_scene(several[m]["geo"]) for m in base):
+            if part not in want and not scene:
                 parts.append(None)
                 frames.append(None)
                 continue
             sl = slice(part * fb.STEP, (part + 1) * fb.STEP)
             p = lean.prepared(model, xyz[sl], fea[sl])
             frames.append(SM.part_frame(model, p))
+            if lie is not None:
+                SE.same_places(lie[part], frames[part])
             parts.append(T.parked(p))
             del p
             torch.cuda.empty_cache()
@@ -191,7 +203,7 @@ def make_rows(cfg: dict) -> dict:
                 known = torch.load(before / f"{sid}_{part}.pt", weights_only=True, map_location="cpu")
                 res = {"M": with_colours(model, known, parts[part], int(cfg["rows"]), generator)}
             else:
-                res = SE.drawn_rows(model, extras, {m: several[m] for m in base}, parts, frames, part, int(cfg["rows"]), generator, bare, colours)
+                res = SE.drawn_rows(model, extras, {m: several[m] for m in base}, parts, frames, part, int(cfg["rows"]), generator, bare, colours, lie)
             for m, b in base.items():
                 files.append((b.with_name(f"{b.name}_{part}.pt"), res[m]))
                 names[m].append(files[-1][0].name)
@@ -203,7 +215,7 @@ def make_rows(cfg: dict) -> dict:
         off = {m: max(abs(v["e084_bits"]["m_live"] - ET.m_bits(v)) / v["e084_bits"]["m_live"] for v in r.values()) for m, r in res.items()}
         print(f"[rows] {split} {sid[:12]}: parts {[n[-4:-3] for n in names[next(iter(base))]]} of {count}, {time.time() - t1:.1f} s, "
               + ", ".join(f"{m}'s bits off by {v:.1e}" for m, v in off.items()) + f", peak {torch.cuda.max_memory_allocated() / 2 ** 30:.2f} GiB", flush=True)
-        del res, xyz, fea, parts, frames, files
+        del res, xyz, fea, parts, frames, files, lie
         torch.cuda.empty_cache()
     if last is not None:
         last.result()

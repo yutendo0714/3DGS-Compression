@@ -30,6 +30,11 @@ is worth on top of what the row's symbols say by themselves.
 joins the evidence of `post` before the first block on, with weights learnt per range, block and degree of the harmonics (0 at the start); HUE
 numbers made of the row's own colour join the network's inputs in both passes.
 
+`around` reads the lie of the decoded positions (gsclab.fcgs_sites): how the row lies against each candidate joins the evidence of `post`
+as the likeness of the colours does (weights per range, block and term, 0 at the start) and what the attentions ask of a candidate; LAY
+numbers made of the row's own surroundings join the network's inputs; and geo's candidates are carried to the row's spacing: their
+symbols move by a linear function of the six differences in length (per channel, 0 at the start).
+
 Without either there is one pass: E091's mixture (up to rounding). `blind` hides the memory (`covered`): the strongest head that
 reads no other row. `copies` False keeps the memory as a context only: its candidates move FM's means, scales and nothing else (the
 copies and the averaged kernels have no share in the coded mixture; the evidence still asks which candidate was copied). A row that has no candidates is covered too: the head trained with such rows (`bare` in the features) also codes
@@ -49,12 +54,15 @@ from torch import nn
 
 from .fcgs_error_memory import FAR, FLOOR, LIVE, NEARS, TOP, Reader, bin_mass, mixture_bits, moments
 from .fcgs_memory import NEAR, as_slice
+from .fcgs_sites import LENGTHS, NUMBERS, PAIRS
 
 BLOCK = {"fea": None, "feq": 4, "geo": 2}     # live channels per block inside a channel group (None: the whole group)
 TAU = 0.5
 OWN = 4                                        # the row's own numbers per block
 PAST = 32                                      # what the network reads of the errors decoded before
 HUE = 32                                       # what it reads of the row's decoded colour
+LAY = 32                                       # what it reads of the row's surroundings
+MOVE = 10.0                                    # steps per unit of length, for a weight of 1
 HIDDEN = -15.0                                 # the logit of a covered memory's share (3e-7)
 
 
@@ -115,7 +123,7 @@ def covered(f: dict, who: torch.Tensor | None = None) -> dict:
         if k < 3 or k > 5:
             stats[..., k] = 0
     neutral = {"v": mu[:, None], "e": 0, "lk": lp[:, None], "A": HIDDEN, "logw": -math.log(TOP), "lw_all": -math.log(NEAR),
-               "top": torch.arange(TOP, device=mu.device), "logd": 0, "offsets": 0, "gap": 0, "stats": stats, **({"like": 0} if "like" in f else {})}
+               "top": torch.arange(TOP, device=mu.device), "logd": 0, "offsets": 0, "gap": 0, "stats": stats, **{k: 0 for k in ("like", "apart") if k in f}}
     out = dict(f)
     for k, value in neutral.items():
         value = value.to(f[k].dtype) if torch.is_tensor(value) else torch.full((), value, dtype=f[k].dtype, device=mu.device)
@@ -149,22 +157,22 @@ def widened(layer: nn.Linear, extra: int) -> nn.Linear:
 class CombinedReader(Reader):
     """E091's reader (`own`: arm E, else its control V), with the update by the row's symbols if `post`, with the errors decoded
     before as a context if `past`, without the memory if `blind`, with the memory as a context only if not `copies`, without what the
-    memory's own head says of the candidates if `alone`, with the decoded colours if `colour`; the coded mixture copies the 16 likeliest of
+    memory's own head says of the candidates if `alone`, with the decoded colours if `colour`, with the lie of the positions if `around`; the coded mixture copies the 16 likeliest of
     the 64 candidates after the update if `pick`, else the memory's own 16. `bare`: it was trained on rows without candidates too."""
 
     def __init__(self, stream: str, form: str, own: bool, post: bool, gaps: int = 3, seed: int = 0, hidden: int = 128, rep: int = 48,
                  emb: int = 16, heads: int = 4, key_dim: int = 16, past: bool = False, blind: bool = False, copies: bool = True,
-                 block: int | None = None, alone: bool = False, colour: bool = False, pick: bool = False):
+                 block: int | None = None, alone: bool = False, colour: bool = False, pick: bool = False, around: bool = False):
         super().__init__(stream, form, own, seed, hidden, rep, emb, heads, key_dim)
         assert stream == "geo" or not colour, stream                                       # the colours are fea's and feq's own symbols
-        self.size, self.copies, self.alone, self.colour, self.pick = block, copies, alone, colour, pick
+        self.size, self.copies, self.alone, self.colour, self.pick, self.around = block, copies, alone, colour, pick, around
         self.post, self.past, self.blind, self.gaps, self.bare = post, past, blind, gaps, False
         self.updates = post or past                                                        # coded block by block
-        more = int(gaps > 3) + (OWN if post else 0) + (PAST if past else 0) + (HUE if colour else 0)       # the statistics' fourth stage, ...
+        more = int(gaps > 3) + (OWN if post else 0) + (PAST if past else 0) + (HUE if colour else 0) + (LAY if around else 0)         # the statistics' fourth stage, ...
         if form != "const" and more:
             self.net[0] = widened(self.net[0], more)
-        if form == "att" and gaps > 3:
-            self.key[0] = widened(self.key[0], gaps - 3)
+        if form == "att" and (gaps > 3 or around):
+            self.key[0] = widened(self.key[0], gaps - 3 + (PAIRS if around else 0))
         self._orders()
         if post:
             self.lin_own = nn.Parameter(torch.zeros(self.C, 3, OWN))                      # (b, c, a) from the row's own numbers
@@ -178,6 +186,13 @@ class CombinedReader(Reader):
                 self.lin_like = nn.Parameter(torch.zeros(self.R, len(self.by_block.here), 8))
             if form != "const":
                 self.read_hue = nn.Linear(3 * 16, HUE, bias=False)
+        if around:
+            if post:
+                self.lin_apart = nn.Parameter(torch.zeros(self.R, len(self.by_block.here), 2 * LENGTHS + PAIRS - LENGTHS))
+            if form != "const":
+                self.read_lay = nn.Linear(NUMBERS, LAY, bias=False)
+            if stream == "geo":
+                self.lin_move = nn.Parameter(torch.zeros(self.C, LENGTHS))
 
     def _orders(self) -> None:
         self.by_group, self.by_block = (Order(self.stream, self.col.group, b, self.size) for b in (False, True))
@@ -194,10 +209,13 @@ class CombinedReader(Reader):
             return covered(f)
         if self.alone:
             f = by_distance(f)
+        if self.around and self.stream == "geo":
+            f = {**f, "v": f["v"] + MOVE * (f["apart"][..., :LENGTHS] @ self.lin_move.T)}
         return covered(f, f["bare"] > 0.5) if "bare" in f else f
 
     def constants(self) -> list:
-        return [*super().constants(), *([self.lin_own, self.temper] if self.post else []), *([self.lin_like] if self.colour and self.post else [])]
+        return [*super().constants(), *([self.lin_own, self.temper] if self.post else []), *([self.lin_like] if self.colour and self.post else []),
+                *([self.lin_apart] if self.around and self.post else []), *([self.lin_move] if self.around and self.stream == "geo" else [])]
 
     def _apply(self, fn, recurse=True):
         super()._apply(fn, recurse)
@@ -244,6 +262,7 @@ class CombinedReader(Reader):
             k = [shared[:, None].expand(n, V, NEAR, 7), f["lw_all"][:, g, :, None].clamp_min(-20) / 5,
                  *(torch.log(v[:, :, g] + 0.05).transpose(1, 2)[..., None] for v in by_group)]
             k += [(f["gap"] == v).float()[:, None, :, None].expand(n, V, NEAR, 1) for v in range(3, self.gaps)]
+            k += [f["apart"][:, None].expand(n, V, NEAR, PAIRS)] if self.around else []
             k = self.key(torch.cat(k, -1)).view(n, V, NEAR, self.H, self.key_dim)
             query = nn.functional.one_hot(g, y.shape[1]).to(y.dtype) @ self.query(y)
             a = (query.view(n, V, 1, self.H, self.key_dim) * k).sum(-1) / math.sqrt(self.key_dim) \
@@ -294,6 +313,8 @@ class CombinedReader(Reader):
                 x.append(member @ self.read_past(past) if update is not None else D.new_zeros(n, c, PAST))
             if self.colour:
                 x.append(self.read_hue(f["hue"])[:, None].expand(n, c, HUE))
+            if self.around:
+                x.append(self.read_lay(f["lay"])[:, None].expand(n, c, LAY))
             o = o + self.net(torch.cat(x, -1))
         p = dict(zip(self.names, o[..., :len(self.names)].unbind(-1)))
         b, cc, aa = p["b"] + lin[..., 0], p["c"] + lin[..., 1], p["a"] + lin[..., 2]
@@ -355,7 +376,7 @@ class CombinedReader(Reader):
 
     def so_far(self, ev: dict, unit: int | None = None, f: dict | None = None) -> dict:
         """The evidence before each block (or before block `unit`): "S" [n, U, R, 64], what it adds to the logarithms of the
-        ranges' weights (f: the features, for the colours' part of it), and two of the row's own numbers [n, U]; with `past` the errors
+        ranges' weights (f: the features, for the colours' and the positions' part of it), and two of the row's own numbers [n, U]; with `past` the errors
         themselves, "past" [n, U, 2C]."""
         us = slice(None) if unit is None else slice(unit, unit + 1)
         before, out = self.by_block.before[us], {}                                                 # [U, C]
@@ -368,6 +389,10 @@ class CombinedReader(Reader):
         if self.colour:
             like = torch.cat([-0.5 * f["like"], -torch.log(f["like"] + 0.05)], -1)                 # [n, 64, 8]
             S = S + (like @ self.lin_like[:, us].reshape(-1, 8).T).view(n, NEAR, self.R, U).permute(0, 3, 2, 1)
+        if self.around:
+            d, rest = f["apart"][..., :LENGTHS], f["apart"][..., LENGTHS:]
+            how = torch.cat([-0.5 * d ** 2, -d.abs(), rest], -1)                                   # [n, 64, 16]
+            S = S + (how @ self.lin_apart[:, us].reshape(-1, how.shape[-1]).T).view(n, NEAR, self.R, U).permute(0, 3, 2, 1)
         off = torch.log((ev["z2"] @ before.T + 0.05) / (before.sum(-1) + 0.05))                    # 0 where nothing is decoded
         return {**out, "S": S, "gain": (ev["gain"] @ before.T).clamp(-12, 12) / 4, "off": off}
 

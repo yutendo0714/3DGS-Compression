@@ -7,7 +7,8 @@ block's call prepares again.
 By hand, per row and live channel and pass: E091's 64 x 6 (the fields), 16 x 10 (centres), 16 x 6 (averaged kernel), 16 x 6 (spread);
 the first pass of a two-pass reader and the form att: 64 x 12 (the centres of 64 candidates); the evidence: 64 x 4 and 16 x 4.
 
-The letters D (without the memory's own head: no part of M's work) and K (geo's colours) as in gsclab.fcgs_combined_train.
+The letters D (without the memory's own head: no part of M's work), K (geo's colours) and G (how the positions lie) as in
+gsclab.fcgs_combined_train.
 
     python e092_reader_flops.py [arms [block size, live channels a coder call; default: the reader's own [width of the network]]]
 """
@@ -16,7 +17,7 @@ import sys
 import torch
 from torch.utils.flop_counter import FlopCounterMode
 
-sys.path.insert(0, "/workspace/3DGS-Compression/src")
+sys.path.insert(1, "/workspace/3DGS-Compression/src")
 torch.set_num_threads(2)
 torch.nn.Module.cuda = lambda self, *a, **k: self
 from gsclab import fcgs_error_memory as EM  # noqa: E402
@@ -53,13 +54,13 @@ for s in ("fea", "feq", "geo"):
          "e": torch.randn(N, NEAR, C), "lk": torch.randn(N, NEAR, C), "logd": torch.randn(N, NEAR), "offsets": torch.randn(N, NEAR, 3),
          "gap": torch.randint(0, 3, (N, NEAR)), "stage": torch.randint(1, 4, (N,)), "top": torch.randint(0, NEAR, (N, G, 16)),
          "lw_all": torch.randn(N, G, NEAR), "logw": torch.log_softmax(torch.randn(N, G, 16), -1), "stats": torch.randn(N, G, 6),
-         "like": torch.randn(N, NEAR, 4), "hue": torch.randn(N, 48)}
+         "like": torch.randn(N, NEAR, 4), "hue": torch.randn(N, 48), "lay": torch.randn(N, 24), "apart": torch.randn(N, NEAR, 10)}
     x = torch.randn(N, C)
     print(f"{s}: {C} channels in {G} groups; per piece of {N} rows: M {m / 1e9:.2f} GFLOP ({sum(p.numel() for p in head.parameters()):,} parameters)")
     for arm in ARMS:
         kind, form = arm.split(".")
         r = CombinedReader(s, form, kind[0] != "V", "P" in kind, seed=1, past="A" in kind, blind=kind[0] == "F", copies=kind[0] != "C",
-                           block=BLOCK, hidden=HIDDEN, alone="D" in kind, colour="K" in kind and s == "geo").eval()
+                           block=BLOCK, hidden=HIDDEN, alone="D" in kind, colour="K" in kind and s == "geo", **({"around": True} if "G" in kind else {})).eval()
         passes = 2 if r.post else 1
         hand = passes * (64 * 6 + 16 * 10 + 16 * 6 + (0 if form == "const" else 16 * 6)) + (64 * 12 if r.post or form == "att" else 0)
         if form == "att" and r.post:
