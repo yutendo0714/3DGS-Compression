@@ -1,0 +1,9 @@
+held over 30 s: at most 17.08 GB, now 16.29
+[2026-12-26T00:36:13] e091_trial starts (2.5 GB)
+fea: 190282 rows; 32 pieces in 30.1 s (939 ms a piece): features+M 196 ms (1), ideal FM, M 175 ms (8), intervals 127 ms (4), wait for the search 93 ms (3), FM 78 ms (1), reader 44 ms (2), lists M 38 ms (4), ideal E, V 28 ms (6), grids.build 19 ms (0), coder 12 ms (0), grids.read 4 ms (1), rest 125 ms
+feq: 118748 rows; 32 pieces in 14.6 s (456 ms a piece): features+M 105 ms (1), ideal FM, M 96 ms (6), intervals 69 ms (3), reader 34 ms (2), FM 27 ms (1), lists M 20 ms (3), ideal E, V 14 ms (4), wait for the search 14 ms (2), grids.build 10 ms (0), coder 2 ms (0), grids.read 1 ms (1), rest 64 ms
+geo: 309030 rows; 32 pieces in 9.5 s (298 ms a piece): wait for the search 110 ms (5), features+M 63 ms (1), reader 28 ms (2), ideal FM, M 23 ms (2), intervals 20 ms (1), FM 8 ms (1), lists M 6 ms (1), ideal E, V 5 ms (2), grids.build 3 ms (0), grids.read 2 ms (1), coder 1 ms (0), rest 28 ms
+[W1226 00:37:32.607861916 AllocatorConfig.cpp:28] Warning: PYTORCH_CUDA_ALLOC_CONF is deprecated, use PYTORCH_ALLOC_CONF instead (function operator())
+guard: the most the card held was 18.80 GB
+[2026-12-26T00:37:33] e091_trial exit 0
+rc=0

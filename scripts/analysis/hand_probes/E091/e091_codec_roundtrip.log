@@ -1,0 +1,16 @@
+held over 30 s: at most 15.26 GB, now 15.26
+[2026-12-26T00:39:22] e091_codec starts (2.0 GB)
+E091:E.const {"parts": 1, "all_equal": true, "fcgs_equal": true, "bytes": 559786, "encode_rc": 0, "decode_rc": 0, "encode_peak_gib": 1.2557826042175293, "decode_peak_gib": 1.2314229011535645, "decode_process_seconds": 77.4}
+E091:E.net {"parts": 1, "all_equal": true, "fcgs_equal": true, "bytes": 559490, "encode_rc": 0, "decode_rc": 0, "encode_peak_gib": 1.2564005851745605, "decode_peak_gib": 1.2320408821105957, "decode_process_seconds": 67.4}
+E091:V.net {"parts": 1, "all_equal": true, "fcgs_equal": true, "bytes": 560450, "encode_rc": 0, "decode_rc": 0, "encode_peak_gib": 1.2564005851745605, "decode_peak_gib": 1.2320408821105957, "decode_process_seconds": 96.2}
+E091:E.att {"parts": 1, "all_equal": true, "fcgs_equal": true, "bytes": 559537, "encode_rc": 0, "decode_rc": 0, "encode_peak_gib": 1.2565102577209473, "decode_peak_gib": 1.2321505546569824, "decode_process_seconds": 59.8}
+E091:V.att {"parts": 2, "all_equal": true, "fcgs_equal": true, "bytes": 1018456, "encode_rc": 0, "decode_rc": 0, "encode_peak_gib": 1.2725434303283691, "decode_peak_gib": 1.249485969543457, "decode_process_seconds": 96.6}
+E091:E.const coded/ideal {"fea": 1.029062651776106, "feq": 1.0022503800088742, "geo": 1.001206808531833}
+E091:E.net coded/ideal {"fea": 1.0292721671856284, "feq": 1.0021954596803642, "geo": 1.0010603033650671}
+E091:V.net coded/ideal {"fea": 1.0294548151561256, "feq": 1.0019944933740859, "geo": 1.0010834608500554}
+E091:E.att coded/ideal {"fea": 1.0292985088396944, "feq": 1.0022132988374757, "geo": 1.0010742146610117}
+all arms equal: True
+[W1226 00:54:26.559405086 AllocatorConfig.cpp:28] Warning: PYTORCH_CUDA_ALLOC_CONF is deprecated, use PYTORCH_ALLOC_CONF instead (function operator())
+guard: the most the card held was 21.53 GB
+[2026-12-26T00:54:26] e091_codec exit 0
+rc=0

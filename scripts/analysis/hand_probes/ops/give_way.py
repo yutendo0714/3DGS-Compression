@@ -44,8 +44,12 @@ class GiveWay:
         self.folder = folder
         self.queues = holding(folder) - {own}
 
+    def gone(self) -> list[str]:
+        """The queues that let go since (a training asks, saves its state and exits with AGAIN by itself)."""
+        return sorted(self.queues - holding(self.folder))
+
     def check(self) -> None:
-        gone = self.queues - holding(self.folder)
+        gone = self.gone()
         if gone:
-            print(f"giving way: {', '.join(sorted(gone))} let go of the card", flush=True)
+            print(f"giving way: {', '.join(gone)} let go of the card", flush=True)
             sys.exit(AGAIN)

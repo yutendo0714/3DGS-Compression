@@ -263,7 +263,8 @@ def finish_run(run, output: Path, launch: dict, returncode: int, elapsed: float)
     """Summary, files artifact and registry line for a job that has exited."""
     import wandb
     summary = {}
-    status = "finished" if returncode == 0 else "failed"
+    gave_way = returncode == 75       # a resumable guest that let a queue have the card (hand_probes/ops/give_way.py)
+    status = "finished" if returncode == 0 else "gave way" if gave_way else "failed"
     if returncode == 0:
         try:
             summary = summarize(output, run, int_codec=not launch.get("float_codec", False),
@@ -272,6 +273,8 @@ def finish_run(run, output: Path, launch: dict, returncode: int, elapsed: float)
             print(f"[gsclab] summary failed: {error!r}")
             status = "finished-summary-failed"
     run.summary["wall_seconds"] = elapsed
+    if gave_way:
+        run.tags = (*(run.tags or ()), "gave-way")
     # Copied into an artifact, never `run.save`d: W&B owns files named config.yaml in
     # its run directory and writes through save-symlinks, clobbering COSA's config.
     artifact = wandb.Artifact(f"run-files-{run.id}", type="run-files")
@@ -289,7 +292,7 @@ def finish_run(run, output: Path, launch: dict, returncode: int, elapsed: float)
         "wall_seconds": round(elapsed, 1),
         "summary": {k: v for k, v in summary.items() if k.startswith(("final/", "bytes/total"))},
     })
-    run.finish(exit_code=returncode)
+    run.finish(exit_code=0 if gave_way else returncode)
     return summary
 
 

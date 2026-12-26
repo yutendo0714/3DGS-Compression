@@ -1,0 +1,8 @@
+held over 30 s: at most 15.88 GB, now 15.88
+[2026-12-25T23:57:56] e091_trial starts (4.0 GB)
+[2026-12-25T23:57:56] /workspace/3DGS-Compression/outputs/E091/_trial/scenes
+00:11:24 guard: 22.10 of 22.10 GB resident: the probe is stopped
+guard: the most the card held was 22.10 GB
+/workspace/3DGS-Compression/scripts/analysis/hand_probes/ops/guarded_run.sh: line 61: 461404 Killed                  setsid "$@" < /dev/null
+[2026-12-26T00:11:24] e091_trial exit 137
+rc=137

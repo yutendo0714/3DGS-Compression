@@ -8828,3 +8828,430 @@ def test_a_geo_training_that_cannot_go_on_exactly_starts_from_step_1(tmp_path, m
     assert digest_of(a) == digest_of({"n": 3, "x": torch.tensor([0.0, 1.0])})
     assert len({digest_of(b) for b in (a, {**a, "n": 4}, {**a, "x": torch.tensor([-0.0, 1.0])},
                                        {**a, "x": torch.tensor([[0.0, 1.0]])}, {**a, "x": torch.tensor([0, 1])})}) == 5
+
+
+# ---------------------------------------------------------------- E091: the memory that keeps the predictions
+
+def _error_memory_rows(stream, seed=4, n=900):
+    """A made-up part's rows of stages 1-3 with their candidates, FM's components and the predictions kept at the rows before."""
+    import numpy as np
+    import torch
+
+    from gsclab import fcgs_error_memory as EM
+    from gsclab.fcgs_dict import SIZES
+    from gsclab.fcgs_memory import MemoryHead, Positions
+
+    g = torch.Generator().manual_seed(seed)
+    channels, cum = SIZES[stream][2], [0, 150, 300, 600, n]
+    pos = Positions(torch.rand(n, 3, generator=g), cum)
+    q = torch.ones(channels) if stream == "fea" else torch.rand(channels, generator=g) + 0.5
+    sym = torch.randint(-5, 5, (n, channels), generator=g).float()
+    head = MemoryHead(stream, "memory", seed=7)
+    with torch.no_grad():
+        for p in head.parameters():
+            p.add_(0.05 * torch.randn(p.shape, generator=g))
+        head.logit_head[-1].bias.fill_(0.5)
+    rows = np.arange(150, n)
+    k = len(rows)
+    comps = [(sym[rows] * q + torch.randn(k, channels, generator=g) * q, (torch.rand(k, channels, generator=g) + 0.3) * q,
+              torch.randn(k, channels, generator=g)) for _ in range(3 if stream == "geo" else 4)]
+    ys = [torch.randn(k, 512, generator=g) for _ in EM.channel_groups(stream)]
+    col = EM.Columns(stream)
+    live = len(col.live)
+    kept = EM.Kept(600, live, "cpu")
+    kept.write(slice(0, 600), slice(None), sym[:600][:, col.live], sym[:600][:, col.live] + torch.randn(600, live, generator=g),
+               0.3 * torch.randn(600, live, generator=g))
+    found = pos.near(rows, 64)
+    return {"g": g, "q": q, "x_all": sym * q, "x": sym[rows][:, col.live], "rows": rows, "head": head, "comps": comps, "ys": ys,
+            "col": col, "kept": kept, "found": found, "offsets": pos.offsets(rows, found)}
+
+
+@pytest.mark.parametrize("stream", ["fea", "feq", "geo"])
+def test_fcgs_error_memory_reads_m_s_own_outputs_and_starts_as_m(stream):
+    """The features carry M's outputs exactly and FM's and M's bits; a reader starts as M but for its averaged kernels (it is
+    M exactly without them), its probabilities sum to 1, and what group j's mixture reads is known when group j is
+    coded: nothing of the later groups' predictions, for the arm that keeps the candidates' predictions and for its control."""
+    import torch
+
+    from gsclab import fcgs_error_memory as EM
+    from gsclab.fcgs_memory import candidate_features, group_bits, group_slices
+
+    d = _error_memory_rows(stream)
+    f, mem = EM.features(stream, d["col"], d["head"], d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
+    with torch.no_grad():
+        ref = d["head"](d["ys"], candidate_features(d["x_all"], d["q"], d["found"], d["offsets"], "cpu"), d["q"])
+    assert all(torch.equal(a, b) for x, y in zip(ref, mem) for a, b in zip(x, y))
+    f, x, col = EM.unpack(EM.pack(f), "cpu"), d["x"], d["col"]
+    m_live = torch.zeros_like(x)
+    for j, c in enumerate(group_slices(stream)):
+        sub = [tuple(t[:, c].double() for t in comp) for comp in d["comps"]]
+        xg, qg = d["x_all"][d["rows"]][:, c].double(), d["q"][c].expand(len(d["rows"]), -1).double()
+        for mm, memory in ((None, False), (tuple(t.double() for t in mem[j]), True)):
+            want = group_bits(xg, qg, sub, mm)[:, col.own[j]]
+            got = EM.mixture_bits(x[:, col.here[j]], *EM.model_mixture(f, j, col, memory))
+            assert (want - got).abs().max() < 2e-4
+        m_live[:, col.here[j]] = got
+    last = len(col.here) - 1
+    for form in EM.FORMS:
+        for own in (True, False):
+            r = EM.Reader(stream, form, own, seed=1)
+            with torch.no_grad():
+                assert (r.bits(f, x) - m_live).max() < 0.33                   # up to 5 averaged kernels, 20 % of the memory
+                r.bias[:, r.O - r.U:] = -40.0
+                assert (r.bits(f, x) - m_live).abs().max() < 1e-4
+                r.bias[:, r.O - r.U:] = -1.0
+                for p in r.parameters():
+                    p.add_(0.05 * torch.randn(p.shape, generator=d["g"]))
+                if last:
+                    z = {k: f[k].clone() for k in f}
+                    for key in ("m", "ls", "lw", "A", "h"):
+                        z[key][:, col.here[last]] = 0.7
+                    for key in ("y", "stats", "lw_all", "logw"):
+                        z[key][:, last] = -0.3
+                    for j in range(last):
+                        assert all(torch.equal(a, b) for a, b in zip(r(f, j), r(z, j)))
+                    assert not torch.equal(r(f, last)[0], r(z, last)[0])
+                whole = r(f)
+                assert torch.allclose(whole[2].sum(-1), torch.ones(()), atol=1e-5) and (whole[1] > 0).all()
+                for j, here in enumerate(col.here):                          # a group on its own, as the decoder asks
+                    assert all(torch.allclose(a, b[:, here], rtol=1e-4, atol=1e-4) for a, b in zip(r(f, j), whole))
+            r.bits(f, x).sum().backward()
+            assert all(p.grad is not None and torch.isfinite(p.grad).all() for p in r.parameters())
+
+
+def test_fcgs_error_memory_arms_differ_only_in_whose_prediction_is_subtracted():
+    """E and its control V hold the same parameters; V does not read the kept predictions, and gives E's mixture when the
+    prediction kept at every candidate is the row's own (rounded to fp16, as the memory keeps it)."""
+    import torch
+
+    from gsclab import fcgs_error_memory as EM
+
+    d = _error_memory_rows("geo", seed=9)
+    f, _ = EM.features("geo", d["col"], d["head"], d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
+    f = EM.unpack(EM.pack(f), "cpu")
+    mu, ls = EM.moments(f["m"], f["ls"], f["lw"])
+    same = {**f, "e": f["v"] - mu[:, None], "lk": ls[:, None].expand_as(f["v"])}
+    for form in EM.FORMS:
+        e, v = EM.Reader("geo", form, True, seed=3), EM.Reader("geo", form, False, seed=3)
+        with torch.no_grad():
+            for p in e.parameters():
+                p.add_(0.1 * torch.randn(p.shape, generator=d["g"]))
+        v.load_state_dict(e.state_dict())
+        with torch.no_grad():
+            assert torch.equal(v.bits(f, d["x"]), v.bits({**f, "e": f["e"] + 1, "lk": f["lk"] - 1}, d["x"]))
+            assert not torch.allclose(e.bits(f, d["x"]), v.bits(f, d["x"]))
+            assert torch.allclose(e.bits(same, d["x"]), v.bits(f, d["x"]), atol=2e-4)
+
+
+def test_fcgs_error_memory_constants_are_hand_probe_11_s_forms():
+    """The const form with hand probe 11's numbers gives the bits of its form ALL (scripts/analysis/hand_probes/E084/)."""
+    import importlib.util
+
+    import torch
+
+    from gsclab import fcgs_error_memory as EM
+
+    path = ROOT / "scripts" / "analysis" / "hand_probes" / "E084" / "e084_error_memory_probe.py"
+    spec = importlib.util.spec_from_file_location("probe_11", path)
+    P = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(P)
+    for stream in ("geo", "feq"):
+        d = _error_memory_rows(stream, seed=11)
+        f, _ = EM.features(stream, d["col"], d["head"], d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
+        f, r = EM.unpack(EM.pack(f), "cpu"), EM.Reader(stream, "const", True)
+        z = f["e"] * torch.exp(-f["lk"])
+        l_all = torch.log(((z ** 2).clamp(max=36)[:, :16].mean(-1).mean(1) + 0.05) / 1.05)
+        for j, here in enumerate(d["col"].here):
+            c = d["x"][:, here].shape[1]
+            pr = {k: 0.2 * torch.randn(c, generator=d["g"]) + P.START.get(k, 0.0) for k in P.NAMES["ALL"]}
+            with torch.no_grad():
+                for name, key, start in (("b", "b0", 0), ("c", "c0", 0), ("a", "a0", 0), ("rho", "rho", 1), ("kap", "kap", 1),
+                                         ("tau", "tau", 0), ("d", "d0", 0), ("ks", "ks", 0)):
+                    r.bias[here, r.names.index(name)] = pr[key] - start
+                r.bias[here, len(r.names)], r.bias[here, r.O - 1] = pr["del"], pr["u0"]                # range M, the kernel
+                for o, (one, every) in enumerate((("b1", "b2"), ("c1", "c2"), ("a1", "a2"))):
+                    r.lin[here, o, 0], r.lin[here, o, -2] = pr[one], pr[every]                          # l_M, l_all
+                got = EM.mixture_bits(d["x"][:, here], *r(f, j))
+                top = f["top"][:, j][..., None].expand(-1, -1, c)
+                v, e, lk = (torch.gather(f[k][:, :, here], 1, top) for k in ("v", "e", "lk"))
+                o = {"x": d["x"][:, here], "m": f["m"][:, here], "ls": f["ls"][:, here], "lw": f["lw"][:, here], "v": v, "mu_k": v - e,
+                     "ls_k": lk, "logw": f["logw"][:, j], "A": f["A"][:, here], "h": f["h"][:, here], "l_all": l_all}
+                o["mu_p"], o["ls_p"] = P.moments(o["m"], o["ls"], o["lw"])
+                assert (P.form_bits(o, "M", "ALL", pr, None) - got).abs().mean() < 1e-3
+
+
+def test_fcgs_error_train_rows_batches_and_coder_lists(tmp_path):
+    """A training scene's part and rows follow from the seed and the scene; the buffer's scenes at a step from the seed and the
+    step alone; a group's coder lists are M's on the channels that never move and the reader's on the others."""
+    import torch
+
+    from gsclab import fcgs_error_memory as EM
+    from gsclab import fcgs_error_train as ET
+    from gsclab.fcgs_memory import group_slices
+    from gsclab.fcgs_memory_train import mixture_lists
+
+    parts = [ET.draw_of(0, f"scene{i}", 3)[0] for i in range(60)]
+    assert set(parts) == {0, 1, 2} and parts == [ET.draw_of(0, f"scene{i}", 3)[0] for i in range(60)]
+    assert parts != [ET.draw_of(1, f"scene{i}", 3)[0] for i in range(60)]
+    files = []
+    for i in range(5):
+        files.append(tmp_path / f"{i}.pt")
+        torch.save({s: {"f": {"a": torch.full((40, 2), float(i))}, "x": torch.arange(40)[:, None].expand(40, 3)} for s in ET.STREAMS}, files[-1])
+
+    def seen(seed, first=0, ahead=False):
+        """The batches of steps first..19, asked one by one or assembled ahead by the thread."""
+        buffer = ET.RowBuffer(files, 2, 3, seed, first)
+        if ahead:
+            buffer.start(20, 8)
+        out = [buffer.next() if ahead else buffer.batch(step, 8) for step in range(first, 20)]
+        buffer.close()
+        assert not buffer.thread.is_alive() and (buffer.batcher is None or not buffer.batcher.is_alive())
+        return out
+
+    def same(p, q):
+        return len(p) == len(q) and all(x[s].keys() == y[s].keys() and all(torch.equal(x[s][k], y[s][k]) for k in x[s])
+                                        for x, y in zip(p, q) for s in ET.STREAMS)
+
+    a = seen(1)
+    assert same(a, seen(1)) and same(a, seen(1, ahead=True)) and not same(a, seen(2))
+    assert same(a[7:], seen(1, first=7, ahead=True)) and same(a[9:], seen(1, first=9))        # as a resumed training asks
+    failing = ET.RowBuffer(files, 2, 3, 1)                           # a failure in the thread reaches the main one
+    failing.batch = None
+    failing.start(20, 8)
+    with pytest.raises(RuntimeError, match="the row reader failed"):
+        failing.next()
+    failing.close()
+    scenes = [sorted(set(x["geo"]["a"][:, 0].tolist())) for x in a]
+    assert all(len(v) == 2 for v in scenes) and scenes[0] == scenes[2] != scenes[3]
+    d = _error_memory_rows("fea", seed=3)
+    f, mem = EM.features("fea", d["col"], d["head"], d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
+    f, col = ET.rounded(f), d["col"]
+    assert all(torch.equal(v, EM.unpack(EM.pack(f), "cpu")[k]) for k, v in f.items())
+    r = EM.Reader("fea", "att", True, seed=2)
+    n = len(d["rows"])
+    for j, c in enumerate(group_slices("fea")):
+        sub = [tuple(t[:, c] for t in comp) for comp in d["comps"]]
+        got = r(f, j)
+        qg = d["q"][c].expand(n, -1)
+        lists = ET.group_lists(col, j, qg, sub, mem[j], got)
+        ref = mixture_lists(sub, mem[j])
+        still = torch.ones(64, dtype=torch.bool)
+        still[col.own[j]] = False
+        assert len(lists[0]) == got[0].shape[-1] and torch.allclose(sum(lists[2]), torch.ones(()), atol=1e-5)
+        for t in range(3):
+            for k in range(len(ref[0])):
+                assert torch.equal(lists[t][k].view(n, 64)[:, still], ref[t][k].view(n, 64)[:, still])
+            assert torch.equal(torch.stack([v.view(n, 64)[:, col.own[j]] for v in lists[t]], -1), got[t])
+        assert all((v.view(n, 64)[:, still] == 0).all() for v in lists[2][len(ref[0]):])
+
+
+def test_fcgs_error_train_goes_on_from_a_stop_with_the_same_bits(tmp_path, monkeypatch):
+    """A training that gave way to a queue, and one cut between two saves, end with the readers, the records and the dev bits of
+    one that was never stopped."""
+    import json
+
+    import torch
+
+    from gsclab import fcgs_error_memory as EM
+    from gsclab import fcgs_error_train as ET
+
+    def item(seed):
+        out = {}
+        for s in ET.STREAMS:
+            d = _error_memory_rows(s, seed=seed, n=760)
+            f, _ = EM.features(s, d["col"], d["head"], d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
+            out[s] = {"f": EM.pack(f), "x": d["x"].to(torch.int16), "fm0": 100.0, "part_rows": 1000, "drawn": 700, "e084_bits": {}}
+        return out
+
+    folder = tmp_path / "rows" / "seed0" / "train"
+    folder.mkdir(parents=True)
+    for i in range(4):
+        torch.save(item(i), folder / f"{i}_0.pt")
+    torch.save(item(9), tmp_path / "dev.pt")
+    monkeypatch.setattr(ET, "dev_files", lambda cfg: {"dev": [tmp_path / "dev.pt"]})
+    base = {"seed": 0, "arms": "E.const,V.net,E.att", "steps": 24, "batch": 32, "lr": 1e-2, "constants_lr": 10, "clip": 1.0, "train_scenes": 4,
+            "buffer_scenes": 2, "refresh_every": 5, "log_every": 4, "curve_every": 8, "save_every": 10, "curve_scenes": 1, "hidden": 16,
+            "rep": 8, "emb": 4, "heads": 2, "key_dim": 4, "rows_dir": str(tmp_path / "rows")}
+
+    def run(name):
+        (tmp_path / name).mkdir(exist_ok=True)
+        r = ET.train({**base, "data.model_path": str(tmp_path / name)})
+        records = [json.loads(line) for line in (tmp_path / name / "metrics.jsonl").read_text().splitlines()]
+        state = torch.load(tmp_path / name / "checkpoint.pt", weights_only=False)["readers"]
+        assert not (tmp_path / name / "resume.pt").exists()
+        return r, [{k: v for k, v in rec.items() if k != "seconds"} for rec in records], state
+
+    def equal(p, q):
+        assert p[0]["dev_rows"] == q[0]["dev_rows"] and p[1] == q[1]
+        for a, per in p[2].items():
+            for s, state in per.items():
+                assert all(torch.equal(v, q[2][a][s][k]) for k, v in state.items())
+
+    whole = run("whole")
+    assert [r["iteration"] for r in whole[1]] == [0, 4, 8, 8, 12, 16, 16, 20, 24, 24] and "earlier_attempt" not in whole[0]
+    start = ET.reader_of("E.att", "geo", 0, base)
+    assert not torch.equal(whole[2]["E.att"]["geo"]["bias"], start.bias)
+
+    class Way:
+        asked = 0
+
+        def gone(self):
+            Way.asked += 1
+            return ["e077b"] if Way.asked == 2 else []
+
+    monkeypatch.setattr(ET, "guest", lambda cfg: Way())
+    (tmp_path / "gives").mkdir()
+    with pytest.raises(SystemExit) as stop:
+        run("gives")
+    assert stop.value.code == ET.AGAIN == 75 and (tmp_path / "gives" / "resume.pt").exists()
+    monkeypatch.setattr(ET, "guest", lambda cfg: None)
+    again = run("gives")
+    equal(whole, again)
+    assert again[0]["earlier_attempt"] == {"resumed_after_step": 20, "records_compared": 0, "records_unequal": []}
+
+    class Cut(ET.RowBuffer):                                            # the machine stops in step 18: the last save is step 10's
+        taken = 0
+
+        def next(self):
+            Cut.taken += 1
+            if Cut.taken == 18:
+                self.close()
+                raise KeyboardInterrupt
+            return super().next()
+
+    buffer = ET.RowBuffer
+    monkeypatch.setattr(ET, "RowBuffer", Cut)
+    with pytest.raises(KeyboardInterrupt):
+        run("cut")
+    monkeypatch.setattr(ET, "RowBuffer", buffer)
+    again = run("cut")
+    equal(whole, again)
+    assert again[0]["earlier_attempt"] == {"resumed_after_step": 10, "records_compared": 3, "records_unequal": []}
+
+
+def test_fcgs_error_readers_choice_and_verdict(tmp_path):
+    """E091's analysis: the drawn rows are scaled to each part's, the simplest form within 0.05 points of the best is chosen,
+    and stage 2 holds E to E084's M and to its control on the coder's bits."""
+    from gsclab.analysis import fcgs_error_readers as A
+
+    def part(gain, rows=1000, drawn=100):
+        m = {"fea": 40.0, "feq": 100.0, "geo": 60.0}
+        return {s: {"bits": {"FM": [0, b, b, b], "M": [0, 0.9 * b, 0.9 * b, 0.9 * b],
+                             **{a: [0, 0.9 * b * (1 - g), 0.9 * b * (1 - g), 0.9 * b * (1 - g)] for a, g in gain.items()}},
+                    "fm0": 0.0, "part_rows": rows, "drawn": drawn} for s, b in m.items()}
+
+    gain = {"E.const": 0.010, "V.const": 0.0, "E.net": 0.0148, "V.net": 0.002, "E.att": 0.0152, "V.att": 0.002}
+    for seed in (0, 1):
+        d = tmp_path / "stage1" / f"seed{seed}"
+        d.mkdir(parents=True)
+        dev = {f"s{i}": [part({a: g * (1 + 0.01 * i) for a, g in gain.items()}), part(gain, rows=500)] for i in range(5)}
+        (d / "results.json").write_text(json.dumps({"fcgs": {"dev_rows": dev}}))
+    runs = A.dev_runs(tmp_path / "stage1")
+    assert A.rows_bits(runs[0]["s0"], "M") == pytest.approx(0.9 * 3 * 200.0 * (1000 + 500) / 100)
+    form, means = A.choose(runs)
+    assert form == "net" and means["att"] > means["net"] > means["const"] > 0.9          # net: within 0.05 points of att
+    text = "\n".join(A.stage1_lines(tmp_path / "stage1"))
+    assert "**net**" in text and "E.att vs V.att" in text
+    for seed in (0, 1):
+        d = tmp_path / "stage2" / f"seed{seed}"
+        d.mkdir(parents=True)
+        scenes = {f"h{i}": {s: {k: {"FM": 1000.0, "M": 960.0, "E.net": 960.0 * (0.985 - 1e-4 * i), "V.net": 957.0 + 0.01 * i}
+                                for k in ("ideal", "coded")} for s in A.STREAMS} for i in range(8)}
+        (d / "results.json").write_text(json.dumps({"fcgs": {"arms": ["E.net", "V.net"], "scenes": scenes}}))
+    text = "\n".join(A.stage2_lines(tmp_path / "stage2"))
+    assert text.count("**成り立つ**") == 2 and "H91-T | E.net vs M" in text and "H91-E | E.net vs V.net" in text
+
+
+def test_fcgs_coded_sizes_give_the_coder_the_same_intervals():
+    """The two numbers per symbol that gsclab.fcgs_coded_sizes computes are the ones FCGS's encoder reads from its table (written
+    out here as its kernels compute them), they come back exactly through a table of two columns, and symbols of the full
+    interval leave the coder's state and bytes as they are."""
+    import math
+
+    import torch
+
+    from gsclab.fcgs_coded_sizes import FULL, intervals, spans
+
+    g = torch.Generator().manual_seed(5)
+    n, K, chunk = 700, 6, 300
+    q = torch.rand(n, generator=g) * 0.3 + 0.01
+    v = torch.round(torch.randn(n, generator=g) * 4)
+    v[650:] = 2.0                                                       # the last file: more than one level still
+    means = (v[:, None] + torch.randn(n, K, generator=g) * 2) * q[:, None]
+    scales = torch.exp(torch.randn(n, K, generator=g)) * q[:, None]
+    scales[:9, 0] = 0.0
+    probs = torch.softmax(torch.randn(n, K, generator=g) * 2, -1)
+    x = v * q
+    lv, lo, hi = spans(x, q, chunk)
+    assert torch.equal(lv, v)
+    low, high = intervals(lv, lo, hi, q, means, scales, probs)
+    for a in range(0, n, chunk):
+        b = min(a + chunk, n)
+        first, last = int(v[a:b].min()), int(v[a:b].max())
+        assert (lo[a:b] == first).all() and (hi[a:b] == last).all()
+        levels = last - first + 2                                       # the table's columns: the lower edges of first .. last + 1
+        edge = ((torch.arange(levels) + first - 0.5).double()[None] * q[a:b].double()[:, None]).float()
+        table = None
+        for k in range(K):
+            cdf = 0.5 * torch.erfc(-(edge - means[a:b, k, None]) / (scales[a:b, k, None].clamp_min(1e-9) * math.sqrt(2.0)))
+            table = cdf * probs[a:b, k, None] if table is None else table + cdf * probs[a:b, k, None]
+        table = table.clamp(0, 1)
+        sym = (v[a:b] - first).long()
+        top = float(FULL - (levels - 1))
+        rows = torch.arange(b - a)
+        c_low = torch.round(table[rows, sym] * top).long() + sym
+        c_high = torch.where(sym == levels - 2, FULL, torch.round(table[rows, (sym + 1)] * top).long() + sym + 1)
+        assert torch.equal(low[a:b].long(), c_low) and torch.equal(high[a:b].long(), c_high) and (c_high > c_low).all()
+    whole = torch.arange(FULL + 1, dtype=torch.float32)                 # every integer survives the two-column table
+    assert torch.equal(torch.round(whole / (FULL - 2) * float(FULL - 2)), whole)
+
+    def coded(pairs):
+        """encode_arithmetic_kernel on one run: its bytes."""
+        lower, upper, pending, bits = 0, 0xFFFFFFFF, 0, []
+        for c_low, c_high in pairs:
+            span = upper - lower + 1
+            upper, lower = (lower - 1 + ((span * c_high) >> 16)) & 0xFFFFFFFF, (lower + ((span * c_low) >> 16)) & 0xFFFFFFFF
+            while True:
+                if upper < 0x80000000 or lower >= 0x80000000:
+                    bit = int(lower >= 0x80000000)
+                    bits += [bit] + [1 - bit] * pending
+                    pending = 0
+                    lower, upper = (lower << 1) & 0xFFFFFFFF, ((upper << 1) & 0xFFFFFFFF) | 1
+                elif lower >= 0x40000000 and upper < 0xC0000000:
+                    pending += 1
+                    lower, upper = (lower << 1) & 0x7FFFFFFF, ((upper << 1) & 0xFFFFFFFF) | 0x80000001
+                else:
+                    break
+        bit = int(lower >= 0x40000000)
+        bits += [bit] + [1 - bit] * (pending + 1)
+        return bits + [0] * (-len(bits) % 8)
+
+    pairs = list(zip(low[:300].long().tolist(), high[:300].long().tolist()))
+    alone = coded(pairs)
+    assert alone == coded(pairs + [(0, FULL)] * 700) and len(alone) > 300
+    ideal = -torch.log2((high[:300] - low[:300]) / FULL).sum().item()
+    assert ideal < len(alone) < ideal + 40
+
+
+@pytest.mark.skipif("not __import__('torch').cuda.is_available()")
+def test_fcgs_coded_sizes_equal_the_coder_s_files(tmp_path):
+    """On the GPU: the sizes of encode_mixed_chunks' files, to the bit."""
+    import torch
+
+    from gsclab import fcgs_bridge as fb
+    from gsclab.fcgs_coded_sizes import Sizes, intervals, spans
+    from gsclab.fcgs_dict import encode_mixed_chunks
+
+    fb.fcgs()
+    g = torch.Generator(device="cuda").manual_seed(0)
+    sizes, want = Sizes(20_000, runs=5), {}
+    for name, (n, K, wide) in {"a": (45_001, 21, 3.0), "b": (9_999, 4, 200.0), "c": (20_000, 25, 0.0)}.items():
+        q = torch.rand(n, generator=g, device="cuda") * 0.3 + 0.01
+        v = torch.round(torch.randn(n, generator=g, device="cuda") * wide)
+        means = (v[:, None] + torch.randn(n, K, generator=g, device="cuda") * (wide + 0.2)) * q[:, None]
+        scales = torch.exp(torch.randn(n, K, generator=g, device="cuda")) * q[:, None]
+        probs = torch.softmax(torch.randn(n, K, generator=g, device="cuda") * 3, -1)
+        lists = [[t[:, k].contiguous() for k in range(K)] for t in (means, scales, probs)]
+        want[name] = encode_mixed_chunks(v * q, *lists, q, str(tmp_path), name, 20_000)
+        sizes.add(name, *intervals(*spans(v * q, q, 20_000), q, means, scales, probs))
+    assert sizes.flush() == want

@@ -1,0 +1,25 @@
+# E091 (docs/experiments/E091_fcgs_error_memory.md): the values the note fixes. FM (E069, lambda 4e-4, 80,000 steps) and M
+# (E084, 40,000 steps) of the seed are frozen; gsclab.fcgs_error_train's modes: rows, train, scenes. seed, mode, split, arms,
+# checkpoint and the scene set come from the queue's overrides.
+seed: 0
+mode: train
+rows_dir: /workspace/3DGS-Compression/outputs/E091/rows      # seed<s>/<split>/<scene>_<part>.pt (about 0.3 GB each)
+rows: 8192               # rows drawn per stream and part (those of stages 1-3 have a memory: 5/6)
+arms: E.const,V.const,E.net,V.net,E.att,V.att
+hidden: 128              # the network's two hidden layers
+rep: 48                  # numbers of FM's representation it reads
+emb: 16                  # a channel's embedding
+heads: 4                 # the attentions of the form att
+key_dim: 16
+steps: 20000
+batch: 4096              # rows per stream and step
+lr: 1.0e-3               # Adam, cosine to 1/100
+constants_lr: 10         # the numbers per channel learn this many times faster
+clip: 1.0
+train_scenes: 480        # E069's training scenes, one part each
+buffer_scenes: 16        # scenes a batch is drawn from
+refresh_every: 10        # steps between two new scenes
+log_every: 100
+curve_every: 1000
+save_every: 500          # steps between two saves to go on from (gsclab.exact_resume: the same bits)
+curve_scenes: 5          # dev scenes of the training curve (their first part)

@@ -132,3 +132,4 @@ scripts/train/tmux_run.sh baselines scripts/train/queue_E000_E001_baselines.sh
 | E088 | 先に復号した近くのGaussianの記号を、写す（E084のM）のと、写さずにパラメトリックな出力の入力にする（N）のとでは、どちらがビットを減らすか（写す形の効き目） | 事前登録（GPUの空きを待つ） | [E088_fcgs_copy_vs_context.md](experiments/E088_fcgs_copy_vs_context.md) |
 | E089 | 近くの候補を個別の成分に残したまま、候補ごとに中心を学ぶと（MO）、写す形（M）より主な記号の実バイトは減るか — 中心を候補の値に固定する制約の値打ち | 事前登録（GPUの空きを待つ） | [E089_fcgs_center_offset.md](experiments/E089_fcgs_center_offset.md) |
 | E090 | 標準のシーン（3DGSの公式の学習済みモデル、13シーン）で、私たちの評価の道（画像のフォルダは`cfg_args`、8枚ごとのtest、8bitで測る）は、圧縮しないモデルで3DGSの論文の値を再現するか（最後の評価の準備） | 事前登録（GPUの空きを待つ。順番はe089の後ろ） | [E090_standard_scenes_protocol.md](experiments/E090_standard_scenes_protocol.md) |
+| E091 | 復号した行に、値だけでなく「FMの予測がどれだけ外れたか」も残す記憶（送るものは増えない）は、E084のMより、主な記号の実バイトを減らすか。その得は、外れを残すことから来るか（値だけの対照Vと比べる） | 事前登録（2026-12-26。行ファイルと学びは、他のキューの横で小さく回す） | [E091_fcgs_error_memory.md](experiments/E091_fcgs_error_memory.md) |

@@ -1,0 +1,8 @@
+held over 30 s: at most 14.86 GB, now 14.80
+[2026-12-26T00:31:47] e091_trial starts (2.5 GB)
+[2026-12-26T00:31:47] /workspace/3DGS-Compression/outputs/E091/_trial/scene_small_new
+[scenes] 23a1c8101358: 127 s, peak 1.594 GiB; ideal bits against M (points of FM's): E.net +1.178, V.net +0.853, E.att +1.217
+[2026-12-26T00:34:18] trial part B2 done
+guard: the most the card held was 19.59 GB
+[2026-12-26T00:34:20] e091_trial exit 0
+rc=0

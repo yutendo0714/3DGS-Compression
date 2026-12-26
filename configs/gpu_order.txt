@@ -104,6 +104,7 @@ e077b
 e085
 e077c
 e077d
+e091
 e086
 e087
 e088
@@ -327,3 +328,8 @@ e044
 # piece since 3223451, the same values). One 3.5 GB job (FDpT at lambda 4e-4 and 1e-4: 6.4-7.7 h; longer while five
 # queues share the GPU), run when room frees, like e077c's, so that E077 (started) ends before the queues behind it
 # start new work.
+# 2026-12-26 00:45: e091 (scripts/train/queue_E091.sh) right before e086. E091 reads E084's M (the memory line, the
+# theme's axis) with small heads on frozen networks; its row files and trainings run as guests of 3 GB beside the
+# queues (hand_probes/ops/patient_run.sh: only when the card itself has room, giving way to a queue whose job ended), so
+# this place only counts for its stage 2 (4 GB, two evaluations on heldout100f of about 15-20 h each). E088 and E089
+# (what a memory should hand on, copies or centres) build on its answer, and E086 shares its scenes.

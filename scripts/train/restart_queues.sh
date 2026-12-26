@@ -16,7 +16,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 DEC=logs/gpu_reservations/_decisions.log
-GROUPS_=("e074c" "e084" "e074d" "e077b e085" "e077c" "e077d" "e086" "e087" "e088" "e089" "e090" "e078" "e080" "e071"
+GROUPS_=("e074c" "e084" "e074d" "e077b e085" "e077c" "e077d" "e091" "e086" "e087" "e088" "e089" "e090" "e078" "e080" "e071"
          "e043b" "e072" "e046a" "e046b" "e048a" "e048b" "e044")
 [[ $# -gt 0 ]] && GROUPS_=("$@")
 # reservations of jobs that are gone: written before this start, or by a process that no longer lives
@@ -55,8 +55,8 @@ for group in "${GROUPS_[@]}"; do
     off=$(stat -c %s "${DEC}")
     started=()
     for q in ${group}; do start "${q}" && started+=("${q}"); done
-    # e046b waits for other runs before it asks: at most 300 s for it
-    for q in "${started[@]}"; do wait_decision "${q}" "${off}" "$([[ ${q} == e046b ]] && echo 300 || echo 0)"; done
+    # e046b waits for other runs before it asks, and e091's first stages are guests that never ask: at most 300 s for them
+    for q in "${started[@]}"; do wait_decision "${q}" "${off}" "$([[ ${q} == e046b || ${q} == e091 ]] && echo 300 || echo 0)"; done
 done
 echo "[$(date -u +%FT%T)] all restarted"
 # the records of the machine's state (hourly, and of Windows' video memory manager every minute; no GPU memory held)

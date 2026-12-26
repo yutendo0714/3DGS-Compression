@@ -10,6 +10,7 @@ also take the positions, the mask and the hyperprior symbols from the encoder).
   python -m gsclab.fcgs_codec encode <scene.ply> <scene.bin> --arm FM --lam 0.0004 --checkpoint <E069 FM checkpoint>
   python -m gsclab.fcgs_codec encode <scene.ply> <scene.bin> --arm E084:M --checkpoint <E084 run>/checkpoint.pt
   python -m gsclab.fcgs_codec encode <scene.ply> <scene.bin> --arm E087:W --checkpoint <E087 run>/checkpoint.pt
+  python -m gsclab.fcgs_codec encode <scene.ply> <scene.bin> --arm E091:E.net --checkpoint <E091 run>/checkpoint.pt
   python -m gsclab.fcgs_codec decode <scene.bin> <decoded.pt> [--checkpoint ...]
   python -m gsclab.fcgs_codec check <scene.bin> <decoded.pt>     (the encoder's digests vs the decoder's)
   python -m gsclab.fcgs_codec ledger <scene.bin>
@@ -57,6 +58,10 @@ The arms' networks:
   E087:WP               E087's W with the posterior its run's config names (post_*).
                         A block of the posterior carries its own symbol range (fcgs_posterior.GroupWriter writes the
                         group's once): the same tables over the block's symbols.
+  E091:<E|V>.<form>     E084's M of the run's seed read by a trained reader (fcgs_error_memory.Reader) on the channels
+                        that move: beside every decoded symbol of stages 0-2 the arm keeps what FM predicted there
+                        (written once the row's last channel group is decoded). M's mixture on the other channels and
+                        at stage 0.
 Each part's record (scene.bin.json) keeps two sets of digests: "decoder" (the encoder's copy of the decoder's state:
 the decoder must reproduce it exactly) and "fcgs" (FCGS's own symbols from prepare: the codec decodes what FCGS
 quantised). Floats are hashed with -0.0 read as 0.0.
@@ -93,6 +98,7 @@ MEMORY_LAM = 0.0004                  # their base (E069's FM) is lambda 4e-4's
 MEMORY_KEYS = ("arm", "seed", "candidates", "components", "width", "key_dim", "heads", "sub_stages")
 SCENE_ARMS = {"E085:S": "scene", "E087:W": "window", "E087:Q": "window_nobank", "E087:WP": "window"}   # -> kind
 POSTERIOR_ARMS = {"E086:P": "M", "E087:WP": "W"}      # arm -> the run's arm whose checkpoint it reads
+ERROR = "E091:"                      # the error memory's arms' prefix (fcgs_error_memory)
 E086_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "fcgs" / "e086.yaml"
 
 
@@ -358,6 +364,62 @@ class MemoryArm(Arm):
         return mixture_lists(sub, mem)
 
 
+class ErrorArm(MemoryArm):
+    """E091's arms: E084's M read by the run's readers (fcgs_error_memory.Reader), as fcgs_error_train.stream_bits measures
+    them. The memory's record of FM's predictions (Kept) is made of what the decoder computed: a piece's rows are written
+    when its last channel group has been decoded."""
+
+    def __init__(self, name: str, model, extras: dict, heads: dict, cfg: dict, readers: dict):
+        super().__init__(name, model, extras, heads, cfg)
+        self.readers = readers
+
+    def identity(self) -> bytes:
+        h = hashlib.sha256(super().identity())
+        for s, reader in sorted(self.readers.items()):
+            h.update(f"{s} {reader.form} {reader.own}".encode())
+            for key, value in sorted(reader.state_dict().items()):
+                h.update(key.encode() + value.detach().cpu().contiguous().numpy().tobytes())
+        return h.digest()[:8]
+
+    def begin_stream(self, stream: str, grids, x: torch.Tensor, q: torch.Tensor, part_key: str, piece: int) -> dict:
+        from .fcgs_error_memory import Columns, Kept
+        from .fcgs_memory_train import candidate_rows
+
+        state = super().begin_stream(stream, grids, x, q, part_key, piece)
+        col = Columns(stream, x.device)
+        return {**state, "col": col, "kept": Kept(candidate_rows(grids.cum), len(col.live), x.device)}
+
+    def begin_piece(self, state: dict, g: int, i: int, rows: torch.Tensor) -> dict:
+        from .fcgs_memory import NEAR, candidate_features
+
+        rows_np = rows.cpu().numpy()
+        found = state["pos"].near(rows_np, NEAR)
+        has = bool(found["valid"].all())
+        assert has or not found["valid"].any(), (state["stream"], g, i)
+        offsets = state["pos"].offsets(rows_np, found)
+        feats = None if has else candidate_features(state["x"], state["q"][0], found, offsets, state["x"].device)
+        return {"found": found, "offsets": offsets, "none": feats}
+
+    def group(self, stream: str, r: dict, j: int, cols: torch.Tensor, state: dict, feats: dict, g: int,
+              rows: torch.Tensor, block) -> None:
+        from .fcgs_error_memory import features, in_steps, moments
+        from .fcgs_error_train import group_lists, rounded
+        from .fcgs_memory_train import base_components, mixture_lists
+
+        comps, ys = base_components(self.model, self.extras[stream], stream, r)
+        q, col, head = r["q"][0], state["col"], self.heads[stream]
+        sub = [(m[:, cols], s[:, cols], lg[:, cols]) for m, s, lg in comps]
+        if feats["none"] is not None:                # stage 0: M's outputs, the memory's weight at zero
+            lists = mixture_lists(sub, head(ys, feats["none"], q)[j])
+        else:
+            f, mem = features(stream, col, head, comps, ys, state["x"], q, feats["found"], feats["offsets"], state["kept"])
+            lists = group_lists(col, j, r["q"][:, cols], sub, mem[j], self.readers[stream](rounded(f), j))
+        block(cols, *lists)
+        if g < 3 and j == len(col.here) - 1:         # the row is decoded: later rows may read what FM predicted there
+            steps = torch.round(state["x"][rows][:, col.live] / q[col.live])
+            state["kept"].write(rows, slice(None), steps, *moments(*in_steps(comps, q, col.live)))
+
+
 def scene_frame(model, xyz: torch.Tensor) -> tuple:
     """fcgs_scene_memory.part_frame from the decoder's positions (prepare's row order): (world [n, 3] float64,
     lower [3], upper [3]: FCGS's normalize_xyz bounds, mean -/+ radius x std, fp32 on the positions' device)."""
@@ -447,8 +509,16 @@ def load_arm(arm: str, lam: float | None = None, checkpoint: str | None = None, 
             prm.requires_grad_(False)
         return FcgsArm(arm, model, {})
     assert checkpoint, f"arm {arm} needs its checkpoint"
-    assert lam is not None or arm.startswith(MEMORY) or arm in SCENE_ARMS or arm in POSTERIOR_ARMS, \
+    assert lam is not None or arm.startswith((MEMORY, ERROR)) or arm in SCENE_ARMS or arm in POSTERIOR_ARMS, \
         f"arm {arm} needs its lambda"
+    if arm.startswith(ERROR):
+        from .fcgs_error_train import E084, frozen, load_readers
+
+        assert lam is None or abs(lam - MEMORY_LAM) < 1e-9, (arm, lam)
+        name = arm[len(ERROR):]
+        seed = int(torch.load(checkpoint, map_location="cpu", weights_only=False)["cfg"]["seed"])
+        cfg = dict(torch.load(E084 / f"M_seed{seed}_40k" / "checkpoint.pt", map_location="cpu", weights_only=False)["cfg"])
+        return ErrorArm(arm, *frozen(seed), cfg, load_readers(str(checkpoint), [name])[name])
     if arm in SCENE_ARMS:
         from . import fcgs_memory_train as T
         from . import fcgs_scene_memory as SM

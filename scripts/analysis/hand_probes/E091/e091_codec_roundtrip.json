@@ -1,0 +1,293 @@
+{
+ "ply": "/datasets/DL3DV-GS-960P/3DGS/1K/f49418591f84e7a24711c67aa05b3074010af65debb06042adb444d806af9965/point_cloud/iteration_30000/point_cloud.ply",
+ "rows": 30000,
+ "checkpoint": "/workspace/3DGS-Compression/outputs/E091/_trial/train/checkpoint.pt",
+ "arms": {
+  "E091:E.const": {
+   "parts": 1,
+   "encode_rc": 0,
+   "encode_process_seconds": 71.7,
+   "bytes": 559786,
+   "ledger": {
+    "total": 559786,
+    "header": 37,
+    "lengths": 18,
+    "xyz": 102955,
+    "mask": 3762,
+    "fea_hyp": 197,
+    "fea": 36215,
+    "feq_hyp": 79,
+    "feq": 236378,
+    "geo_hyp": 101,
+    "geo": 180044
+   },
+   "piece": 2048,
+   "encode_peak_gib": 1.2557826042175293,
+   "encode_steps": [
+    {
+     "prepare": 0.718,
+     "xyz": 0.248,
+     "side": 0.461,
+     "fea": 20.869,
+     "feq": 7.745,
+     "geo": 4.159
+    }
+   ],
+   "decode_rc": 0,
+   "decode_process_seconds": 77.4,
+   "all_equal": true,
+   "fcgs_equal": true,
+   "decode_peak_gib": 1.2314229011535645,
+   "decode_steps": [
+    {
+     "xyz": 0.2,
+     "side": 0.829,
+     "fea": 18.109,
+     "feq": 9.911,
+     "geo": 5.516
+    }
+   ],
+   "coded_over_ideal": {
+    "fea": 1.029062651776106,
+    "feq": 1.0022503800088742,
+    "geo": 1.001206808531833
+   }
+  },
+  "E091:E.net": {
+   "parts": 1,
+   "encode_rc": 0,
+   "encode_process_seconds": 102.2,
+   "bytes": 559490,
+   "ledger": {
+    "total": 559490,
+    "header": 35,
+    "lengths": 18,
+    "xyz": 102955,
+    "mask": 3762,
+    "fea_hyp": 197,
+    "fea": 36202,
+    "feq_hyp": 79,
+    "feq": 236224,
+    "geo_hyp": 101,
+    "geo": 179917
+   },
+   "piece": 2048,
+   "encode_peak_gib": 1.2564005851745605,
+   "encode_steps": [
+    {
+     "prepare": 0.854,
+     "xyz": 0.246,
+     "side": 0.385,
+     "fea": 22.451,
+     "feq": 13.185,
+     "geo": 6.632
+    }
+   ],
+   "decode_rc": 0,
+   "decode_process_seconds": 67.4,
+   "all_equal": true,
+   "fcgs_equal": true,
+   "decode_peak_gib": 1.2320408821105957,
+   "decode_steps": [
+    {
+     "xyz": 0.243,
+     "side": 0.836,
+     "fea": 17.822,
+     "feq": 9.703,
+     "geo": 5.381
+    }
+   ],
+   "coded_over_ideal": {
+    "fea": 1.0292721671856284,
+    "feq": 1.0021954596803642,
+    "geo": 1.0010603033650671
+   }
+  },
+  "E091:V.net": {
+   "parts": 1,
+   "encode_rc": 0,
+   "encode_process_seconds": 75.6,
+   "bytes": 560450,
+   "ledger": {
+    "total": 560450,
+    "header": 35,
+    "lengths": 18,
+    "xyz": 102955,
+    "mask": 3762,
+    "fea_hyp": 197,
+    "fea": 36240,
+    "feq_hyp": 79,
+    "feq": 236975,
+    "geo_hyp": 101,
+    "geo": 180088
+   },
+   "piece": 2048,
+   "encode_peak_gib": 1.2564005851745605,
+   "encode_steps": [
+    {
+     "prepare": 0.979,
+     "xyz": 0.484,
+     "side": 0.324,
+     "fea": 17.397,
+     "feq": 7.911,
+     "geo": 3.991
+    }
+   ],
+   "decode_rc": 0,
+   "decode_process_seconds": 96.2,
+   "all_equal": true,
+   "fcgs_equal": true,
+   "decode_peak_gib": 1.2320408821105957,
+   "decode_steps": [
+    {
+     "xyz": 0.198,
+     "side": 0.936,
+     "fea": 24.898,
+     "feq": 18.039,
+     "geo": 9.734
+    }
+   ],
+   "coded_over_ideal": {
+    "fea": 1.0294548151561256,
+    "feq": 1.0019944933740859,
+    "geo": 1.0010834608500554
+   }
+  },
+  "E091:E.att": {
+   "parts": 1,
+   "encode_rc": 0,
+   "encode_process_seconds": 72.5,
+   "bytes": 559537,
+   "ledger": {
+    "total": 559537,
+    "header": 35,
+    "lengths": 18,
+    "xyz": 102955,
+    "mask": 3762,
+    "fea_hyp": 197,
+    "fea": 36184,
+    "feq_hyp": 79,
+    "feq": 236310,
+    "geo_hyp": 101,
+    "geo": 179896
+   },
+   "piece": 2048,
+   "encode_peak_gib": 1.2565102577209473,
+   "encode_steps": [
+    {
+     "prepare": 0.865,
+     "xyz": 0.318,
+     "side": 0.239,
+     "fea": 17.197,
+     "feq": 6.964,
+     "geo": 4.155
+    }
+   ],
+   "decode_rc": 0,
+   "decode_process_seconds": 59.8,
+   "all_equal": true,
+   "fcgs_equal": true,
+   "decode_peak_gib": 1.2321505546569824,
+   "decode_steps": [
+    {
+     "xyz": 0.202,
+     "side": 0.775,
+     "fea": 16.364,
+     "feq": 10.491,
+     "geo": 5.705
+    }
+   ],
+   "coded_over_ideal": {
+    "fea": 1.0292985088396944,
+    "feq": 1.0022132988374757,
+    "geo": 1.0010742146610117
+   }
+  },
+  "E091:V.att": {
+   "parts": 2,
+   "encode_rc": 0,
+   "encode_process_seconds": 97.6,
+   "bytes": 1018456,
+   "ledger": {
+    "total": 1018456,
+    "header": 35,
+    "lengths": 36,
+    "xyz": 201097,
+    "mask": 6967,
+    "fea_hyp": 480,
+    "fea": 83640,
+    "feq_hyp": 124,
+    "feq": 366420,
+    "geo_hyp": 202,
+    "geo": 359455
+   },
+   "piece": 2048,
+   "encode_peak_gib": 1.2725434303283691,
+   "encode_steps": [
+    {
+     "prepare": 0.699,
+     "xyz": 0.21,
+     "side": 0.389,
+     "fea": 21.228,
+     "feq": 12.556,
+     "geo": 4.118
+    },
+    {
+     "prepare": 0.101,
+     "xyz": 0.252,
+     "side": 0.1,
+     "fea": 15.79,
+     "feq": 5.263,
+     "geo": 4.178
+    }
+   ],
+   "decode_rc": 0,
+   "decode_process_seconds": 96.6,
+   "all_equal": true,
+   "fcgs_equal": true,
+   "decode_peak_gib": 1.249485969543457,
+   "decode_steps": [
+    {
+     "xyz": 0.134,
+     "side": 0.69,
+     "fea": 15.274,
+     "feq": 10.085,
+     "geo": 5.813
+    },
+    {
+     "xyz": 0.072,
+     "side": 0.14,
+     "fea": 17.269,
+     "feq": 6.868,
+     "geo": 5.713
+    }
+   ]
+  }
+ },
+ "ideal": {
+  "fea": {
+   "FM": 289826.08144250594,
+   "M": 282949.57263049594,
+   "E091:E.const": 281537.7659464748,
+   "E091:E.net": 281379.4147294454,
+   "E091:V.net": 281624.79375651974,
+   "E091:E.att": 281232.3126031878
+  },
+  "feq": {
+   "FM": 1921728.6551626828,
+   "M": 1899061.0916357506,
+   "E091:E.const": 1886778.032434626,
+   "E091:E.net": 1885652.1267844518,
+   "E091:V.net": 1892026.365949518,
+   "E091:E.att": 1886305.043240671
+  },
+  "geo": {
+   "FM": 1464831.47820127,
+   "M": 1445058.834534645,
+   "E091:E.const": 1438615.8660987616,
+   "E091:E.net": 1437811.4836455584,
+   "E091:V.net": 1439144.743013382,
+   "E091:E.att": 1437623.6835621
+  }
+ }
+}

@@ -1,0 +1,9 @@
+held over 30 s: at most 15.50 GB, now 15.50
+[2026-12-25T23:30:08] e091_trial starts (3.0 GB)
+[2026-12-25T23:30:08] /workspace/3DGS-Compression/outputs/E091/_trial/train
+[train] {"iteration": 0, "seconds": 6, "dev_saving_E.const": 0.059412619338060656, "dev_saving_V.const": 0.05941261933804499, "dev_saving_E.net": 0.05941261933804499, "dev_saving_V.net": 0.05941261933804499, "dev_saving_E.att": 0.07955382800911248, "dev_saving_V.att": 0.07951639151898578}; peak 0.30 GiB
+[train] {"iteration": 30, "seconds": 76, "dev_saving_E.const": 0.9160640856364927, "dev_saving_V.const": 0.5228396866190275, "dev_saving_E.net": 0.9877417873604012, "dev_saving_V.net": 0.5603366739758555, "dev_saving_E.att": 1.0419179178723301, "dev_saving_V.att": 0.5794357121090177}; peak 2.22 GiB
+[train] {"iteration": 60, "seconds": 140, "dev_saving_E.const": 0.9591018357514071, "dev_saving_V.const": 0.5546446060983585, "dev_saving_E.net": 1.0691393682710364, "dev_saving_V.net": 0.6001911632963616, "dev_saving_E.att": 1.1115258631776315, "dev_saving_V.att": 0.6251473984505758}; peak 2.22 GiB
+[2026-12-25T23:33:56] trial part A2 done
+guard: the most the card held was 19.44 GB
+[2026-12-25T23:33:57] e091_trial exit 0

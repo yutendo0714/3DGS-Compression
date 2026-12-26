@@ -1,0 +1,24 @@
+held over 30 s: at most 16.24 GB, now 15.00
+[2026-12-26T00:38:09] e091_trial starts (3.0 GB)
+[2026-12-26T00:38:09] repeat_a
+[train] {"iteration": 0, "test_dev_saving_E.const": 0.05941261697081045, "test_dev_saving_V.const": 0.05941261697081045, "test_dev_saving_E.net": 0.05941261697081045, "test_dev_saving_V.net": 0.05941261697081045, "test_dev_saving_E.att": 0.07955382386925296, "test_dev_saving_V.att": 0.07951638747533682, "seconds": 6}; peak 0.68 GiB
+[train] {"iteration": 20, "test_dev_saving_E.const": 0.8138614194198266, "test_dev_saving_V.const": 0.4877230331207413, "test_dev_saving_E.net": 0.9098900837236606, "test_dev_saving_V.net": 0.5072685826000651, "test_dev_saving_E.att": 0.9405664674088987, "test_dev_saving_V.att": 0.5080787573990538, "seconds": 33}; peak 2.24 GiB
+[train] {"iteration": 40, "test_dev_saving_E.const": 0.9163556489372866, "test_dev_saving_V.const": 0.5332564072204564, "test_dev_saving_E.net": 1.0158242600800478, "test_dev_saving_V.net": 0.576896370940301, "test_dev_saving_E.att": 1.045308151191049, "test_dev_saving_V.att": 0.5809560546036099, "seconds": 91}; peak 2.24 GiB
+[2026-12-26T00:41:24] repeat_c
+[train] {"iteration": 0, "test_dev_saving_E.const": 0.05941261697081045, "test_dev_saving_V.const": 0.05941261697081045, "test_dev_saving_E.net": 0.05941261697081045, "test_dev_saving_V.net": 0.05941261697081045, "test_dev_saving_E.att": 0.07955382386925296, "test_dev_saving_V.att": 0.07951638747533682, "seconds": 4}; peak 0.68 GiB
+[train] {"iteration": 20, "test_dev_saving_E.const": 0.8138614194198266, "test_dev_saving_V.const": 0.4877230331207413, "test_dev_saving_E.net": 0.9098900837236606, "test_dev_saving_V.net": 0.5072685826000651, "test_dev_saving_E.att": 0.9405664674088987, "test_dev_saving_V.att": 0.5080787573990538, "seconds": 32}; peak 2.24 GiB
+[2026-12-26T00:43:31] killed after step 25
+total 8824
+drwxr-xr-x 1 root root     512 Dec 26 00:43 .
+drwxr-xr-x 1 root root     512 Dec 26 00:41 ..
+-rw-r--r-- 1 root root    4229 Dec 26 00:43 metrics.jsonl
+-rw-r--r-- 1 root root 9023775 Dec 26 00:43 resume.pt
+[2026-12-26T00:43:31] repeat_c
+[resume] /workspace/3DGS-Compression/outputs/E091/_trial/repeat_c: goes on after step 20 (32 s of training); 1 later records of the stopped attempt to repeat
+[train] {"iteration": 40, "test_dev_saving_E.const": 0.9163556489372866, "test_dev_saving_V.const": 0.5332564072204564, "test_dev_saving_E.net": 1.0158242600800478, "test_dev_saving_V.net": 0.576896370940301, "test_dev_saving_E.att": 1.045308151191049, "test_dev_saving_V.att": 0.5809560546036099, "seconds": 62}; peak 2.24 GiB
+killed and resumed vs whole: readers equal True records equal True dev bits equal True {'resumed_after_step': 20, 'records_compared': 1, 'records_unequal': []}
+seconds of 40 steps 92 peak 2.242
+[2026-12-26T00:45:32] trial part C done
+guard: the most the card held was 21.53 GB
+[2026-12-26T00:45:32] e091_trial exit 0
+rc=0
