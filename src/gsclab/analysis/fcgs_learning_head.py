@@ -3,6 +3,7 @@ decoded (gsclab.fcgs_replay), on the scenes held out (heldout100f):
 
   outputs/E093/scenes/seed<s>/results.json     gsclab.fcgs_final mode=scenes: per scene and stream the "ideal" and "coded" bits of every row under FM, the memory's own mixture
                                                and the arms of configs/fcgs/e093.yaml (`runs`: what the arm is here -> its name)
+  outputs/E093/fresh/seed<s>/results.json      the untaught head, if it was measured on its own, on every n-th scene of the set (scene_set=heldout100f/<n>): its comparisons are on these scenes
   outputs/E092/stage2/<R|M>/seed<s>/results.json   E092's full head and E084's M on the same scenes (H93-H's reference; the description against M)
 
 The criteria are E084-E092's (fcgs_posterior_source.criteria) on the main symbols' coder's bits: per scene s_i = 100 (B_ref - B_arm) / B_ref, the two seeds averaged;
@@ -39,7 +40,7 @@ def run_of(path: Path) -> dict | None:
 
 def runs(root: Path = ROOT, e092: Path = OUTPUTS / "E092" / "stage2") -> dict:
     """{seed: {scene: {stream: {"rows", "ideal": {arm: bits}, "coded": {...}}, "gaussians", ...}}} of the seeds that are measured, with E092's full head ("E092") and M put
-    beside this run's arms where E092 has measured the scene on the same rows."""
+    beside this run's arms where E092 has measured the scene on the same rows, and the untaught head's bits on the scenes it was measured on."""
     out = {}
     for seed in SEEDS:
         own = run_of(root / "scenes" / f"seed{seed}" / "results.json")
@@ -53,12 +54,22 @@ def runs(root: Path = ROOT, e092: Path = OUTPUTS / "E092" / "stage2") -> dict:
                         assert other[sid][s]["rows"] == rec[s]["rows"], (seed, sid, s)
                         for kind in ("ideal", "coded"):
                             rec[s][kind][name] = other[sid][s][kind][theirs]
+        for sid, rec in (run_of(root / "fresh" / f"seed{seed}" / "results.json") or {}).items():
+            for s in STREAMS:
+                assert rec[s]["rows"] == own[sid][s]["rows"] and abs(rec[s]["ideal"]["FM"] - own[sid][s]["ideal"]["FM"]) <= 1e-6 * own[sid][s]["ideal"]["FM"], (seed, sid, s)
+                for kind in ("ideal", "coded"):
+                    own[sid][s][kind].update({a: b for a, b in rec[s][kind].items() if a not in own[sid][s][kind]})
         out[seed] = own
     return out
 
 
+def common(run: dict, *names: str) -> dict:
+    """The scenes on which every one of the names was measured."""
+    return {sid: rec for sid, rec in run.items() if all(n in rec[s]["coded"] for s in STREAMS for n in names)}
+
+
 def has(run: dict, *names: str) -> bool:
-    return all(n in rec[s]["coded"] for rec in run.values() for s in STREAMS for n in names)
+    return len(common(run, *names)) > 1
 
 
 def total(rec: dict, name: str, kind: str = "coded", streams=STREAMS) -> float:
@@ -66,8 +77,8 @@ def total(rec: dict, name: str, kind: str = "coded", streams=STREAMS) -> float:
 
 
 def savings(run: dict, ref: str, arm: str, kind: str = "coded", streams=STREAMS) -> dict:
-    """{scene: 100 (B_ref - B_arm) / B_ref}, for the scenes that have rows of the streams."""
-    return {sid: 100.0 * (1.0 - total(rec, arm, kind, streams) / total(rec, ref, kind, streams)) for sid, rec in run.items() if total(rec, ref, kind, streams) > 0}
+    """{scene: 100 (B_ref - B_arm) / B_ref}, for the scenes that both were measured on and that have rows of the streams."""
+    return {sid: 100.0 * (1.0 - total(rec, arm, kind, streams) / total(rec, ref, kind, streams)) for sid, rec in common(run, ref, arm).items() if total(rec, ref, kind, streams) > 0}
 
 
 def paired(per: dict, ref: str, arm: str, kind: str = "coded", streams=STREAMS) -> list:
@@ -90,7 +101,7 @@ def chosen(per: dict, ref: str, arm: str, streams=STREAMS) -> list:
 
 def by_size(per: dict, ref: str, arm: str, groups: int = 4) -> list[tuple[str, dict]]:
     """The savings of the scenes in `groups` groups of equal number by their Gaussians."""
-    first = next(iter(per.values()))
+    first = common(next(iter(per.values())), ref, arm)
     order = sorted(first, key=lambda sid: first[sid]["gaussians"])
     values = {sid: sum(savings(run, ref, arm)[sid] for run in per.values()) / len(per) for sid in order}
     out = []
@@ -124,17 +135,17 @@ def lines(per: dict, names: dict) -> list[str]:
         if key.get(arm) and key.get(ref) and key[arm] != key[ref] and all(has(run, key[arm], key[ref]) for run in per.values()):
             out.append(f"| {arm} vs {ref} | " + " | ".join(cell(stats(paired(per, key[ref], key[arm], "coded", ss))) for ss in (STREAMS, *((s,) for s in STREAMS))) + " |")
     out += [f"| {arm} vs FM（理想のビット） | " + " | ".join(cell(stats(paired(per, "FM", key[arm], "ideal", ss))) for ss in (STREAMS, *((s,) for s in STREAMS))) + " |"
-            for arm in ("still", "learning", "quick", "fresh") if key.get(arm)]
+            for arm in ("still", "learning", "quick", "fresh") if key.get(arm) and all(has(run, key[arm]) for run in per.values())]
     worse = {s: sum(x < 0 for x in paired(per, key["still"], key["learning"], "coded", (s,))) for s in STREAMS}
     out += ["", "符号器が、シーンとstreamごとに、learningとstillの良いほうを選んだとき（1つに1ビット。計算だけ）：stillに対して " + cell(stats(chosen(per, key["still"], key["learning"])))
             + "%。learningのほうが悪いシーンの数：" + "、".join(f"{s} {n}" for s, n in worse.items()) + "。"]
     out += ["", "シーンの大きさごと（learning vs still）：" + "、".join(f"{size} {cell(st)}" for size, st in by_size(per, key["still"], key["learning"])) + "。"]
     if key.get("quick"):
         out += ["シーンの大きさごと（quick vs still）：" + "、".join(f"{size} {cell(st)}" for size, st in by_size(per, key["still"], key["quick"])) + "。"]
-    if key.get("fresh"):
+    if key.get("fresh") and all(has(run, key["fresh"]) for run in per.values()):
         out += ["シーンの大きさごと（learning vs fresh）：" + "、".join(f"{size} {cell(st)}" for size, st in by_size(per, key["fresh"], key["learning"])) + "。"]
-    ratio = {a: sum(total(rec, key[a]) for run in per.values() for rec in run.values()) / sum(total(rec, key[a], "ideal") for run in per.values() for rec in run.values())
-             for a in names if key.get(a)}
+    ratio = {a: sum(total(rec, key[a]) for run in per.values() for rec in common(run, key[a]).values()) / sum(total(rec, key[a], "ideal") for run in per.values()
+             for rec in common(run, key[a]).values()) for a in names if key.get(a) and all(has(run, key[a]) for run in per.values())}
     return out + ["", "実バイト / 理想のビット：" + "、".join(f"{a} {x:.4f}" for a, x in ratio.items()) + "。", ""]
 
 

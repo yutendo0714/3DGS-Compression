@@ -656,4 +656,8 @@ G1（E002）は提案の**測った仕組み**についての判定で、記録�
     2. その間に、probe 18の頭で学び方の下見を終え、E093の追補で固定する。
     3. 頭の学びが終わったら、取っておくシーンを測る。
   - E094（公式のtestの3つのレートの曲線）は、E093の読みで決まる頭と学び方で測るように、始める前に登録を直す。行ファイル（ほかの2つのレート）は、頭の形によらないので、seed 1の行ファイルの次に作り始める。
+- 2026-12-27 10:39 UTC：GPUの順番。空きを待つだけの古いキューを、10本止めた（保留。どれも仕事も予約も持っていなかった。やめるのではない）。
+  - 止めたもの：[E078](experiments/E078_fcgs_extra_scaling.md)（FCGSの4つ目の成分の、容量・データ・歩数）、[E080](experiments/E080_fcgs_joint_fea.md)（feaの変換と辞書を一緒に学ぶ）、[E071](experiments/E071_final_eval_geo.md)（COSAの上のGDの、最後の評価）、[E043](experiments/E043_two_seeds.md)のB、[E044](experiments/E044_shared_render_film_pretrain.md)、[E046](experiments/E046_more_scenes.md)のaとb、[E048](experiments/E048_dict_prior_adapted.md)のaとb、[E072](experiments/E072_shared_render_own_opacity.md)。
+  - 理由：E074・E077・E084・E085は、あと1日ほどで終わる。空く場所（19.5 GB）を、これらの長い学びが先に取ると、最後の系の形を決める[E093](experiments/E093_fcgs_learning_head.md)・[E092](experiments/E092_fcgs_combined_head.md)・[E094](experiments/E094_fcgs_combined_rates.md)の測りが、何日も待つことになる。
+  - E093・E092・E094が必要な場所を取ってから、元の順番のまま戻す（[`configs/gpu_order.txt`](../configs/gpu_order.txt)、[`scripts/train/restart_queues.sh`](../scripts/train/restart_queues.sh)）。[E090](experiments/E090_standard_scenes_protocol.md)（標準のシーンの評価の道の確かめ、約30分）は、待たせたままにする。
 - 評価の分け方（事前に固定）：新テーマの開発には、mipnerf360の開発に使っていないシーンのうち小さい3つ（counter・kitchen・bonsai）を使う。残りの10シーン（bicycle・flowers・stump・treehill・room・garden・train・truck・playroom・drjohnson）は、最終の評価にとっておく。比べる相手はO3（Orbit-T）で、データセットの平均曲線のBD-rateで判定する。

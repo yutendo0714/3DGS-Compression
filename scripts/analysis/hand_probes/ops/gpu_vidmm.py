@@ -65,7 +65,12 @@ def main():
     a = p.parse_args()
     card, n = Card(), 0
     while a.minutes == 0 or n < a.minutes:
-        r = minute(card, a.events)
+        try:
+            r = minute(card, a.events)
+        except OSError as e:                     # a driver that did not answer though asked again (gsclab.wddm; 2026-12-27 10:00): this minute is left out
+            print(time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()), e, flush=True)
+            time.sleep(5)
+            continue
         n += 1
         if a.events:
             print(json.dumps(r), flush=True)

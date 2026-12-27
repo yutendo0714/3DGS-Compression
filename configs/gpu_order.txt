@@ -102,6 +102,8 @@ e070
 e077
 e077b
 e085
+e093
+e093f
 e092
 e092b
 e094
@@ -344,3 +346,9 @@ e044
 # e077b's lane had measured both of their runs (12-26). E086-E089 (one part each added to E084's M) come after E092 and E094:
 # most of their questions are arms of E092 (E086: H92-P, E087: H92-R, E088: H92-C), and what is left of them is decided after its
 # verdict.
+# 2026-12-27 10:38: e093 and e093f (scripts/train/queue_E093.sh, two lanes: the final head still and learning on heldout100f, and the untaught head) right before e092.
+# Their heads are trained as guests (e093head); their measurements decide what E094 measures on FCGS's test list. The script itself follows once the ways of learning are fixed.
+# 2026-12-27 10:38: ten queues that only wait are held: e078, e080, e071, e043b, e072, e046a, e046b, e048a, e048b and e044. Their scripts were stopped while they slept between two questions
+# (none had a job or a reservation); nothing of them is dropped, and their places in this list stay. Why now: E074, E077, E084 and E085 end within about a day, and the room they leave (19.5 GB)
+# would go to E078's and E080's trainings (4 and 8 GB, days each) before E093, E092 and E094, the line whose answers the final system waits for, are ready to ask for it. They come back
+# (scripts/train/restart_queues.sh "e078" "e080" ...) when E093, E092 and E094 have the room they need. e090 (the standard scenes' protocol, half an hour) keeps waiting.

@@ -32,6 +32,13 @@ from .fcgs_refined_train import reader_of
 
 
 COORDINATES = "coordinates.pt"                                 # beside a checkpoint: {arm: {stream: fcgs_replay.coordinates(...)}}
+SETS = CT.plys_of
+
+
+def plys_of(name: str) -> list[Path]:
+    """fcgs_combined_train.plys_of; `<set>/<n>`: every n-th scene of the set, from its first (the draws are listed by the scenes' hashes: such a part is as good as a draw)."""
+    name, _, every = name.partition("/")
+    return SETS(name)[:: int(every or 1)]
 
 
 def coordinates_of(checkpoint: str, arm: str) -> dict | None:
@@ -91,7 +98,7 @@ def learning(readers: dict, learn: dict, extras: dict, cfg: dict, base: str, kno
 
 
 def install() -> None:
-    CT.reader_of, CT.asked_readers, fcgs_passes.answer = reader_of, asked_readers, fcgs_third_stage.answer
+    CT.reader_of, CT.asked_readers, CT.plys_of, fcgs_passes.answer = reader_of, asked_readers, plys_of, fcgs_third_stage.answer
 
 
 def main(argv=None) -> int:

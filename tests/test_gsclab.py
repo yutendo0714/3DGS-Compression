@@ -9435,6 +9435,21 @@ def test_fcgs_learning_head_verdicts(tmp_path):
     assert sizes[0][1]["mean"] > sizes[-1][1]["mean"] > 2                                                # (the last scenes were given the larger gain)
     few = {k: v for k, v in names.items() if k != "quick"}                                               # (an experiment without the learner of few steps)
     assert {line.split("|")[1].strip() for line in A.lines(per, few) if line.startswith("| H93")} == {"H93-L", "H93-S", "H93-H"}
+    apart = tmp_path / "apart"                                                                           # (the untaught head measured on its own, on every second scene)
+    for seed in (0, 1):
+        write(apart / "scenes" / f"seed{seed}" / "results.json", {k: v for k, v in bits.items() if k != names["fresh"]}, names["learning"])
+    assert "| H93-S | ほかのシーンで学んでいない頭から始める | まだない |" in "\n".join(A.lines(A.runs(apart, tmp_path / "E092"), names))
+    for seed in (0, 1):
+        path = apart / "fresh" / f"seed{seed}" / "results.json"
+        write(path, {k: bits[k] for k in ("FM", "R", names["fresh"])})
+        d = json.loads(path.read_text())
+        d["fcgs"]["scenes"] = {k: v for k, v in d["fcgs"]["scenes"].items() if int(k[1:]) % 2 == 0}
+        path.write_text(json.dumps(d))
+    part = A.runs(apart, tmp_path / "E092")
+    lines = {line.split("|")[1].strip(): line for line in A.lines(part, names) if line.startswith("| H93")}
+    assert "(4/4)" in lines["H93-S"] and "(8/8)" in lines["H93-L"] and "**成り立つ**" in lines["H93-S"]
+    assert A.paired(part, names["fresh"], names["learning"]) == pytest.approx(A.paired(per, names["fresh"], names["learning"])[::2])
+    assert [size for size, _ in A.by_size(part, names["fresh"], names["learning"])] == ["0.20〜0.20M", "0.40〜0.40M", "0.60〜0.60M", "0.80〜0.80M"]
     own = {**names, "still": "EPADKGL.att"}
     for run in per.values():
         for rec in run.values():
@@ -10916,10 +10931,12 @@ def test_fcgs_final_heads_and_ways_of_learning_by_their_names(tmp_path, monkeypa
     from gsclab.fcgs_refined_reader import RefinedReader
     from gsclab.fcgs_replay import ReplayingReader
 
-    for module, name in ((CT, "reader_of"), (CT, "asked_readers"), (fcgs_passes, "answer")):
+    for module, name in ((CT, "reader_of"), (CT, "asked_readers"), (CT, "plys_of"), (fcgs_passes, "answer")):
         monkeypatch.setattr(module, name, getattr(module, name))        # (put back at the end)
     FN.install()
     assert CT.reader_of is FN.reader_of and CT.asked_readers is FN.asked_readers and fcgs_passes.answer is TS.answer
+    monkeypatch.setattr(FN, "SETS", lambda name: [f"{name}{i}" for i in range(10)])
+    assert CT.plys_of("set") == [f"set{i}" for i in range(10)] and CT.plys_of("set/4") == ["set0", "set4", "set8"]              # (every n-th scene of a set)
     cfg = {"hidden": 16, "rep": 8, "emb": 4, "heads": 2, "key_dim": 4, "blocks": {"fea": 1, "feq": 1, "geo": 1}, "file_rows": 8192, "bare": True, "memory": "R", "seed": 1,
            "constants_lr": 10, "clip": 1.0}
     made = CT.readers_of(["EPADKG.att", "EPADKG.att+T"], "R", 1, cfg)
