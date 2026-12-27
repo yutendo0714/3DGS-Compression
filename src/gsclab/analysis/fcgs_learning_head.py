@@ -25,7 +25,8 @@ CONFIG = CONFIGS / "fcgs" / "e093.yaml"
 E092_FULL = "EPADKGL.att"
 # name, the arm (its part in `runs`), what it is compared with, what that asks
 HYPOTHESES = (("H93-L", "learning", "still", "復号しながらの学びを止める"), ("H93-S", "learning", "fresh", "ほかのシーンで学んでいない頭から始める"),
-              ("H93-R", "learning", "once", "学び直しをしない"), ("H93-H", "still", "E092", "probe 18の部品を抜く（E092の全部入り）"))
+              ("H93-Q", "quick", "still", "歩数を絞った学びも止める"), ("H93-N", "learning", "quick", "学ぶ歩数を、行の数の対数にとどめる"),
+              ("H93-H", "still", "E092", "probe 18の部品を抜く（E092の全部入り）"))
 
 
 def arms() -> dict:
@@ -95,9 +96,9 @@ def lines(per: dict, names: dict) -> list[str]:
     key = {**names, "E092": "E092", "FM": "FM", "M": "M"}
     out = ["| 仮説 | 比べ（実バイト、全部の行） | シーンごとの節約（%） | seedごとの平均 | 1 | 2 | 3 | 4 | 読み |", "|---|---|---|---|---|---|---|---|---|"]
     for name, arm, ref, asks in HYPOTHESES:
-        if ref == "E092" and names["still"] == E092_FULL:
-            continue                                                    # (the final head is E092's own)
-        if not all(key.get(k) and has(run, key[k]) for run in per.values() for k in (arm, ref)):
+        if (ref == "E092" and names["still"] == E092_FULL) or not (key.get(arm) and key.get(ref)):
+            continue                                                    # (the final head is E092's own; an arm the experiment does not have)
+        if not all(has(run, key[k]) for run in per.values() for k in (arm, ref)):
             out.append(f"| {name} | {asks} | まだない | | | | | | |")
             continue
         r = criteria({seed: savings(run, key[ref], key[arm]) for seed, run in per.items()})
@@ -105,14 +106,16 @@ def lines(per: dict, names: dict) -> list[str]:
         means = " / ".join(f"{m:+.3f}" for m in r["seed_means"].values()).replace("-", "−")
         out.append(f"| {name} | {key[arm]} vs {key[ref]}（{asks}） | {cell(r['stats'])} | {means} | " + " | ".join(marks) + f" | **{r['verdict']}** |")
     out += ["", "記述（読み方には使わない。2つのseedを平均した、シーンごとの節約、%）：", "", "| 比べ | 主な記号 | fea | feq | geo |", "|---|---|---|---|---|"]
-    pairs = [("learning", "still"), ("once", "still"), ("fresh", "still"), ("learning", "fresh"), ("learning", "once"), ("still", "E092"),
+    pairs = [("learning", "still"), ("quick", "still"), ("fresh", "still"), ("learning", "fresh"), ("quick", "fresh"), ("learning", "quick"), ("still", "E092"),
              ("learning", "M"), ("still", "M"), ("fresh", "M")]
     for arm, ref in pairs:
         if key.get(arm) and key.get(ref) and key[arm] != key[ref] and all(has(run, key[arm], key[ref]) for run in per.values()):
             out.append(f"| {arm} vs {ref} | " + " | ".join(cell(stats(paired(per, key[ref], key[arm], "coded", ss))) for ss in (STREAMS, *((s,) for s in STREAMS))) + " |")
     out += [f"| {arm} vs FM（理想のビット） | " + " | ".join(cell(stats(paired(per, "FM", key[arm], "ideal", ss))) for ss in (STREAMS, *((s,) for s in STREAMS))) + " |"
-            for arm in ("still", "learning", "fresh") if key.get(arm)]
+            for arm in ("still", "learning", "quick", "fresh") if key.get(arm)]
     out += ["", "シーンの大きさごと（learning vs still）：" + "、".join(f"{size} {cell(st)}" for size, st in by_size(per, key["still"], key["learning"])) + "。"]
+    if key.get("quick"):
+        out += ["シーンの大きさごと（quick vs still）：" + "、".join(f"{size} {cell(st)}" for size, st in by_size(per, key["still"], key["quick"])) + "。"]
     if key.get("fresh"):
         out += ["シーンの大きさごと（learning vs fresh）：" + "、".join(f"{size} {cell(st)}" for size, st in by_size(per, key["fresh"], key["learning"])) + "。"]
     ratio = {a: sum(total(rec, key[a]) for run in per.values() for rec in run.values()) / sum(total(rec, key[a], "ideal") for run in per.values() for rec in run.values())

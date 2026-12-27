@@ -1,0 +1,16 @@
+f49418 fea: 1024 steps, learnt in 475 s, all 570 s, numbers {'full': 517599}, peak 0.49 GiB
+   full learnt          learnt files +5.486  held out +1.950
+   full sent0.5         learnt files +0.049  held out -1.524  sent    15.6 kB = 1.113  left -2.336
+   full sent1           learnt files -4.486  held out -5.054  sent     6.7 kB = 0.481  left -5.426
+   full sent2           learnt files -3.170  held out -2.894  sent     2.0 kB = 0.144  left -3.091
+   full sent4           learnt files -1.839  held out -1.858  sent     0.7 kB = 0.052  left -1.907
+   full head alone      learnt files +2.976  held out +0.709
+   full without net     learnt files +1.952  held out +0.660
+   full without attention learnt files +3.902  held out +1.093
+   full without rep     learnt files +2.141  held out +0.235
+   full without past    learnt files +4.819  held out +1.582
+   full without constants learnt files +4.458  held out +1.277
+   full rank2           learnt files -3.676  held out -4.177
+   full rank4           learnt files -2.695  held out -3.269
+   full rank8           learnt files -1.146  held out -1.856
+   full all ranks       learnt files +5.486  held out +1.950

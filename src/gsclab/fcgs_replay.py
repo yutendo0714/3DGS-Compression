@@ -5,6 +5,8 @@ A scene's rows come in a random order (FCGS permutes them), so the rows decoded 
 from a generator with a fixed seed, so nothing is sent). The rows wait in main memory as the head was given them. What `learn` may hold beside fcgs_head_learning's rates:
 
     replay r    r more steps for each step on new rows;
+    thin n      a step for every 1,024 new rows only up to a learner's first n rows; after them as many steps for every e-fold of its rows as those took, on the first rows of the files that
+                are due: what the learning costs hardly grows with the scene;
     mean        the rows are coded with the running mean of the learning weights (the last hundred steps weigh most of it; the first steps leave the start behind quickly);
     fresh       the scene begins with a head as it was before any training (its first weights), not with the trained one: what the shared knowledge is worth;
     apart       the first stage of every part has a learner of its own (weights, Adam, decoded rows). FM predicts it without the context that the later stages have, and what was
@@ -13,6 +15,7 @@ from a generator with a fixed seed, so nothing is sent). The rows wait in main m
                 file has them): Adam's step then is as long for the directions the inputs hardly use as for the others, and one step does what several do in the plain ones;
     const       how many times faster than the network the numbers per channel learn (else as in the head's training: they are in no white coordinates, so a higher rate of the head is not
                 meant for them);
+    last        only the head's last stage learns (gsclab.fcgs_late_head), and FM's output networks if they have a rate: what the head reads of the candidates stays as it was trained;
     fuse        the steps' passes run as torch.compile's fused kernels (nearly twice as fast; the gradients differ in their last bits, so it is a way of its own). The kernels' files are kept
                 in TORCHINDUCTOR_CACHE_DIR and TRITON_CACHE_DIR: making them takes minutes.
 """
@@ -20,14 +23,16 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import math
 
 import torch
 from torch import nn
 
 from . import fcgs_head_learning as HL
 from .fcgs_error_train import KEEP
+from .fcgs_late_head import CORRECTED, LateHead
 
-OWN = ("replay", "mean", "fresh", "apart", "white", "const", "fuse")   # what fcgs_head_learning does not know
+OWN = ("replay", "thin", "mean", "fresh", "apart", "white", "const", "last", "fuse")   # what fcgs_head_learning does not know
 KEPT = 131072
 
 
@@ -161,13 +166,19 @@ class ReplayingReader(HL.LearningReader):
     captured steps read (`_turn`)."""
 
     def __init__(self, reader, learn: dict, file_rows: int, *args, kept: int = KEPT, known: list | None = None, white: dict | None = None, **kw):
-        super().__init__(reader, {k: v for k, v in learn.items() if k not in OWN}, file_rows, *args, **kw)
+        lastly = bool(learn.get("last"))
+        assert not (lastly and learn.get("fresh")), "a head that no scene has taught has to learn to read the candidates"
+        super().__init__(LateHead(reader) if lastly else reader, {k: v for k, v in learn.items() if k not in OWN}, file_rows, *args, **kw)
+        self.lastly = lastly
         self.replay, self.apart, self.taken = int(learn.get("replay", 0)), bool(learn.get("apart")), 0
+        self.thin, self.seen, self.due = float(learn.get("thin", 0)), 0, 0      # (the learner's rows so far and its steps on new ones)
         self.stores = known or [Decoded(kept) for _ in range(1 + self.apart)]
         assert len(self.stores) == 1 + self.apart
         self.known, self.turned, self.waiting = self.stores[0], 0, {}     # the store in use, whose turn it is, what the other learner left
         most = self.known.of.most if known else kept
         self.way = f"replay {self.replay} of {most}, mean {bool(learn.get('mean'))}, fresh {bool(learn.get('fresh'))}, apart {self.apart}"                 # (for the codec's identity)
+        self.way += f", thin {self.thin:g}" if self.thin else ""
+        self.way += ", last stage only" if self.lastly else ""
         self.way += ", fused" if learn.get("fuse") else ""
         self.fused = torch.compile(self._loss, fullgraph=True, dynamic=False) if learn.get("fuse") else None
         self.share = torch.zeros((), device=self.device)                 # of the learning weights in the mean's next value
@@ -177,7 +188,7 @@ class ReplayingReader(HL.LearningReader):
             if self.fm is not None:
                 self.fm = copy.deepcopy(self.fast_fm).requires_grad_(False)
             pairs = [(self.reader, self.fast), *([(self.fm, self.fast_fm)] if self.fm is not None else [])]
-            self.pairs = [list(ps) for ps in zip(*((a, b) for slow, fast in pairs for a, b in zip(slow.parameters(), fast.parameters())))]
+            self.pairs = [list(ps) for ps in zip(*((a, b) for slow, fast in pairs for a, b in zip(slow.parameters(), fast.parameters()) if b.requires_grad))]
         else:
             self.pairs = None
         assert (white is not None) == bool(learn.get("white")), "`white` learns in coordinates that come from training rows"
@@ -195,9 +206,12 @@ class ReplayingReader(HL.LearningReader):
         instead, digest = {}, hashlib.sha256()
         for prefix, module in zip(("reader.", "fm."), self.taught()):
             for n, m in linears(module) if module is not None else ():
-                for v in white[prefix + n]:
+                if not m.weight.requires_grad:                          # (`last`: the parts that stay as they are)
+                    continue
+                of = white[prefix + n.removeprefix("late.")]
+                for v in of:
                     digest.update(b"-" if v is None else v.numpy().tobytes())
-                T, back, U, undo = (None if v is None else v.to(self.device) for v in white[prefix + n])
+                T, back, U, undo = (None if v is None else v.to(self.device) for v in of)
                 W = (torch.cat([m.weight, m.bias[:, None]], 1) if m.bias is not None else m.weight).detach().double() @ back.double()
                 self.inner.append(nn.Parameter((W if undo is None else undo.double() @ W).float()))
                 self.inner[-1].grad = torch.zeros_like(self.inner[-1])
@@ -209,12 +223,17 @@ class ReplayingReader(HL.LearningReader):
                                   **({"fused": True, "capturable": True} if self.device.type == "cuda" else {}))
         self.way += f", white {digest.hexdigest()[:16]}"
 
+    def corrected(self, f: dict) -> dict:
+        """With `last` FM's component as its networks correct it stands beside FM's own, for the last stage alone."""
+        out = super().corrected(f)
+        return {**f, "corrected": {k: out[k] for k in CORRECTED}} if self.lastly and self.fm is not None else out
+
     @torch.no_grad()
     def begin_scene(self, q: torch.Tensor | None = None) -> None:
         super().begin_scene(q)
         for store in self.stores:
             store.clear()
-        self.known, self.turned, self.waiting, self.taken = self.stores[0], 0, {}, 0
+        self.known, self.turned, self.waiting, self.taken, self.seen, self.due = self.stores[0], 0, {}, 0, 0, 0
 
     # ------------------------------------------------------------ two learners in one
 
@@ -234,14 +253,14 @@ class ReplayingReader(HL.LearningReader):
             return
         assert not self.held, "a stage ended inside a file"
         moving = lambda: [*self.state_dict().values(), *(t for state in self.opt.state.values() for t in state.values())]  # noqa: E731
-        self.waiting[self.turned] = [t.clone() for t in moving()], self.steps, self.taken
+        self.waiting[self.turned] = [t.clone() for t in moving()], self.steps, self.taken, self.seen, self.due
         if to in self.waiting:
-            left, self.steps, self.taken = self.waiting.pop(to)
+            left, self.steps, self.taken, self.seen, self.due = self.waiting.pop(to)
             for t, v in zip(moving(), left):
                 t.copy_(v)
         else:                                                           # its first turn in the scene: the weights and the Adam the scene begins with
             super().begin_scene()
-            self.taken = 0
+            self.taken = self.seen = self.due = 0
         self.known, self.turned = self.stores[to], to
 
     # ------------------------------------------------------------ the steps
@@ -251,10 +270,21 @@ class ReplayingReader(HL.LearningReader):
         many = self.replay if self.warmed else 0                          # (the first steps only wake CUDA's libraries)
         if many:
             self.known.add(f, x)
-        for i in range(0, len(x), self.step):
+        for i in range(0, len(x), self.step)[: self._due(len(x))]:
             super()._steps({k: v[i: i + self.step] for k, v in f.items()}, x[i: i + self.step])
             for _ in range(many):
                 super()._steps(*self.known.draw(self.step, self.device))
+
+    def _due(self, n: int) -> int:
+        """How many steps the next n rows are for (`thin`)."""
+        whole = -(-n // self.step)
+        if not (self.thin and self.warmed):
+            return whole
+        self.seen += n
+        want = min(self.seen, self.thin) / self.step * (1 + math.log(max(1.0, self.seen / self.thin)))
+        steps = min(whole, max(0, math.ceil(want - self.due - 1e-6)))
+        self.due += steps
+        return steps
 
     def _do(self, key: str, work) -> None:
         if key == "step":                                               # (before the captured step: its number is the CPU's)

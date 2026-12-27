@@ -128,8 +128,12 @@ KINDS = {CombinedReader: BlockReader, RefinedReader: BlockRefinedReader}
 def blockwise(reader):
     """The reader for Steps: a head that has the regression as a BlockReader, also inside one that goes on learning (gsclab.fcgs_head_learning)."""
     from .fcgs_head_learning import LearningReader
+    from .fcgs_late_head import LateHead
 
     if isinstance(reader, LearningReader):
-        reader.reader = BlockReader.of(reader.reader)
+        reader.reader = blockwise(reader.reader)
+        return reader
+    if isinstance(reader, LateHead):                                    # (the regression is the still part's)
+        reader.early = BlockReader.of(reader.early)
         return reader
     return BlockReader.of(reader)

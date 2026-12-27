@@ -19,8 +19,8 @@ def reader_of(name: str, stream: str, memory: str, seed: int, cfg: dict):
     if not letters:
         return _reader_of(plain, stream, memory, seed, cfg)
     kind, form = plain.split(".")
-    assert kind[0] == "E" and {"P", "A", "D"} <= set(kind), plain
-    r = RefinedReader(stream, form, True, True, letters, gaps=CT.GAPS[memory], seed=1000 * seed + CT.STREAMS.index(stream), hidden=int(cfg["hidden"]), rep=int(cfg["rep"]),
+    assert kind[0] in "EV" and {"P", "A", "D"} <= set(kind) and (kind[0] == "E" or "J" not in letters), name       # (J's judge reads the candidates' own errors)
+    r = RefinedReader(stream, form, kind[0] == "E", True, letters, gaps=CT.GAPS[memory], seed=1000 * seed + CT.STREAMS.index(stream), hidden=int(cfg["hidden"]), rep=int(cfg["rep"]),
                       emb=int(cfg["emb"]), heads=int(cfg["heads"]), key_dim=int(cfg["key_dim"]), past=True, block=(cfg.get("blocks") or {}).get(stream), alone=True,
                       colour="K" in kind and stream == "geo", around="G" in kind, local="L" in kind)
     r.bare = bool(cfg.get("bare"))

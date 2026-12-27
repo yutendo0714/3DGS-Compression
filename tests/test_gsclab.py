@@ -9289,12 +9289,12 @@ def test_fcgs_combined_head_verdicts(tmp_path):
 
 
 def test_fcgs_learning_head_verdicts(tmp_path):
-    """E093's block: the learning head against itself still, against the same learner from an untaught head and without its second looks at the decoded rows, and the still
-    head against E092's, which another run has measured on the same rows; no line for E092 if the final head is E092's own."""
+    """E093's block: the learning head against itself still, against a learner from an untaught head and against the learner of few steps, which is asked against the still head as
+    well, and the still head against E092's, which another run has measured on the same rows; no line for E092 if the final head is E092's own."""
     from gsclab.analysis import fcgs_learning_head as A
 
-    names = {"still": "EPADKGL.att+T", "learning": "EPADKGL.att+T@head=1e-3+replay=3", "once": "EPADKGL.att+T@head=1e-3", "fresh": "EPADKGL.att+T@head=1e-3+replay=3+fresh=1"}
-    bits = {"FM": 1000.0, "R": 1000.0, names["still"]: 800.0, names["learning"]: 780.0, names["once"]: 782.0, names["fresh"]: 830.0}
+    names = {"still": "EPADKGL.att+T", "learning": "EPADKGL.att+T@head=1e-3+white=1", "quick": "EPADKGL.att+T@head=1e-3+white=1+thin=131072", "fresh": "EPADKGL.att+T@head=1e-3+replay=3+fresh=1"}
+    bits = {"FM": 1000.0, "R": 1000.0, names["still"]: 800.0, names["learning"]: 780.0, names["quick"]: 788.0, names["fresh"]: 830.0}
 
     def write(path, per, change=None):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -9313,13 +9313,20 @@ def test_fcgs_learning_head_verdicts(tmp_path):
     per = A.runs(tmp_path / "E093", tmp_path / "E092")
     text = "\n".join(A.lines(per, names))
     got = {line.split("|")[1].strip(): line for line in text.splitlines() if line.startswith("| H93")}
-    assert set(got) == {h[0] for h in A.HYPOTHESES} and all("**成り立つ**" in got[k] for k in ("H93-L", "H93-S", "H93-R")) and "**小さな効き目**" in got["H93-H"]
-    assert "| learning vs M | " in text and "| still vs FM（理想のビット） | " in text and "learning 1.0000" in text
+    assert set(got) == {h[0] for h in A.HYPOTHESES} and all("**成り立つ**" in got[k] for k in ("H93-L", "H93-S", "H93-Q", "H93-N")) and "**小さな効き目**" in got["H93-H"]
+    assert "| learning vs M | " in text and "| still vs FM（理想のビット） | " in text and "learning 1.0000" in text and "シーンの大きさごと（quick vs still）" in text
     sizes = A.by_size(per, names["still"], names["learning"])
     assert [size for size, _ in sizes] == ["0.10〜0.20M", "0.30〜0.40M", "0.50〜0.60M", "0.70〜0.80M"]
     assert sizes[0][1]["mean"] > sizes[-1][1]["mean"] > 2                                                # (the last scenes were given the larger gain)
-    plain = {**names, "still": "EPADKGL.att", "learning": "EPADKGL.att@head=1e-3+replay=3"}
-    assert "H93-H" not in "\n".join(A.lines({}, plain))
+    few = {k: v for k, v in names.items() if k != "quick"}                                               # (an experiment without the learner of few steps)
+    assert {line.split("|")[1].strip() for line in A.lines(per, few) if line.startswith("| H93")} == {"H93-L", "H93-S", "H93-H"}
+    own = {**names, "still": "EPADKGL.att"}
+    for run in per.values():
+        for rec in run.values():
+            for s in A.STREAMS:
+                for kind in ("ideal", "coded"):
+                    rec[s][kind]["EPADKGL.att"] = rec[s][kind][names["still"]]
+    assert "H93-L" in "\n".join(A.lines(per, own)) and "H93-H" not in "\n".join(A.lines(per, own))      # (the final head is E092's own)
     scenes = json.loads((tmp_path / "E092" / "R" / "seed0" / "results.json").read_text())
     scenes["fcgs"]["scenes"]["h0"]["geo"]["rows"] = 27
     (tmp_path / "E092" / "R" / "seed0" / "results.json").write_text(json.dumps(scenes))
@@ -11313,6 +11320,178 @@ def test_fcgs_replay_takes_more_steps_on_the_decoded_rows(arm, learn):
             assert torch.allclose(a, b, atol=1e-5)
 
 
+def test_fcgs_replay_thins_its_steps_as_the_scene_grows():
+    """gsclab.fcgs_replay's `thin`: every new row is learnt up to the first n, then as many steps follow for every e-fold of the rows as those took, on the first rows of a file that is due:
+    the weights of a learner that has seen those rows only; with `apart` the first stage and the later ones count apart; `replay` still adds its steps to each; a scene begins anew."""
+    import torch
+
+    from gsclab import fcgs_combined_train as CT
+    from gsclab import fcgs_error_memory as EM
+    from gsclab import fcgs_replay as RP
+    from gsclab.fcgs_head_learning import LearningReader
+
+    cfg = {"hidden": 32, "rep": 8, "emb": 4, "heads": 2, "key_dim": 4, "blocks": {"fea": 1, "feq": 1, "geo": 1}, "constants_lr": 10.0, "clip": 1.0}
+    d = _error_memory_rows("geo", seed=5)
+    f, _ = EM.features("geo", d["col"], d["head"], d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
+    f, x, q = EM.unpack(EM.pack(f), "cpu"), d["x"].float(), d["q"][d["col"].live]
+    f = {**f, "bare": torch.zeros(len(x))}
+    pick = torch.arange(256) % len(x)
+    f, x = {k: v[pick] for k, v in f.items()}, x[pick]
+    head = CT.reader_of("EPAD.net", "geo", "M", 0, cfg)
+    g = torch.Generator().manual_seed(9)
+    with torch.no_grad():
+        for p in head.parameters():
+            p.add_(0.02 * torch.randn(p.shape, generator=g))
+    file, step = 64, 32
+    for more, want in (({}, [2, 4, 5, 5]), ({"apart": 1}, [2, 4, 2, 4]), ({"replay": 1}, [4, 8, 10, 10])):      # 2 (1 + ln 2) = 3.4, 2 (1 + ln 3) = 4.2, 2 (1 + ln 4) = 4.8 steps are due
+        r = RP.ReplayingReader(head, {"head": 1e-3, "thin": 64, **more}, file, step=step, rows=16, kept=100)
+        assert "thin 64" in r.way
+        ends = []
+        for scene in range(2):
+            r.begin_stream(0, q)
+            steps = []
+            for stage in range(2):
+                for a in (0, 64):
+                    k = slice(128 * stage + a, 128 * stage + a + 64)
+                    before = r.steps
+                    r.follow({k_: v[k] for k_, v in f.items()}, x[k], a, 128)
+                    steps.append(r.steps if not (more.get("apart") and stage == 0 and a == 64) else before + 2)  # (the turn to the later stages' learner comes with the stage's last file)
+            assert steps == want, (more, steps)
+            ends.append({k: v.clone() for k, v in r.state_dict().items()})
+        assert all(torch.equal(ends[0][k], ends[1][k]) for k in ends[0])
+        if more.get("replay"):
+            continue
+        plain = LearningReader(head, {"head": 1e-3}, step, step=step, rows=16)
+        plain.begin_stream(0, q)
+        for at in ((128, 160, 192, 224) if more else (0, 32, 64, 96, 128)):                             # (`apart`: the learner that is there at the end has seen the second stage only)
+            plain.follow({k: v[at: at + step] for k, v in f.items()}, x[at: at + step], 0, step)
+        assert all(torch.equal(ends[0][k], v) for k, v in plain.state_dict().items())
+
+
+def _late_case(stream, letters, seed=3):
+    """A made-up trained head with every cue and rows for it: (reader, features, symbols, FM's output networks, the channels' steps, generator)."""
+    import torch
+
+    from gsclab.fcgs_combined_reader import CombinedReader
+    from gsclab.fcgs_error_memory import LIVE
+    from gsclab.fcgs_memory import group_slices
+    from gsclab.fcgs_refined_reader import RefinedReader
+
+    f, x, g = _combined_rows(stream, seed=seed)
+    n, x = 192, x[:192].float()
+    f = {k: v[:n] for k, v in f.items()}
+    f.update(lay=torch.randn(n, 24, generator=g), apart=torch.cat([torch.randn(n, 64, 6, generator=g), torch.rand(n, 64, 4, generator=g)], -1), bare=torch.zeros(n))
+    if stream == "geo":
+        f.update(like=36 * torch.rand(n, 64, 4, generator=g) ** 3, hue=torch.randn(n, 48, generator=g).clamp(-3, 3))
+    kw = dict(seed=2, past=True, block=1, alone=True, colour=stream == "geo", around=True, local=True, hidden=32)
+    r = RefinedReader(stream, "att", True, True, letters, **kw) if letters else CombinedReader(stream, "att", True, True, **kw)
+    out = torch.nn.ModuleDict({k: torch.nn.Linear(512, max(len(range(*c.indices(10 ** 6))) for c in group_slices(stream))) for k in ("mean", "scale", "logit")})
+    with torch.no_grad():
+        for p in r.parameters():
+            p.add_(0.03 * torch.randn(p.shape, generator=g))
+    r.bare = True
+    return r.requires_grad_(False), f, x, out, 0.01 * torch.arange(1.0, len(LIVE[stream]) + 1), g
+
+
+@pytest.mark.parametrize("stream,letters", [("fea", ""), ("feq", "T"), ("geo", "AJT")])
+def test_fcgs_late_head_teaches_the_last_stage_only(stream, letters):
+    """gsclab.fcgs_late_head: at first the trained head's mixtures; the slopes of what learns are the bits' (against differences), all else has none; while it learns (with the running mean,
+    stages apart, white coordinates) the early part and the head's own upstream numbers stay as they were; asked block by block it gives the whole rows' mixtures after the steps too."""
+    import copy
+
+    import torch
+
+    from gsclab import fcgs_block_reader as B
+    from gsclab import fcgs_replay as RP
+    from gsclab import fcgs_third_stage as TS
+    from gsclab.fcgs_head_learning import LearningReader
+    from gsclab.fcgs_late_head import LATE, LateHead
+
+    head, f, x, out, q, g = _late_case(stream, letters)
+    late = LateHead(head)
+    first = [n.split(".")[0] for n, _ in head.named_parameters()]
+    upstream = {"rep", "query", "key", "beta", "temper", "relations", "lin_like", "lin_apart", "lin_move", "judge"}
+    assert set(first) - LATE <= upstream and upstream & LATE == set()   # every number of the head is on one of the two sides
+    taught = [*late.constants(), *late.network()]
+    assert {id(p) for p in taught} == {id(p) for n, p in head.named_parameters() if n.split(".")[0] in LATE} and len({id(p) for p in taught}) == len(taught)
+    with torch.no_grad():
+        for a, b in zip(late(f, x), head(f, x)):
+            assert torch.allclose(a, b, atol=1e-6)
+        assert torch.allclose(late.bits(f, x), head.bits(f, x), atol=1e-5)
+    # the slopes, against differences in double precision
+    f64, x64 = {k: v.double() if v.is_floating_point() else v for k, v in f.items()}, x.double()
+    wide = LateHead(copy.deepcopy(head).double())
+    for r in (wide.early, wide.late):                                   # (the tables of the order are no parameters)
+        for o in (r.by_group, r.by_block, r.col, r):
+            for k, v in list(vars(o).items()):
+                if torch.is_tensor(v) and v.is_floating_point():
+                    setattr(o, k, v.double())
+        r.turns = {k: v.double() for k, v in r.turns.items()}
+    mine = [*wide.constants(), *wide.network()]
+    for p in mine:
+        p.requires_grad_(True)
+    rows = slice(0, 24)
+    part, there = {k: v[rows] for k, v in f64.items()}, x64[rows]
+    wide.bits(part, there).sum().backward()
+    assert all(p.grad is None for p in wide.early.parameters()) and all(p.requires_grad or p.grad is None for p in wide.late.parameters())
+    way = [torch.randn(p.shape, generator=g, dtype=torch.double) for p in mine]
+    slope = sum(float((p.grad * d).sum()) for p, d in zip(mine, way) if p.grad is not None)
+    ends = []
+    for sign in (1, -1):
+        with torch.no_grad():
+            for p, d in zip(mine, way):
+                p.add_(sign * 1e-6 * d)
+            ends.append(float(wide.bits(part, there).sum()))
+            for p, d in zip(mine, way):
+                p.sub_(sign * 1e-6 * d)
+    assert abs((ends[0] - ends[1]) / 2e-6 - slope) < 1e-3 * abs(slope) + 1e-3, (ends, slope)
+    # the learner
+    learn = {"head": 3e-3, "fm": 1e-3, "ramp": 2, "last": 1}
+    make = lambda way, **kw: RP.ReplayingReader(head, way, 64, step=32, rows=16, heads_out=out, kept=100, **kw)  # noqa: E731
+    whole = make({k: v for k, v in learn.items() if k != "last"})
+    whole.begin_stream(0, q)
+    white = RP.coordinates(RP.moments_of(whole, iter([({k: v[:96] for k, v in f.items()}, x[:96])]), slopes=False, rows=32), 0.03)
+    ways = (make(learn), make({**learn, "mean": 1, "apart": 1, "white": 1, "thin": 64}, white=white))
+    assert all("last stage only" in r.way for r in ways) and "last stage only" not in whole.way
+    with pytest.raises(AssertionError):
+        make({**learn, "fresh": 1})
+    for r in ways:
+        for scene in range(2):
+            r.begin_stream(0, q)
+            with torch.no_grad():
+                begun = r.bits(f, x)
+                assert torch.allclose(begun, head.bits(f, x), atol=2e-3)
+            for at in range(0, 192, 64):
+                r.follow({k: v[at: at + 64] for k, v in f.items()}, x[at: at + 64], at % 128, 128 if at < 128 else 64)
+        start = dict(head.named_parameters())
+        for taught in {r.taught()[0], r.reader}:
+            assert all(torch.equal(p, start[n]) for n, p in taught.early.named_parameters())
+            moved = {n for n, p in taught.late.named_parameters() if not torch.equal(p, start[n])}
+            assert moved and {n.split(".")[0] for n in moved} <= LATE and {"net.4.weight", "lin", "bias", "lin_past"} <= moved, moved
+        with torch.no_grad():
+            after = r.bits(f, x)
+            assert (after - begun).abs().mean() > 1e-3
+            mixtures = r(f, x)
+        # block by block, as the quick codec asks
+        asked = B.blockwise(r)
+        with torch.no_grad():
+            asked.hold(len(x), x.device)
+            ev = asked.begin(len(x), x.device)
+            asked.gather(f, ev)
+            if letters:
+                shift = TS.inner(r).moved(TS.middle(*TS.edges_of(x, *mixtures))) if "T" in letters else None
+            for j in range(len(head.col.here)):
+                now = asked.group(f, j)
+                for k in [k for k, u in enumerate(head.by_block.group.tolist()) if u == j]:
+                    c = head.by_block.here[k].start
+                    assert all(torch.allclose(m[:, 0], w[:, c], rtol=3e-3, atol=3e-3) for m, w in zip(asked.block(now, ev, k), mixtures)), (j, k)
+                    asked.decoded(now, ev, k, x[:, c: c + 1])
+            if "T" in letters:
+                r_ = TS.middle(*TS.edges_of(x, *mixtures))
+                assert all(torch.allclose(a, b[:, 3], atol=1e-4) for a, b in zip(TS.moved_one(TS.inner(r), r_, 3), shift))
+    assert isinstance(ways[0], LearningReader)
+
+
 @pytest.mark.parametrize("learn", [{"head": 2e-3, "fm": 1e-3, "replay": 1, "mean": 1, "ramp": 3}, {"head": 2e-3}])
 def test_fcgs_replay_first_stage_apart(learn):
     """With `apart` the first stage of every part and the later stages have learners of their own: each codes and learns as one that sees no other rows, over the parts of a scene,
@@ -11805,6 +11984,7 @@ def test_fcgs_third_stage_as_cumulative_probabilities(stream):
 def test_fcgs_refined_train_makes_and_asks_its_variants(monkeypatch):
     """gsclab.fcgs_refined_train: a name with letters after a + is E092's arm with them, shared over the streams as E092's arms are; the bits asked of an arm with a third stage are
     that stage's, those of the others the mixture's."""
+    import pytest
     import torch
 
     from gsclab import fcgs_combined_train as CT
@@ -11815,8 +11995,11 @@ def test_fcgs_refined_train_makes_and_asks_its_variants(monkeypatch):
 
     cfg = {"hidden": 64, "rep": 48, "emb": 16, "heads": 4, "key_dim": 16, "blocks": {"fea": 1, "feq": 1, "geo": 1}, "bare": True}
     monkeypatch.setattr(CT, "reader_of", RT.reader_of)
-    readers = CT.readers_of(["EPADKG.att", "EPADG.att+T", "EPADKG.att+T", "EPADKGL.att+AJ"], "R", 1, cfg)
-    base, blind, third, two = readers.values()
+    readers = CT.readers_of(["EPADKG.att", "EPADG.att+T", "EPADKG.att+T", "EPADKGL.att+AJ", "VPADKGL.att+T"], "R", 1, cfg)
+    base, blind, third, two, values = readers.values()
+    assert all(type(values[s]) is RefinedReader and not values[s].own and values[s].local and values[s].letters == "T" and third[s].own and two[s].own for s in values)
+    with pytest.raises(AssertionError):                                  # (the judge reads the candidates' own errors)
+        RT.reader_of("VPADKGL.att+J", "geo", "R", 1, cfg)
     assert third["feq"] is blind["feq"] and third["geo"] is not blind["geo"] and third["geo"].colour and not blind["geo"].colour
     for s in ("fea", "feq", "geo"):
         assert type(base[s]) is CombinedReader and type(third[s]) is type(two[s]) is RefinedReader and (third[s].letters, two[s].letters) == ("T", "AJ")
