@@ -108,6 +108,7 @@ e092
 e092b
 e094
 e095
+e096
 e086
 e087
 e088
@@ -356,3 +357,5 @@ e044
 # 2026-12-27 20:50: e095 (scripts/train/queue_E095.sh: the heads trained on DL3DV's scenes, measured on the 13 standard scenes, docs/experiments/E095_fcgs_standard_scenes.md) right after e094. Its first
 # step (FCGS's own bits, 4 GB, three jobs of under an hour each) and the pictures (6 GB, after E090's check) wait for nothing else; the heads' scenes wait for E093's verdict and, at two of the rates,
 # for E094's own scenes with the same head.
+# 2026-12-27 21:39: e096 (scripts/train/queue_E096.sh: the same head on thinned scenes, docs/experiments/E096_fcgs_thinned_scenes.md) right after e095. Making the scenes and drawing them takes 2.5 GB, FCGS's own bits
+# and the head's measurements 4 GB (about 7 hours a seed); the latter wait for E093's verdict.

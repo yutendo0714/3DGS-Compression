@@ -17,7 +17,7 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."
 DEC=logs/gpu_reservations/_decisions.log
 # (held since 12-26 and 12-27, not in the list: e094rows e094, e086-e089, e078, e080, e071, e043b, e072, e046a, e046b, e048a, e048b, e044; configs/gpu_order.txt says why)
-GROUPS_=("e074c" "e084" "e074d" "e077b e085" "e093" "e093head" "e092rows e092" "e092b" "e093f" "e095" "e090")
+GROUPS_=("e074c" "e084" "e074d" "e077b e085" "e093" "e093head" "e092rows e092" "e092b" "e093f" "e095" "e096" "e090")
 [[ $# -gt 0 ]] && GROUPS_=("$@")
 # reservations of jobs that are gone: written before this start, or by a process that no longer lives
 .venv/bin/python - <<'PY'
@@ -58,7 +58,7 @@ for group in "${GROUPS_[@]}"; do
     started=()
     for q in ${group}; do start "${q}" && started+=("${q}"); done
     # e046b waits for other runs before it asks, E092's, E093's and E094's lanes for a trained head, and the guests never ask: at most 300 s (5 s) for them
-    for q in "${started[@]}"; do wait_decision "${q}" "${off}" "$(case ${q} in e046b | e092 | e092b | e093 | e093f | e094 | e095) echo 300 ;; e092rows | e094rows | e093head) echo 5 ;; *) echo 0 ;; esac)"; done
+    for q in "${started[@]}"; do wait_decision "${q}" "${off}" "$(case ${q} in e046b | e092 | e092b | e093 | e093f | e094 | e095 | e096) echo 300 ;; e092rows | e094rows | e093head) echo 5 ;; *) echo 0 ;; esac)"; done
 done
 echo "[$(date -u +%FT%T)] all restarted"
 # the records of the machine's state (hourly, and of Windows' video memory manager every minute; no GPU memory held)

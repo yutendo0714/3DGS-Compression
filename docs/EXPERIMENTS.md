@@ -137,3 +137,4 @@ scripts/train/tmux_run.sh baselines scripts/train/queue_E000_E001_baselines.sh
 | E093 | 最後の頭（E092の全部入り＋A＋T）を、復号しながらシーンの行で学び続けさせると、学ばない頭より実バイトは減るか。ほかのシーンで学んだ頭から始めることは要るか | 頭の形が決まった（V。seed 0、2026-12-27 20:22）。取っておくシーンの測りを始める所。頭の学び（seed 1）は、行ファイルを待っている | [E093_fcgs_learning_head.md](experiments/E093_fcgs_learning_head.md) |
 | E094 | 復号済みの行を読む頭は、FCGSの符号量－画質の曲線を、3つのレートでどれだけ動かすか（FCGSの公式のtestの100シーン） | 登録を直した（2026-12-27 20:38。頭と学び方はE093のもの）。行ファイル作りから始める | [E094_fcgs_combined_rates.md](experiments/E094_fcgs_combined_rates.md) |
 | E095 | DL3DVで学んだ「復号済みの行の読み方」は、種類の違うシーン（標準の13シーン）でも、FCGSのファイルを減らすか。そこでも、学んだ読み方から始めることは要るか | 事前登録（2026-12-27 20:58）。E093の判定のあとに、頭を測る | [E095_fcgs_standard_scenes.md](experiments/E095_fcgs_standard_scenes.md) |
+| E096 | 間引いて疎になった3DGSでも、復号済みの行を読む頭は、FCGSのファイルを同じ割合だけ減らすか | 事前登録（2026-12-27 21:39）。E093の判定のあとに、頭を測る | [E096_fcgs_thinned_scenes.md](experiments/E096_fcgs_thinned_scenes.md) |

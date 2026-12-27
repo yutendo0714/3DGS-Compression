@@ -15,6 +15,7 @@ export OMP_NUM_THREADS=3 MKL_NUM_THREADS=3 PYTORCH_ALLOC_CONF=expandable_segment
 export MALLOC_MMAP_THRESHOLD_=4194304 MALLOC_TRIM_THRESHOLD_=134217728 MALLOC_ARENA_MAX=4
 export GSCLAB_RAM_MARGIN=5 OMP_WAIT_POLICY=PASSIVE    # (a scene is read once the main memory has room for it and 5 GB beside, what the other jobs have claimed counted off; the scenes that
                                                     # need the least come first: gsclab.fcgs_rows, gsclab.main_memory. Beside E092's last row files if the memory allows it)
+export GSCLAB_RAM_RANK=1                      # (a measurement that waits for the main memory goes first)
 export GUARD_READINGS=6 AFTER_KILL=again      # (when the card is too full: after the hand probes and the pictures, before the trainings)
 for seed in ${SEEDS}; do
     for lam in ${RATES}; do

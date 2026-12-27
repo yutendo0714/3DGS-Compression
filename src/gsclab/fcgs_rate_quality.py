@@ -23,10 +23,12 @@ import torch
 
 from . import fcgs_bridge as fb
 from . import fcgs_render as fr
+from . import main_memory
 from .fcgs_memory_train import load_config
 from .fcgs_train import scene_id
 
 RAW = "uncompressed"
+PER_MILLION = 1.0                                              # GB of main memory asked for a million Gaussians (the ply's 0.25 GB, the reader's copy, what is decoded)
 
 
 def views_of(ply: Path) -> list:
@@ -41,25 +43,39 @@ def views_of(ply: Path) -> list:
 
 
 @torch.no_grad()
-def decoded(model, xyz: torch.Tensor, fea: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-    """What FCGS's decoder gives for a scene (on the CPU in, on the card out), part by part as its encoder's script cuts it."""
-    parts = [fr.reconstruct(model, xyz[a: a + fb.STEP].cuda(), fea[a: a + fb.STEP].cuda())[:2] for a in range(0, len(xyz), fb.STEP)]
-    return torch.cat([p[0] for p in parts]), torch.cat([p[1] for p in parts])
+def decoded(model, xyz: torch.Tensor, fea: torch.Tensor, device: str = "cuda") -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """What FCGS's decoder gives for a scene (on the CPU in, on the card out), part by part as its encoder's script cuts it: positions, geometry [N, 8], colours [N, 48], as the rasteriser takes them.
+    Without a model the scene itself. The parts wait in the main memory: a part's decoding and the whole scene are never on the card together."""
+    n = len(xyz)
+    out = torch.empty((n, 3)), torch.empty((n, 8)), torch.empty((n, 48))
+    for a in range(0, n, fb.STEP):
+        x, f = xyz[a: a + fb.STEP], fea[a: a + fb.STEP]
+        if model is not None:
+            x, f = fr.reconstruct(model, x.to(device), f.to(device))[:2]
+        for whole, part in zip(out, (x, f[:, 48:56], f[:, :48])):
+            whole[a: a + len(x)] = part.to(whole.device)
+        del x, f
+    if model is not None and device != "cpu":
+        torch.cuda.empty_cache()
+    return tuple(t.to(device) for t in out)
 
 
 @torch.no_grad()
 def scene_record(models: dict, ply: Path, with_lpips: bool = True) -> dict:
-    """{"gaussians", "views", RAW and per rate {"psnr", "ssim", "lpips", "per_view"}}."""
+    """{"gaussians", "views", RAW and per rate {"psnr", "ssim", "lpips", "per_view"}}. All views are drawn before they are judged: the Gaussians have left the card when LPIPS's network needs it."""
+    main_memory.wait_for(PER_MILLION * ply.stat().st_size / 248e6, f"the pictures of {scene_id(ply)[:12]}")
     t0 = time.time()
     torch.cuda.reset_peak_memory_stats()
     xyz, fea = fb.read_gaussians_cpu(ply)
     vs, out = views_of(ply), {"gaussians": len(xyz)}
     for rate, model in ((RAW, None), *models.items()):
-        x, f = (xyz.cuda(), fea.cuda()) if model is None else decoded(model, xyz, fea)
-        q = fr.quality(x, f, vs, with_lpips=with_lpips)
+        x, geo, colours = decoded(model, xyz, fea)
+        shown = fr.pictures(x, geo, vs, colours)
+        del x, geo, colours
+        torch.cuda.empty_cache()
+        q = fr.scores(shown, vs, with_lpips=with_lpips)
         out["views"] = q.pop("views")
         out[rate] = q
-        del x, f
         torch.cuda.empty_cache()
     return {**out, "seconds": round(time.time() - t0, 1), "peak_gib": round(torch.cuda.max_memory_allocated() / 2 ** 30, 3)}
 

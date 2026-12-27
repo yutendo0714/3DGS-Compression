@@ -27,6 +27,7 @@ CARD_GB=24
 export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 PYTORCH_ALLOC_CONF=expandable_segments:True PYTHONUNBUFFERED=1 OMP_WAIT_POLICY=PASSIVE
 export MALLOC_MMAP_THRESHOLD_=4194304 MALLOC_TRIM_THRESHOLD_=134217728 MALLOC_ARENA_MAX=4        # (as queue_E092_rows.sh: freed tensors leave the RAM)
 export GSCLAB_RAM_MARGIN=5                    # (a scene is read once the main memory has room for it and 5 GB beside: gsclab.main_memory)
+export GSCLAB_RAM_RANK=1                       # (E093's measurements go first when both wait for the main memory)
 export GUARD_READINGS=9 AFTER_KILL=again
 fraction() { awk -v n="$1" -v c="${CARD_GB}" 'BEGIN { printf "%.3f", n / c }'; }
 stop() { echo "[$(date -u +%FT%T)] E094 $1: stopping"; rm -f "${RESERVATION}"; exit 1; }

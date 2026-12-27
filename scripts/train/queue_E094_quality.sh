@@ -7,9 +7,10 @@ set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 ROOT=$(pwd)
 OUT=outputs/E094/quality/official
-NEED=2.5
+NEED=3                                        # (dev's scene of 4.48 M Gaussians does not fit into 2.5)
 export OMP_NUM_THREADS=3 MKL_NUM_THREADS=3 PYTORCH_ALLOC_CONF=expandable_segments:True PYTHONUNBUFFERED=1
 export MALLOC_MMAP_THRESHOLD_=4194304 MALLOC_TRIM_THRESHOLD_=134217728 MALLOC_ARENA_MAX=4        # (as queue_E092_rows.sh: freed tensors leave the RAM)
+export GSCLAB_RAM_MARGIN=5 GSCLAB_RAM_RANK=1 # (a scene is read once the main memory has room for it; a measurement that waits goes first: gsclab.main_memory)
 export GUARD_READINGS=5 AFTER_KILL=again      # (when the card is too full: after the hand probes, before the trainings)
 images() { .venv/bin/python -c "
 import json, sys

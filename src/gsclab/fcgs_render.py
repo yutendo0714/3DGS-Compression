@@ -171,13 +171,30 @@ def reconstruct(model, xyz: torch.Tensor, fea: torch.Tensor, chunk: int = 131072
     order = torch.randperm(xyz.size(0))
     xyz, fea = xyz[order], fea[order]
     n = xyz.shape[0]
-    rows = lambda f, x: torch.cat([f(x[i:i + chunk]) for i in range(0, x.shape[0], chunk)])   # noqa: E731
+
+    def rows(f, x):                                    # f(x) in chunks, into one tensor (a list to join would need twice its room)
+        out = f(x[:chunk])
+        if len(x) <= chunk:
+            return out
+        whole = out.new_empty((len(x), *out.shape[1:]))
+        whole[:chunk] = out
+        for i in range(chunk, len(x), chunk):
+            whole[i:i + chunk] = f(x[i:i + chunk])
+        return whole
+
     mask = (rows(model.Encoder_mask, fea) > 0.01)[:, 0]
-    latent = rows(model.Encoder_fea, fea[mask])
-    latent = clamp(STE_multistep.apply(latent, model.Q), model.Q)
-    out = rows(model.Decoder_fea, latent)
-    fe_dec = torch.cat([model.head_f_dc(out), model.head_f_rst(out)], dim=-1)
-    del out, latent
+    latent = rows(lambda i: model.Encoder_fea(fea[i]), mask.nonzero()[:, 0])     # (up to 1 GB for a part of 1,000,000 rows: rounded and clamped in place)
+    for i in range(0, latent.shape[0], chunk):
+        latent[i:i + chunk] = STE_multistep.apply(latent[i:i + chunk], model.Q)
+    m = latent.mean()
+    latent.clamp_(min=m - 15_000 * model.Q, max=m + 15_000 * model.Q)
+
+    def decoder(x):
+        out = model.Decoder_fea(x)
+        return torch.cat([model.head_f_dc(out), model.head_f_rst(out)], dim=-1)
+
+    fe_dec = rows(decoder, latent)
+    del latent
     steps = {}
     for name, base in (("fe", model.Q_fe), ("op", model.Q_op), ("sc", model.Q_sc), ("ro", model.Q_ro)):
         ad = getattr(model, f"ad_{name}")
@@ -211,7 +228,7 @@ def render(xyz: torch.Tensor, fea: torch.Tensor, view: View, colours: torch.Tens
     col = fea[:, :48] if colours is None else colours
     geo = fea[:, 48:56] if fea.shape[1] == 56 else fea
     assert geo.shape[1] == 8 and (colours is not None or fea.shape[1] == 56)
-    shs = torch.cat([col[:, :3].reshape(n, 1, 3), col[:, 3:48].reshape(n, 15, 3)], dim=1)
+    shs = col.reshape(n, 16, 3)                        # (DC, then the 15 coefficients: a view of `colours`, no second copy)
     means2d = torch.zeros_like(xyz, requires_grad=False)
     out = GaussianRasterizer(raster_settings=settings)(
         means3D=xyz, means2D=means2d, shs=shs, colors_precomp=None, opacities=torch.sigmoid(geo[:, 0:1]),
@@ -237,17 +254,27 @@ def psnr(a: torch.Tensor, b: torch.Tensor) -> float:
 
 
 @torch.no_grad()
-def quality(xyz: torch.Tensor, fea: torch.Tensor, vs: list[View], with_lpips: bool = True) -> dict:
-    """Mean PSNR, SSIM and LPIPS over views of the rendering rounded to 8 bits, and per view PSNR."""
+def pictures(xyz: torch.Tensor, fea: torch.Tensor, vs: list[View], colours: torch.Tensor | None = None) -> list[torch.Tensor]:
+    """The views' renderings rounded to 8 bits ([3, H, W], on the CPU). `colours`: as for render."""
+    out = []
+    for v in vs:
+        r = torch.round(render(xyz, fea, v, colours).clamp(0, 1).mul(255))
+        assert bool(torch.isfinite(r).all()), f"{v.name}: the rendering holds numbers that are not finite"
+        out.append(r.to(torch.uint8).cpu())
+    return out
+
+
+@torch.no_grad()
+def scores(shown: list[torch.Tensor], vs: list[View], with_lpips: bool = True, device="cuda") -> dict:
+    """Mean PSNR, SSIM and LPIPS over views of 8-bit pictures, and per view PSNR."""
     from .fcgs_bridge import fcgs
 
     fcgs()
     from utils.loss_utils import ssim
 
     out = {"views": len(vs), "psnr": 0.0, "ssim": 0.0, "lpips": 0.0 if with_lpips else None, "per_view": {}}
-    for v in vs:
-        r = torch.round(render(xyz, fea, v).clamp(0, 1).mul(255)) / 255.0
-        gt = image(v, xyz.device)
+    for v, picture in zip(vs, shown, strict=True):
+        r, gt = picture.to(device).float() / 255.0, image(v, device)
         p = psnr(r, gt)
         out["per_view"][v.name] = p
         out["psnr"] += p / len(vs)
@@ -255,5 +282,10 @@ def quality(xyz: torch.Tensor, fea: torch.Tensor, vs: list[View], with_lpips: bo
         if with_lpips:
             # as FCGS's validation script: the [0, 1] images go in as they are (LPIPS expects [-1, 1]; kept so that
             # the values compare with FCGS's)
-            out["lpips"] += lpips_vgg(xyz.device)(r, gt).mean().double().item() / len(vs)
+            out["lpips"] += lpips_vgg(device)(r, gt).mean().double().item() / len(vs)
     return out
+
+
+def quality(xyz: torch.Tensor, fea: torch.Tensor, vs: list[View], with_lpips: bool = True) -> dict:
+    """Mean PSNR, SSIM and LPIPS over views of the rendering rounded to 8 bits, and per view PSNR."""
+    return scores(pictures(xyz, fea, vs), vs, with_lpips, xyz.device)

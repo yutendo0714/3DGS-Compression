@@ -4,7 +4,11 @@ with the scene waits here before it reads the next one, until the scene's part a
 
 What is available now is not all free: a job that has just been let through fills its part over minutes. So it states a claim (a small file in CLAIMS, gone after a reboot): how many GB it and what it
 started may take beside what they held then. The next one counts off what the others' claims still owe. A claim ends with its process, or when the job asks for its next scene; a job that reads its next
-scene while it works on the last one says for how long the last claim is still good (`grace`), so that no two waiting jobs hold each other up with memory that neither will take.
+scene while it works on the last one says for how long the last claim is still good (`grace`), so that no two waiting jobs hold each other up with memory that neither will take. Such a job claims
+what the next scene and the last one need, never more (until 2026-12-27 21:10 what it had not taken was carried on from scene to scene: 3.0, 5.7, 9.6 GB for a job that held 2.4).
+
+Who goes first: GSCLAB_RAM_RANK (0, the best, if it is not set). What a job is waiting for is noted beside the claims, and a job of a worse rank leaves that much as well: productions of files that
+nothing waits for yet do not take the memory from a measurement, scene after scene.
 
     python -m gsclab.main_memory                               what is available, and what the claims owe
     python -m gsclab.main_memory state <pid> <GB>              a claim for a job that does not ask itself (a queue's script): it and what it starts will hold up to that much, now and after a restart
@@ -83,23 +87,42 @@ def alone():
         yield
 
 
-def state(pid: int, gb: float, base: float | None = None, until: float | None = None) -> None:
-    """The claim of `pid`: `gb` more than `base` (what it holds now), from now on or until then."""
-    there = processes()
-    claim = {"pid": pid, "started": there[pid][1], "gb": gb, "held": held(pid, there) if base is None else base, "until": until}
-    path = CLAIMS / f"{pid}.json"
-    path.with_suffix(".tmp").write_text(json.dumps(claim))
+def write(path: Path, content: dict) -> None:
+    path.with_suffix(".tmp").write_text(json.dumps(content))
     os.replace(path.with_suffix(".tmp"), path)
+
+
+def state(pid: int, gb: float, base: float | None = None, until: float | None = None, scene: float | None = None) -> None:
+    """The claim of `pid`: `gb` more than `base` (what it holds now), from now on or until then; `scene`: how much of it is for what the job asked for last."""
+    there = processes()
+    write(CLAIMS / f"{pid}.json", {"pid": pid, "started": there[pid][1], "gb": gb, "held": held(pid, there) if base is None else base, "until": until,
+                                   "scene": gb if scene is None else scene})
 
 
 def drop(pid: int) -> None:
     (CLAIMS / f"{pid}.json").unlink(missing_ok=True)
 
 
-def free(but: int | None = None) -> float:
-    """GB that no job has taken or claimed (`but`: a job's own claim is not counted off)."""
+def own_rank() -> int:
+    return int(os.environ.get("GSCLAB_RAM_RANK") or 0)
+
+
+def ahead(rank: int, there: dict) -> float:
+    """GB that jobs of a better rank are waiting for."""
+    total = 0.0
+    for f in CLAIMS.glob("*.waits"):
+        with contextlib.suppress(OSError, ValueError, KeyError):
+            w = json.loads(f.read_text())
+            p = there.get(w["pid"])
+            if p is not None and p[1] == w["started"] and w["rank"] < rank:
+                total += w["gb"]
+    return total
+
+
+def free(but: int | None = None, rank: int | None = None) -> float:
+    """GB that no job has taken or claimed (`but`: a job's own claim is not counted off), nor waits for with a better rank than `rank` (this process's)."""
     there = processes()
-    return available() - sum(owed(c, there) for pid, c in claims().items() if pid != but)
+    return available() - sum(owed(c, there) for pid, c in claims().items() if pid != but) - ahead(own_rank() if rank is None else rank, there)
 
 
 def wait_for(gb: float, what: str, every: float = 15.0, grace: float = 0.0, pid: int | None = None) -> float:
@@ -108,17 +131,20 @@ def wait_for(gb: float, what: str, every: float = 15.0, grace: float = 0.0, pid:
     margin, t0, told, pid = float(os.environ.get("GSCLAB_RAM_MARGIN") or 0), time.time(), False, pid or os.getpid()
     if not margin:
         return 0.0
-    with alone():                                                       # the last claim ends here, or is good for the rest of its use
+    note = CLAIMS / f"{pid}.waits"
+    with alone():                                                       # the last claim ends here, or is good for the rest of what it was asked for (not of the claims before it)
         last, there = claims().get(pid), processes()
-        rest = owed(last, there) if last and grace else 0.0
+        rest = min(owed(last, there), last.get("scene", last["gb"])) if last and grace else 0.0
         state(pid, rest, until=t0 + grace) if rest else drop(pid)
     while True:
         with alone():
-            mine = claims().get(pid)
-            rest, room = owed(mine, processes()) if mine else 0.0, free(but=pid)
+            mine, there = claims().get(pid), processes()
+            rest, room = owed(mine, there) if mine else 0.0, free(but=pid)
             if room >= gb + rest + margin:
-                state(pid, gb + rest)
+                state(pid, gb + rest, scene=gb)
+                note.unlink(missing_ok=True)
                 break
+            write(note, {"pid": pid, "started": there[pid][1], "gb": gb + rest, "rank": own_rank()})
         if not told:
             print(f"[memory] {what} waits for {gb + rest:.1f} GB of main memory and {margin:.1f} beside it ({room:.1f} are free)", flush=True)
             told = True
@@ -135,6 +161,10 @@ def main(argv: list[str]) -> int:
         for pid, c in sorted(names.items()):
             line = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")[:100] if pid in there else "ended"
             print(f"  {pid}: up to {c['gb']:.1f} GB beside {c['held']:.1f}, holds {held(pid, there) if pid in there else 0.0:.1f}, owes {owed(c, there):.1f}  {line}")
+        for f in sorted(CLAIMS.glob("*.waits")):
+            w = json.loads(f.read_text())
+            if w["pid"] in there and there[w["pid"]][1] == w["started"]:
+                print(f"  {w['pid']} waits for {w['gb']:.1f} GB (rank {w['rank']})")
         return 0
     if argv[0] == "state":
         with alone():

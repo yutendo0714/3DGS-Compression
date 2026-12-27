@@ -11146,6 +11146,44 @@ def test_main_memory_counts_off_what_others_have_claimed(tmp_path, monkeypatch, 
     assert M.free() == 21.0
 
 
+def test_main_memory_claims_two_scenes_at_most_and_lets_the_better_rank_go_first(tmp_path, monkeypatch, capsys):
+    """gsclab.main_memory: a job that reads ahead claims what this scene and the last one need, however many scenes it has read without taking what it asked for; what a job waits for is left by the jobs
+    of a worse rank (GSCLAB_RAM_RANK), not by those of its own rank, and only while it waits and lives."""
+    from gsclab import main_memory as M
+
+    holds, now = {1: 0.1, 10: 2.4, 20: 1.0, 30: 1.0}, {"free": 40.0, "time": 1000.0}
+    monkeypatch.setattr(M, "CLAIMS", tmp_path / "claims")
+    monkeypatch.setattr(M, "processes", lambda: {p: (1, 100 + p, gb) for p, gb in holds.items()})
+    monkeypatch.setattr(M, "available", lambda: now["free"])
+    monkeypatch.setattr(M.time, "time", lambda: now["time"])
+    monkeypatch.setenv("GSCLAB_RAM_MARGIN", "5")
+    monkeypatch.delenv("GSCLAB_RAM_RANK", raising=False)
+    for _ in range(5):                                                   # (it never takes what it asks for)
+        M.wait_for(3, "a small scene", grace=900, pid=10)
+        assert M.claims()[10]["gb"] <= 6.0 and M.free() >= 34.0
+    M.drop(10)
+    now["free"], waited = 12.0, []
+
+    def meanwhile(seconds):                                             # while the measurement (rank 0) waits for 10 GB, another one of rank 0 and a production of rank 1 ask what is free for them
+        waited.append((M.free(rank=0), M.free(rank=1), M.ahead(1, M.processes())))
+        now["free"] = 16.0
+
+    monkeypatch.setattr(M.time, "sleep", meanwhile)
+    M.wait_for(10, "the measurement", pid=20)
+    assert waited == [(12.0, 2.0, 10.0)] and M.ahead(1, M.processes()) == 0 and M.claims()[20]["gb"] == 10
+    assert not list(M.CLAIMS.glob("*.waits")) and "goes on after" in capsys.readouterr().out
+    M.drop(20)
+    monkeypatch.setenv("GSCLAB_RAM_RANK", "1")                           # a production of rank 1 waits: a measurement of rank 0 does not leave anything for it
+    waited, now["free"] = [], 7.0
+    monkeypatch.setattr(M.time, "sleep", lambda seconds: (waited.append((M.free(rank=0), M.free(rank=2))), now.update(free=8.0)))
+    M.wait_for(3, "a production", pid=30)
+    assert waited == [(7.0, 4.0)]
+    M.write(M.CLAIMS / "20.waits", {"pid": 20, "started": 120, "gb": 5.0, "rank": 0})
+    assert M.free(but=30) == 3.0
+    holds.pop(20)                                                        # (the waiting job was stopped: its note counts no more)
+    assert M.free(but=30) == 8.0
+
+
 def test_fcgs_rows_wait_by_the_part_that_a_scene_draws(tmp_path, monkeypatch):
     """gsclab.fcgs_rows: fcgs_combined_train's production of row files, asking for the main memory of a scene's parts up to the last one it needs before it reads the scene."""
     from gsclab import fcgs_combined_train as CT
@@ -12653,3 +12691,93 @@ def test_fcgs_base_bits_keeps_the_scenes_that_are_measured(tmp_path, monkeypatch
     assert done == ["room", "train"] and list(first["scenes"]) == done and first["scenes"]["train"]["side"] == {"xyz": 4.0}
     assert B.measure(cfg)["scenes"] == first["scenes"] and done == ["room", "train"]
     assert list(B.measure({**cfg, "scene": None})["scenes"]) == ["room", "train", "playroom", "truck"]
+
+
+def test_thinned_scenes_keep_the_needed_rows_as_they_were(tmp_path, monkeypatch):
+    """gsclab.thinned_scenes: the share with the largest need (or as many drawn by the scene's own generator) stays, byte for byte and in the file's order, in the dataset's folders; `<rule>:<set>` names
+    the copies."""
+    import json
+
+    import numpy as np
+
+    from gsclab import fcgs_bridge as fb
+    from gsclab import fcgs_final as FN
+    from gsclab import thinned_scenes as TS
+
+    names = [*"xyz", "nx", "ny", "nz", *(f"f_dc_{i}" for i in range(3)), *(f"f_rest_{i}" for i in range(45)), "opacity", *(f"scale_{i}" for i in range(3)), *(f"rot_{i}" for i in range(4))]
+    rng = np.random.default_rng(0)
+    rows = rng.normal(size=(41, 62)).astype("<f4")
+    ply = tmp_path / "data" / "2K" / "abcd" / "point_cloud" / "iteration_30000" / "point_cloud.ply"
+    ply.parent.mkdir(parents=True)
+    ply.write_bytes(("ply\nformat binary_little_endian 1.0\nelement vertex 41\n" + "".join(f"property float {n}\n" for n in names) + "end_header\n").encode() + rows.tobytes())
+    need = rng.permutation(41).astype(float)
+    need[need < 12] = 0.0                                                # (never seen: they go first)
+    monkeypatch.setattr(TS, "FOLDER", tmp_path / "thinned")
+    monkeypatch.setattr(TS, "needs", lambda xyz, fea, views: need)
+    monkeypatch.setattr("gsclab.fcgs_render.views", lambda folder, split: ["a view"] if split == "train" else [])
+    monkeypatch.delenv("GSCLAB_RAM_MARGIN", raising=False)
+    out = TS.make(ply, ["top0.5", "top0.25", "random0.5"])
+    assert {r: o["kept"] for r, o in out.items()} == {"top0.5": 21, "top0.25": 11, "random0.5": 21} and out["top0.5"]["never_seen"] == 12
+    for rule in out:
+        path = TS.path_of(rule, ply)
+        assert path == tmp_path / "thinned" / rule / "2K" / "abcd" / "point_cloud" / "iteration_30000" / "point_cloud.ply"
+        _, some = TS.raw_rows(path)
+        at = [int(np.flatnonzero((rows == r).all(1))[0]) for r in some]
+        assert at == sorted(at) and len(some) == out[rule]["kept"]
+        if rule.startswith("top"):
+            assert set(at) == set(np.argsort(-need, kind="stable")[: len(at)])
+        xyz, fea = fb.read_gaussians_cpu(path)
+        whole = fb.read_gaussians_cpu(ply)
+        assert (xyz.numpy() == whole[0].numpy()[at]).all() and (fea.numpy() == whole[1].numpy()[at]).all()
+        assert json.loads(path.with_suffix(".json").read_text())["kept"] == len(at)
+    assert (TS.kept("random0.5", need, "abcd") == TS.kept("random0.5", need * 2, "abcd")).all() and (TS.kept("random0.5", need, "abcd") != TS.kept("random0.5", need, "abce")).any()
+    assert TS.make(ply, ["top0.5", "top0.25"]) == {}                     # (kept)
+    monkeypatch.setattr(TS, "SETS", None)
+    monkeypatch.setattr(FN, "plys_of", lambda name: [ply] if name == "official/5" else [])
+    assert TS.plys_of("official/5") == [ply] and TS.plys_of("top0.25:official/5") == [TS.path_of("top0.25", ply)]
+    with pytest.raises(AssertionError):
+        TS.plys_of("best0.5:official/5")
+    # the measurements' modules take the sets' names from here
+    asked = []
+    monkeypatch.setattr("gsclab.fcgs_base_bits.main", lambda argv: asked.append(argv) or 0)
+    from gsclab import fcgs_base_bits as B
+    from gsclab import fcgs_combined_train as CT
+
+    monkeypatch.setattr(CT, "plys_of", CT.plys_of)
+    monkeypatch.setattr(B, "plys_of", B.plys_of)
+    assert TS.main(["a.yaml", "by=fcgs_base_bits", "scene_set=random0.5:official/5"]) == 0 and asked == [["a.yaml", "scene_set=random0.5:official/5"]]
+    assert B.plys_of("random0.5:official/5") == [TS.path_of("random0.5", ply)] == FN.plys_of("random0.5:official/5") and CT.plys_of("official/5") == [ply]
+
+
+def test_fcgs_thinned_rates_judge_the_share_of_the_gain_that_stays():
+    """E096's block on made-up records: the ratio of the thinned scenes' mean saving to the same whole scenes', its standard error by leaving scenes out, the note's lines, and nothing judged before both
+    seeds are there."""
+    from gsclab.analysis import fcgs_thinned_rates as TR
+    from gsclab.analysis.fcgs_posterior_source import SEEDS, STREAMS
+
+    ids = [f"s{k}" for k in range(20)]
+
+    def run(cut: float, seed: int, share: float) -> dict:
+        out = {}
+        for k, sid in enumerate(ids):
+            n = int((1_000_000 + 50_000 * k) * share)
+            c = cut * (1 + 0.01 * (k % 5)) + 0.02 * seed
+            out[sid] = {**{s: {"rows": n, "ideal": {"FM": b * n}, "coded": {"R": b * n, "V": b * n * (1 - c / 100), "V@l": b * n * (1 - (c + 0.5) / 100)}} for s, b in zip(STREAMS, (10.0, 25.0, 40.0))},
+                        "gaussians": n}
+        return out
+
+    base = lambda share: {sid: {**{s: {"coded": 1.05 * r[s]["coded"]["R"]} for s in STREAMS}, "side": {"xyz": 12.0 * r["gaussians"]}, "gaussians": r["gaussians"]}      # noqa: E731
+                          for sid, r in run(20.0, 0, share).items()}
+    pictures = {sid: {"uncompressed": {"psnr": 28.0}, TR.MIDDLE: {"psnr": 27.9}} for sid in ids}
+    got = {"thin": {r: {s: run(c, s, 0.5) for s in SEEDS} for r, c in (("top0.5", 17.0), ("top0.25", 12.0), ("random0.5", 18.0))}, "base": {r: base(0.5) for r in TR.RULES},
+           "pictures": {r: pictures for r in TR.RULES}, "full": {s: run(20.0, s, 1.0) for s in SEEDS}, "full_base": base(1.0), "full_pictures": pictures}
+    names = {"still": "V", "learning": "V@l"}
+    text = "\n".join(TR.lines(got, names, "still"))
+    assert text.count("**成り立つ**") == 3 and "k = 0.850 ± 0.000" in text and "k = 0.600 ± 0.000" in text and "読み：**一部だけ残る**" in text and "対照 − 重みの大きい1/2）：+1.0" in text
+    assert text.count("| 27.900 |") == 4 and "- まだない。" not in text
+    assert [TR.reading(v) for v in ([0.7, 0.67], [0.9, 0.5], [0.9, 0.3])] == ["疎なシーンでも残る", "一部だけ残る", "残らない"]
+    k = TR.kept({"a": 1.0, "b": 2.0, "c": 3.0}, {"a": 2.0, "b": 2.0, "c": 4.0})
+    left = [5 / 6, 4 / 6, 3 / 4]
+    assert abs(k["k"] - 0.75) < 1e-12 and abs(k["se"] - (2 / 3 * sum((v - sum(left) / 3) ** 2 for v in left)) ** 0.5) < 1e-12
+    part = {**got, "thin": {r: {0: v[0]} for r, v in got["thin"].items()}}
+    assert "\n".join(TR.lines(part, names, "still")).count("- まだない。") == 3

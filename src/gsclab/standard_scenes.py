@@ -127,24 +127,27 @@ def quality(scenes: list[str], with_lpips: bool = True) -> dict:
 
     from . import fcgs_bridge as fb
     from . import fcgs_render as fr
+    from .fcgs_rate_quality import decoded
 
     out = {}
     for scene in scenes:
         t0 = time.time()
         p = protocol(scene)
-        xyz, fea = fb.read_gaussians_cpu(model_ply(scene))
-        xyz, fea = xyz.cuda(), fea.cuda()
         torch.cuda.reset_peak_memory_stats()
-        q = fr.quality(xyz, fea, fr.views(scene_dir(scene), "test", p["images"]), with_lpips=with_lpips)
+        xyz, geo, colours = decoded(None, *fb.read_gaussians_cpu(model_ply(scene)))
+        vs, count = fr.views(scene_dir(scene), "test", p["images"]), int(xyz.shape[0])
+        shown = fr.pictures(xyz, geo, vs, colours)     # (all views are drawn before they are judged: the Gaussians
+        del xyz, geo, colours                          #  have left the card when LPIPS's network needs it)
+        torch.cuda.empty_cache()
+        q = fr.scores(shown, vs, with_lpips=with_lpips)
         ref = REFERENCE[scene]
-        out[scene] = {"gaussians": int(xyz.shape[0]), "images": p["images"], **q,
+        out[scene] = {"gaussians": count, "images": p["images"], **q,
                       "paper": {"psnr": ref[0], "ssim": ref[1], "lpips": ref[2]},
                       "psnr_minus_paper": q["psnr"] - ref[0], "seconds": round(time.time() - t0, 1),
                       "peak_gib": round(torch.cuda.max_memory_allocated() / 2 ** 30, 3)}
-        print(f"{scene}: {xyz.shape[0]} Gaussians, PSNR {q['psnr']:.3f} (paper {ref[0]:.3f}), SSIM {q['ssim']:.4f}, "
+        print(f"{scene}: {count} Gaussians, PSNR {q['psnr']:.3f} (paper {ref[0]:.3f}), SSIM {q['ssim']:.4f}, "
               f"LPIPS {q['lpips'] if q['lpips'] is None else round(q['lpips'], 4)}, {out[scene]['seconds']} s",
               flush=True)
-        del xyz, fea
         torch.cuda.empty_cache()
     return out
 
