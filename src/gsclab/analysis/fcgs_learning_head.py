@@ -76,6 +76,18 @@ def paired(per: dict, ref: str, arm: str, kind: str = "coded", streams=STREAMS) 
     return [sum(v[sid] for v in values) / len(values) for sid in sorted(set.intersection(*(set(v) for v in values)))]
 
 
+def chosen(per: dict, ref: str, arm: str, streams=STREAMS) -> list:
+    """Per scene the seeds' mean saving against `ref` if the encoder codes every stream of a scene with the better of the two (a bit a stream says which)."""
+    out = []
+    for sid in sorted(set.intersection(*(set(run) for run in per.values()))):
+        seeds = []
+        for run in per.values():
+            bits = [(run[sid][s]["coded"][ref], run[sid][s]["coded"][arm]) for s in streams]
+            seeds.append(100.0 * (1.0 - sum(min(b) for b in bits) / sum(b[0] for b in bits)))
+        out.append(sum(seeds) / len(seeds))
+    return out
+
+
 def by_size(per: dict, ref: str, arm: str, groups: int = 4) -> list[tuple[str, dict]]:
     """The savings of the scenes in `groups` groups of equal number by their Gaussians."""
     first = next(iter(per.values()))
@@ -113,6 +125,9 @@ def lines(per: dict, names: dict) -> list[str]:
             out.append(f"| {arm} vs {ref} | " + " | ".join(cell(stats(paired(per, key[ref], key[arm], "coded", ss))) for ss in (STREAMS, *((s,) for s in STREAMS))) + " |")
     out += [f"| {arm} vs FM（理想のビット） | " + " | ".join(cell(stats(paired(per, "FM", key[arm], "ideal", ss))) for ss in (STREAMS, *((s,) for s in STREAMS))) + " |"
             for arm in ("still", "learning", "quick", "fresh") if key.get(arm)]
+    worse = {s: sum(x < 0 for x in paired(per, key["still"], key["learning"], "coded", (s,))) for s in STREAMS}
+    out += ["", "符号器が、シーンとstreamごとに、learningとstillの良いほうを選んだとき（1つに1ビット。計算だけ）：stillに対して " + cell(stats(chosen(per, key["still"], key["learning"])))
+            + "%。learningのほうが悪いシーンの数：" + "、".join(f"{s} {n}" for s, n in worse.items()) + "。"]
     out += ["", "シーンの大きさごと（learning vs still）：" + "、".join(f"{size} {cell(st)}" for size, st in by_size(per, key["still"], key["learning"])) + "。"]
     if key.get("quick"):
         out += ["シーンの大きさごと（quick vs still）：" + "、".join(f"{size} {cell(st)}" for size, st in by_size(per, key["still"], key["quick"])) + "。"]

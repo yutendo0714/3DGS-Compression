@@ -9315,6 +9315,13 @@ def test_fcgs_learning_head_verdicts(tmp_path):
     got = {line.split("|")[1].strip(): line for line in text.splitlines() if line.startswith("| H93")}
     assert set(got) == {h[0] for h in A.HYPOTHESES} and all("**成り立つ**" in got[k] for k in ("H93-L", "H93-S", "H93-Q", "H93-N")) and "**小さな効き目**" in got["H93-H"]
     assert "| learning vs M | " in text and "| still vs FM（理想のビット） | " in text and "learning 1.0000" in text and "シーンの大きさごと（quick vs still）" in text
+    assert "良いほうを選んだとき" in text and "learningのほうが悪いシーンの数：fea 0、feq 0、geo 0。" in text
+    import copy
+    mixed = copy.deepcopy(per)
+    for run in mixed.values():
+        run["h0"]["geo"]["coded"][names["learning"]] = run["h0"]["geo"]["coded"][names["still"]] + 60.0     # (the learner loses one stream of one scene)
+    better, plain = A.chosen(mixed, names["still"], names["learning"]), A.paired(mixed, names["still"], names["learning"])
+    assert better[1:] == pytest.approx(plain[1:]) and better[0] > 1 > plain[0] and "fea 0、feq 0、geo 1。" in "\n".join(A.lines(mixed, names))
     sizes = A.by_size(per, names["still"], names["learning"])
     assert [size for size, _ in sizes] == ["0.10〜0.20M", "0.30〜0.40M", "0.50〜0.60M", "0.70〜0.80M"]
     assert sizes[0][1]["mean"] > sizes[-1][1]["mean"] > 2                                                # (the last scenes were given the larger gain)
