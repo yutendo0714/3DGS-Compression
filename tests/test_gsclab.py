@@ -8374,6 +8374,20 @@ def test_pinned_batches_fall_back_to_pageable_memory(monkeypatch):
         T.pinned({"fea": {"x": Refused("CUDA error: an illegal memory access was encountered")}})
 
 
+def test_lpips_layer_by_layer_gives_the_package_s_bits():
+    """gsclab.fcgs_render.lpips_of: LPIPS-VGG with a layer's features let go of before the next layer: the package's own numbers, for pictures of two shapes."""
+    import torch
+
+    from gsclab import fcgs_render as fr
+
+    net, generator = fr.lpips_vgg("cpu"), torch.Generator().manual_seed(0)
+    with torch.no_grad():
+        for shape in ((3, 97, 128), (1, 3, 64, 80)):
+            a, b = (torch.rand(shape, generator=generator) for _ in range(2))
+            assert torch.equal(fr.lpips_of(net, a, b), net(a, b)), shape
+        assert fr.lpips_of(net, a, a).item() == 0
+
+
 def test_standard_scenes_reference_reproduces_the_paper_s_table1_means():
     """REFERENCE (the 3DGS paper's per-scene Ours-30K, read through a summary) must give table 1's means (read
     verbatim): each per-scene value is rounded to 3 digits and each mean is printed to 2 (PSNR) or 3 digits."""
@@ -11313,7 +11327,9 @@ def test_fcgs_combined_rates_read_a_made_up_run(tmp_path, monkeypatch):
     more = "\n".join(R.lines(rates, pictures))
     assert more.count("| +20.000 ± 0.000 (4/4) | +20.000 ± 0.000 (4/4) | +20.000 ± 0.000 (4/4) | +20.000 ± 0.000 (4/4) |") == 3 and "復号しながらの学びの分" in more
     assert "| 1e-4 | +1.500 ± 0.000 (4/4)" in text and text.count("**得はレートで変わる**") == 1 and text.count("**ほぼ同じ**") == 1
-    assert "超える**（LocoMocoの表1は−10.11%）" in text and "**再現した**" in text and "シーン：0）" in text
+    assert "超える**（LocoMocoの表1は−10.11%）" in text and "**再現した**" in text and "シーン：0）" in text and "色ごとのPSNR" not in text
+    by_colour = {sid: {q: {**v, "psnr_channels": v["psnr"] + 0.05} for q, v in p.items()} for sid, p in pictures.items()}
+    assert "（FCGSの検証スクリプト）では：圧縮なし +0.050 dB、" in "\n".join(R.lines(rates, by_colour))
     monkeypatch.setattr(R, "files", lambda rate, seed, files=R.files: {**files(rate, seed), "far": {sid: v * (0.3 if sid == "s0" else 0.9) for sid, v in files(rate, seed)["F0"].items()}})
     apart = R.curves(rates, pictures, "far")
     assert (apart["apart"], apart["without_curve"], len(apart["rate"]), len(apart["psnr"])) == (1, 0, 4, 3)

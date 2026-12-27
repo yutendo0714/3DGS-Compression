@@ -82,7 +82,7 @@ def scene_record(models: dict, ply: Path, with_lpips: bool = True) -> dict:
 
 def means(records: dict, rate: str) -> dict:
     """The scenes' averages (a scene's own values are its views' averages), as the papers' tables give them."""
-    return {k: sum(r[rate][k] for r in records.values()) / len(records) for k in ("psnr", "ssim", "lpips") if all(r[rate][k] is not None for r in records.values())}
+    return {k: sum(r[rate][k] for r in records.values()) / len(records) for k in ("psnr", "psnr_channels", "ssim", "lpips") if all(r[rate].get(k) is not None for r in records.values())}
 
 
 def main(argv=None) -> int:

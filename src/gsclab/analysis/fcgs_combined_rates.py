@@ -183,6 +183,9 @@ def lines(rates: dict, pictures: dict | None) -> list[str]:
     word = "再現した" if all(abs(g) <= CLOSE_DB for g in gaps.values()) else "0.10 dBを超える差がある"
     label = {"uncompressed": "圧縮なし", **{r: f"FCGS {SHORT[r]}" for r in RATES}}
     out.append("- 画質の道の確かめ（LocoMocoの表3のPSNRとの差）：" + "、".join(f"{label[k]} {signed(g, 3)} dB" for k, g in gaps.items()) + f"。**{word}**。")
+    if all("psnr_channels" in p[k] for p in pictures.values() for k in PAPER):                    # (FCGS's validation script averages the three colours' own PSNR)
+        by_colour = {k: sum(p[k]["psnr_channels"] for p in pictures.values()) / n - PAPER[k] for k in PAPER}
+        out.append("  - 色ごとのPSNRを平均する形（FCGSの検証スクリプト）では：" + "、".join(f"{label[k]} {signed(g, 3)} dB" for k, g in by_colour.items()) + "（記述）。")
     return out + [""]
 
 

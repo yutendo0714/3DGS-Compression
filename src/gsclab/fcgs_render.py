@@ -248,6 +248,22 @@ def lpips_vgg(device="cuda"):
     return _LPIPS[device]
 
 
+def lpips_of(net, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+    """lpips.LPIPS.forward(a, b): the same operations on the same numbers (to the bit), but a layer's features are let go of before the next layer is computed. The package keeps the
+    features of all layers, as they are and normalised: some 4 GB for a picture of 1,558 x 1,038."""
+    import lpips
+
+    a, b, total = net.scaling_layer(a), net.scaling_layer(b), 0
+    for part, lin in zip((net.net.slice1, net.net.slice2, net.net.slice3, net.net.slice4, net.net.slice5), net.lins, strict=True):
+        a = part(a)
+        b = part(b)
+        apart = lpips.normalize_tensor(a)
+        apart -= lpips.normalize_tensor(b)
+        total = total + lin(apart.pow_(2)).mean([2, 3], keepdim=True)
+        del apart
+    return total
+
+
 def psnr(a: torch.Tensor, b: torch.Tensor) -> float:
     mse = ((a - b) ** 2).mean().double().item()
     return 10 * math.log10(1.0 / mse) if mse > 0 else float("inf")
@@ -266,23 +282,25 @@ def pictures(xyz: torch.Tensor, fea: torch.Tensor, vs: list[View], colours: torc
 
 @torch.no_grad()
 def scores(shown: list[torch.Tensor], vs: list[View], with_lpips: bool = True, device="cuda") -> dict:
-    """Mean PSNR, SSIM and LPIPS over views of 8-bit pictures, and per view PSNR."""
+    """Mean PSNR, SSIM and LPIPS over views of 8-bit pictures, and per view PSNR. "psnr" is that of the whole picture's error, as 3DGS's metrics.py takes it; "psnr_channels" the mean
+    of the three colours' own, as FCGS's validation script does (its pictures have no batch dimension): never smaller."""
     from .fcgs_bridge import fcgs
 
     fcgs()
     from utils.loss_utils import ssim
 
-    out = {"views": len(vs), "psnr": 0.0, "ssim": 0.0, "lpips": 0.0 if with_lpips else None, "per_view": {}}
+    out = {"views": len(vs), "psnr": 0.0, "psnr_channels": 0.0, "ssim": 0.0, "lpips": 0.0 if with_lpips else None, "per_view": {}}
     for v, picture in zip(vs, shown, strict=True):
         r, gt = picture.to(device).float() / 255.0, image(v, device)
         p = psnr(r, gt)
         out["per_view"][v.name] = p
         out["psnr"] += p / len(vs)
+        out["psnr_channels"] += sum(psnr(r[c], gt[c]) for c in range(3)) / 3 / len(vs)
         out["ssim"] += ssim(r, gt).mean().double().item() / len(vs)
         if with_lpips:
             # as FCGS's validation script: the [0, 1] images go in as they are (LPIPS expects [-1, 1]; kept so that
             # the values compare with FCGS's)
-            out["lpips"] += lpips_vgg(device)(r, gt).mean().double().item() / len(vs)
+            out["lpips"] += lpips_of(lpips_vgg(device), r, gt).mean().double().item() / len(vs)
     return out
 
 
