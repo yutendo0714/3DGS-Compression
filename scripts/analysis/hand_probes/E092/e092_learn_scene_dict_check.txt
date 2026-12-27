@@ -1,0 +1,22 @@
+== fea
+a pass of 64 rows against the size that the information gives (1 = as expected): [1.5, 2.5, 2.3, 1.7, 1.8, 1.7, 2.5, 2.0, 1.9, 2.4, 1.5, 2.3, 2.0, 2.3, 1.9, 2.4]
+norm of a pass's mean slope (bits a row): [14.97, 19.19, 13.35, 16.21, 13.42, 14.45, 14.97, 13.08, 15.11, 12.14, 11.3, 23.77, 15.31, 14.07, 11.65, 17.61]
+all rows' step c: rms 0.86 largest [2.1, 1.7, 1.6, 1.6, 1.5] atoms [3, 1, 45, 53, 56]
+without the 0 largest passes: rms 0.86 largest [2.1, 1.7, 1.6, 1.6, 1.5]
+level 3.58; the eigenvalues of the passes' spread, of a row, against m's: 0.574, 0.525, 0.462, 0.393, 0.353, 0.326 / 0.146, 0.030, 0.028, 0.024, 0.022, 0.022
+diag, median level: c rms 0.86; x0.3: +0.198%, x1.0: +14.030%
+diag, own level: c rms 0.25; x0.3: -0.284%, x1.0: +0.138%
+spread, whole: c rms 0.02; x0.3: -0.032%, x1.0: -0.100%
+spread + diag, own level: c rms 0.02; x0.3: -0.029%, x1.0: -0.091%
+centred + diag, own level: c rms 0.20; x0.3: -0.266%, x1.0: -0.122%
+== geo
+a pass of 64 rows against the size that the information gives (1 = as expected): [3.1, 3.0, 2.8, 3.2, 2.9, 2.8, 2.7, 2.9, 2.4, 2.9, 2.5, 3.0, 2.8, 2.6, 3.1, 2.4]
+norm of a pass's mean slope (bits a row): [55.22, 62.18, 69.47, 49.44, 53.01, 54.38, 49.49, 35.23, 34.22, 37.95, 51.01, 48.01, 61.55, 66.93, 51.09, 44.04]
+all rows' step c: rms 2.97 largest [7.3, 6.3, 5.8, 5.8, 5.8] atoms [40, 47, 3, 14, 36]
+without the 0 largest passes: rms 2.97 largest [7.3, 6.3, 5.8, 5.8, 5.8]
+level 2.74; the eigenvalues of the passes' spread, of a row, against m's: 0.227, 0.192, 0.166, 0.136, 0.130, 0.088 / 0.025, 0.014, 0.013, 0.012, 0.012, 0.012
+diag, median level: c rms 2.97; x0.3: +2.701%, x1.0: +35.059%
+diag, own level: c rms 1.17; x0.3: -0.675%, x1.0: +6.570%
+spread, whole: c rms 0.01; x0.3: -0.013%, x1.0: -0.043%
+spread + diag, own level: c rms 0.01; x0.3: -0.013%, x1.0: -0.044%
+centred + diag, own level: c rms 0.93; x0.3: -0.628%, x1.0: +2.076%

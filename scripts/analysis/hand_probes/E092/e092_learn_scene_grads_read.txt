@@ -1,0 +1,25 @@
+   left out: [('d04ff0599d', 451598.9)]
+== fea: 159 files of 159 scenes, 517599 numbers, rows a half 4096; noise energy 126.4 nats^2
+   a head of the scene's own would save (to second order) +18.289 +- 1.449 bits a row; common to all scenes +2.254
+   beyond the common part +15.849 +- 1.416
+   by group (all / common): FM's networks +13.978 / +1.593 (443328), net +2.535 / +0.399 (38427), rep +1.103 / +0.177 (24624), key +0.184 / +0.035 (2464), query +0.104 / +0.018 (3136), emb +0.081 / +0.004 (256), read_past +0.079 / +0.009 (1024), bias +0.056 / +0.003 (432), lin_past +0.052 / +0.003 (1536), temper +0.049 / +0.006 (1792), lin +0.034 / +0.003 (384), lin_own +0.033 / +0.002 (192), beta +0.002 / +0.000 (4)
+   the first eigenvalues / files [28.406, 2.835, 2.349, 1.968, 1.72, 1.52, 1.492, 1.349, 1.325, 1.249]; what noise alone gives 0.513 (noise a file 63.2)
+   the others' mean as a fixed step +1.427 +- 0.093; what is left for the scene after it +16.862 +- 1.412 (with that mean's own noise)
+   beyond the mean, in the first k directions of the other scenes: 1: +0.255 +- 0.044 = 2 %, 2: +0.593 +- 0.066 = 4 %, 4: +1.361 +- 0.116 = 9 %, 8: +2.073 +- 0.164 = 13 %, 16: +2.687 +- 0.188 = 17 %, 32: +3.073 +- 0.209 = 19 %, 64: +3.412 +- 0.229 = 22 %
+   left out: [('43975facb2', 24.2), ('8df006fd6d', 498182.2), ('a607ec45c0', 212728.5), ('dd31a6a57b', 10.7)]
+== feq: 156 files of 156 scenes, 511791 numbers, rows a half 4096; noise energy 124.9 nats^2
+   a head of the scene's own would save (to second order) +61.054 +- 7.238 bits a row; common to all scenes +7.394
+   beyond the common part +53.716 +- 6.936
+   by group (all / common): FM's networks +47.060 / +6.005 (406320), net +7.107 / +0.919 (38427), rep +2.561 / +0.161 (24624), temper +1.450 / +0.093 (16128), lin_past +0.754 / +0.048 (13824), emb +0.496 / +0.022 (768), bias +0.374 / +0.025 (1296), key +0.370 / +0.046 (2464), query +0.283 / +0.032 (3136), read_past +0.246 / +0.023 (3072), lin_own +0.179 / +0.007 (576), lin +0.171 / +0.013 (1152), beta +0.003 / +0.000 (4)
+   the first eigenvalues / files [28.366, 14.837, 7.442, 6.222, 5.309, 5.044, 4.627, 4.269, 4.105, 3.739]; what noise alone gives 0.520 (noise a file 62.5)
+   the others' mean as a fixed step +5.455 +- 0.898; what is left for the scene after it +55.599 +- 6.982 (with that mean's own noise)
+   beyond the mean, in the first k directions of the other scenes: 1: -0.034 +- 0.432 = -0 %, 2: +1.194 +- 1.490 = 2 %, 4: +3.652 +- 1.572 = 7 %, 8: +7.939 +- 2.977 = 15 %, 16: +9.893 +- 3.017 = 18 %, 32: +12.148 +- 3.102 = 23 %, 64: +13.960 +- 3.311 = 26 %
+   left out: [('3671f05fc0', 10.4)]
+== geo: 159 files of 159 scenes, 476863 numbers, rows a half 4096; noise energy 116.4 nats^2
+   a head of the scene's own would save (to second order) +13.908 +- 1.404 bits a row; common to all scenes +2.113
+   beyond the common part +11.604 +- 1.399
+   by group (all / common): FM's networks +10.997 / +1.227 (400152), net +1.987 / +0.680 (42523), rep +0.223 / +0.072 (24624), read_hue +0.123 / +0.016 (1536), key +0.115 / +0.030 (2464), read_past +0.110 / +0.024 (512), emb +0.085 / +0.017 (128), lin_like +0.054 / +0.008 (448), lin +0.054 / +0.009 (192), query +0.040 / +0.009 (3136), temper +0.039 / +0.007 (448), lin_own +0.038 / +0.008 (96), bias +0.023 / +0.004 (216), lin_past +0.016 / +0.002 (384), beta +0.004 / +0.001 (4)
+   the first eigenvalues / files [12.286, 3.05, 2.919, 2.471, 1.997, 1.823, 1.701, 1.578, 1.548, 1.441]; what noise alone gives 0.473 (noise a file 58.2)
+   the others' mean as a fixed step +1.264 +- 0.132; what is left for the scene after it +12.644 +- 1.398 (with that mean's own noise)
+   beyond the mean, in the first k directions of the other scenes: 1: +0.054 +- 0.010 = 0 %, 2: +0.165 +- 0.023 = 1 %, 4: +0.947 +- 0.114 = 8 %, 8: +1.354 +- 0.129 = 12 %, 16: +1.818 +- 0.164 = 16 %, 32: +2.306 +- 0.194 = 20 %, 64: +2.639 +- 0.215 = 23 %
+rc=0
