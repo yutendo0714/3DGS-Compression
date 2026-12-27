@@ -660,4 +660,7 @@ G1（E002）は提案の**測った仕組み**についての判定で、記録�
   - 止めたもの：[E078](experiments/E078_fcgs_extra_scaling.md)（FCGSの4つ目の成分の、容量・データ・歩数）、[E080](experiments/E080_fcgs_joint_fea.md)（feaの変換と辞書を一緒に学ぶ）、[E071](experiments/E071_final_eval_geo.md)（COSAの上のGDの、最後の評価）、[E043](experiments/E043_two_seeds.md)のB、[E044](experiments/E044_shared_render_film_pretrain.md)、[E046](experiments/E046_more_scenes.md)のaとb、[E048](experiments/E048_dict_prior_adapted.md)のaとb、[E072](experiments/E072_shared_render_own_opacity.md)。
   - 理由：E074・E077・E084・E085は、あと1日ほどで終わる。空く場所（19.5 GB）を、これらの長い学びが先に取ると、最後の系の形を決める[E093](experiments/E093_fcgs_learning_head.md)・[E092](experiments/E092_fcgs_combined_head.md)・[E094](experiments/E094_fcgs_combined_rates.md)の測りが、何日も待つことになる。
   - E093・E092・E094が必要な場所を取ってから、元の順番のまま戻す（[`configs/gpu_order.txt`](../configs/gpu_order.txt)、[`scripts/train/restart_queues.sh`](../scripts/train/restart_queues.sh)）。[E090](experiments/E090_standard_scenes_protocol.md)（標準のシーンの評価の道の確かめ、約30分）は、待たせたままにする。
+- 12-27 13:36 UTC：[E077](experiments/E077_fcgs_part_token.md)の判定が出た（24本、heldout100b）。
+  - H77-T（部分ごとのToken）は成り立つ：FMより+0.813 ± 0.018%。H77-D（Tokenと組んだ辞書の形）は成り立たない：同じ大きさのMLPに−0.113 ± 0.005%。
+  - 事前の「次」（E074の文脈とTokenを合わせた形の登録）は、いまは行わない。理由はE077のノートの結論に書いた（いまの系の頭が、その2つの役目を別の形で持っている）。E074と[E093](experiments/E093_fcgs_learning_head.md)の判定のあとで、「固定の頭＋Token」を候補に戻すかを決める。
 - 評価の分け方（事前に固定）：新テーマの開発には、mipnerf360の開発に使っていないシーンのうち小さい3つ（counter・kitchen・bonsai）を使う。残りの10シーン（bicycle・flowers・stump・treehill・room・garden・train・truck・playroom・drjohnson）は、最終の評価にとっておく。比べる相手はO3（Orbit-T）で、データセットの平均曲線のBD-rateで判定する。

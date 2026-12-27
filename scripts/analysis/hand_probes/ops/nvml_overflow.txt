@@ -1,0 +1,6 @@
+nvmlDeviceGetComputeRunningProcesses: room for 64 entries (1024 bytes): rc 0, says 6 processes, last byte written 95 [3429376, 2389453, 12295, 3416586, 3415917, 3416899]
+nvmlDeviceGetComputeRunningProcesses: room for 8 entries (128 bytes): rc 0, says 6 processes, last byte written 95 [3429376, 2389453, 12295, 3416586, 3415917, 3416899]
+nvmlDeviceGetComputeRunningProcesses: room for 4 entries (64 bytes): rc 0, says 6 processes, last byte written 95 = 32 bytes BEYOND the room [3429376, 2389453, 12295, 3416586]
+nvmlDeviceGetComputeRunningProcesses_v3: room for 64 entries (1536 bytes): rc 0, says 6 processes, last byte written 143 [3429376, 2389453, 12295, 3416586, 3415917, 3416899]
+nvmlDeviceGetComputeRunningProcesses_v3: room for 8 entries (192 bytes): rc 0, says 6 processes, last byte written 143 [3429376, 2389453, 12295, 3416586, 3415917, 3416899]
+nvmlDeviceGetComputeRunningProcesses_v3: room for 4 entries (96 bytes): rc 0, says 6 processes, last byte written 143 = 48 bytes BEYOND the room [3429376, 2389453, 12295, 3416586]
