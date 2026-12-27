@@ -183,7 +183,7 @@ RD性能の最上位は、Scaffold-GSのアンカーに属性を集約し、学�
 
 - [FCGS](https://arxiv.org/abs/2410.08017)(ICLR 2025):最初のフィードフォワード型3DGSコーデック。属性ごとに異なるエントロピー制約の経路を割り当て、Gaussian間・Gaussian内の文脈モデルで20倍超。圧縮時間を分単位から秒単位に短縮。
 - [LocoMoco](https://arxiv.org/abs/2512.00877)(香港科技大・TeleAI、2025年12月):Morton順に並べた1,024個の窓で注意機構による変換を行い、空間とチャネルの自己回帰エントロピーモデルで符号化。位置はG-PCCで可逆。FCGS比でBD-rate約-10%。
-- [LayeredCGS/RecastGS](https://eccv.ecva.net/virtual/2026/poster/4180)(ECCV 2026):学習済みシーンを層構造に組み替え、SAMで指定した関心領域(ROI)だけ画質を上げられる。FCGS比BD-rate -35%、同程度のビットでROIのPSNRが最大+2dB。
+- [LayeredCGS/RecastGS](https://eccv.ecva.net/virtual/2026/poster/4180)(ECCV 2026):学習済みシーンを層構造に組み替え、SAMで指定した関心領域(ROI)だけ画質を上げられる。FCGS比BD-rate -35%、同程度のビットでROIのPSNRが最大+2dB。内訳は、本文([PDF](https://media.eventhosts.cc/Conferences/ECCV2026/pdfs/4837.pdf))のアブレーション(Mip-NeRF 360)によると、学習画像で計算した重要度の順にGaussianを層に分けること(下のレートの点は下の層だけ)が-30.07%で、前の層を読む文脈モデルがさらに8.06%、位置の符号化がさらに1.25%。DL3DVのtestでは測っていない。
 - 動的シーン版のD-FCGS(AAAI 2026)、生成モデルと組み合わせたExGS・GenSplatCodecは後の章で扱います。
 
 ### 学習不要の事後圧縮(training-free/post-training)
