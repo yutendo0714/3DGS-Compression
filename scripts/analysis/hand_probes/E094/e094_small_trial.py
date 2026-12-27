@@ -3,7 +3,8 @@ four training scenes and one dev scene, 24 steps of E093's two forms and E092's 
 (gsclab.fcgs_final), and the dev scene with every arm of configs/fcgs/e093_scenes.yaml for each form, ideal bits and the coder's. Everything that E094's queue runs, before its first real run.
 
 Usage (PYTHONPATH src): python e094_small_trial.py cap_gb work_dir form lam=0.0016 [key=value of the config ...]
-       (the scene is measured with one form's arms, or with EPADKGL.att alone: four learners at once do not fit into 3 GB; the row files, the training and the coordinates are kept for the next form)
+       (the scene is measured with one form's arms, or with EPADKGL.att alone: four learners at once do not fit into 3 GB; <form>:still,learning measures those two, as the queue does. The row files, the
+       training and the coordinates are kept for the next run)
 """
 import json
 import math
@@ -34,7 +35,7 @@ def cut(ply, device="cpu"):
 
 
 def main() -> None:
-    cap, work, form = float(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+    cap, work, (form, _, asked) = float(sys.argv[1]), Path(sys.argv[2]), sys.argv[3].partition(":")
     torch.cuda.set_per_process_memory_fraction(cap / 23.99)
     fb.STEP, CT.parts_of, SE.parts_of, ET.parts_of, F.READ = STEP, cut, cut, cut, cut
     CT.reader_of, fcgs_passes.answer = fcgs_refined_train.reader_of, fcgs_refined_train.answer       # (as fcgs_refined_train.main)
@@ -62,8 +63,8 @@ def main() -> None:
         print("coordinates from", made["rows"], "rows; all finite:", finite, f"; {time.time() - t0:.0f} s", flush=True)
     F.install()
     F.READ = cut
-    arms = [w.replace("{head}", form) for w in ways.values()] if form != FULL else [FULL]
-    folder = work / f"scenes_{form.replace('+', '_')}"
+    arms = [w.replace("{head}", form) for k, w in ways.items() if not asked or k in asked.split(",")] if form != FULL else [FULL]
+    folder = work / f"scenes_{form.replace('+', '_')}_{asked.replace(',', '_') or 'all'}"
     folder.mkdir(exist_ok=True)
     rec = CT.scenes({**cfg, "data.model_path": str(folder), "scene_set": "dev", "limit": 1, "checkpoint": checkpoint, "arms": ",".join(arms), "coded": ",".join(["R", *arms]), "share": 0})
     (sid, s), = rec["scenes"].items()

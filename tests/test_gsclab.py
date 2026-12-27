@@ -11031,6 +11031,7 @@ def test_fcgs_final_heads_and_ways_of_learning_by_their_names(tmp_path, monkeypa
         monkeypatch.setattr(module, name, getattr(module, name))        # (put back at the end)
     FN.install()
     assert CT.reader_of is FN.reader_of and CT.asked_readers is FN.asked_readers and fcgs_passes.answer is TS.answer
+    monkeypatch.setitem(FN.WANTED, "rows", 0.0)
     monkeypatch.setattr(FN, "SETS", lambda name: [f"{name}{i}" for i in range(10)])
     assert CT.plys_of("set") == [f"set{i}" for i in range(10)] and CT.plys_of("set/4") == ["set0", "set4", "set8"]              # (every n-th scene of a set)
     cfg = {"hidden": 16, "rep": 8, "emb": 4, "heads": 2, "key_dim": 4, "blocks": {"fea": 1, "feq": 1, "geo": 1}, "file_rows": 8192, "bare": True, "memory": "R", "seed": 1,
@@ -11049,7 +11050,7 @@ def test_fcgs_final_heads_and_ways_of_learning_by_their_names(tmp_path, monkeypa
     way = "@head=1e-3+fm=1e-4+ramp=64+replay=3"
     arms = ["EPADKG.att", "EPADKG.att+T", "EPADKG.att+T@head=1e-3+ramp=64", "EPADKG.att+T" + way, "EPADKG.att+T" + way + "+fresh=1"]
     out, trained, _ = CT.asked_readers(str(tmp_path / "checkpoint.pt"), arms, arms, 4, lambda c: (None, {s: SimpleNamespace(heads_out=out_) for s in STREAMS}, None))
-    assert list(out) == arms and trained == cfg
+    assert list(out) == arms and trained == cfg and FN.WANTED["rows"] == FN.KEPT_ROWS      # (the first scene asks for the main memory of the rows that replay draws from)
     for s in STREAMS:
         plain, third, learns, again, alone = (out[a][s] for a in arms)
         assert type(plain) is CombinedReader and type(third) is RefinedReader and TS.has_third(third) and not TS.has_third(plain)
@@ -11071,28 +11072,78 @@ def test_fcgs_final_heads_and_ways_of_learning_by_their_names(tmp_path, monkeypa
 
 
 def test_main_memory_is_waited_for_before_a_scene_is_read(tmp_path, monkeypatch, capsys):
-    """gsclab.main_memory: a job waits until what it asks for and the margin are available, only where the environment names a margin; gsclab.fcgs_final asks before every scene, by its size."""
+    """gsclab.main_memory: a job waits until what it asks for and the margin are free, only where the environment names a margin; gsclab.fcgs_final asks before every scene, by its size."""
+    import os
+
     from gsclab import fcgs_final as FN
     from gsclab import main_memory as M
 
-    assert 0 < M.available() < 4096
-    free, naps = iter([3.0, 3.0, 6.9, 7.0]), []
+    assert 0 < M.available() < 4096 and M.held(os.getpid(), M.processes()) > 0
+    monkeypatch.setattr(M, "CLAIMS", tmp_path / "claims")
+    free, naps = iter([3.0, 6.9, 7.0]), []
     monkeypatch.setattr(M, "available", lambda: next(free))
     monkeypatch.setattr(M.time, "sleep", naps.append)
     monkeypatch.delenv("GSCLAB_RAM_MARGIN", raising=False)
     M.wait_for(100, "nobody")                                            # (nothing is asked)
-    assert capsys.readouterr().out == "" and not naps
+    assert capsys.readouterr().out == "" and not naps and not M.CLAIMS.exists()
     monkeypatch.setenv("GSCLAB_RAM_MARGIN", "5")
     M.wait_for(2, "a scene", every=3)
     said = capsys.readouterr().out
-    assert naps == [3] and next(free, None) is None and "a scene waits for 2.0 GB of main memory and 5.0 beside it (3.0 are available)" in said and "goes on after" in said
+    assert naps == [3, 3] and next(free, None) is None and "a scene waits for 2.0 GB of main memory and 5.0 beside it (3.0 are free)" in said and "goes on after" in said
+    assert M.claims()[os.getpid()]["gb"] == 2
     ply = tmp_path / "f00d" / "point_cloud" / "iteration_1" / "point_cloud.ply"
     ply.parent.mkdir(parents=True)
     ply.write_bytes(b"x" * 24800)
     asked = []
+    monkeypatch.setitem(FN.WANTED, "rows", 0.0)
     monkeypatch.setattr(M, "wait_for", lambda gb, what: asked.append((gb, what)))
     monkeypatch.setattr(FN, "READ", lambda ply, device: (ply, device, len(asked)))
     assert FN.parts_of(ply, device="cpu") == (ply, "cpu", 1) and asked == [(pytest.approx(FN.PER_MILLION * 1e-4), FN.T.scene_id(ply)[:12])]
+    monkeypatch.setitem(FN.WANTED, "rows", 6.3)                          # (what a learner keeps of the decoded rows is asked for once)
+    assert FN.parts_of(ply, device="cpu")[2] == 2 and FN.parts_of(ply, device="cpu")[2] == 3
+    assert [round(gb, 2) for gb, _ in asked] == [0.0, 6.3, 0.0]
+
+
+def test_main_memory_counts_off_what_others_have_claimed(tmp_path, monkeypatch, capsys):
+    """gsclab.main_memory's claims: a job that was let through takes its part over minutes, and until it has, nobody else counts on it; a claim ends with its process, when its time is over, or when the
+    job asks again (what the last one still owes is kept for `grace` seconds by a job that reads ahead)."""
+    from gsclab import main_memory as M
+
+    holds, now = {1: 0.1, 10: 2.0, 11: 1.0, 20: 4.0}, {"free": 20.0, "time": 1000.0}
+    monkeypatch.setattr(M, "CLAIMS", tmp_path / "claims")
+    monkeypatch.setattr(M, "processes", lambda: {p: ({11: 10}.get(p, 1), 100 + p, gb) for p, gb in holds.items()})      # (10 started 11)
+    monkeypatch.setattr(M, "available", lambda: now["free"])
+    monkeypatch.setattr(M.time, "time", lambda: now["time"])
+    monkeypatch.setenv("GSCLAB_RAM_MARGIN", "5")
+    assert M.held(10, M.processes()) == 3.0 and M.free() == 20.0
+    M.wait_for(8, "the first", pid=10)
+    assert (M.free(), M.free(but=10)) == (12.0, 20.0)
+    holds[11], now["free"] = 7.0, 14.0                                  # it has taken 6 of its 8 GB
+    assert M.free() == 12.0
+    naps = []
+
+    def sleep(seconds):                                                 # (the first one ends while the second waits)
+        naps.append(seconds)
+        holds.pop(10), holds.pop(11)
+        now["free"] = 23.0
+
+    monkeypatch.setattr(M.time, "sleep", sleep)
+    M.wait_for(9, "the second", pid=20)
+    assert naps == [15.0] and "(12.0 are free)" in capsys.readouterr().out and M.free() == 14.0
+    holds[20], now["free"] = 6.0, 21.0                                  # 2 of its 9 GB are taken: 7 are owed
+    M.wait_for(5, "its next scene, read ahead", grace=300, pid=20)
+    assert M.claims()[20]["gb"] == 12.0 and M.free() == 9.0
+    M.wait_for(5, "its next scene", pid=20)
+    assert M.claims()[20]["gb"] == 5.0 and M.free() == 16.0
+    M.state(20, 16, base=0.0)                                           # a queue's script: up to 16 GB in all, of which 6 are taken
+    assert M.free() == 11.0
+    M.state(20, 3, until=now["time"] + 10)
+    assert M.free() == 18.0
+    now["time"] += 11
+    assert M.free() == 21.0
+    M.state(20, 3)
+    monkeypatch.setattr(M, "processes", lambda: {1: (0, 0, 0.1), 20: (1, 999, 1.0)})      # another process with the same number
+    assert M.free() == 21.0
 
 
 def test_fcgs_rows_wait_by_the_part_that_a_scene_draws(tmp_path, monkeypatch):
@@ -11108,9 +11159,10 @@ def test_fcgs_rows_wait_by_the_part_that_a_scene_draws(tmp_path, monkeypatch):
     asked, config = [], tmp_path / "rows.yaml"
     config.write_text("mode: train\nseed: 1\nsplit: train\n")
     monkeypatch.setattr(CT, "parts_of", CT.parts_of)                    # (put back at the end)
+    monkeypatch.setattr(ET, "row_files", ET.row_files)
     monkeypatch.setattr(CT, "main", lambda argv: CT.parts_of(ply, "cpu"))
     monkeypatch.setattr(R, "READ", lambda ply, device: (ply, device, len(asked)))
-    monkeypatch.setattr(R.main_memory, "wait_for", lambda gb, what: asked.append(gb))
+    monkeypatch.setattr(R.main_memory, "wait_for", lambda gb, what, grace=0: asked.append(gb))
     with pytest.raises(AssertionError):
         R.main([str(config)])
     drawn = {seed: ET.draw_of(seed, "f00d", 5)[0] for seed in range(8)}
@@ -11119,6 +11171,14 @@ def test_fcgs_rows_wait_by_the_part_that_a_scene_draws(tmp_path, monkeypatch):
         assert R.main([str(config), "mode=rows", f"seed={seed}"]) == (ply, "cpu", len(asked)) and asked[-1] == 3 + 2.5 * part
     R.main([str(config), "mode=rows", "split=dev"])                     # (dev's scenes give all their parts)
     assert asked[-1] == 3 + 2.5 * 4
+    plys = {}
+    for name, n in (("beef", 3_200_000), ("cafe", 900_000), ("d00d", 1_900_000), ("feed", 700_000)):
+        plys[name] = tmp_path / name / "point_cloud" / "iteration_1" / "point_cloud.ply"
+        plys[name].parent.mkdir(parents=True)
+        with plys[name].open("wb") as f:
+            f.truncate(1480 + 248 * n)
+    monkeypatch.setattr(R, "FILES", lambda cfg, split: [(name, p, None) for name, p in plys.items()])
+    assert [name for name, *_ in ET.row_files({}, "dev")] == ["cafe", "feed", "d00d", "beef"]     # (the ones that need the least memory first, else as they are listed)
 
 
 def test_fcgs_final_makes_the_coordinates_of_a_checkpoint(tmp_path, monkeypatch):
@@ -11166,7 +11226,9 @@ def test_fcgs_final_makes_the_coordinates_of_a_checkpoint(tmp_path, monkeypatch)
     layers = {"reader." + n for n, m in made["EPAD.att"]["geo"].named_modules() if isinstance(m, torch.nn.Linear)} | {"fm.mean", "fm.scale", "fm.logit"}
     assert set(white["geo"]) == layers and all(len(v) == 4 and v[2] is not None and v[0].dtype == torch.float32 for v in white["geo"].values())
     arms = ["EPAD.att@head=1e-3+fm=1e-4+white=1+mean=1+const=4", "EPAD.att@head=1e-3+fm=1e-4+mean=1", "EPAD.att@head=1e-3+fm=1e-4+mean=1+const=4+feq:white=1"]
+    monkeypatch.setitem(FN.WANTED, "rows", 1.0)
     out, _, _ = CT.asked_readers(str(tmp_path / "checkpoint.pt"), arms, arms, 4, lambda c: (None, heads, None))
+    assert FN.WANTED["rows"] == 0                                        # (no arm draws rows again)
     for s in EM.STREAMS:
         assert ", white " in out[arms[0]][s].way and "white" not in out[arms[1]][s].way and len(out[arms[0]][s].layers) == len(white[s])
         assert out[arms[0]][s].rates == pytest.approx([4e-3, 1e-3, 1e-4]) and out[arms[1]][s].rates == pytest.approx([1e-2, 1e-3, 1e-4])

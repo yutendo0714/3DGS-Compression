@@ -18,8 +18,9 @@ WAYS=${ROOT}/configs/fcgs/e093_scenes.yaml
 OUT=outputs/E093
 NEED=4                                         # (a dev scene of 1.25 M Gaussians passed under this cap)
 CARD_GB=24
-RAM=16                                         # GB of main memory that must be free before a job starts: a dev scene of 1.25 M Gaussians took 12.3 GB, 6.3 of them for the rows that the learner draws
-                                               # from again (131,072 a stream however large the scene: feq 3.5, fea 1.85, geo 0.96; kept from scene to scene), and 1.8 for every million Gaussians
+RAM=12                                         # GB of main memory that must be free (and GSCLAB_RAM_MARGIN beside) before the job starts: a dev scene of 1.25 M Gaussians took 12.3 GB, 6.3 of them
+                                               # for the rows that the learner draws from again (131,072 a stream however large the scene: feq 3.5, fea 1.85, geo 0.96; kept from scene to scene).
+                                               # Each scene then asks for its own part (gsclab.fcgs_final, gsclab.main_memory)
 export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 PYTORCH_ALLOC_CONF=expandable_segments:True PYTHONUNBUFFERED=1
 export MALLOC_MMAP_THRESHOLD_=4194304 MALLOC_TRIM_THRESHOLD_=134217728 MALLOC_ARENA_MAX=4
 export OMP_WAIT_POLICY=PASSIVE                 # (the processor's own threads sleep between two loops: half of an evaluation's processor time was their spinning)
@@ -27,7 +28,7 @@ export GSCLAB_RAM_MARGIN=5                     # (a scene is read once the main 
 stop() { echo "[$(date -u +%FT%T)] E093 $1: stopping"; rm -f "${RESERVATION}"; exit 1; }
 trap 'rm -f "${RESERVATION}"' EXIT
 room() { .venv/bin/python -m gsclab.gpuroom --jobs "${JOBS}" --need "$1" > /dev/null; }
-memory() { awk -v need="${RAM}" '/^MemAvailable/ { exit !($2 / 1048576 >= need) }' /proc/meminfo; }
+memory() { .venv/bin/python -m gsclab.main_memory room "${RAM}"; }        # (what other jobs have claimed counted off)
 reserve() {                                   # GB: waits for the room (main memory first), states it, and caps what the job may take of the card
     until memory && room "$1" && sleep 30 && memory && room "$1"; do sleep 120; done
     mkdir -p "$(dirname "${RESERVATION}")"

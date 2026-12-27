@@ -35,6 +35,8 @@ from .fcgs_refined_train import reader_of
 COORDINATES = "coordinates.pt"                                 # beside a checkpoint: {arm: {stream: fcgs_replay.coordinates(...)}}
 SETS, READ = CT.plys_of, SE.parts_of
 PER_MILLION = 1.8                                              # GB of main memory that a scene's measurement takes for a million Gaussians (dev's scene of 4.48 M: 9.9 GB, 2 before it)
+KEPT_ROWS = 6.3                                                # and what the rows that learners with replay draw from again take, from the first scene on (131,072 a stream, whatever the scene's size)
+WANTED = {"rows": 0.0}                                         # asked for with the first scene
 
 
 def plys_of(name: str) -> list[Path]:
@@ -84,6 +86,7 @@ def asked_readers(path: str, arms: list[str], everywhere: list[str], share: int,
     trained, cfg = CT.load_readers(path, list(dict.fromkeys(base for base, _ in names.values())))
     frozen = extras_of(cfg)
     out, known = {}, {s: fcgs_replay.stores() for s in STREAMS}         # (the decoded rows, once for all arms)
+    WANTED["rows"] = KEPT_ROWS * any(fcgs_replay.words_of(learn, s).get("replay") is not None for _, learn in names.values() if learn for s in STREAMS)
     for a, (base, learn) in names.items():
         assert not learn or not share or a in everywhere, f"{a} learns on every file: it cannot be measured on a share of them"
         out[a] = learning(trained[base], learn, frozen[1], cfg, base, known, coordinates_of(path, base) if fcgs_replay.in_white(learn) else None) if learn else trained[base]
@@ -101,7 +104,8 @@ def learning(readers: dict, learn: dict, extras: dict, cfg: dict, base: str, kno
 
 def parts_of(ply: Path, device: str = "cuda") -> tuple:
     """fcgs_train.parts_of once the main memory has room for the scene (248 bytes a Gaussian in its file)."""
-    main_memory.wait_for(PER_MILLION * ply.stat().st_size / 248e6, T.scene_id(ply)[:12])
+    main_memory.wait_for(PER_MILLION * ply.stat().st_size / 248e6 + WANTED["rows"], T.scene_id(ply)[:12])
+    WANTED["rows"] = 0.0
     return READ(ply, device=device)
 
 
