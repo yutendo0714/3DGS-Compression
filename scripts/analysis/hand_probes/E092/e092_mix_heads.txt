@@ -1,0 +1,32 @@
+15b4cbbd 26 s EPADKGL.att+T 23.45 EPADKGL.att+AJT 23.57 EPADKGL.att+W 23.42 EPADKGL.att 22.98
+23a1c810 22 s EPADKGL.att+T 23.13 EPADKGL.att+AJT 23.33 EPADKGL.att+W 23.17 EPADKGL.att 22.80
+2b050125 20 s EPADKGL.att+T 15.70 EPADKGL.att+AJT 15.83 EPADKGL.att+W 15.72 EPADKGL.att 15.38
+2bf69e54 19 s EPADKGL.att+T 18.17 EPADKGL.att+AJT 18.31 EPADKGL.att+W 18.23 EPADKGL.att 17.90
+3a2878e1 22 s EPADKGL.att+T 19.57 EPADKGL.att+AJT 19.75 EPADKGL.att+W 19.65 EPADKGL.att 19.29
+4f81fe92 26 s EPADKGL.att+T 18.92 EPADKGL.att+AJT 19.04 EPADKGL.att+W 18.88 EPADKGL.att 18.58
+543e004f 21 s EPADKGL.att+T 17.66 EPADKGL.att+AJT 17.85 EPADKGL.att+W 17.77 EPADKGL.att 17.38
+5a2052e2 26 s EPADKGL.att+T 18.14 EPADKGL.att+AJT 18.29 EPADKGL.att+W 18.22 EPADKGL.att 17.85
+66ad6da5 24 s EPADKGL.att+T 17.13 EPADKGL.att+AJT 17.31 EPADKGL.att+W 17.18 EPADKGL.att 16.87
+67eedb3b 28 s EPADKGL.att+T 21.81 EPADKGL.att+AJT 21.98 EPADKGL.att+W 21.89 EPADKGL.att 21.51
+7150cafa 30 s EPADKGL.att+T 18.03 EPADKGL.att+AJT 18.24 EPADKGL.att+W 18.13 EPADKGL.att 17.76
+93d73741 31 s EPADKGL.att+T 21.82 EPADKGL.att+AJT 22.03 EPADKGL.att+W 21.85 EPADKGL.att 21.48
+a968dc04 27 s EPADKGL.att+T 20.55 EPADKGL.att+AJT 20.66 EPADKGL.att+W 20.62 EPADKGL.att 20.24
+a9b62a77 25 s EPADKGL.att+T 19.19 EPADKGL.att+AJT 19.34 EPADKGL.att+W 19.29 EPADKGL.att 18.98
+b19269ca 31 s EPADKGL.att+T 14.45 EPADKGL.att+AJT 14.57 EPADKGL.att+W 14.58 EPADKGL.att 14.23
+c7984518 31 s EPADKGL.att+T 18.16 EPADKGL.att+AJT 18.29 EPADKGL.att+W 18.24 EPADKGL.att 17.91
+da5ec534 30 s EPADKGL.att+T 23.41 EPADKGL.att+AJT 23.56 EPADKGL.att+W 23.46 EPADKGL.att 23.09
+e4ef095f 25 s EPADKGL.att+T 18.79 EPADKGL.att+AJT 18.94 EPADKGL.att+W 18.81 EPADKGL.att 18.37
+f4941859 26 s EPADKGL.att+T 17.35 EPADKGL.att+AJT 17.52 EPADKGL.att+W 17.46 EPADKGL.att 17.15
+fe623fef 25 s EPADKGL.att+T 23.42 EPADKGL.att+AJT 23.52 EPADKGL.att+W 23.41 EPADKGL.att 23.05
+EPADKGL.att+T                            less than FM all +19.443 ± 0.592  fea +18.188 ± 0.594  feq +29.382 ± 0.910  geo +12.661 ± 0.541
+EPADKGL.att+AJT                          less than FM all +19.595 ± 0.592  fea +18.261 ± 0.593  feq +29.553 ± 0.916  geo +12.824 ± 0.537
+EPADKGL.att+W                            less than FM all +19.500 ± 0.587  fea +18.403 ± 0.588  feq +29.344 ± 0.907  geo +12.744 ± 0.536
+EPADKGL.att                              less than FM all +19.139 ± 0.584  fea +18.035 ± 0.583  feq +28.954 ± 0.901  geo +12.406 ± 0.530
+EPADKGL.att+T + EPADKGL.att+AJT                              over its better one: all +0.049 ± 0.004  fea +0.108 ± 0.012  feq +0.003 ± 0.006  geo +0.065 ± 0.008
+EPADKGL.att+T + EPADKGL.att+W                                over its better one: all +0.190 ± 0.007  fea +0.122 ± 0.018  feq +0.211 ± 0.010  geo +0.167 ± 0.007
+EPADKGL.att+T + EPADKGL.att                                  over its better one: all +0.044 ± 0.007  fea +0.096 ± 0.017  feq +0.011 ± 0.010  geo +0.055 ± 0.011
+EPADKGL.att+AJT + EPADKGL.att+W                              over its better one: all +0.200 ± 0.006  fea +0.210 ± 0.020  feq +0.153 ± 0.011  geo +0.193 ± 0.009
+EPADKGL.att+AJT + EPADKGL.att                                over its better one: all +0.015 ± 0.007  fea +0.141 ± 0.022  feq -0.038 ± 0.013  geo +0.019 ± 0.009
+EPADKGL.att+W + EPADKGL.att                                  over its better one: all -0.044 ± 0.003  fea -0.036 ± 0.012  feq -0.068 ± 0.005  geo -0.027 ± 0.006
+EPADKGL.att+T + EPADKGL.att+AJT + EPADKGL.att+W + EPADKGL.att over its better one: all +0.115 ± 0.007  fea +0.126 ± 0.020  feq +0.052 ± 0.014  geo +0.119 ± 0.011
+rc=0

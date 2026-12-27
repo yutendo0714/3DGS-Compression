@@ -2284,6 +2284,23 @@ def test_memory_in_use_is_read_from_the_host_and_from_nvidia_smi_only_without_it
     assert wddm.in_use() is None and pool.gpu_memory() == 2.0 and len(launches) == 4
 
 
+def test_the_driver_is_asked_again_when_it_does_not_answer_in_time(monkeypatch):
+    """gsclab.wddm: STATUS_TIMEOUT is no refusal (a guard ended on one, 2026-12-27 08:26); the question is asked up to four times."""
+    from gsclab import wddm
+
+    monkeypatch.setattr(wddm.time, "sleep", lambda s: None)
+    card = wddm.Card.__new__(wddm.Card)
+    late, refused = wddm.TIMEOUT, 0xC0000022
+    for answers, error, times in (([0], None, 1), ([late, late, 0], None, 3), ([late] * 9, "0x102", 4), ([refused], "0xc0000022", 1), ([late, refused], "0xc0000022", 2)):
+        left, question = list(answers), wddm.Statistics()
+        if error is None:
+            assert card._asked(lambda q: left.pop(0), question) is question
+        else:
+            with pytest.raises(OSError, match=error):
+                card._asked(lambda q: left.pop(0), question)
+        assert len(answers) - len(left) == times
+
+
 def test_gpuroom_serves_queues_in_their_order_while_others_wait_or_are_between_jobs(tmp_path):
     import os
 

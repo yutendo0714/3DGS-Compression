@@ -11,8 +11,10 @@ context, no memory of the card. The bytes resident in the card's own segment are
 """
 import ctypes as C
 import struct
+import time
 
 GB = 2.0 ** 30
+TIMEOUT = 0x102                                 # STATUS_TIMEOUT: a busy driver did not answer in time (2026-12-27 08:26, to a guard's question)
 
 
 class Luid(C.Structure):
@@ -60,10 +62,20 @@ class Card:
         if status & 0xFFFFFFFF:
             raise OSError(f"D3DKMT status {status & 0xFFFFFFFF:#x}")
 
+    def _asked(self, call, question, waits=(0.2, 1.0, 3.0)):
+        """The answer to a question that changes nothing, asked again while the driver does not answer in time."""
+        status = call(C.byref(question))
+        for wait in waits:
+            if status & 0xFFFFFFFF != TIMEOUT:
+                break
+            time.sleep(wait)
+            status = call(C.byref(question))
+        self._ok(status)
+        return question
+
     def _budget(self, handle: int, group: int) -> float:
         m = MemoryInfo(None, handle, group, 0, 0, 0, 0, 0)
-        self._ok(self.lib.D3DKMTQueryVideoMemoryInfo(C.byref(m)))
-        return m.budget / GB
+        return self._asked(self.lib.D3DKMTQueryVideoMemoryInfo, m).budget / GB
 
     def budget(self) -> float:
         """GiB of the card Windows lets this process keep now."""
@@ -73,8 +85,7 @@ class Card:
         s = Statistics()
         s.type, s.luid = kind, self.adapter.luid
         s.query[0] = sub
-        self._ok(self.lib.D3DKMTQueryStatistics(C.byref(s)))
-        return bytes(s.result)
+        return bytes(self._asked(self.lib.D3DKMTQueryStatistics, s).result)
 
     def _segments(self) -> int:
         return struct.unpack("<I", self._query(0)[:4])[0]
