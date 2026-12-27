@@ -11288,6 +11288,8 @@ def test_fcgs_combined_rates_read_a_made_up_run(tmp_path, monkeypatch):
     bd, db, ordered = R.curve_change(sizes, [0.8 * s for s in sizes], psnr)
     assert ordered and bd == pytest.approx(-20) and db > 0
     assert R.curve_change(sizes, [80.0, 60.0, 48.0], [30.0, 30.1, 28.0]) == (pytest.approx(100 * ((0.8 + 0.75 + 0.8) / 3 - 1)), None, False)
+    far = R.curve_change(sizes, [0.4 * s for s in sizes], psnr)                                                                      # (no size in common: a rate, no PSNR)
+    assert far[0] == pytest.approx(-60) and far[1] is None and far[2]
 
     def record(rate: int, sid: int, main: float, head: float) -> dict:
         share = {"fea": 0.1, "feq": 0.4, "geo": 0.5}
@@ -11312,6 +11314,9 @@ def test_fcgs_combined_rates_read_a_made_up_run(tmp_path, monkeypatch):
     assert more.count("| +20.000 ± 0.000 (4/4) | +20.000 ± 0.000 (4/4) | +20.000 ± 0.000 (4/4) | +20.000 ± 0.000 (4/4) |") == 3 and "復号しながらの学びの分" in more
     assert "| 1e-4 | +1.500 ± 0.000 (4/4)" in text and text.count("**得はレートで変わる**") == 1 and text.count("**ほぼ同じ**") == 1
     assert "超える**（LocoMocoの表1は−10.11%）" in text and "**再現した**" in text and "シーン：0）" in text
+    monkeypatch.setattr(R, "files", lambda rate, seed, files=R.files: {**files(rate, seed), "far": {sid: v * (0.3 if sid == "s0" else 0.9) for sid, v in files(rate, seed)["F0"].items()}})
+    apart = R.curves(rates, pictures, "far")
+    assert (apart["apart"], apart["without_curve"], len(apart["rate"]), len(apart["psnr"])) == (1, 0, 4, 3)
     whole = R.files(rates["0.0004"], 0)
     assert whole["F0"]["s1"] == pytest.approx(2 * (250 + 2100)) and whole["head"]["s1"] == pytest.approx(2 * (250 + 2000 * (1 - 0.186)))
     assert "まだない" in "\n".join(R.lines({r: {"F0": None, "FM": {}, "head": {}} for r in R.RATES}, None))

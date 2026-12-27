@@ -16,6 +16,7 @@
 ## 文書
 
 - 研究計画と現在地：[docs/RESEARCH_PLAN.md](docs/RESEARCH_PLAN.md)
+- **まとめの下書き（いまのテーマの問い・答え・手法・足りない確かめ）**：[docs/reports/shared_knowledge_draft.md](docs/reports/shared_knowledge_draft.md)
 - 研究動向サーベイ：[docs/3dgs_compression_literature_review.md](docs/3dgs_compression_literature_review.md)
 - 提案パッケージ（読み取り専用）：[docs/proposals/COSA_GS_Research_Proposals_2026-10-15/](docs/proposals/COSA_GS_Research_Proposals_2026-10-15/README.md)
 - 実験の規約と一覧：[docs/EXPERIMENTS.md](docs/EXPERIMENTS.md)、作業記録：[docs/research_log/](docs/research_log/)

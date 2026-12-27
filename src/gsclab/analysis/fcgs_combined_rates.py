@@ -107,16 +107,17 @@ def curve_change(reference: list[float], test: list[float], psnr: list[float]) -
 
 
 def curves(rates: dict, pictures: dict, arm: str) -> dict:
-    """Per scene the change against F0, the seeds averaged: {"rate": [..], "psnr": [..], "without_curve": n}."""
-    ids, out = sorted(rates[MIDDLE]["F0"]), {"rate": [], "psnr": [], "without_curve": 0}
+    """Per scene the change against F0, the seeds averaged: {"rate": [..], "psnr": [..], "without_curve": n, "apart": n}: a scene whose two curves share no size has no change of the PSNR ("apart")."""
+    ids, out = sorted(rates[MIDDLE]["F0"]), {"rate": [], "psnr": [], "without_curve": 0, "apart": 0}
     per_seed = {s: {r: files(rates[r], s) for r in RATES} for s in SEEDS}
     for sid in ids:
         psnr = [pictures[sid][r]["psnr"] for r in RATES]
         got = [curve_change([f[r]["F0"][sid] for r in RATES], [f[r][arm][sid] for r in RATES], psnr) for f in per_seed.values()]
         out["rate"].append(sum(g[0] for g in got) / len(got))
-        if got[0][2]:
+        if got[0][2] and all(g[1] is not None for g in got):
             out["psnr"].append(sum(g[1] for g in got) / len(got))
         out["without_curve"] += not got[0][2]
+        out["apart"] += got[0][2] and any(g[1] is None for g in got)
     return out
 
 
@@ -176,7 +177,7 @@ def lines(rates: dict, pictures: dict | None) -> list[str]:
         c = curves(rates, pictures, arm)
         a, b = stats(c["rate"]), stats(c["psnr"])
         out.append(f"- {name} vs F0：BD-rate {signed(a['mean'], 2)} ± {a['se']:.2f}%、BD-PSNR {signed(b['mean'], 3)} ± {b['se']:.3f} dB"
-                   f"（3点が曲線にならないシーン：{c['without_curve']}）。" + (f"読み：**{reading(a)}**（LocoMocoの表1は{signed(TARGET, 2)}%）。" if arm == "head" else ""))
+                   f"（3点が曲線にならないシーン：{c['without_curve']}{'、大きさの範囲が重ならずBD-PSNRを出せないシーン：%d' % c['apart'] if c['apart'] else ''}）。" + (f"読み：**{reading(a)}**（LocoMocoの表1は{signed(TARGET, 2)}%）。" if arm == "head" else ""))
     raw = {k: sum(p[k]["psnr"] for p in pictures.values()) / n for k in PAPER}
     gaps = {k: raw[k] - PAPER[k] for k in PAPER}
     word = "再現した" if all(abs(g) <= CLOSE_DB for g in gaps.values()) else "0.10 dBを超える差がある"

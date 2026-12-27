@@ -18,14 +18,14 @@ CONFIG=${ROOT}/configs/fcgs/e093.yaml         # (the arms' measurement reads wha
 WAYS=${ROOT}/configs/fcgs/e094_scenes.yaml
 OUT=outputs/E095
 NEED=4                                        # the scenes (as E093's and E094's) and FCGS's own bits (as E069's test runs)
-NEED_PICTURES=6                               # bicycle's 6.13 M Gaussians rendered (as E090's)
+NEED_PICTURES=3.5                             # bicycle's 6.13 M Gaussians rendered (as E090's)
 NEED_CODEC=4.5                                # the quick codec (as E093's round trip)
 RAM=6                                         # GB of main memory that must be free (and GSCLAB_RAM_MARGIN beside) before a job starts; each scene then asks for its own part
 CARD_GB=24
 FULL=EPADKGL.att                              # E092's full head
 export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 PYTORCH_ALLOC_CONF=expandable_segments:True PYTHONUNBUFFERED=1 OMP_WAIT_POLICY=PASSIVE
 export MALLOC_MMAP_THRESHOLD_=4194304 MALLOC_TRIM_THRESHOLD_=134217728 MALLOC_ARENA_MAX=4
-export GSCLAB_RAM_MARGIN=5
+export GSCLAB_RAM_MARGIN=5 GSCLAB_RAM_RANK=1   # (what E093's and E094's measurements wait for of the main memory is left to them)
 trap 'rm -f "${RESERVATION}"' EXIT
 fraction() { awk -v n="$1" -v c="${CARD_GB}" 'BEGIN { printf "%.3f", n / c }'; }
 stop() { echo "[$(date -u +%FT%T)] E095 $1: stopping"; exit 1; }

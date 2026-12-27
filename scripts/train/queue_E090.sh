@@ -2,20 +2,23 @@
 # E090 (docs/experiments/E090_standard_scenes_protocol.md): the standard scenes' evaluation path (gsclab.standard_scenes)
 # on the official 3DGS models, uncompressed: our test PSNR of each of the 13 scenes against the 3DGS paper's Ours-30K
 # (H90a, fixed before any run). One logged job (gsclab.launch, W&B), then the verdict (CPU).
-# One job beside the other queues: gsclab.gpuroom, 6 GB (bicycle's 6.13M Gaussians: about 4.2 GB at the peak by the
-# arrays' sizes), checked twice 30 s apart, reserved in logs/gpu_reservations/e090.json, capped with
-# GSCLAB_GPU_FRACTION. A job that stops without results is tried once more. Resumable (a job whose results.json exists
-# is skipped).
+# One job beside the other queues: gsclab.gpuroom, 3.5 GB (bicycle's 6.13M Gaussians: 1.45 GB of arrays and what the
+# rasteriser needs; the views are judged after the Gaussians have left the card), checked twice 30 s apart, reserved in
+# logs/gpu_reservations/e090.json, capped with GSCLAB_GPU_FRACTION. A job that stops without results is tried once
+# more; finished scenes are kept. Resumable (a job whose results.json exists is skipped).
 #   scripts/train/tmux_run.sh e090 scripts/train/queue_E090.sh
 set -uo pipefail
+prlimit --pid $$ --core=1:1                   # (a crash would leave the process's whole memory on the Windows disk: wsl-capture-crash)
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 ROOT=$(pwd)
 JOBS=scripts/train/E032.jobs.jsonl
 RESERVATION=logs/gpu_reservations/e090.json
 CONFIG=${ROOT}/configs/fcgs/e090.yaml
-NEED=6
+NEED=3.5
 OUT=outputs/E090
-CARD_GB=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits -i 0 | awk '{print $1 / 1024}')
+CARD_GB=24
+export GSCLAB_RAM_MARGIN=5 GSCLAB_RAM_RANK=1   # (each scene asks for its part of the main memory; what E093's measurement waits for is left to it)
+export MALLOC_MMAP_THRESHOLD_=4194304 MALLOC_TRIM_THRESHOLD_=134217728 MALLOC_ARENA_MAX=4 OMP_WAIT_POLICY=PASSIVE
 trap 'rm -f "${RESERVATION}"' EXIT
 room() { .venv/bin/python -m gsclab.gpuroom --jobs "${JOBS}" --need "$1" > /dev/null; }
 reserve() {

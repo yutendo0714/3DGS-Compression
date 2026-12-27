@@ -121,20 +121,27 @@ def inventory() -> dict:
     return out
 
 
-def quality(scenes: list[str], with_lpips: bool = True) -> dict:
-    """The uncompressed 30K models at their test views; each with the paper's Ours-30K beside it."""
+def quality(scenes: list[str], with_lpips: bool = True, store=None) -> dict:
+    """The uncompressed 30K models at their test views; each with the paper's Ours-30K beside it. The smallest scene
+    goes first; before a scene is read, main memory is asked for (gsclab.main_memory). `store` (gsclab.scene_store)
+    keeps the finished scenes, so that a stopped run goes on."""
     import torch
 
     from . import fcgs_bridge as fb
     from . import fcgs_render as fr
-    from .fcgs_rate_quality import decoded
+    from . import main_memory
+    from .fcgs_rate_quality import PER_MILLION, decoded
 
     out = {}
-    for scene in scenes:
-        t0 = time.time()
+    for scene in sorted(scenes, key=lambda s: model_ply(s).stat().st_size):
+        ply = model_ply(scene)
+        if store is not None and store.has(ply):
+            continue
         p = protocol(scene)
+        main_memory.wait_for(PER_MILLION * ply_vertices(ply) / 1e6, f"the pictures of {scene}")
+        t0 = time.time()
         torch.cuda.reset_peak_memory_stats()
-        xyz, geo, colours = decoded(None, *fb.read_gaussians_cpu(model_ply(scene)))
+        xyz, geo, colours = decoded(None, *fb.read_gaussians_cpu(ply))
         vs, count = fr.views(scene_dir(scene), "test", p["images"]), int(xyz.shape[0])
         shown = fr.pictures(xyz, geo, vs, colours)     # (all views are drawn before they are judged: the Gaussians
         del xyz, geo, colours                          #  have left the card when LPIPS's network needs it)
@@ -146,10 +153,14 @@ def quality(scenes: list[str], with_lpips: bool = True) -> dict:
                       "psnr_minus_paper": q["psnr"] - ref[0], "seconds": round(time.time() - t0, 1),
                       "peak_gib": round(torch.cuda.max_memory_allocated() / 2 ** 30, 3)}
         print(f"{scene}: {count} Gaussians, PSNR {q['psnr']:.3f} (paper {ref[0]:.3f}), SSIM {q['ssim']:.4f}, "
-              f"LPIPS {q['lpips'] if q['lpips'] is None else round(q['lpips'], 4)}, {out[scene]['seconds']} s",
-              flush=True)
+              f"LPIPS {q['lpips'] if q['lpips'] is None else round(q['lpips'], 4)}, {out[scene]['seconds']} s, "
+              f"peak {out[scene]['peak_gib']} GiB", flush=True)
+        if store is not None:
+            store.keep(ply, out[scene])
         torch.cuda.empty_cache()
-    return out
+    if store is not None:
+        out = store.records_of([model_ply(s) for s in scenes])       # (by the models' folders: the scenes' names)
+    return {s: out[s] for s in scenes}
 
 
 REPRODUCED_DB, CLOSE_DB = 0.10, 0.30       # E090's H90a, fixed before any run (docs/experiments/E090_*.md)
@@ -202,7 +213,10 @@ def launched(config: str, overrides: list[str]) -> int:
     assert cfg.get("mode", "quality") == "quality", f"mode {cfg.get('mode')!r}"
     scenes = list(cfg.get("scenes") or SCENES)
     _cap_gpu()
-    res = quality(scenes, with_lpips=bool(cfg.get("lpips", True)))
+    from . import fcgs_rate_quality  # noqa: F401  (the store's key holds the modules this process has loaded)
+    from .scene_store import SceneStore
+
+    res = quality(scenes, bool(cfg.get("lpips", True)), SceneStore(out, cfg, [model_ply(s) for s in scenes]))
     views = {s: r.pop("per_view") for s, r in res.items()}
     (out / "views.json").write_text(json.dumps(views, indent=1) + "\n")
     (out / "results.json").write_text(json.dumps({"standard_scenes": res}, indent=1) + "\n")
