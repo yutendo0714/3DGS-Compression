@@ -1,7 +1,19 @@
 # 3DGS-Compression
 
-3D Gaussian Splatting圧縮の研究・実験プロジェクト。公式 **COSA-GS**（arXiv 2609.30245）を基盤に、
-提案3案（**Orbit-GS** / **ReCo-GS** / **SetCOSA**）の仮説を実bitstreamのR–Dで検証する。
+3D Gaussian Splatting圧縮の研究・実験プロジェクト。大きさは、理論上のビット数ではなく、符号器が実際に書く大きさで比べる。
+
+## いまの研究（2026-11-22〜）
+
+- **テーマ**：学習した共有の知識（DCAE型の辞書など）を、3DGS圧縮の確率モデルでどう使うか。
+- **土台**：FCGS（学習済みの3DGSを、シーンごとの学習なしで圧縮する方法）の公開の重み。変えるのは確率モデルだけで、復号されるGaussianはFCGSと同じである。だから、差が出るのはファイルの大きさだけになる。
+- **ここまでの判定**（学びに使っていないシーンで、始める前に決めた基準による）：
+  - 学習した外部の辞書は、同じ大きさのMLPを上回らなかった（[E069](docs/experiments/E069_fcgs_dictionary.md)、[E077](docs/experiments/E077_fcgs_part_token.md)）。
+  - 効くのは、そのシーンの先に復号した行を記憶にして、共有の頭に読ませる形である。候補をシーンの前の部分まで広げると、さらに減る（[E085](docs/experiments/E085_fcgs_scene_memory.md)）。
+- **測っている途中**：読む頭の全部入りと部品の効き目（[E092](docs/experiments/E092_fcgs_combined_head.md)）、復号しながら学び続ける頭（[E093](docs/experiments/E093_fcgs_learning_head.md)）、3つのレートの曲線（[E094](docs/experiments/E094_fcgs_combined_rates.md)）。
+
+2026-12-07までは、公式の**COSA-GS**（arXiv 2609.30245）を基盤に、3案（**Orbit-GS** / **ReCo-GS** / **SetCOSA**）を検証した。この3案は終えている。
+
+## 文書
 
 - 研究計画と現在地：[docs/RESEARCH_PLAN.md](docs/RESEARCH_PLAN.md)
 - 研究動向サーベイ：[docs/3dgs_compression_literature_review.md](docs/3dgs_compression_literature_review.md)
