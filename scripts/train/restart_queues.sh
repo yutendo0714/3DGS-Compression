@@ -17,7 +17,7 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."
 DEC=logs/gpu_reservations/_decisions.log
 # (held since 12-26 and 12-27, not in the list: e094rows e094, e086-e089, e078, e080, e071, e043b, e072, e046a, e046b, e048a, e048b, e044; configs/gpu_order.txt says why)
-GROUPS_=("e074c" "e084" "e074d" "e077b e085" "e093head" "e092rows e092" "e092b" "e090")
+GROUPS_=("e074c" "e084" "e074d" "e077b e085" "e093" "e093head" "e092rows e092" "e092b" "e093f" "e090")
 [[ $# -gt 0 ]] && GROUPS_=("$@")
 # reservations of jobs that are gone: written before this start, or by a process that no longer lives
 .venv/bin/python - <<'PY'
@@ -36,11 +36,10 @@ for f in sorted(G.RESERVATIONS.glob("[!_]*.json")):
 PY
 start() {
     local q=$1 args=()
-    case ${q} in e074c|e074d) args=(G3e) ;; e069t) args=(80k) ;; e093) args=(main) ;; e093f) args=(fresh) ;; esac      # e074c/d: V*, phase 1's rule
+    case ${q} in e074c|e074d) args=(G3e) ;; e069t) args=(80k) ;; e093) args=(main) ;; esac      # e074c/d: V*, phase 1's rule
     if tmux has-session -t "=${q}" 2>/dev/null; then echo "${q}: its session exists; left alone"; return 1; fi
     local script=scripts/train/queue_E${q#e}.sh
-    case ${q} in e092rows) script=scripts/train/queue_E092_rows.sh ;; e094rows) script=scripts/train/queue_E094_rows.sh ;; e093head) script=scripts/train/queue_E093_head.sh ;;
-                 e093f) script=scripts/train/queue_E093.sh ;; esac      # (the row files and E093's heads: guests)
+    case ${q} in e092rows) script=scripts/train/queue_E092_rows.sh ;; e094rows) script=scripts/train/queue_E094_rows.sh ;; e093head) script=scripts/train/queue_E093_head.sh ;; esac      # (the row files and E093's heads: guests)
     scripts/train/tmux_run.sh "${q}" "${script}" "${args[@]}"
 }
 wait_decision() {  # queue, byte offset, seconds (0: no limit)
