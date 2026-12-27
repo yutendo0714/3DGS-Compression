@@ -485,6 +485,33 @@
   - seed 0のVR（39.567ビット/個）との差は、合計で0.005%。
   - 残りの学びは、λ1.6e-3・seed 1のVM（lane d、走っている）の1本だけである。
   - 出力：[`e074_run_describe_lmb0.0016_VR_seed1.txt`](../../scripts/analysis/hand_probes/E074/e074_run_describe_lmb0.0016_VR_seed1.txt)（`python -I e074_run_describe.py 0.0016 VR 1`）。
+- 2026-12-27 10:21、第2段の最後の学び（22本目、λ1.6e-3・seed 1のVM、lane d）が、10:00に終わった（[qp0lc903](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qp0lc903)、12-26 15:31〜、18.5時間。学習63,127秒＝17.5時間。W&Bでも`finished`）。判定はheldoutで行うので、ここは記述である。
+  - devの20シーン（全部分）のgeo：39.503ビット/個。学ぶパラメータは1,244,868個。
+  - E069のFM（41.008ビット/個）より3.669%少ない（シーンごとの平均+3.589 ± 0.094%、20/20）。
+  - 同じλ・seedのVD（学んだ辞書、39.587ビット/個）より0.211%、VR（乱数で固定した辞書、39.565ビット/個）より0.155%少ない。
+  - これで、3つのλ × 2つのseed × 4つの腕が、全部そろった（devの記述。シーンごとの平均、正は左の腕のほうが少ない）：
+    | λ | seed | VM − G0（位置の特徴） | VM − VD（同じ大きさのMLP − 学んだ辞書） | VD − VR（学んだ辞書 − 乱数の辞書） |
+    |---|---|---|---|---|
+    | 1e-4 | 0 | +2.593 ± 0.074% | +0.055 ± 0.007% | +0.007 ± 0.006% |
+    | 1e-4 | 1 | +2.657 ± 0.074% | +0.069 ± 0.009% | −0.007 ± 0.005% |
+    | 4e-4 | 0 | +2.887 ± 0.081% | +0.152 ± 0.018% | −0.122 ± 0.015% |
+    | 4e-4 | 1 | +2.996 ± 0.081% | +0.071 ± 0.011% | +0.118 ± 0.012% |
+    | 1.6e-3 | 0 | +3.516 ± 0.092% | +0.003 ± 0.014% | +0.087 ± 0.017% |
+    | 1.6e-3 | 1 | +3.612 ± 0.093% | +0.212 ± 0.025% | −0.052 ± 0.009% |
+    - 位置の特徴は、どのλ・seedでも効く（2.6〜3.6%。20/20）。
+    - 学んだ辞書は、同じ大きさのMLPに、6つの組のどれでも勝っていない（差は0.00〜0.21%）。
+  - 残りは、heldoutの測りだけである（FMが5本、4つの腕が24本、復号の時間が1本）。判定（H74-C、H74-D）は、それで行う。
+  - 出力：[この1本](../../scripts/analysis/hand_probes/E074/e074_run_describe_lmb0.0016_VM_seed1.txt)（`python -I e074_run_describe.py 0.0016 VM 1`）と、[全部の組](../../scripts/analysis/hand_probes/E074/e074_all_runs_dev.txt)（[`e074_all_runs_dev.py`](../../scripts/analysis/hand_probes/E074/e074_all_runs_dev.py)）。
+- 2026-12-27 10:21、heldoutの数え方を、同じ数のまま速くした（[`gsclab.fcgs_counted_bits`](../../src/gsclab/fcgs_counted_bits.py)）。
+  - 理由：E069のFMの1本目（λ4e-4・seed 0、[lduxujna](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/lduxujna)、12-26 22:01〜12-27 06:24）は、100シーン（148,690,273個）に8.4時間かかった。2本目（λ1e-4・seed 0）は、100万個あたり約300秒で、12時間を超える見込みだった。残りは、FMが5本と、腕が24本ある。
+  - 遅さの元：行のかたまりごとに網を2回通す。FCGSの符号器のために、ファイルの全部の段の累積分布の表を作る。成分ごと、確率の検査ごと、チャネルのリストの指定ごとに、GPUの返事を待つ。GPUをほかの仕事と分け合っているので、待つたびに長くかかる。
+  - 替えたこと：混合は1回だけ計算する。理想のビットは、GPUの上で同じ順に足す。符号のビットは、[`gsclab.fcgs_coded_sizes`](../../src/gsclab/fcgs_coded_sizes.py)で数える（E084の第2段から使っている数え方。FCGSの符号器に、記号ごとに読む2つの数だけを渡す）。次のシーンは、いまのシーンを測っている間に読む。位置の特徴（18本の評価が、同じものを使う）は、1度計算したら`outputs/E074/_geometry`に残す。
+  - 確かめ：devの1シーン（23a1c81013、309,030個）の全部の行で、理想のビット（倍精度の最後の桁まで）と符号のビットが、今までの数え方と一致した（λ1e-4・seed 0の、FMの3つのstream、G0、VD。[出力](../../scripts/analysis/hand_probes/E074/e074_counted_bits_check.txt)、[スクリプト](../../scripts/analysis/hand_probes/E074/e074_counted_bits_check.py)）。
+    - かかった時間（どちらも、混んだGPUの上で）：FMは69秒→7.8秒、G0は15.8秒→1.9秒、VDは61.3秒→5.0〜9.6秒。
+  - 切り替え：10:00:19、最後の学びが終わった直後。走っていたλ1e-4・seed 0の評価（[uw11yg6x](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/uw11yg6x)、26シーンまで）を止めて、最初のシーンから測り直した（[3jgd1nyz](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3jgd1nyz)）。古い記録は、消さずに横に残してある（`scenes.unused_1798365857.jsonl`）。
+    - その26シーン（44,827,527個。いちばん大きいシーンは8,540,348個）の全部で、3つのstreamの理想のビットも符号のビットも、古い記録と一致した。
+    - かかった時間は、100万個あたり273.5秒から22.9秒になった（ファイルの読み込みを含む。2つの列を並べて回した中で測った）。残りの測りは、すべてこの数え方で行う。
+  - 判定の式と基準は変えていない。
 
 ## 結論
 

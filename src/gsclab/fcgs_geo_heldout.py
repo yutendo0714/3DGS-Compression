@@ -21,6 +21,8 @@ Modes:
                 computes them);
   heldout_fm    checkpoint= E069's FM run at this lambda and seed (80,000 steps): E069's FM on the same parts, every
                 stream, ideal and coded (fea and feq enter every arm's quantity; FM's geo is a description);
+                both count by gsclab.fcgs_counted_bits since 2026-12-27 (value-neutral: the same bits as
+                fcgs_geo_train.evaluate's and fcgs_train.evaluate's, without their waits for the GPU);
   decode_time   checkpoint= the arm's run, reference_checkpoint= G0's at the same lambda and seed: geo coded, then
                 decoded from the files alone as a decoder would (`code_decode`), on the first part of the first
                 `dev_scenes` dev scenes; the decoder's wall time, the two arms alternating over `repeats` rounds
@@ -38,11 +40,13 @@ from pathlib import Path
 import torch
 from torch import nn
 
+from . import fcgs_counted_bits as counted
 from . import fcgs_geo_train as base
-from .fcgs_dict import ROW_CHUNK, fcgs_components
+from .fcgs_dict import ROW_CHUNK, STREAMS, fcgs_components
 from .fcgs_entropy import Grids, prepare
 from .fcgs_geo import CODER_CHUNK, GROUPS, geo_rows
 from .fcgs_train import parts_of, scene_id, splits
+from .paths import ROOT
 from .scene_store import SceneStore
 
 FORMS = {"VM": "mlp", "VD": "dict", "VR": "dict_frozen"}
@@ -100,7 +104,7 @@ def heldout(cfg: dict) -> dict:
     use_geometry = base.arm_spec(cfg)[2]
     scenes = scene_list(cfg)
     store = SceneStore(cfg["data.model_path"], cfg, scenes, [cfg["checkpoint"]])
-    result = base.evaluate(model, extra, scenes, use_geometry, cfg["threads"], coded=True, store=store)
+    result = counted.evaluate(model, {"geo": extra}, scenes, ("geo",), use_geometry, cfg["threads"], store, ROOT / "outputs/E074/_geometry")
     return {"arm": cfg["arm"], "v_star": cfg.get("v_star"), "lam": float(cfg["lam"]), "seed": int(cfg["seed"]),
             "checkpoint": str(cfg["checkpoint"]), "scene_set": cfg.get("scene_set", "heldout"),
             "total": totals(result), "heldout": result, "scenes_kept_from_earlier_attempts": store.reused}
@@ -112,7 +116,7 @@ def heldout_fm(cfg: dict) -> dict:
     model, extras = ft.trained(dict(cfg, arm="FM"))
     scenes = scene_list(cfg)
     store = SceneStore(cfg["data.model_path"], cfg, scenes, [cfg["checkpoint"]])
-    result = ft.evaluate(model, extras, scenes, coded=True, store=store)
+    result = counted.evaluate(model, extras, scenes, STREAMS, store=store)
     return {"arm": "FM", "lam": float(cfg["lam"]), "seed": int(cfg["seed"]), "checkpoint": str(cfg["checkpoint"]),
             "scene_set": cfg.get("scene_set", "heldout"), "total": totals(result), "heldout": result,
             "scenes_kept_from_earlier_attempts": store.reused}

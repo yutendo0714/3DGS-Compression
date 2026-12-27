@@ -5368,6 +5368,88 @@ def test_fcgs_geo_heldout_arms_and_a_decoder_s_group_output(monkeypatch):
                 assert all(torch.equal(f[:, cols], o) for f, o in zip(full, one)), (form, groups, j)
 
 
+def test_fcgs_counted_bits_passes_the_extra_component_s_outputs():
+    """gsclab.fcgs_counted_bits.outputs is Extra's and GeoExtra's forward, to the last bit: every stream, form and grouping."""
+    import torch
+
+    from gsclab import fcgs_counted_bits as cb
+    from gsclab import fcgs_dict as fd
+    from gsclab import fcgs_geo as fg
+
+    torch.manual_seed(1)
+    kinds = [(stream, fd.Extra(stream, form, width=32, entries=8, heads=4, seed=3)) for stream in fd.STREAMS for form in ("mlp", "dict")]
+    kinds += [("geo", fg.GeoExtra(form, groups, geometry, width=32, entries=8, heads=4, seed=3))
+              for form in ("mlp", "dict", "dict_frozen") for groups in ("none", "cc3", "cc8") for geometry in (False, True)]
+    for stream, extra in kinds:
+        ctx, hyper, channels = fd.SIZES[stream]
+        r = {"ctx": torch.randn(9, ctx), "hyper": torch.randn(9, hyper), "x": torch.randint(-3, 4, (9, channels)).float()}
+        if getattr(extra, "use_geometry", False):
+            r["g"] = torch.randn(9, fg.GEOMETRY_DIM)
+        with torch.no_grad():
+            assert all(torch.equal(a, b) for a, b in zip(extra(r), cb.outputs(extra, r, cb.places(extra, "cpu")))), (stream, extra.form)
+
+
+def test_fcgs_counted_bits_loads_the_next_scene_while_one_is_measured():
+    """`ahead` gives the items in order with what was loaded for each, loads one item ahead at most and only where the two are small enough
+    together, and hands on a loader's error."""
+    import threading
+
+    from gsclab import fcgs_counted_bits as cb
+
+    def run(most):
+        loaded, seen = [], []
+        for item, value in cb.ahead([3, 1, 2, 9], lambda i: loaded.append((i, threading.current_thread() is threading.main_thread())) or i * 10,
+                                    lambda i: i, most):
+            seen.append((item, value))
+            assert len(loaded) <= len(seen) + 1
+        assert seen == [(3, 30), (1, 10), (2, 20), (9, 90)]
+        return loaded
+
+    assert run(100) == [(3, True), (1, False), (2, False), (9, False)]
+    assert run(4) == [(3, True), (1, False), (2, False), (9, True)]
+    assert run(0) == [(3, True), (1, True), (2, True), (9, True)]
+    assert list(cb.ahead([], None)) == []
+
+    def broken(i):
+        if i == 1:
+            raise OSError("gone")
+        return i
+
+    for most in (0, 9):
+        got = []
+        with pytest.raises(OSError, match="gone"):
+            for item, value in cb.ahead([0, 1, 2], broken, most=most):
+                got.append(item)
+        assert got == [0]
+
+
+def test_fcgs_counted_bits_keeps_a_part_s_geometry(tmp_path, monkeypatch):
+    """The features kept in a file are the ones computed, and are used for the same positions and the same code only."""
+    import torch
+
+    from gsclab import fcgs_counted_bits as cb
+    from gsclab import fcgs_geo as fg
+    from gsclab import fcgs_geo_train as ft
+
+    g = torch.Generator().manual_seed(2)
+    a, b = torch.randn(60, 3, generator=g), torch.randn(60, 3, generator=g)
+    asked = []
+    real = ft.part_geometry
+    monkeypatch.setattr(ft, "part_geometry", lambda xyz, threads: asked.append(1) or real(xyz, threads))
+    file = tmp_path / "kept" / "scene_0.pt"
+    want = real(a, 1)
+    assert torch.equal(cb.geometry_of(a, 1, None), want) and not file.exists() and len(asked) == 1
+    assert torch.equal(cb.geometry_of(a, 1, file), want) and len(asked) == 2
+    assert torch.equal(cb.geometry_of(a, 1, file), want) and len(asked) == 2                  # read
+    assert torch.equal(cb.geometry_of(b, 1, file), real(b, 1)) and len(asked) == 3            # other positions
+    assert torch.equal(cb.geometry_of(b, 1, file), real(b, 1)) and len(asked) == 3
+    other = tmp_path / "fcgs_geo.py"
+    other.write_text("other code")
+    monkeypatch.setattr(fg, "__file__", str(other))
+    assert torch.equal(cb.geometry_of(b, 1, file), real(b, 1)) and len(asked) == 4
+    assert [f.name for f in file.parent.iterdir()] == ["scene_0.pt"]
+
+
 def test_fcgs_geo_heldout_analysis_applies_the_note_s_rule(tmp_path, monkeypatch):
     """E074 phase 2's block: main symbols = FM's fea and feq + the arm's geo; E069's savings and 1-4; H74-C (VM vs
     G0) and H74-D (VD vs VM and VD vs VR) only once all 24 runs and FM's 6 are in; the three branches; the speed
@@ -8471,6 +8553,7 @@ def _evaluation(name, monkeypatch, scenes, state):
     state["stop"] raises."""
     import hashlib
 
+    from gsclab import fcgs_counted_bits as CB
     from gsclab import fcgs_geo_heldout as GH
     from gsclab import fcgs_geo_train as G
     from gsclab import fcgs_memory_heldout as MH
@@ -8523,8 +8606,16 @@ def _evaluation(name, monkeypatch, scenes, state):
     monkeypatch.setattr(G, "prepare", lambda model, xyz, fea: xyz)
     monkeypatch.setattr(G, "geo_bits", lambda model, p, extra, g, coded: part(p.sid, p.k, ideal)["geo"])
     monkeypatch.setattr(G, "arm_spec", lambda cfg: (None, None, False))
+
+    def counted(model, p, stream, extra, g):
+        if stream == "fea" or name == "fcgs_geo_heldout":              # a part's first stream
+            measured(p["sid"], p["k"])
+        return {key: number(p["sid"], p["k"], stream, key) / (7.0 if key == "ideal" else 1) for key in ("ideal", "rows", "coded")}
+
+    monkeypatch.setattr(CB, "prepare", lambda model, xyz, fea: {"sid": xyz.sid, "k": xyz.k, "n": 10 + xyz.k})
+    monkeypatch.setattr(CB, "stream_bits", counted)
     for module in (F, FH, TT, G):
-        monkeypatch.setattr(module, "trained", lambda cfg: (None, None))
+        monkeypatch.setattr(module, "trained", lambda cfg: (None, {}))
     for module in (FH, TT, GH, PO):
         monkeypatch.setattr(module, "scene_list", lambda cfg: scenes)
     monkeypatch.setattr(MH, "scenes_of", lambda cfg: ("set", scenes))

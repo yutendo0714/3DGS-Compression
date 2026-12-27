@@ -1,0 +1,14 @@
+# e074_counted_bits_check.py, 2026-12-27 08:38-08:49 UTC (1.2 GB for geo, 2.35 GB for fea and feq): gsclab.fcgs_counted_bits against the counting it replaces; both on the shared card
+dev scene 23a1c81013: 309030 Gaussians read in 1.5 s
+VD:0.0001:0 part 0 geo: equal True (ideal 16667220.586265564 / 16667220.586265564, coded 16686776 / 16686776); 61.27 s -> 9.61, 5.03 s; peak 0.66 -> 0.66 GiB
+VD:0.0001:0 part 0: prepare 1.61 s, peak 0.63 GiB; geometry 6.7 s
+G0:0.0001:0 part 0 geo: equal True (ideal 16917978.911632538 / 16917978.911632538, coded 16940104 / 16940104); 15.8 s -> 1.76, 2.03 s; peak 0.66 -> 0.62 GiB
+G0:0.0001:0 part 0: prepare 1.02 s, peak 0.63 GiB; geometry 0.0 s
+FM:0.0001:0:geo part 0 geo: equal True (ideal 16913788.711906433 / 16913788.711906433, coded 16935376 / 16935376); 14.48 s -> 1.96, 1.78 s; peak 0.67 -> 0.64 GiB
+FM:0.0001:0:geo part 0: prepare 0.65 s, peak 0.65 GiB; geometry 0.0 s
+all equal: True
+dev scene 23a1c81013: 309030 Gaussians read in 1.8 s
+FM:0.0001:0:fea+feq part 0 fea: equal True (ideal 2527834.8323964477 / 2527834.8323964477, coded 2739224 / 2739224); 25.77 s -> 3.02, 2.74 s; peak 1.64 -> 1.74 GiB
+FM:0.0001:0:fea+feq part 0 feq: equal True (ideal 22955589.362457275 / 22955589.362457275, coded 23060512 / 23060512); 28.9 s -> 2.4, 2.35 s; peak 1.6 -> 1.64 GiB
+FM:0.0001:0:fea+feq part 0: prepare 1.47 s, peak 0.65 GiB; geometry 0.0 s
+all equal: True
