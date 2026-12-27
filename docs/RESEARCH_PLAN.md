@@ -663,4 +663,8 @@ G1（E002）は提案の**測った仕組み**についての判定で、記録�
 - 12-27 13:36 UTC：[E077](experiments/E077_fcgs_part_token.md)の判定が出た（24本、heldout100b）。
   - H77-T（部分ごとのToken）は成り立つ：FMより+0.813 ± 0.018%。H77-D（Tokenと組んだ辞書の形）は成り立たない：同じ大きさのMLPに−0.113 ± 0.005%。
   - 事前の「次」（E074の文脈とTokenを合わせた形の登録）は、いまは行わない。理由はE077のノートの結論に書いた（いまの系の頭が、その2つの役目を別の形で持っている）。E074と[E093](experiments/E093_fcgs_learning_head.md)の判定のあとで、「固定の頭＋Token」を候補に戻すかを決める。
+- 12-27 15:00 UTC：[E085](experiments/E085_fcgs_scene_memory.md)の判定が出た（4本、heldout100e）。
+  - H85-S（シーンの前の部分も記憶にして学んだ頭）は成り立つ：E084のMより+1.063 ± 0.113%（98/100シーン）。H85-E（学び直さずに候補だけ広げる）も成り立つ：+0.874 ± 0.097%。
+  - 事前の「次」（シーンの記憶を、記憶の形の次の土台にする）は、[E092](experiments/E092_fcgs_combined_head.md)の記憶Rとして、もう入っている。新しい頭の上で前の部分が要るかは、H92-Rで読む。
+  - 残っている古い判定は、[E084](experiments/E084_fcgs_memory_form.md)のF vs L（最後の学びが12-28の未明に終わる見込み）と、[E074](experiments/E074_fcgs_geo_context.md)（取っておくシーンの測りが残り21本）。
 - 評価の分け方（事前に固定）：新テーマの開発には、mipnerf360の開発に使っていないシーンのうち小さい3つ（counter・kitchen・bonsai）を使う。残りの10シーン（bicycle・flowers・stump・treehill・room・garden・train・truck・playroom・drjohnson）は、最終の評価にとっておく。比べる相手はO3（Orbit-T）で、データセットの平均曲線のBD-rateで判定する。

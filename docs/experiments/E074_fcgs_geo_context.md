@@ -512,6 +512,18 @@
     - その26シーン（44,827,527個。いちばん大きいシーンは8,540,348個）の全部で、3つのstreamの理想のビットも符号のビットも、古い記録と一致した。
     - かかった時間は、100万個あたり273.5秒から22.9秒になった（ファイルの読み込みを含む。2つの列を並べて回した中で測った）。残りの測りは、すべてこの数え方で行う。
   - 判定の式と基準は変えていない。
+- 2026-12-27 15:01（UTC）、heldout100の測りの、最初の組（λ4e-4・seed 0）がそろった。E069のFMの6本（λ 3つ × seed 2つ）も、13:22までに終わった。24本のうち1つの組だけなので、ここは記述である。判定（H74-C、H74-D）は、全部の組で行う。
+  - 腕の3本：G0（[3wiu8lif](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3wiu8lif)、12:44〜13:16、32分）、VM（[pweaw3c1](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pweaw3c1)、13:23〜14:54、90分）、VD（[zhqnu4jb](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zhqnu4jb)、13:24〜14:54、90分）。VMとVDは2つの列で並べて回し、その間、GPUをほかの仕事とも分け合っていた。
+  - 100シーン（148,690,273個）、全部の行、FCGSの算術符号器のビット。シーンごとの節約の平均 ± SE（減ったシーンの数）：
+    | 比べ | geo | 主な記号（feaとfeqは、同じλ・seedのFM） |
+    |---|---|---|
+    | G0 vs FM（学びを続けた分） | +0.023 ± 0.003%（81/100） | +0.013 ± 0.002% |
+    | VM vs G0（位置の特徴、MLP） | **+3.095 ± 0.038%（100/100）** | **+1.672 ± 0.027%（100/100）** |
+    | VD vs VM（学んだ辞書 − 同じ大きさのMLP） | **−0.154 ± 0.008%（1/100）** | −0.084 ± 0.005%（1/100） |
+    | VD vs G0 | +2.946 ± 0.039%（100/100） | +1.589 ± 0.026%（100/100） |
+  - 同じλ・seedのdev（20シーン、理想のビット）では、VMはG0より+2.887%、VDより+0.152%だった。取っておくシーンでも、同じ向きと、ほぼ同じ大きさである。
+  - 残りは21本。次の組（λ4e-4・seed 0のVRと、λ1e-4・seed 0のG0）が、14:55に始まった。
+  - スクリプト：[`e074_heldout_pairs.py`](../../scripts/analysis/hand_probes/E074/e074_heldout_pairs.py)（ある分だけを、組ごとに比べる）。
 
 ## 結論
 
