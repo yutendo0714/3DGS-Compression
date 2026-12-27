@@ -10830,6 +10830,14 @@ def test_fcgs_final_heads_and_ways_of_learning_by_their_names(tmp_path, monkeypa
         for k, v in made["EPADKG.att+T"][s].state_dict().items():
             assert torch.equal(third.state_dict()[k], v) and torch.equal(again.reader.state_dict()[k], v), k
             assert torch.equal(alone.reader.state_dict()[k], start["EPADKG.att+T"][s][k]), k
+    own = "EPADKG.att+T@head=3e-3+fm=1e-4+mean=1+replay=1+const=4+geo:head=1e-3+geo:const=0+geo:apart=1+feq:replay=0+feq:mean=0+feq:const=0+feq:fm=0"          # (a stream's own words)
+    per = CT.asked_readers(str(tmp_path / "checkpoint.pt"), [own], [own], 4, lambda c: (None, {s: SimpleNamespace(heads_out=out_) for s in STREAMS}, None))[0][own]
+    assert type(per["feq"]) is LearningReader and per["feq"].learn == {"head": 3e-3} and per["feq"].fm is None and per["feq"].rates == pytest.approx([3e-2, 3e-3])
+    assert type(per["fea"]) is type(per["geo"]) is ReplayingReader and (per["fea"].replay, per["fea"].apart, per["geo"].replay, per["geo"].apart) == (1, False, 1, True)
+    assert per["fea"].rates == pytest.approx([1.2e-2, 3e-3, 1e-4]) and per["geo"].rates == pytest.approx([1e-2, 1e-3, 1e-4]) and len(per["geo"].stores) == 2
+    with pytest.raises(AssertionError):
+        CT.asked_readers(str(tmp_path / "checkpoint.pt"), ["EPADKG.att+T@head=3e-3+mean=1+goe:head=1e-3"] * 1, ["EPADKG.att+T@head=3e-3+mean=1+goe:head=1e-3"], 4,
+                         lambda c: (None, {s: SimpleNamespace(heads_out=out_) for s in STREAMS}, None))
     with pytest.raises(AssertionError, match="cannot be measured on a share"):
         CT.asked_readers(str(tmp_path / "checkpoint.pt"), arms, arms[:3], 4, lambda c: (None, {s: SimpleNamespace(heads_out=out_) for s in STREAMS}, None))
 
@@ -10878,11 +10886,12 @@ def test_fcgs_final_makes_the_coordinates_of_a_checkpoint(tmp_path, monkeypatch)
     white = FN.coordinates_of(str(tmp_path / "checkpoint.pt"), "EPAD.att")
     layers = {"reader." + n for n, m in made["EPAD.att"]["geo"].named_modules() if isinstance(m, torch.nn.Linear)} | {"fm.mean", "fm.scale", "fm.logit"}
     assert set(white["geo"]) == layers and all(len(v) == 4 and v[2] is not None and v[0].dtype == torch.float32 for v in white["geo"].values())
-    arms = ["EPAD.att@head=1e-3+fm=1e-4+white=1+mean=1+const=4", "EPAD.att@head=1e-3+fm=1e-4+mean=1"]
+    arms = ["EPAD.att@head=1e-3+fm=1e-4+white=1+mean=1+const=4", "EPAD.att@head=1e-3+fm=1e-4+mean=1", "EPAD.att@head=1e-3+fm=1e-4+mean=1+const=4+feq:white=1"]
     out, _, _ = CT.asked_readers(str(tmp_path / "checkpoint.pt"), arms, arms, 4, lambda c: (None, heads, None))
     for s in EM.STREAMS:
         assert ", white " in out[arms[0]][s].way and "white" not in out[arms[1]][s].way and len(out[arms[0]][s].layers) == len(white[s])
         assert out[arms[0]][s].rates == pytest.approx([4e-3, 1e-3, 1e-4]) and out[arms[1]][s].rates == pytest.approx([1e-2, 1e-3, 1e-4])
+        assert (", white " in out[arms[2]][s].way) == (s == "feq")
     monkeypatch.undo()
 
 

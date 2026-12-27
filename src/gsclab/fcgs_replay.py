@@ -18,6 +18,8 @@ from a generator with a fixed seed, so nothing is sent). The rows wait in main m
     last        only the head's last stage learns (gsclab.fcgs_late_head), and FM's output networks if they have a rate: what the head reads of the candidates stays as it was trained;
     fuse        the steps' passes run as torch.compile's fused kernels (nearly twice as fast; the gradients differ in their last bits, so it is a way of its own). The kernels' files are kept
                 in TORCHINDUCTOR_CACHE_DIR and TRITON_CACHE_DIR: making them takes minutes.
+
+A word with a stream before it is that stream's alone, in the place of the word for all (0: not at all): `...+white=1+geo:white=0+geo:head=1e-3`.
 """
 from __future__ import annotations
 
@@ -29,6 +31,7 @@ import torch
 from torch import nn
 
 from . import fcgs_head_learning as HL
+from .fcgs_error_memory import STREAMS
 from .fcgs_error_train import KEEP
 from .fcgs_late_head import CORRECTED, LateHead
 
@@ -148,16 +151,35 @@ def coordinates(moments: dict, damping: float = 0.03) -> dict:
     return {n: tuple(None if v is None else v.float().cpu() for v in (*roots(a, damping), *(roots(g, damping) if g is not None else (None, None)))) for n, (a, g) in moments.items()}
 
 
+def words_of(learn: dict, stream: str) -> dict:
+    """What `learn` says for one stream."""
+    words = {k: v for k, v in learn.items() if ":" not in k}
+    for k, v in learn.items():
+        of, _, word = k.partition(":")
+        assert not word or of in STREAMS, k
+        if word and of == stream:
+            words[word] = v
+    return {k: v for k, v in words.items() if v}
+
+
+def in_white(learn: dict) -> bool:
+    """Whether a stream learns in the coordinates that come from training rows."""
+    return any(words_of(learn, s).get("white") for s in STREAMS)
+
+
 def learning(readers: dict, learn: dict, extras: dict, cfg: dict, file_rows: int, fresh=None, known: dict | None = None, white: dict | None = None) -> dict:
     """fcgs_head_learning.learning for names that may hold the words above. `fresh` (stream -> an untrained reader of the arm): asked if `learn` says fresh. `known`: {stream: `stores`()}
     that the arms of a run share (some GB of main memory each). `white`: {stream: `coordinates`(...)}, asked if `learn` says white."""
-    pool = torch.cuda.graph_pool_handle() if torch.cuda.is_available() else None
-    if not learn.keys() & set(OWN):
-        return HL.learning(readers, learn, extras, cfg, file_rows)
-    return {s: ReplayingReader(fresh(s) if learn.get("fresh") else r, learn, file_rows, float(learn.get("const") or cfg["constants_lr"]), float(cfg["clip"]), pool=pool,
-                               heads_out=extras[s].heads_out if learn.get("fm") else None,
-                               known=[Shared(d) for d in (known[s][:2] if learn.get("apart") else known[s][2:])] if known else None,
-                               white=white[s] if learn.get("white") else None) for s, r in readers.items()}
+    pool, out = torch.cuda.graph_pool_handle() if torch.cuda.is_available() else None, {}
+    for s, r in readers.items():
+        own = words_of(learn, s)
+        rest = dict(pool=pool, heads_out=extras[s].heads_out if own.get("fm") else None)
+        if not own.keys() & set(OWN):
+            out[s] = HL.LearningReader(r, own, file_rows, float(cfg["constants_lr"]), float(cfg["clip"]), **rest)
+            continue
+        out[s] = ReplayingReader(fresh(s) if own.get("fresh") else r, own, file_rows, float(own.get("const") or cfg["constants_lr"]), float(cfg["clip"]),
+                                 known=[Shared(d) for d in (known[s][:2] if own.get("apart") else known[s][2:])] if known else None, white=white[s] if own.get("white") else None, **rest)
+    return out
 
 
 class ReplayingReader(HL.LearningReader):

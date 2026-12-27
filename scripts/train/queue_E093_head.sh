@@ -2,6 +2,8 @@
 # E093's first stage (docs/experiments/E093_fcgs_learning_head.md): the final head, trained in two forms side by side (`head_arms` in configs/fcgs/e093.yaml) on E092's row files (memory R)
 # with E092's steps; the form is chosen by seed 0's saving on dev's drawn rows as the note fixes it. A guest beside the queues, as E092's trainings (scripts/analysis/hand_probes/ops/
 # patient_run_ranked.sh: it starts only if the card itself has room, gives way to a queue whose job ended, and goes on later with the same bits, gsclab.exact_resume).
+# The module is gsclab.fcgs_refined_train, not gsclab.fcgs_final (the same training): the latter loads the ways of learning while decoding, whose code may still change while this runs, and a
+# training goes on only with the very modules it began with.
 #   scripts/train/tmux_run.sh e093head scripts/train/queue_E093_head.sh [seeds, default "0 1"]
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -20,7 +22,7 @@ for seed in ${SEEDS}; do
         [[ -f "${OUT}/seed${seed}/results.json" ]] && break
         echo "[$(date -u +%FT%T)] E093 head seed ${seed} (attempt ${attempt})"
         GSCLAB_GPU_FRACTION=$(awk -v n="${NEED}" 'BEGIN { printf "%.3f", n / 24 }') scripts/analysis/hand_probes/ops/patient_run_ranked.sh e093_guest "${NEED}" 120 \
-            .venv/bin/python -m gsclab.launch --exp E093 --name "head/seed${seed}" --module gsclab.fcgs_final --config "${CONFIG}" --output "${OUT}/seed${seed}" --no-ledger \
+            .venv/bin/python -m gsclab.launch --exp E093 --name "head/seed${seed}" --module gsclab.fcgs_refined_train --config "${CONFIG}" --output "${OUT}/seed${seed}" --no-ledger \
             --tags "fcgs,memory,final-head,train" -- mode=train "seed=${seed}" memory=R "arms=${ARMS}" "rows_dir=${ROOT}/outputs/E092/rows/R" give_way=e093_guest
     done
     [[ -f "${OUT}/seed${seed}/results.json" ]] || { echo "[$(date -u +%FT%T)] E093 head: seed ${seed} failed six times"; exit 1; }

@@ -4,7 +4,8 @@
     EPADKGL.att+T                                              a refined head as it was trained;
     EPADKGL.att+T@head=1e-3+fm=1e-4+ramp=64+replay=3           the same, going on learning on the rows that are decoded, three more steps on earlier rows for each step on new ones;
     ...+fresh=1                                                the same steps from weights that no other scene has taught;
-    ...+white=1                                                steps in the coordinates that mode=coordinates made of the training rows (COORDINATES, beside the checkpoint).
+    ...+white=1                                                steps in the coordinates that mode=coordinates made of the training rows (COORDINATES, beside the checkpoint);
+    ...+white=1+geo:white=0+geo:head=1e-3                      geo in a way of its own.
 
 E092's modules stay as they are while its runs last (their files' digests are in its results), so what is new is put in their place here (`install`), for this module's runs
 and for gsclab.fcgs_combined_codec's and fcgs_quick_codec's arms.
@@ -76,7 +77,7 @@ def asked_readers(path: str, arms: list[str], everywhere: list[str], share: int,
     out, known = {}, {s: fcgs_replay.stores() for s in STREAMS}         # (the decoded rows, once for all arms)
     for a, (base, learn) in names.items():
         assert not learn or not share or a in everywhere, f"{a} learns on every file: it cannot be measured on a share of them"
-        out[a] = learning(trained[base], learn, frozen[1], cfg, base, known, coordinates_of(path, base) if learn.get("white") else None) if learn else trained[base]
+        out[a] = learning(trained[base], learn, frozen[1], cfg, base, known, coordinates_of(path, base) if fcgs_replay.in_white(learn) else None) if learn else trained[base]
     return out, cfg, frozen
 
 

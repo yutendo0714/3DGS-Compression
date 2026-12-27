@@ -21,6 +21,7 @@ from .fcgs_final import coordinates_of, install, learning
 from .fcgs_head_learning import LearningReader, split
 from .fcgs_memory import NEAR
 from .fcgs_memory_train import base_components, mixture_lists
+from .fcgs_replay import in_white
 from .fcgs_sites import sites, told
 from .fcgs_third_stage import has_third
 
@@ -179,7 +180,7 @@ def load(arm: str, checkpoint: str) -> CombinedArm:
     base = {"arm": memory, "seed": seed, "eval_chunk": PIECE, "candidates": NEAR} if memory in CT.REACH else \
         dict(torch.load(CT.checkpoint_of(memory, seed), map_location="cpu", weights_only=False)["cfg"])
     model, extras, heads = CT.frozen(memory, seed, cfg)
-    per = learning(readers[name], learn, extras, cfg, name, white=coordinates_of(checkpoint, name) if learn.get("white") else None) if learn else readers[name]
+    per = learning(readers[name], learn, extras, cfg, name, white=coordinates_of(checkpoint, name) if in_white(learn) else None) if learn else readers[name]
     out = CombinedArm(arm, model, extras, heads, base, memory, per, CT.file_rows_of(cfg))
     out.lam = CT.lam_of(cfg)                                               # (the rate of its FM, for a header that names it: gsclab.fcgs_quick_codec)
     return out
