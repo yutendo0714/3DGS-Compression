@@ -1,0 +1,64 @@
+{
+ "fcgs": {
+  "seed": 0,
+  "memory": "R",
+  "set": "dev",
+  "arms": [
+   "VPADKGL.att+AT",
+   "VPADKGL.att+AT@head=1e-3+fm=1e-4+const=10+decay=300+ramp=64+mean=1+white=1+thin=262144+geo:thin=524288"
+  ],
+  "coded": [
+   "VPADKGL.att+AT",
+   "VPADKGL.att+AT@head=1e-3+fm=1e-4+const=10+decay=300+ramp=64+mean=1+white=1+thin=262144+geo:thin=524288"
+  ],
+  "checkpoint": "/workspace/3DGS-Compression/outputs/E092/_interim/checkpoint.pt",
+  "scenes": {
+   "23a1c8101358792d8dd7685aca7d10269b704e9874989a2178890cdfcabbfe03": {
+    "fea": {
+     "rows": 190282,
+     "ideal": {
+      "FM": 3270437.316303135,
+      "R": 3270437.316303135,
+      "VPADKGL.att+AT": 2571918.0822410644,
+      "VPADKGL.att+AT@head=1e-3+fm=1e-4+const=10+decay=300+ramp=64+mean=1+white=1+thin=262144+geo:thin=524288": 2542294.4562671683
+     },
+     "coded": {
+      "VPADKGL.att+AT": 2805024,
+      "VPADKGL.att+AT@head=1e-3+fm=1e-4+const=10+decay=300+ramp=64+mean=1+white=1+thin=262144+geo:thin=524288": 2775360
+     }
+    },
+    "feq": {
+     "rows": 118748,
+     "ideal": {
+      "FM": 13262408.419143897,
+      "R": 13262408.419143897,
+      "VPADKGL.att+AT": 8250991.728087895,
+      "VPADKGL.att+AT@head=1e-3+fm=1e-4+const=10+decay=300+ramp=64+mean=1+white=1+thin=262144+geo:thin=524288": 8178586.28343128
+     },
+     "coded": {
+      "VPADKGL.att+AT": 8306016,
+      "VPADKGL.att+AT@head=1e-3+fm=1e-4+const=10+decay=300+ramp=64+mean=1+white=1+thin=262144+geo:thin=524288": 8233784
+     }
+    },
+    "geo": {
+     "rows": 309030,
+     "ideal": {
+      "FM": 14947156.027300477,
+      "R": 14947156.027300477,
+      "VPADKGL.att+AT": 13050417.934607537,
+      "VPADKGL.att+AT@head=1e-3+fm=1e-4+const=10+decay=300+ramp=64+mean=1+white=1+thin=262144+geo:thin=524288": 12966276.221400023
+     },
+     "coded": {
+      "VPADKGL.att+AT": 13080224,
+      "VPADKGL.att+AT@head=1e-3+fm=1e-4+const=10+decay=300+ramp=64+mean=1+white=1+thin=262144+geo:thin=524288": 12996616
+     }
+    },
+    "gaussians": 309030,
+    "parts": 1,
+    "peak_gib": 1.59,
+    "seconds": 482
+   }
+  },
+  "scenes_kept_from_earlier_attempts": 0
+ }
+}

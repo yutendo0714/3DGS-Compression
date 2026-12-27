@@ -1,0 +1,8 @@
+# E093's second stage (docs/experiments/E093_fcgs_learning_head.md, the addendum of 2026-12-27 on the ways of learning, written before any held-out scene was measured): what an arm of the scenes held
+# out is here -> its name (gsclab.analysis.fcgs_learning_head puts the form of the head that the note's rule picks in the place of "{head}"; the words after the "@": gsclab.fcgs_replay).
+# A file of its own, and not e093.yaml: the head's training goes on after a pause only if its whole config is the very same.
+runs:
+  still: "{head}"
+  learning: "{head}@head=1e-3+fm=1e-4+const=10+decay=300+ramp=64+mean=1+white=1+thin=262144+geo:thin=524288"
+  fresh: "{head}@head=1e-3+fm=1e-4+fresh=1+mean=1+replay=3+geo:head=3e-3"     # a head that no scene has taught
+fresh_set: heldout100f      # the untaught head's scenes: all of them, as registered

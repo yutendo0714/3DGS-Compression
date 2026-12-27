@@ -37,6 +37,10 @@ from .fcgs_late_head import CORRECTED, LateHead
 
 OWN = ("replay", "thin", "mean", "fresh", "apart", "white", "const", "last", "fuse")   # what fcgs_head_learning does not know
 KEPT = 131072
+# How many of a step's 1,024 rows go through the head at once. A pass is some 3,000 kernels however many rows it has, and with 256 rows of fea or geo most of them take the card 1 to 3 microseconds:
+# more rows at once cost it little more. Milliseconds a step with 256, 512 and 1,024 rows at once, on the card that the other jobs share (2026-12-27): geo 160, 128, 91; fea 261, 198, 170, but 1,024
+# rows of it need a GiB. feq's kernels are large enough with 256 (512 at once saved nothing). The gradients are the same sums in another order: both sides of a codec need the same numbers here.
+ROWS = {"fea": 512, "feq": 256, "geo": 1024}
 
 
 class Decoded:
@@ -177,7 +181,7 @@ def learning(readers: dict, learn: dict, extras: dict, cfg: dict, file_rows: int
         if not own.keys() & set(OWN):
             out[s] = HL.LearningReader(r, own, file_rows, float(cfg["constants_lr"]), float(cfg["clip"]), **rest)
             continue
-        out[s] = ReplayingReader(fresh(s) if own.get("fresh") else r, own, file_rows, float(own.get("const") or cfg["constants_lr"]), float(cfg["clip"]),
+        out[s] = ReplayingReader(fresh(s) if own.get("fresh") else r, own, file_rows, float(own.get("const") or cfg["constants_lr"]), float(cfg["clip"]), rows=ROWS[s],
                                  known=[Shared(d) for d in (known[s][:2] if own.get("apart") else known[s][2:])] if known else None, white=white[s] if own.get("white") else None, **rest)
     return out
 
@@ -204,6 +208,7 @@ class ReplayingReader(HL.LearningReader):
         self.way += ", fused" if learn.get("fuse") else ""
         self.fused = torch.compile(self._loss, fullgraph=True, dynamic=False) if learn.get("fuse") else None
         self.share = torch.zeros((), device=self.device)                 # of the learning weights in the mean's next value
+        self.whole = {}                                                  # the rows of a step, where the captured steps read them
         if learn.get("mean"):
             self.fast, self.fast_fm = self.reader, self.fm
             self.reader = copy.deepcopy(self.fast).requires_grad_(False)
@@ -326,11 +331,37 @@ class ReplayingReader(HL.LearningReader):
         self.due += steps
         return steps
 
+    def _show(self, f: dict, x: torch.Tensor, at: slice) -> None:
+        """Captured, a step reads all of its rows at once (`_do`): short of `step` the last one again, its bits not counted."""
+        if not self.captured:
+            return super()._show(f, x, at)
+        if at.start:                                                    # (shown with the step's first pass)
+            return
+        n, rows = len(x), {**f, "_x": x, "_counted": x.new_ones(len(x), 1)}
+        assert n <= self.step
+        if not self.whole:
+            self.whole = {k: v.new_empty((self.step, *v.shape[1:])) for k, v in rows.items()}
+        for k, v in rows.items():
+            self.whole[k][:n].copy_(v)
+            if n < self.step:
+                self.whole[k][n:].copy_(v[n - 1:] if k != "_counted" else 0 * v[n - 1:])
+
     def _do(self, key: str, work) -> None:
+        """Captured, a step is one graph with its passes: the same kernels in the same order as a graph for a pass and one for the step, hence the same bits. A graph is launched again only
+        when its last run is over, and on a card that other jobs use every such wait is a turn behind theirs; so two graphs of the same work take turns as well."""
         if key == "step":                                               # (before the captured step: its number is the CPU's)
             self.taken += 1
             self.share.fill_(1 - min(0.99, (1 + self.taken) / (10 + self.taken)))
-        super()._do(key, work)
+        if not self.captured:
+            work()
+        elif key == "step":
+            super()._do(f"whole {self.steps % 2}", self._whole)
+
+    def _whole(self) -> None:
+        for k in range(0, self.step, self.rows):
+            self.given = {name: v[k: k + self.rows] for name, v in self.whole.items()}
+            self._pass()
+        self._step()
 
     def _loss(self, f: dict, x: torch.Tensor, counted: torch.Tensor, of_step: torch.Tensor) -> torch.Tensor:
         return (self.bits(f, x) * counted).sum() / of_step

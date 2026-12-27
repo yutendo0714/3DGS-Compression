@@ -1,0 +1,16 @@
+held over 30 s: at most 12.95 GB, now 10.71
+[2026-12-27T17:09:11] e091 starts (1.4 GB)
+B 12288 r 7 F 4: forward w@f 0.361; ft@wt 6.059; w@fc.t 0.144; fc@wt 0.090; wc.t@f 5.763; mul-sum 2.884; by w: d@ft 5.375; f@dt 0.379; d@fc 0.223; fc.t@dt 0.348; f@dc 0.289; by f: wt@d 0.329; dt@w 0.267; wc@d 0.374; dc@w 0.158
+B 12288 r 4 F 2: forward w@f 0.151; ft@wt 5.875; w@fc.t 0.060; fc@wt 0.060; wc.t@f 4.605; mul-sum 0.179; by w: d@ft 2.858; f@dt 0.323; d@fc 0.081; fc.t@dt 0.230; f@dc 0.266; by f: wt@d 0.297; dt@w 0.173; wc@d 0.283; dc@w 0.073
+B 4096 r 7 F 4: forward w@f 0.088; ft@wt 0.290; w@fc.t 0.045; fc@wt 0.033; wc.t@f 0.248; mul-sum 0.147; by w: d@ft 0.243; f@dt 0.091; d@fc 0.070; fc.t@dt 0.095; f@dc 0.105; by f: wt@d 0.093; dt@w 0.060; wc@d 0.092; dc@w 0.049
+B 4096 r 4 F 2: forward w@f 0.041; ft@wt 0.288; w@fc.t 0.024; fc@wt 0.021; wc.t@f 0.276; mul-sum 0.064; by w: d@ft 0.152; f@dt 0.092; d@fc 0.028; fc.t@dt 0.064; f@dc 0.072; by f: wt@d 0.071; dt@w 0.047; wc@d 0.072; dc@w 0.031
+B 2048 r 7 F 4: forward w@f 0.051; ft@wt 0.105; w@fc.t 0.025; fc@wt 0.021; wc.t@f 0.125; mul-sum 0.101; by w: d@ft 0.140; f@dt 0.052; d@fc 0.039; fc.t@dt 0.043; f@dc 0.049; by f: wt@d 0.045; dt@w 0.035; wc@d 0.050; dc@w 0.031
+B 2048 r 4 F 2: forward w@f 0.032; ft@wt 0.109; w@fc.t 0.016; fc@wt 0.014; wc.t@f 0.113; mul-sum 0.037; by w: d@ft 0.074; f@dt 0.053; d@fc 0.021; fc.t@dt 0.045; f@dc 0.047; by f: wt@d 0.042; dt@w 0.036; wc@d 0.053; dc@w 0.020
+B 98304 r 7 F 4: forward w@f 13.210; ft@wt 13.303; w@fc.t 2.027; fc@wt 0.362; wc.t@f 9.315; mul-sum 12.104; by w: d@ft 14.682; f@dt 4.405; d@fc 3.899; fc.t@dt 3.168; f@dc 3.530; by f: wt@d 3.945; dt@w 2.103; wc@d 3.955; dc@w 1.713
+B 98304 r 4 F 2: forward w@f 1.577; ft@wt 11.986; w@fc.t 0.213; fc@wt 0.214; wc.t@f 9.871; mul-sum 4.239; by w: d@ft 8.790; f@dt 4.207; d@fc 0.370; fc.t@dt 4.186; f@dc 4.283; by f: wt@d 4.095; dt@w 2.020; wc@d 3.834; dc@w 0.308
+B 32768 r 7 F 4: forward w@f 2.022; ft@wt 4.430; w@fc.t 0.165; fc@wt 0.124; wc.t@f 3.930; mul-sum 3.362; by w: d@ft 3.048; f@dt 0.367; d@fc 0.293; fc.t@dt 0.338; f@dc 0.338; by f: wt@d 0.321; dt@w 0.230; wc@d 0.350; dc@w 0.211
+B 32768 r 4 F 2: forward w@f 0.214; ft@wt 3.639; w@fc.t 0.073; fc@wt 0.067; wc.t@f 2.993; mul-sum 0.247; by w: d@ft 1.827; f@dt 0.359; d@fc 0.125; fc.t@dt 0.324; f@dc 0.329; by f: wt@d 0.316; dt@w 0.196; wc@d 0.324; dc@w 0.106
+B 16384 r 7 F 4: forward w@f 0.208; ft@wt 2.027; w@fc.t 0.084; fc@wt 0.065; wc.t@f 1.773; mul-sum 0.408; by w: d@ft 1.768; f@dt 0.185; d@fc 0.149; fc.t@dt 0.168; f@dc 0.169; by f: wt@d 0.157; dt@w 0.115; wc@d 0.173; dc@w 0.109
+B 16384 r 4 F 2: forward w@f 0.106; ft@wt 1.963; w@fc.t 0.042; fc@wt 0.039; wc.t@f 1.746; mul-sum 0.113; by w: d@ft 0.298; f@dt 0.186; d@fc 0.066; fc.t@dt 0.170; f@dc 0.165; by f: wt@d 0.156; dt@w 0.097; wc@d 0.168; dc@w 0.056
+guard: the most the card held was 15.60 GB
+[2026-12-27T17:14:24] e091 exit 0

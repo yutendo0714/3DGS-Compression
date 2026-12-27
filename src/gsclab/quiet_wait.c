@@ -2,7 +2,8 @@
 
    Under WSL2 a process that waits in cudaStreamSynchronize, or in a copy to memory of the host, uses a whole core: the driver spins, and with CU_CTX_SCHED_BLOCKING_SYNC it asks the kernel without pause
    (2026-12-27: 0.99 and 0.98 cores in a loop of small kernels). With ten jobs beside each other the cores run out before the card does. Here the stream is asked whether it is done, with short sleeps in
-   between, before the real call is made: the same calls in the same order and the same bits, 0.4 cores in that loop, and 45 % less processor time in an evaluation of a scene at the same speed.
+   between, before the real call is made: the same calls in the same order and the same bits, 0.4 cores in that loop. (gsclab.launch
+   also lets OpenMP's threads sleep, OMP_WAIT_POLICY=PASSIVE: that is where most of the 45 % less processor time in an evaluation of a scene comes from.)
    QUIET_WAIT_US: the longest sleep (default 200). */
 #define _GNU_SOURCE
 #include <dlfcn.h>

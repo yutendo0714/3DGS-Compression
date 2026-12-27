@@ -1,0 +1,14 @@
+== symbols_second_fe1_da5ec5_fea.pt 832165 rows; alone, % less than still: still +0.000, r0~ +0.924, w1cd~ +1.128
+  still,r0~                                even +0.779, learnt weights +0.782 (stage 0 / later: 0.50 0.50 / 0.50 0.50), with a half-life +0.784, the best one of each channel +0.924
+  still,w1cd~                              even +0.912, learnt weights +0.916 (stage 0 / later: 0.50 0.50 / 0.50 0.50), with a half-life +0.919, the best one of each channel +1.128
+  r0~,w1cd~                                even +1.106, learnt weights +1.106 (stage 0 / later: 0.50 0.50 / 0.50 0.50), with a half-life +1.106, the best one of each channel +1.128
+== symbols_second_fe1_da5ec5_feq.pt 417296 rows; alone, % less than still: still +0.000, r0~ +1.195, w1cd~ +1.305
+  still,r0~                                even +1.018, learnt weights +1.026 (stage 0 / later: 0.50 0.50 / 0.49 0.51), with a half-life +1.029, the best one of each channel +1.195
+  still,w1cd~                              even +1.111, learnt weights +1.123 (stage 0 / later: 0.50 0.50 / 0.49 0.51), with a half-life +1.126, the best one of each channel +1.305
+  r0~,w1cd~                                even +1.348, learnt weights +1.349 (stage 0 / later: 0.50 0.50 / 0.50 0.50), with a half-life +1.349, the best one of each channel +1.305
+== symbols_second_geo2_da5ec5_geo.pt 1249461 rows; alone, % less than still: still +0.000, r0~ +0.663, w1cd~ +0.667, w1cds~ +0.610, w1cdt2~ +0.528, w1cdt5~ +0.621
+  still,r0~                                even +0.563, learnt weights +0.570 (stage 0 / later: 0.49 0.51 / 0.49 0.51), with a half-life +0.583, the best one of each channel +0.663
+  still,w1cd~                              even +0.546, learnt weights +0.555 (stage 0 / later: 0.49 0.51 / 0.49 0.51), with a half-life +0.567, the best one of each channel +0.667
+  still,w1cdt2~                            even +0.460, learnt weights +0.467 (stage 0 / later: 0.49 0.51 / 0.49 0.51), with a half-life +0.475, the best one of each channel +0.528
+  still,w1cdt5~                            even +0.518, learnt weights +0.527 (stage 0 / later: 0.49 0.51 / 0.49 0.51), with a half-life +0.537, the best one of each channel +0.621
+  r0~,w1cd~                                even +0.750, learnt weights +0.750 (stage 0 / later: 0.50 0.50 / 0.50 0.50), with a half-life +0.750, the best one of each channel +0.677

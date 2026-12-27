@@ -11569,6 +11569,66 @@ def test_fcgs_replay_takes_more_steps_on_the_decoded_rows(arm, learn):
             assert torch.allclose(a, b, atol=1e-5)
 
 
+@pytest.mark.parametrize("arm,learn,rows", [("EPADL.net", {"head": 1e-3, "ramp": 3, "mean": 1}, 8), ("EPADL.net", {"head": 1e-3, "ramp": 3, "mean": 1}, 32),
+                                            ("EPAD.net", {"head": 1e-3, "fm": 1e-3, "replay": 1, "apart": 1, "mean": 1}, 8)])
+def test_fcgs_replay_captured_step_is_one_graph(arm, learn, rows, monkeypatch):
+    """gsclab.fcgs_replay on the card: a step and its passes are one graph, which reads the step's rows at once, and two such graphs take turns. The bits and the weights are those of the
+    steps as they are taken without graphs, also for a file whose last step is short of a pass or of rows in one, and with a step's rows in one pass."""
+    from types import SimpleNamespace
+
+    import torch
+
+    from gsclab import fcgs_combined_train as CT
+    from gsclab import fcgs_error_memory as EM
+    from gsclab import fcgs_head_learning as HL
+    from gsclab import fcgs_replay as RP
+    from gsclab.fcgs_memory import group_slices
+
+    cfg = {"hidden": 32, "rep": 8, "emb": 4, "heads": 2, "key_dim": 4, "blocks": {"fea": 1, "feq": 1, "geo": 1}, "constants_lr": 10.0, "clip": 1.0}
+    d = _error_memory_rows("geo", seed=5)
+    f, _ = EM.features("geo", d["col"], d["head"], d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
+    f, x, q = EM.unpack(EM.pack(f), "cpu"), d["x"].float(), d["q"][d["col"].live]
+    head = CT.reader_of(arm, "geo", "M", 0, cfg)
+    g = torch.Generator().manual_seed(9)
+    with torch.no_grad():
+        for p in head.parameters():
+            p.add_(0.02 * torch.randn(p.shape, generator=g))
+    width = max(len(range(*c.indices(10 ** 6))) for c in group_slices("geo"))
+    out = torch.nn.ModuleDict({k: torch.nn.Linear(512, width) for k in ("mean", "scale", "logit")})
+    file, step, stages = 64, 32, [64 + 32 + 3, 64 + 14, 40]                                 # (steps of 32, 3, 14 and 8 rows: 4, 1, 2 and 1 passes of 8)
+    launched = []
+
+    def captured(work, pool):
+        """What a captured graph does: nothing at its capture, the same work at every launch."""
+        name = f"{work.__name__} {len({n for n in launched})}"
+        return SimpleNamespace(replay=lambda: (launched.append(name), work()))
+
+    monkeypatch.setattr(HL, "captured", captured)
+    ends = []
+    for graphs in (False, True):
+        r = RP.ReplayingReader(head, learn, file, step=step, rows=rows, heads_out=out, kept=100)
+        r.kept = graphs                                                                     # (on the CPU it says no)
+        for scene in range(2):
+            r.begin_stream(0, q)
+            first, asked = 0, []
+            for stage in stages:
+                for a in range(0, stage, 32):
+                    k = slice(first + a, first + min(a + 32, stage))
+                    with torch.no_grad():
+                        asked.append(r.bits({k_: v[k] for k_, v in f.items()}, x[k]))
+                    r.follow({k_: v[k] for k_, v in f.items()}, x[k], a, stage)
+                first += stage
+            ends.append((r.steps, torch.cat(asked), [v.clone() for v in r.state_dict().values()]))
+        if graphs:
+            assert set(r.graphs) == {"whole 0", "whole 1"} and set(launched) == {"_whole 0", "_whole 1"} and len(launched) == 2 * 9 * (1 + int(learn.get("replay", 0)))
+            assert r.whole["_x"].shape[0] == step and r.whole["_counted"].sum() in (step, 3, 14, 8)
+        else:
+            assert not launched and not r.graphs and not r.whole
+    assert all(e[0] == ends[0][0] for e in ends) and float((ends[0][1] - ends[0][1][:1]).abs().max()) > 0
+    for e in ends[1:]:
+        assert torch.equal(e[1], ends[0][1]) and all(torch.equal(u, v) for u, v in zip(e[2], ends[0][2]))
+
+
 def test_fcgs_replay_thins_its_steps_as_the_scene_grows():
     """gsclab.fcgs_replay's `thin`: every new row is learnt up to the first n, then as many steps follow for every e-fold of the rows as those took, on the first rows of a file that is due:
     the weights of a learner that has seen those rows only; with `apart` the first stage and the later ones count apart; `replay` still adds its steps to each; a scene begins anew."""

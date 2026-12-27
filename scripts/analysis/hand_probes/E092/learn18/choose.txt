@@ -1,0 +1,78 @@
+
+fea: still 15.35 / 22.06
+  white 3x, stages apart                 first +1.061  second         both         steps 558 / -
+  white 3x                               first +1.183  second +0.870  both +1.006  steps 670 / 819
+  white 1x                               first +1.137  second +0.879  both +0.992  steps 670 / 819
+  white 3x, thin 131072                  first +0.968  second         both         steps 340 / -
+  white 1x, thin 262144                  first +1.094  second +0.804  both +0.930  steps 502 / 552
+  white 3x, thin 262144                  first +1.127  second +0.775  both +0.928  steps 502 / 552
+  plain                                  first +0.936  second +0.720  both +0.814  steps 670 / 819
+  fresh 1e-3, 3 replays                  first +0.045  second -0.097  both -0.036  steps 2680 / 3276
+  fresh 3e-3, 3 replays                  first -0.090  second         both         steps 2680 / -
+  fresh 3e-3 falling (1000), 3 replays   first -0.021  second -0.408  both -0.240  steps 2680 / 3276
+  fresh 3e-3, 1 replay                   first -0.279  second         both         steps 1340 / -
+  fresh 1e-3, 1 replay                   first -0.354  second         both         steps 1340 / -
+  fresh 1e-2 falling (300), 3 replays    first -8.549  second         both         steps 2680 / -
+
+feq: still 26.60 / 34.95
+  white 1x                               first +0.710  second +0.849  both +0.793  steps 311 / 412
+  white 1x, thin 262144                  first +0.709  second +0.839  both +0.786  steps 305 / 376
+  plain                                  first +0.632  second +0.778  both +0.719  steps 311 / 412
+  white 1x, stages apart                 first +0.657  second +0.758  both +0.717  steps 259 / 343
+  white 3x, stages apart                 first +0.600  second         both         steps 259 / -
+  white 3x                               first +0.596  second         both         steps 311 / -
+  white 3x, thin 131072                  first +0.591  second         both         steps 241 / -
+  fresh 1e-3, 3 replays                  first -1.002  second -0.815  both -0.890  steps 1244 / 1648
+  fresh 3e-3, 3 replays                  first -1.230  second -0.995  both -1.090  steps 1244 / 1648
+  fresh 1e-3, 1 replay                   first -1.567  second         both         steps 622 / -
+  fresh 3e-3, 1 replay                   first -1.754  second         both         steps 622 / -
+
+geo: still 10.08 / 15.79
+  plain, stages apart                    first +0.731  second         both         steps 815 / -
+  white 3x, stages apart                 first +0.689  second         both         steps 815 / -
+  white 1x                               first +0.835  second +0.562  both +0.681  steps 978 / 1224
+  white 1x, stages apart, thin 131072    first +0.681  second         both         steps 365 / -
+  plain                                  first +0.802  second +0.559  both +0.665  steps 978 / 1224
+  white 1x, thin 524288                  first +0.819  second +0.523  both +0.653  steps 843 / 957
+  white 1x, stages apart                 first +0.811  second +0.514  both +0.644  steps 815 / 1020
+  white 1x, thin 131072                  first +0.606  second         both         steps 389 / -
+  plain, thin 131072                     first +0.582  second         both         steps 389 / -
+  white 1x, thin 262144                  first +0.745  second +0.445  both +0.576  steps 599 / 656
+  fresh 3e-3, 3 replays                  first +0.500  second +0.093  both +0.271  steps 3912 / 4896
+  fresh 3e-3 falling (1000), 3 replays   first +0.366  second +0.160  both +0.250  steps 3912 / 4896
+  fresh 1e-3, 3 replays                  first +0.250  second         both         steps 3912 / -
+  fresh 3e-3, 1 replay                   first +0.075  second         both         steps 1956 / -
+  fresh 1e-3, 1 replay                   first -0.095  second         both         steps 1956 / -
+  fresh 1e-2 falling (300), 3 replays    first -0.851  second         both         steps 3912 / -
+
+| plain | +0.94 / +0.72 → **+0.81** (670・819) | +0.63 / +0.78 → **+0.72** (311・412) | +0.80 / +0.56 → **+0.67** (978・1224) |
+| plain, stages apart | — | — | +0.73 / — (815) |
+| plain, thin 131072 | — | — | +0.58 / — (389) |
+| white 1x | +1.14 / +0.88 → **+0.99** (670・819) | +0.71 / +0.85 → **+0.79** (311・412) | +0.83 / +0.56 → **+0.68** (978・1224) |
+| white 1x, stages apart | — | +0.66 / +0.76 → **+0.72** (259・343) | +0.81 / +0.51 → **+0.64** (815・1020) |
+| white 1x, stages apart, thin 131072 | — | — | +0.68 / — (365) |
+| white 1x, thin 131072 | — | — | +0.61 / — (389) |
+| white 1x, thin 262144 | +1.09 / +0.80 → **+0.93** (502・552) | +0.71 / +0.84 → **+0.79** (305・376) | +0.75 / +0.45 → **+0.58** (599・656) |
+| white 1x, thin 524288 | — | — | +0.82 / +0.52 → **+0.65** (843・957) |
+| white 3x | +1.18 / +0.87 → **+1.01** (670・819) | +0.60 / — (311) | — |
+| white 3x, stages apart | +1.06 / — (558) | +0.60 / — (259) | +0.69 / — (815) |
+| white 3x, thin 131072 | +0.97 / — (340) | +0.59 / — (241) | — |
+| white 3x, thin 262144 | +1.13 / +0.77 → **+0.93** (502・552) | — | — |
+| fresh 1e-2 falling (300), 3 replays | -8.55 / — (2680) | — | -0.85 / — (3912) |
+| fresh 1e-3, 1 replay | -0.35 / — (1340) | -1.57 / — (622) | -0.09 / — (1956) |
+| fresh 1e-3, 3 replays | +0.04 / -0.10 → **-0.04** (2680・3276) | -1.00 / -0.82 → **-0.89** (1244・1648) | +0.25 / — (3912) |
+| fresh 3e-3 falling (1000), 3 replays | -0.02 / -0.41 → **-0.24** (2680・3276) | — | +0.37 / +0.16 → **+0.25** (3912・4896) |
+| fresh 3e-3, 1 replay | -0.28 / — (1340) | -1.75 / — (622) | +0.07 / — (1956) |
+| fresh 3e-3, 3 replays | -0.09 / — (2680) | -1.23 / -1.00 → **-1.09** (1244・1648) | +0.50 / +0.09 → **+0.27** (3912・4896) |
+white 1x, thin 262144;white 1x, thin 262144;white 1x, thin 524288 first +0.808 points of FM's bits, +0.976 % of the still head's; still 17.18; steps 1650
+white 1x, thin 262144;white 1x, thin 262144;white 1x, thin 524288 second +0.689 points of FM's bits, +0.914 % of the still head's; still 24.63; steps 1885
+white 1x, thin 262144;white 1x, thin 262144;white 1x, thin 524288 both +0.740 points of FM's bits, +0.942 % of the still head's; still 21.47; steps 3535
+fresh 1e-3, 3 replays;fresh 1e-3, 3 replays;fresh 3e-3, 3 replays first -0.142 points of FM's bits, -0.172 % of the still head's; still 17.18; steps 7836
+fresh 1e-3, 3 replays;fresh 1e-3, 3 replays;fresh 3e-3, 3 replays second -0.314 points of FM's bits, -0.417 % of the still head's; still 24.63; steps 9820
+fresh 1e-3, 3 replays;fresh 1e-3, 3 replays;fresh 3e-3, 3 replays both -0.241 points of FM's bits, -0.307 % of the still head's; still 21.47; steps 17656
+white 1x;white 1x;white 1x first +0.822 points of FM's bits, +0.992 % of the still head's; still 17.18; steps 1959
+white 1x;white 1x;white 1x second +0.720 points of FM's bits, +0.955 % of the still head's; still 24.63; steps 2455
+white 1x;white 1x;white 1x both +0.763 points of FM's bits, +0.971 % of the still head's; still 21.47; steps 4414
+plain;plain;plain first +0.751 points of FM's bits, +0.907 % of the still head's; still 17.18; steps 1959
+plain;plain;plain second +0.670 points of FM's bits, +0.889 % of the still head's; still 24.63; steps 2455
+plain;plain;plain both +0.704 points of FM's bits, +0.897 % of the still head's; still 21.47; steps 4414
