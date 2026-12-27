@@ -10827,6 +10827,58 @@ def test_fcgs_final_heads_and_ways_of_learning_by_their_names(tmp_path, monkeypa
         CT.asked_readers(str(tmp_path / "checkpoint.pt"), arms, arms[:3], 4, lambda c: (None, {s: SimpleNamespace(heads_out=out_) for s in STREAMS}, None))
 
 
+def test_fcgs_final_makes_the_coordinates_of_a_checkpoint(tmp_path, monkeypatch):
+    """mode=coordinates: from a run's training files, for every arm and stream, beside the checkpoint; the arms with `white` learn in them, in the measurement and in the codec's way."""
+    from types import SimpleNamespace
+
+    import torch
+
+    from gsclab import fcgs_codec
+    from gsclab import fcgs_combined_train as CT
+    from gsclab import fcgs_error_memory as EM
+    from gsclab import fcgs_error_train as ET
+    from gsclab import fcgs_final as FN
+    from gsclab import fcgs_passes
+    from gsclab.fcgs_memory import group_slices
+
+    for module, name in ((CT, "reader_of"), (CT, "asked_readers"), (fcgs_passes, "answer")):
+        monkeypatch.setattr(module, name, getattr(module, name))
+    cfg = {"hidden": 16, "rep": 8, "emb": 4, "heads": 2, "key_dim": 4, "blocks": {"fea": 1, "feq": 1, "geo": 1}, "file_rows": 8192, "memory": "M", "seed": 1, "constants_lr": 10, "clip": 1.0}
+    made = CT.readers_of(["EPAD.att"], "M", 1, cfg)
+    torch.save({"cfg": cfg, "readers": {a: {s: r.state_dict() for s, r in per.items()} for a, per in made.items()}}, tmp_path / "checkpoint.pt")
+    (tmp_path / "rows" / "train").mkdir(parents=True)
+    heads, steps = {}, {}
+    for i in range(3):
+        item = {}
+        for s in EM.STREAMS:
+            d = _error_memory_rows(s, seed=5 + i)
+            f, _ = EM.features(s, d["col"], d["head"], d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
+            item[s] = {"f": EM.pack(f), "x": d["x"].to(torch.int16)}
+            steps[s] = d["q"]
+        ET.stored(item, tmp_path / "rows" / "train" / f"{i}.pt", 1)
+    for s in EM.STREAMS:
+        width = max(len(range(*c.indices(10 ** 6))) for c in group_slices(s))
+        heads[s] = SimpleNamespace(heads_out=torch.nn.ModuleDict({k: torch.nn.Linear(512, width) for k in ("mean", "scale", "logit")}))
+    load = CT.load_readers
+    monkeypatch.setattr(CT, "load_readers", lambda path, arms: load(path, arms, "cpu"))
+    monkeypatch.setattr(CT, "frozen", lambda memory, seed, c: (None, heads, None))
+    monkeypatch.setattr(fcgs_codec, "_steps", lambda model, n, m: (steps["feq"][None], steps["geo"][None]))
+    config = tmp_path / "e.yaml"
+    config.write_text("mode: coordinates\n")
+    assert FN.main([str(config), f"checkpoint={tmp_path}/checkpoint.pt", "arms=EPAD.att", f"rows_dir={tmp_path}/rows", "coordinate_files=2", f"data.model_path={tmp_path}/out"]) == 0
+    info = json.loads((tmp_path / "out" / "results.json").read_text())["fcgs"]
+    assert info["files"] == ["0.pt", "1.pt", "2.pt"] and set(info["layers"]["EPAD.att"]) == set(EM.STREAMS)
+    white = FN.coordinates_of(str(tmp_path / "checkpoint.pt"), "EPAD.att")
+    layers = {"reader." + n for n, m in made["EPAD.att"]["geo"].named_modules() if isinstance(m, torch.nn.Linear)} | {"fm.mean", "fm.scale", "fm.logit"}
+    assert set(white["geo"]) == layers and all(len(v) == 4 and v[2] is not None and v[0].dtype == torch.float32 for v in white["geo"].values())
+    arms = ["EPAD.att@head=1e-3+fm=1e-4+white=1+mean=1+const=4", "EPAD.att@head=1e-3+fm=1e-4+mean=1"]
+    out, _, _ = CT.asked_readers(str(tmp_path / "checkpoint.pt"), arms, arms, 4, lambda c: (None, heads, None))
+    for s in EM.STREAMS:
+        assert ", white " in out[arms[0]][s].way and "white" not in out[arms[1]][s].way and len(out[arms[0]][s].layers) == len(white[s])
+        assert out[arms[0]][s].rates == pytest.approx([4e-3, 1e-3, 1e-4]) and out[arms[1]][s].rates == pytest.approx([1e-2, 1e-3, 1e-4])
+    monkeypatch.undo()
+
+
 def test_fcgs_combined_rates_read_a_made_up_run():
     """E094's analysis: a head that takes the same share off every file changes the curve by just that share; the scenes whose pictures do not follow the rates get
     their mean saving; the registered words."""
@@ -11304,6 +11356,112 @@ def test_fcgs_replay_first_stage_apart(learn):
                         r.follow({k_: v[k] for k_, v in f.items()}, x[k], a, stage)
                 assert (both.steps, both.taken) == ((own.steps, own.taken) if g else (0, 0) if not part else (later.steps, later.taken))
                 at += stage
+
+
+@pytest.mark.parametrize("both", [False, True])
+def test_fcgs_replay_learns_in_white_coordinates(both):
+    """`white`: the linear layers' numbers move in the coordinates of the training rows' second moments, as those of a head whose layers are written U W T do; in the plain coordinates
+    nothing changes; a scene starts from the trained weights again, also with two learners and the running mean."""
+    import copy
+
+    import torch
+    from torch import nn
+
+    from gsclab import fcgs_combined_train as CT
+    from gsclab import fcgs_error_memory as EM
+    from gsclab import fcgs_replay as RP
+    from gsclab.fcgs_head_learning import LearningReader
+    from gsclab.fcgs_memory import group_slices
+
+    cfg = {"hidden": 32, "rep": 8, "emb": 4, "heads": 2, "key_dim": 4, "blocks": {"fea": 1, "feq": 1, "geo": 1}}
+    d = _error_memory_rows("geo", seed=5)
+    f, _ = EM.features("geo", d["col"], d["head"], d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
+    f, x, q = EM.unpack(EM.pack(f), "cpu"), d["x"].float(), d["q"][d["col"].live]
+    f = {**f, "bare": torch.zeros(len(x))}
+    head = CT.reader_of("EPAD.att", "geo", "M", 0, cfg)
+    g = torch.Generator().manual_seed(9)
+    with torch.no_grad():
+        for p in head.parameters():
+            p.add_(0.02 * torch.randn(p.shape, generator=g))
+    out = nn.ModuleDict({k: nn.Linear(512, max(len(range(*c.indices(10 ** 6))) for c in group_slices("geo"))) for k in ("mean", "scale", "logit")})
+    learn = {"head": 6e-4 if both else 3e-3, "fm": 2e-4 if both else 1e-3, "ramp": 2}         # (with both sides white a rate moves the head much further)
+    make = lambda way, **kw: RP.ReplayingReader(head, way, 64, step=32, rows=16, heads_out=out, kept=100, **kw)  # noqa: E731
+    plain = make(learn)
+    plain.begin_stream(0, q)
+    part = lambda a, b: ({k: v[a: b] for k, v in f.items()}, x[a: b])  # noqa: E731
+    moments = RP.moments_of(plain, iter([part(0, 60), part(60, 200)]), slopes=both, rows=20)
+    layers = {"reader." + n: m for n, m in RP.linears(head)} | {"fm." + n: m for n, m in RP.linears(out)}
+    assert set(moments) == set(layers)
+    M = moments["fm.mean"][0]                                           # FM's output networks see the features of the four channel groups
+    y = f["y"][:200].reshape(-1, 512).double()
+    want = torch.cat([y, torch.ones(len(y), 1, dtype=torch.double)], 1)
+    assert torch.allclose(M, want.T @ want / len(want), rtol=1e-5)
+    white = RP.coordinates(moments, 0.03)
+    for n, (T, back, U, undo) in white.items():
+        a, slope = moments[n]
+        assert torch.allclose(T, T.T, atol=1e-5 * float(T.abs().max())) and torch.allclose(T.double() @ back.double(), torch.eye(len(T), dtype=torch.double), atol=2e-3)
+        assert torch.allclose((T.double() @ a @ T.double()).trace(), a.trace(), rtol=1e-3) and (U is None) == (not both) == (slope is None)
+        spread = lambda A: float(A.diagonal().max() / A.diagonal().mean())  # noqa: E731
+        assert spread(torch.linalg.eigvalsh(T.double() @ a @ T.double()).diag()) < 1.001 * spread(torch.linalg.eigvalsh(a).diag())
+
+    class Written(nn.Module):                                           # the layer as U W T, its W taught by the plain learner
+        def __init__(self, of, T, back, U, undo):
+            super().__init__()
+            self.in_features, self.bias, self.T, self.U = of.in_features, None, T, torch.eye(of.out_features) if U is None else U
+            W = torch.cat([of.weight, of.bias[:, None]], 1) if of.bias is not None else of.weight
+            self.W = nn.Parameter(((torch.eye(len(W)) if undo is None else undo) @ W @ back).detach().clone())
+
+        def forward(self, z):
+            w = self.U @ self.W @ self.T
+            return nn.functional.linear(z, w[:, : self.in_features], w[:, self.in_features] if w.shape[1] > self.in_features else None)
+
+    def written(module, prefix):
+        module = copy.deepcopy(module)
+        for n, m in RP.linears(module):
+            parent, last = module.get_submodule(n.rpartition(".")[0]) if "." in n else module, n.rpartition(".")[2]
+            new = Written(m, *white[prefix + n])
+            if isinstance(parent, nn.Sequential):
+                parent[int(last)] = new
+            elif isinstance(parent, nn.ModuleDict):
+                parent[last] = new
+            else:
+                setattr(parent, last, new)
+        return module
+
+    other = LearningReader(written(head, "reader."), learn, 64, step=32, rows=16, heads_out=written(out, "fm."))
+    same = make({**learn, "white": 1}, white=white)
+    nothing = make({**learn, "white": 1}, white={n: (torch.eye(len(T)), torch.eye(len(T)), None, None) for n, (T, *_) in white.items()})
+    assert len({r.way for r in (plain, same, nothing)}) == 3 and "white" in same.way and "white" not in plain.way
+    with pytest.raises(AssertionError):
+        make({**learn, "white": 1})
+    for scene in range(2):
+        for r in (plain, other, same, nothing):
+            r.begin_stream(0, q)
+        with torch.no_grad():
+            still = plain.bits(f, x)
+            assert torch.allclose(same.bits(f, x), still, atol=1e-6)
+        for a in range(0, 192, 64):
+            for r in (plain, other, same, nothing):
+                r.follow(*part(a, a + 64), a, 192)
+            with torch.no_grad():
+                got = {k: r.bits(f, x) for k, r in (("plain", plain), ("other", other), ("same", same), ("nothing", nothing))}
+            assert torch.allclose(got["nothing"], got["plain"], atol=2e-3, rtol=1e-3)
+            gap = lambda k, j: float((got[k] - (still if j is None else got[j])).abs().max())  # noqa: E731
+            assert gap("same", "other") < 0.05 * min(gap("same", "plain"), gap("same", None)), (scene, a, gap("same", "other"), gap("same", "plain"), gap("same", None))
+    # with everything else that a learner may do
+    full = make({**learn, "white": 1, "replay": 1, "mean": 1, "apart": 1}, white=white)
+    runs = []
+    for scene in range(2):
+        for p, stages in enumerate([[64, 64], [64, 40]]):
+            full.begin_stream(p, q)
+            at = 128 * p
+            for stage in stages:
+                full.follow(*part(at, at + stage), 0, stage)
+                at += stage
+                with torch.no_grad():
+                    runs.append(full.bits(f, x))
+    assert all(torch.equal(a, b) for a, b in zip(runs[:4], runs[4:]))
+    assert torch.equal(runs[0], still) and torch.equal(runs[1], runs[2]) and len({float(r.sum()) for r in runs}) == 3       # (the later stages' learner waits while the first stage's learns)
 
 
 # ---------------------------------------------------------------- the quick codec

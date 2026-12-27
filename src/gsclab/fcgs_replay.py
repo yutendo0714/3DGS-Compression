@@ -8,18 +8,26 @@ from a generator with a fixed seed, so nothing is sent). The rows wait in main m
     mean        the rows are coded with the running mean of the learning weights (the last hundred steps weigh most of it; the first steps leave the start behind quickly);
     fresh       the scene begins with a head as it was before any training (its first weights), not with the trained one: what the shared knowledge is worth;
     apart       the first stage of every part has a learner of its own (weights, Adam, decoded rows). FM predicts it without the context that the later stages have, and what was
-                learnt there costs bits at the start of the second stage (2026-12-27, dev's first scene: the gain of 2 points fell to -0.5 there and came back within its first half).
+                learnt there costs bits at the start of the second stage (2026-12-27, dev's first scene: the gain of 2 points fell to -0.5 there and came back within its first half);
+    white       a linear layer's numbers move in coordinates in which the training scenes' inputs of the layer are white (`coordinates`; with the slopes at its outputs white too, if the
+                file has them): Adam's step then is as long for the directions the inputs hardly use as for the others, and one step does what several do in the plain ones;
+    const       how many times faster than the network the numbers per channel learn (else as in the head's training: they are in no white coordinates, so a higher rate of the head is not
+                meant for them);
+    fuse        the steps' passes run as torch.compile's fused kernels (nearly twice as fast; the gradients differ in their last bits, so it is a way of its own). The kernels' files are kept
+                in TORCHINDUCTOR_CACHE_DIR and TRITON_CACHE_DIR: making them takes minutes.
 """
 from __future__ import annotations
 
 import copy
+import hashlib
 
 import torch
+from torch import nn
 
 from . import fcgs_head_learning as HL
 from .fcgs_error_train import KEEP
 
-OWN = ("replay", "mean", "fresh", "apart")                    # what fcgs_head_learning does not know
+OWN = ("replay", "mean", "fresh", "apart", "white", "const", "fuse")   # what fcgs_head_learning does not know
 KEPT = 131072
 
 
@@ -80,15 +88,71 @@ def stores() -> list:
     return [Decoded() for _ in range(3)]
 
 
-def learning(readers: dict, learn: dict, extras: dict, cfg: dict, file_rows: int, fresh=None, known: dict | None = None) -> dict:
+# ---------------------------------------------------------------- the coordinates the layers learn in
+
+def linears(module) -> list:
+    return [(n, m) for n, m in module.named_modules() if isinstance(m, nn.Linear)]
+
+
+def roots(M: torch.Tensor, damping: float) -> tuple[torch.Tensor, torch.Tensor]:
+    """(T, its inverse), T the inverse root of a second moment M with `damping` of its mean eigenvalue added, of the size that keeps the energy of what M is the moment of."""
+    mean = M.diagonal().mean()
+    if not mean > 0:                                                    # (nothing comes through: as it is)
+        return torch.eye(len(M), dtype=torch.double, device=M.device), torch.eye(len(M), dtype=torch.double, device=M.device)
+    val, vec = torch.linalg.eigh(M.double() / mean)
+    val = val.clamp_min(0) + damping
+    T, back = (vec * val ** -0.5) @ vec.T, (vec * val ** 0.5) @ vec.T
+    size = ((T @ (M.double() / mean) @ T).diagonal().sum() / len(M)) ** -0.5
+    return T * size, back / size
+
+
+def moments_of(learner, files, slopes: bool = True, rows: int = 256) -> dict:
+    """{layer: (second moment of its inputs, with a constant 1 beside them if it has a bias; that of the loss's slopes at its outputs or None)} of the linear layers that `learner` (at the
+    trained weights) teaches, over `files`, an iterator of (features, symbols) of training rows."""
+    sums, seen, hooks = {}, [], []
+    learner.begin_scene()
+    head, fm = learner.taught()
+    for prefix, module in (("reader.", head), ("fm.", fm)):
+        for n, m in linears(module) if module is not None else ():
+            hooks.append(m.register_forward_hook(lambda m, a, out, n=prefix + n: seen.append((n, m.bias is not None, a[0].detach(), out))))
+
+    def add(key: tuple, v: torch.Tensor) -> None:
+        v = v.reshape(-1, v.shape[-1]).double()
+        old = sums.get(key, (0, 0))
+        sums[key] = old[0] + v.T @ v, old[1] + len(v)
+
+    for f, x in files:
+        for k in range(0, len(x), rows):
+            seen.clear()
+            with torch.enable_grad():
+                loss = learner.taught_bits({a: v[k: k + rows] for a, v in f.items()}, x[k: k + rows].float()).sum()
+                grads = torch.autograd.grad(loss, [out for *_, out in seen], allow_unused=True) if slopes else [None] * len(seen)
+            for (n, bias, a, _), g in zip(seen, grads):
+                add((n, 0), torch.cat([a, torch.ones_like(a[..., :1])], -1) if bias else a)
+                if g is not None:
+                    add((n, 1), g)
+    for h in hooks:
+        h.remove()
+    mean = {k: v / n for k, (v, n) in sums.items()}
+    return {n: (mean[n, 0], mean.get((n, 1))) for n, i in mean if i == 0}
+
+
+def coordinates(moments: dict, damping: float = 0.03) -> dict:
+    """{layer: (T, its inverse, U or None, its inverse)} for weight = U W T of the layers' `moments` (single precision, on the CPU: to be kept beside the checkpoint, so that both sides have
+    the same bits)."""
+    return {n: tuple(None if v is None else v.float().cpu() for v in (*roots(a, damping), *(roots(g, damping) if g is not None else (None, None)))) for n, (a, g) in moments.items()}
+
+
+def learning(readers: dict, learn: dict, extras: dict, cfg: dict, file_rows: int, fresh=None, known: dict | None = None, white: dict | None = None) -> dict:
     """fcgs_head_learning.learning for names that may hold the words above. `fresh` (stream -> an untrained reader of the arm): asked if `learn` says fresh. `known`: {stream: `stores`()}
-    that the arms of a run share (some GB of main memory each)."""
+    that the arms of a run share (some GB of main memory each). `white`: {stream: `coordinates`(...)}, asked if `learn` says white."""
     pool = torch.cuda.graph_pool_handle() if torch.cuda.is_available() else None
     if not learn.keys() & set(OWN):
         return HL.learning(readers, learn, extras, cfg, file_rows)
-    return {s: ReplayingReader(fresh(s) if learn.get("fresh") else r, learn, file_rows, float(cfg["constants_lr"]), float(cfg["clip"]), pool=pool,
+    return {s: ReplayingReader(fresh(s) if learn.get("fresh") else r, learn, file_rows, float(learn.get("const") or cfg["constants_lr"]), float(cfg["clip"]), pool=pool,
                                heads_out=extras[s].heads_out if learn.get("fm") else None,
-                               known=[Shared(d) for d in (known[s][:2] if learn.get("apart") else known[s][2:])] if known else None) for s, r in readers.items()}
+                               known=[Shared(d) for d in (known[s][:2] if learn.get("apart") else known[s][2:])] if known else None,
+                               white=white[s] if learn.get("white") else None) for s, r in readers.items()}
 
 
 class ReplayingReader(HL.LearningReader):
@@ -96,7 +160,7 @@ class ReplayingReader(HL.LearningReader):
     weights and a copy of it learns (`fast`, `fast_fm`); without, they are one. With `apart` the learners of the first and of the later stages take turns in the same tensors, which the
     captured steps read (`_turn`)."""
 
-    def __init__(self, reader, learn: dict, file_rows: int, *args, kept: int = KEPT, known: list | None = None, **kw):
+    def __init__(self, reader, learn: dict, file_rows: int, *args, kept: int = KEPT, known: list | None = None, white: dict | None = None, **kw):
         super().__init__(reader, {k: v for k, v in learn.items() if k not in OWN}, file_rows, *args, **kw)
         self.replay, self.apart, self.taken = int(learn.get("replay", 0)), bool(learn.get("apart")), 0
         self.stores = known or [Decoded(kept) for _ in range(1 + self.apart)]
@@ -104,6 +168,8 @@ class ReplayingReader(HL.LearningReader):
         self.known, self.turned, self.waiting = self.stores[0], 0, {}     # the store in use, whose turn it is, what the other learner left
         most = self.known.of.most if known else kept
         self.way = f"replay {self.replay} of {most}, mean {bool(learn.get('mean'))}, fresh {bool(learn.get('fresh'))}, apart {self.apart}"                 # (for the codec's identity)
+        self.way += ", fused" if learn.get("fuse") else ""
+        self.fused = torch.compile(self._loss, fullgraph=True, dynamic=False) if learn.get("fuse") else None
         self.share = torch.zeros((), device=self.device)                 # of the learning weights in the mean's next value
         if learn.get("mean"):
             self.fast, self.fast_fm = self.reader, self.fm
@@ -114,7 +180,34 @@ class ReplayingReader(HL.LearningReader):
             self.pairs = [list(ps) for ps in zip(*((a, b) for slow, fast in pairs for a, b in zip(slow.parameters(), fast.parameters())))]
         else:
             self.pairs = None
+        assert (white is not None) == bool(learn.get("white")), "`white` learns in coordinates that come from training rows"
+        self.layers, self.inner = [], nn.ParameterList()
+        if white is not None:
+            self._whiten(white)
         self.start = {k: v.detach().clone() for k, v in self.state_dict().items()}
+
+    def taught(self) -> tuple:
+        """The head and FM's output networks that take the steps (with `mean` not the ones that are asked)."""
+        return (self.fast, self.fast_fm) if self.pairs is not None else (self.reader, self.fm)
+
+    def _whiten(self, white: dict) -> None:
+        """Adam moves W of weight = U W T (a layer's bias is the weight's last column) in the place of the linear layers' own numbers."""
+        instead, digest = {}, hashlib.sha256()
+        for prefix, module in zip(("reader.", "fm."), self.taught()):
+            for n, m in linears(module) if module is not None else ():
+                for v in white[prefix + n]:
+                    digest.update(b"-" if v is None else v.numpy().tobytes())
+                T, back, U, undo = (None if v is None else v.to(self.device) for v in white[prefix + n])
+                W = (torch.cat([m.weight, m.bias[:, None]], 1) if m.bias is not None else m.weight).detach().double() @ back.double()
+                self.inner.append(nn.Parameter((W if undo is None else undo.double() @ W).float()))
+                self.inner[-1].grad = torch.zeros_like(self.inner[-1])
+                self.layers.append((m.weight, m.bias, T, U, self.inner[-1]))
+                instead.update({id(m.weight): [self.inner[-1]], id(m.bias): []})
+        moved = lambda ps: [q for p in ps for q in instead.get(id(p), [p])]  # noqa: E731
+        self.clipped = [moved(ps) for ps in self.clipped]
+        self.opt = type(self.opt)([{"params": moved(g["params"]), "lr": g["lr"]} for g in self.opt.param_groups],
+                                  **({"fused": True, "capturable": True} if self.device.type == "cuda" else {}))
+        self.way += f", white {digest.hexdigest()[:16]}"
 
     @torch.no_grad()
     def begin_scene(self, q: torch.Tensor | None = None) -> None:
@@ -169,18 +262,42 @@ class ReplayingReader(HL.LearningReader):
             self.share.fill_(1 - min(0.99, (1 + self.taken) / (10 + self.taken)))
         super()._do(key, work)
 
+    def _loss(self, f: dict, x: torch.Tensor, counted: torch.Tensor, of_step: torch.Tensor) -> torch.Tensor:
+        return (self.bits(f, x) * counted).sum() / of_step
+
     def _pass(self) -> None:
-        if self.pairs is None:
-            return super()._pass()
+        f = {k: v for k, v in self.given.items() if not k.startswith("_")}
         asked = self.reader, self.fm
-        self.reader, self.fm = self.fast, self.fast_fm
+        self.reader, self.fm = self.taught()
         try:
-            super()._pass()
+            (self.fused or self._loss)(f, self.given["_x"], self.given["_counted"], self.of_step).backward()
+        finally:
+            self.reader, self.fm = asked
+
+    def taught_bits(self, f: dict, x: torch.Tensor) -> torch.Tensor:
+        """`bits` under the weights that take the steps."""
+        asked = self.reader, self.fm
+        self.reader, self.fm = self.taught()
+        try:
+            return self.bits(f, x)
         finally:
             self.reader, self.fm = asked
 
     def _step(self) -> None:
+        with torch.no_grad():
+            for weight, bias, T, U, inner in self.layers:               # (T and U are symmetric)
+                g = (weight.grad if bias is None else torch.cat([weight.grad, bias.grad[:, None]], 1)) @ T
+                inner.grad.copy_(g if U is None else U @ g)
         super()._step()
+        with torch.no_grad():
+            for weight, bias, T, U, inner in self.layers:
+                w = inner @ T
+                w = w if U is None else U @ w
+                weight.copy_(w[:, : weight.shape[1]])
+                weight.grad.zero_()
+                if bias is not None:
+                    bias.copy_(w[:, -1])
+                    bias.grad.zero_()
         if self.pairs is not None:
             with torch.no_grad():
                 slow, fast = self.pairs
