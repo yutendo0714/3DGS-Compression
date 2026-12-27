@@ -30,7 +30,7 @@ def main() -> int:
     for s in STREAMS:
         per = [d[s] for d in items]
         w = torch.cat([torch.full((len(p["x"]),), p["part_rows"] / p["drawn"], dtype=torch.float64) for p in per])
-        cat = {k: torch.cat([p[k] for p in per]).double() for k in ("fm", "head", "spread", "top", "same", "near", "chance", "bare", "lead_step", "lead")}
+        cat = {k: torch.cat([p[k] for p in per]).double() for k in ("fm", "head", "spread", "top", "same", "near", "chance", "bare", "lead_step", "lead", "logd_lead", "log_d2_1")}
         fm, head = cat["fm"].sum(-1), cat["head"].sum(-1)
         saved, bits = (fm - head) * w, fm * w
         total = saved.sum()
@@ -56,10 +56,35 @@ def main() -> int:
         for q in (0.001, 0.01, 0.1):
             t = weighted_quantile(cat["chance"], w, q)
             m = cat["near"] < t
-            r = {"chance": q, "rows": (w[m].sum() / w.sum()).item(), "saving": (saved[m].sum() / total).item(), "saved": (saved[m].sum() / bits[m].sum()).item() if m.any() else None}
+            r = {"chance": q, "rows": (w[m].sum() / w.sum()).item(), "saving": (saved[m].sum() / total).item(), "saved": (saved[m].sum() / bits[m].sum()).item() if m.any() else None,
+                 "saved_without": (saved[~m].sum() / bits[~m].sum()).item()}
             out[s]["by_chance"].append(r)
             print(f"   a candidate closer than {100 * q:.1f} % of other rows' best ones: {100 * r['rows']:.1f} % of the rows, {100 * r['saving']:.1f} % of the saving"
-                  + (f", {100 * r['saved']:.1f} % off their bits" if r["saved"] is not None else ""))
+                  + (f", {100 * r['saved']:.1f} % off their bits" if r["saved"] is not None else "") + f" (the other rows: {100 * r['saved_without']:.1f} % off theirs)")
+        out[s]["by_leader"] = []
+        print("   the leading candidate is the n-th nearest | rows % | saved of FM's %")
+        for a, b in ((0, 1), (1, 2), (2, 4), (4, 8), (8, 16), (16, 32), (32, 64)):
+            m = (cat["lead"] >= a) & (cat["lead"] < b)
+            r = {"from": a + 1, "to": b, "rows": (w[m].sum() / w.sum()).item(), "saved": (saved[m].sum() / bits[m].sum()).item()}
+            out[s]["by_leader"].append(r)
+            print(f"   {a + 1:3} - {b:3} | {100 * r['rows']:5.1f} | {100 * r['saved']:5.1f}")
+        out[s]["by_gap"] = []
+        cuts = [weighted_quantile(cat["log_d2_1"], w, q) for q in (0, 0.2, 0.4, 0.6, 0.8, 1)]
+        print("   rows in fifths by the distance to the nearest decoded row (near to far): saved of FM's % " , end="")
+        for a, b in zip(cuts, cuts[1:]):
+            m = (cat["log_d2_1"] >= a) & (cat["log_d2_1"] <= b)
+            out[s]["by_gap"].append({"log_d2_from": a, "log_d2_to": b, "saved": (saved[m].sum() / bits[m].sum()).item()})
+            print(f"{100 * out[s]['by_gap'][-1]['saved']:.1f} ", end="")
+        print()
+        n = torch.cat([torch.full((len(p["x"]),), int(f.stem.rsplit("_", 1)[1])) for f, p in zip(files, per)])
+        out[s]["by_part"] = {}
+        print("   by the part's place in its scene: ", end="")
+        for part in range(5):
+            m = n == part
+            if m.any():
+                out[s]["by_part"][part] = {"files": sum(f.stem.endswith(f"_{part}") for f in files), "saved": (saved[m].sum() / bits[m].sum()).item()}
+                print(f"{part}: {100 * out[s]['by_part'][part]['saved']:.1f} % ({out[s]['by_part'][part]['files']} files) ", end="")
+        print()
         out[s]["by_class"] = {}
         for name, cols in CLASSES[s].items():
             a, b = (cat[k][:, cols].sum(-1) @ w / w.sum() for k in ("fm", "head"))
