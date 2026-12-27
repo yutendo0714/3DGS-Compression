@@ -1,0 +1,5 @@
+squares 10 s, a step's mean slope: norm 5.668
+still 3352.4 same 3352.4
+t0 10 clip 21.46 held-out rows after each step [16649.0, 75139.0, 116307.6] 15 s
+t0 100 clip 21.46 held-out rows after each step [3442.2, 3746.6, 9288.3] 21 s
+t0 1000 clip 21.46 held-out rows after each step [3355.2, 3353.7, 3348.0] 26 s

@@ -1,0 +1,305 @@
+"""look.py <cap GB> <checkpoint> <arm> <folder of store_part.py> <out.json> <variants: "name:learn words;name:learn words"> [files of a stream at most] [streams]: ways of learning while
+decoding side by side on the stored rows, by the very classes that would code (gsclab.fcgs_replay): a file's bits under every variant's weights as they are, then its steps. A variant with mean=1
+gives two rows, "<name>~" the bits under the running mean of the weights and "<name>" those under the learning weights themselves (the way of the same variant without the mean)."""
+import copy, json, os, sys, time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import torch
+P = Path("/workspace/3DGS-Compression")
+SRC = Path("/tmp/claude-0/-workspace-3DGS-Compression/9509fbe3-0ee3-460b-a4f5-fea0f5240a57/scratchpad/learn/frozen")
+sys.path.insert(1, str(SRC))
+from gsclab import fcgs_combined_train as CT
+from gsclab import fcgs_error_train as ET
+from gsclab import fcgs_final as FN
+from gsclab import fcgs_replay as RP
+from gsclab.fcgs_error_memory import STREAMS, unpack
+from gsclab.fcgs_head_learning import split
+from gsclab import fcgs_head_learning as HL
+from gsclab import fcgs_passes
+from gsclab.fcgs_passes import Answers
+
+_captured = fcgs_passes.captured
+
+
+def captured(work, pool):
+    """What the first calls without capture left cached cannot be freed during a capture: it goes before."""
+    torch.cuda.empty_cache()
+    return _captured(work, pool)
+
+
+fcgs_passes.captured = HL.captured = captured
+
+
+class Fast:
+    """A learning reader asked with the weights that learn (`which` None), or with one of its further means, not with its own mean."""
+    def __init__(self, of, which=None):
+        self.__dict__.update(of=of, which=which)
+
+    def __getattr__(self, k):                                           # (its stream, blocks and letters)
+        return getattr(self.__dict__["of"], k)
+
+    def weights(self):
+        if self.which is None:
+            return self.of.fast, self.of.fast_fm
+        slow = self.of.others[self.which]
+        return slow[0], slow[1] if len(slow) > 1 else None
+
+
+class Reader(RP.ReplayingReader):
+    """Shown its rows in the types of the files (a file of feq is 440 MB in single precision), in single precision a pass at a time. `caps`: further running means of the same learning
+    weights, each with the largest weight that it keeps of itself (the production's: 0.99)."""
+
+    def add_means(self, caps) -> None:
+        self.caps = [float(c) for c in caps]
+        self.others = torch.nn.ModuleList()
+        self.links = []
+        for _ in self.caps:
+            slow = torch.nn.ModuleList([copy.deepcopy(self.fast), *([copy.deepcopy(self.fast_fm)] if self.fast_fm is not None else [])]).requires_grad_(False)
+            self.others.append(slow)
+            fast = [self.fast, *([self.fast_fm] if self.fast_fm is not None else [])]
+            self.links.append([list(ps) for ps in zip(*((a, b) for m, n in zip(slow, fast) for a, b in zip(m.parameters(), n.parameters())))])
+        self.shares = [torch.zeros((), device=self.device) for _ in self.caps]
+        self.start = {k: v.detach().clone() for k, v in self.state_dict().items()}
+
+    # ---- `split`: stage 0, where FM has no context yet, and the later stages have learners of their own; the captured graphs read the same tensors, so a turn exchanges what is in them
+
+    def everything(self) -> list:
+        return [*self.state_dict().values(), *(t for s in self.opt.state.values() for t in s.values())]
+
+    @torch.no_grad()
+    def turn(self, regime: int) -> None:
+        if regime == getattr(self, "now", 0):
+            return
+        here, self.now = getattr(self, "now", 0), regime
+        if not hasattr(self, "saved"):
+            self.saved = {}
+        self.saved[here] = ([t.clone() for t in self.everything()], self.steps, self.taken)
+        if regime in self.saved:
+            values, self.steps, self.taken = self.saved[regime]
+            for t, v in zip(self.everything(), values):
+                t.copy_(v)
+        else:                                                           # (the trained weights and a fresh Adam; the decoded rows of its own regime)
+            for k, v in self.state_dict().items():
+                v.copy_(self.start[k])
+            for state in self.opt.state.values():
+                for t in state.values():
+                    t.zero_()
+            self.steps = self.taken = 0
+        self.known = self.stores[regime]
+
+    def _do(self, key, work):
+        if key == "step":
+            for cap, share in zip(self.caps, self.shares):
+                share.fill_(1 - min(cap, (2 + self.taken) / (11 + self.taken)))
+        super()._do(key, work)
+
+    def _step(self) -> None:
+        super()._step()
+        with torch.no_grad():
+            for (slow, fast), share in zip(self.links, self.shares):
+                far = torch._foreach_sub(fast, slow)
+                torch._foreach_mul_(far, share)
+                torch._foreach_add_(slow, far)
+
+    def _show(self, f: dict, x: torch.Tensor, at: slice) -> None:
+        super()._show(unpack({k: v[at] for k, v in f.items()}, "cuda"), x[at], slice(0, at.stop - at.start))
+
+
+class Shared(RP.Decoded):
+    """One learner's draws from the rows that all learners of the look share (each would keep the same ones: some GB of main memory)."""
+    def __init__(self, of):
+        self.of = of
+        super().__init__(of.most, of.seed)
+
+    rows = property(lambda self: self.of.rows, lambda self, v: None)
+    types = property(lambda self: self.of.types)
+    n = property(lambda self: self.of.n, lambda self, v: None)
+
+    def add(self, f, x):
+        pass
+
+
+class White(torch.nn.Module):
+    """A linear layer that learns in the coordinates in which the training scenes' inputs (with a constant 1 beside them for the bias) are white, up to `damping` times their mean
+    eigenvalue: weight = W T. The same function at the start; with isotropic inputs the same learner."""
+    def __init__(self, of: torch.nn.Linear, moment: torch.Tensor, damping: float):
+        super().__init__()
+        self.inputs, bias = of.in_features, of.bias is not None
+        self.in_features, self.out_features = of.in_features, of.out_features
+        M = moment.double() if bias else moment.double()[:-1, :-1]
+        d = len(M)
+        mean = M.diagonal().mean()
+        val, vec = torch.linalg.eigh(M / mean)
+        val = val.clamp_min(0) + damping
+        T, back = (vec * val ** -0.5) @ vec.T, (vec * val ** 0.5) @ vec.T
+        size = ((T @ (M / mean) @ T).diagonal().sum() / d) ** -0.5            # the inputs keep their total energy
+        W = torch.cat([of.weight.double(), of.bias.double()[:, None]], 1) if bias else of.weight.double()
+        self.register_buffer("T", (T * size).float())
+        self.W = torch.nn.Parameter((W @ back / size).float())
+        self.has_bias = bias
+
+    def forward(self, x):
+        w = self.W @ self.T
+        return torch.nn.functional.linear(x, w[:, :self.inputs], w[:, self.inputs] if self.has_bias else None)
+
+
+def linears(module):
+    return [(n, m) for n, m in module.named_modules() if isinstance(m, torch.nn.Linear)]
+
+
+def whitened(module, moments: dict, prefix: str, damping: float):
+    module = copy.deepcopy(module)
+    for n, m in linears(module):
+        parent = module.get_submodule(n.rpartition(".")[0]) if "." in n else module
+        white = White(m, moments[prefix + n], damping).to(m.weight.device)
+        if isinstance(parent, torch.nn.Sequential):
+            parent[int(n.rpartition(".")[2])] = white
+        elif isinstance(parent, torch.nn.ModuleDict):
+            parent[n.rpartition(".")[2]] = white
+        else:
+            setattr(parent, n.rpartition(".")[2], white)
+    return module
+
+
+@torch.no_grad()
+def moments_of(reader, heads_out, stream: str, q, scenes: int = 24, rows: int = 2048) -> dict:
+    """The second moments of every linear layer's inputs (a 1 beside them) over rows of the training scenes (E092's row files)."""
+    sums, counts, hooks = {}, {}, []
+
+    def hook(name):
+        def see(_, args):
+            x = args[0].detach().reshape(-1, args[0].shape[-1])
+            if len(x) > 65536:
+                x = x[:: len(x) // 65536 + 1]
+            x = torch.cat([x, torch.ones_like(x[:, :1])], 1).double()
+            sums[name] = sums.get(name, 0) + x.T @ x
+            counts[name] = counts.get(name, 0) + len(x)
+        return see
+
+    for prefix, module in (("reader.", reader), ("fm.", heads_out)):
+        hooks += [m.register_forward_pre_hook(hook(prefix + n)) for n, m in linears(module)]
+    files = [p for p in sorted((P / "outputs/E092/rows/R/seed0/train").glob("*.pt"))][:: 480 // scenes]
+    with ThreadPoolExecutor(1) as reading:
+        ahead = [reading.submit(ET.loaded, p) for p in files[:1]]
+        for i in range(len(files)):
+            item = ahead.pop(0).result()[stream]
+            if i + 1 < len(files):
+                ahead.append(reading.submit(ET.loaded, files[i + 1]))
+            pick = slice(i % 4, None, len(item["x"]) // rows)
+            f = unpack({k: v[pick].cuda() for k, v in item["f"].items()}, "cuda")
+            x = item["x"][pick].cuda().float()
+            for k in range(0, len(x), 256):
+                part = {a: v[k: k + 256] for a, v in f.items()}
+                reader(part, x[k: k + 256])
+                for net in heads_out.values():
+                    net(part["y"].reshape(-1, part["y"].shape[-1]))
+    for h in hooks:
+        h.remove()
+    return {k: (v / counts[k]).cpu() for k, v in sums.items()}
+
+
+def main():
+    cap, checkpoint, arm, folder, out, words = float(sys.argv[1]), sys.argv[2], sys.argv[3], Path(sys.argv[4]), Path(sys.argv[5]), sys.argv[6]
+    most = int(sys.argv[7]) if len(sys.argv) > 7 else 10 ** 6
+    streams = sys.argv[8].split(",") if len(sys.argv) > 8 else STREAMS
+    torch.cuda.set_per_process_memory_fraction(cap / 23.99)
+    torch.set_num_threads(3)
+    FN.install()
+    plain = fcgs_passes.answer
+
+    def answer(reader, f, x, q):                                       # (a head with a third stage is asked for more than its mixture)
+        if not isinstance(reader, Fast):
+            return plain(reader, f, x, q)
+        of = reader.of
+        asked = of.reader, of.fm
+        of.reader, of.fm = reader.weights()
+        try:
+            return plain(of, f, x, q)
+        finally:
+            of.reader, of.fm = asked
+
+    fcgs_passes.answer = answer
+    ways, own = {}, {}
+    for name, learn in (w.split(":") for w in words.split(";")):
+        parts = [p.split("=") for p in learn.strip().split("+")]
+        own[name.strip()] = {k: (v.split("/") if k == "caps" else float(v)) for k, v in parts if k in ("white", "caps", "split")}
+        ways[name.strip()] = split("x@" + "+".join(f"{k}={v}" for k, v in parts if k not in ("white", "caps", "split")))[1]
+    trained, cfg = CT.load_readers(checkpoint, [arm])
+    shared = torch.load(folder / "shared.pt", map_location="cpu", weights_only=False)
+    rows_kept = int(os.environ.get("KEPT", RP.KEPT))
+    res = json.loads(out.read_text()) if out.exists() else {}
+    scenes = [d for d in sorted(folder.iterdir()) if (d / "part.json").exists()]
+    for d in scenes:
+        rec = res.setdefault(d.name, {})
+        meta = json.loads((d / "part.json").read_text())
+        for s in streams:
+            if s in rec:
+                continue
+            t0, q = time.time(), shared["q"][s].cuda()
+            learners, pool = {}, torch.cuda.graph_pool_handle()            # (a pool all of whose graphs are gone cannot be used again)
+            for name, learn in ways.items():
+                start = CT.reader_of(arm, s, cfg["memory"], int(cfg["seed"]), cfg).cuda().eval().requires_grad_(False) if learn.get("fresh") else trained[arm][s]
+                heads_out = shared["heads_out"][s].cuda()
+                if "white" in own[name]:
+                    where = out.parent / f"moments_{s}.pt"
+                    if not where.exists():
+                        torch.save(moments_of(trained[arm][s], heads_out, s, q), where)
+                    moments = {k: v.cuda() for k, v in torch.load(where, weights_only=True).items()}
+                    start, heads_out = (whitened(m, moments, prefix, own[name]["white"]) for m, prefix in ((start, "reader."), (heads_out, "fm.")))
+                learners[name] = Reader(start, learn, CT.file_rows_of(cfg), float(cfg["constants_lr"]), float(cfg["clip"]), pool=pool,
+                                                    heads_out=heads_out if learn.get("fm") else None, kept=rows_kept)
+                learners[name].add_means(own[name].get("caps", []))
+                learners[name].begin_stream(0, q)
+            commons = {"all": RP.Decoded(rows_kept), 0: RP.Decoded(rows_kept), 1: RP.Decoded(rows_kept)}      # (of all stages; of a regime's: pages are taken as rows come)
+            split_ = {n for n in ways if own[n].get("split")}
+            for n, r in learners.items():
+                r.stores = {g: Shared(commons[g if n in split_ else "all"]) for g in (0, 1)}
+                r.known = r.stores[0]
+            asked = {"still": trained[arm][s]}
+            for name, r in learners.items():
+                asked[name + ("~" if r.pairs is not None else "")] = r
+                if r.pairs is not None:
+                    asked[name] = Fast(r)
+                for i, cap in enumerate(r.caps):
+                    asked[f"{name}~{cap}"] = Fast(r, i)
+            answers, bits = Answers(True, pool=pool), {k: [] for k in asked}
+            stages, counts = meta[s]["stage"][:most], meta[s]["rows"][:most]
+            paths = [d / f"{s}_{i:03d}.pt" for i in range(len(stages))]
+            with ThreadPoolExecutor(1) as reading:
+                ahead = [reading.submit(ET.loaded, p) for p in paths[:2]]
+                for i, (g, n) in enumerate(zip(stages, counts)):
+                    for r in (learners[n] for n in split_):
+                        r.turn(min(g, 1))
+                    item = ahead.pop(0).result()
+                    if i + 2 < len(paths):
+                        ahead.append(reading.submit(ET.loaded, paths[i + 2]))
+                    f, x = {k: v.cuda() for k, v in item["f"].items()}, item["x"].cuda().float()
+                    assert len(x) == n
+                    for k in range(0, n, ET.PIECE):                       # (the pieces of the whole-scene measurement)
+                        got = answers(asked, unpack({a: v[k: k + ET.PIECE] for a, v in f.items()}, "cuda"), x[k: k + ET.PIECE], q)
+                        for a, (b, _) in got.items():
+                            bits[a].append(b.double().sum())
+                    for a in bits:                                        # (one sum a file)
+                        pieces = -(-n // ET.PIECE)
+                        bits[a] = bits[a][:-pieces] + [torch.stack(bits[a][-pieces:]).sum()]
+                    if any(r.replay for n, r in learners.items() if n not in split_):
+                        commons["all"].add(f, x)
+                    if any(learners[n].replay for n in split_):
+                        commons[min(g, 1)].add(f, x)
+                    for r in learners.values():
+                        with torch.enable_grad():
+                            r._file(f, x)                                 # (what `follow` does once a file is full)
+            rec[s] = {"FM": meta[s]["FM"][:most], "rows": counts, "stage": stages, **{a: torch.stack(b).tolist() for a, b in bits.items()}, "seconds": round(time.time() - t0)}
+            fm = sum(rec[s]["FM"])
+            print(f"{d.name[:6]} {s} still {100 * (1 - sum(rec[s]['still']) / fm):.2f}; " + ", ".join(f"{a} {100 * (sum(rec[s]['still']) - sum(rec[s][a])) / fm:+.3f}" for a in bits if a != "still")
+                  + f"; {rec[s]['seconds']} s, peak {torch.cuda.max_memory_allocated() / 2 ** 30:.2f} GiB", flush=True)
+            out.write_text(json.dumps(res))
+            del learners, asked, answers, commons
+            torch.cuda.empty_cache()
+        if set(rec) == set(STREAMS):
+            fm = sum(sum(rec[s]["FM"]) for s in STREAMS)
+            print(f"{d.name[:6]} all: " + ", ".join(f"{a} {100 * sum(sum(rec[s]['still']) - sum(rec[s][a]) for s in STREAMS) / fm:+.3f}" for a in rec["geo"] if a not in ("FM", "rows", "stage", "seconds", "still")), flush=True)
+
+
+if __name__ == "__main__":
+    main()
