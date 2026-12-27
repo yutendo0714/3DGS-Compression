@@ -3,7 +3,7 @@ decoded (gsclab.fcgs_replay), on the scenes held out (heldout100f):
 
   outputs/E093/head/seed<s>/results.json       gsclab.fcgs_refined_train: the final head's two forms on the drawn rows of dev's scenes, from which the note's rule picks one (`chosen_form`)
   outputs/E093/scenes/seed<s>/results.json     gsclab.fcgs_final mode=scenes: per scene and stream the "ideal" and "coded" bits of every row under FM, the memory's own mixture
-                                               and the arms of configs/fcgs/e093.yaml (`runs`: what the arm is here -> its name)
+                                               and the arms of configs/fcgs/e093_scenes.yaml (`runs`: what the arm is here -> its name)
   outputs/E093/fresh/seed<s>/results.json      the untaught head, if it was measured on its own, on every n-th scene of the set (scene_set=heldout100f/<n>): its comparisons are on these scenes
   outputs/E092/stage2/<R|M>/seed<s>/results.json   E092's full head and E084's M on the same scenes (H93-H's reference; the description against M)
 
@@ -25,7 +25,7 @@ from .fcgs_posterior_source import SEEDS, STREAMS, cell, criteria, stats
 
 NOTE = NOTES / "E093_fcgs_learning_head.md"
 ROOT = OUTPUTS / "E093"
-CONFIG = CONFIGS / "fcgs" / "e093.yaml"
+CONFIG = CONFIGS / "fcgs" / "e093_scenes.yaml"      # (not e093.yaml: the head's training goes on after a pause only if its config is the very same)
 E092_FULL = "EPADKGL.att"
 FORMS = ("VPADKGL.att+AT", "EPADKGL.att+AT")    # the final head: candidates read by their symbols alone, or with FM's errors kept beside them
 NEAR = 0.05                                     # the first unless seed 0's takes off less than the second's by more than this, in points of FM's bits on dev's drawn rows

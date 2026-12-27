@@ -9500,6 +9500,66 @@ def test_fcgs_learning_head_form(tmp_path):
     assert A.arms(config, tmp_path / "nothing") == {}                                                    # (not filled in yet)
 
 
+def test_quiet_wait_asks_and_sleeps_before_the_real_call(tmp_path):
+    """The library a job is started with (gsclab.launch.quiet_wait): it asks the stream (or event) until the card is done and only then makes the real call, also before a copy to memory that is not
+    pinned, not before one to pinned memory; an error is handed on. Against a made-up libcudart that counts its calls."""
+    import shutil
+    import subprocess
+
+    from gsclab import launch
+
+    if not shutil.which("gcc"):
+        pytest.skip("no compiler")
+    (tmp_path / "cudart.c").write_text("""
+#include <stddef.h>
+int asked, left, synced, copied, cleared;
+int cudaStreamQuery(void *s) { ++asked; return left < 0 ? 7 : left-- > 0 ? 600 : 0; }
+int cudaEventQuery(void *e) { return cudaStreamQuery(e); }
+int cudaStreamSynchronize(void *s) { ++synced; return left < 0 && left != -1 ? 7 : 0; }
+int cudaEventSynchronize(void *e) { ++synced; return 0; }
+int cudaHostGetFlags(unsigned *f, void *p) { return p == (void *) 16 ? 0 : 1; }
+int cudaGetLastError(void) { ++cleared; return 1; }
+int cudaMemcpyAsync(void *d, const void *s, size_t n, int kind, void *st) { ++copied; return 0; }
+""")
+    (tmp_path / "main.c").write_text("""
+#include <stddef.h>
+#include <stdio.h>
+extern int asked, left, synced, copied, cleared;
+int cudaStreamSynchronize(void *); int cudaEventSynchronize(void *); int cudaMemcpyAsync(void *, const void *, size_t, int, void *);
+#define SHOW(what, call) do { asked = synced = copied = cleared = 0; int rc = call; printf(what " %d %d %d %d %d\\n", rc, asked, synced, copied, cleared); } while (0)
+int main(void) {
+    left = 9; SHOW("stream", cudaStreamSynchronize(0));
+    left = 3; SHOW("event", cudaEventSynchronize(0));
+    left = 5; SHOW("to pageable", cudaMemcpyAsync((void *) 8, 0, 4, 2, 0));
+    left = 5; SHOW("to pinned", cudaMemcpyAsync((void *) 16, 0, 4, 2, 0));
+    left = 5; SHOW("to the card", cudaMemcpyAsync((void *) 8, 0, 4, 1, 0));
+    left = -5; SHOW("error", cudaStreamSynchronize(0));
+    return 0;
+}
+""")
+    run = lambda *a, **k: subprocess.run([str(x) for x in a], check=True, capture_output=True, text=True, **k).stdout
+    run("gcc", "-shared", "-fPIC", "-o", tmp_path / "libcudart.so.12", tmp_path / "cudart.c", "-Wl,-soname,libcudart.so.12")
+    run("gcc", "-o", tmp_path / "main", tmp_path / "main.c", tmp_path / "libcudart.so.12")
+    built = launch.quiet_wait("train", tmp_path / "cache")
+    assert built and Path(built).exists() and launch.quiet_wait("train", tmp_path / "cache") == built and len(list((tmp_path / "cache").iterdir())) == 1
+    assert launch.quiet_wait("decode-time", tmp_path / "cache") is None                                  # (a job that measures time waits as the driver does)
+    env = {"LD_LIBRARY_PATH": str(tmp_path)}
+    # rc, asked, synced, copied, cleared
+    assert run(tmp_path / "main", env=env).splitlines() == ["stream 0 0 1 0 0", "event 0 0 1 0 0", "to pageable 0 0 0 1 0", "to pinned 0 0 0 1 0", "to the card 0 0 0 1 0", "error 7 0 1 0 0"]
+    assert run(tmp_path / "main", env={**env, "LD_PRELOAD": built}).splitlines() == ["stream 0 10 1 0 0", "event 0 4 1 0 0", "to pageable 0 6 0 1 1", "to pinned 0 0 0 1 0", "to the card 0 0 0 1 0",
+                                                                                     "error 7 1 1 0 0"]
+
+
+def test_quiet_wait_is_left_out_when_asked(tmp_path, monkeypatch):
+    from gsclab import launch
+
+    monkeypatch.setenv("GSCLAB_QUIET_WAIT", "0")
+    assert launch.quiet_wait("train", tmp_path) is None and not list(tmp_path.iterdir())
+    monkeypatch.delenv("GSCLAB_QUIET_WAIT")
+    monkeypatch.setenv("PATH", str(tmp_path))                                                            # (no compiler: the job starts without it)
+    assert launch.quiet_wait("train", tmp_path / "cache") is None
+
+
 # ---------------------------------------------------------------- the reader that also infers the copy's source (E091 + E086's idea)
 
 def _combined_rows(stream, seed=4):

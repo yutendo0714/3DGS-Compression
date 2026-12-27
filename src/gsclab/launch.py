@@ -13,6 +13,7 @@ in the run registry (docs/experiments/runs.jsonl).
 """
 import argparse
 import datetime as dt
+import hashlib
 import json
 import os
 import socket
@@ -44,6 +45,24 @@ def environment() -> dict:
         "cuda": torch.version.cuda,
         "gpu": torch.cuda.get_device_name() if torch.cuda.is_available() else None,
     }
+
+
+def quiet_wait(job_type: str, folder: Path = Path.home() / ".cache" / "gsclab") -> str | None:
+    """The library that lets a job sleep while it waits for the card (quiet_wait.c), compiled once per content. None for a job that measures time ("time" in its type), with GSCLAB_QUIET_WAIT=0, and
+    where it cannot be compiled: such a job waits as the driver does, with the same results."""
+    if "time" in job_type or os.environ.get("GSCLAB_QUIET_WAIT") == "0":
+        return None
+    source = Path(__file__).with_name("quiet_wait.c")
+    built = folder / f"quiet_wait_{hashlib.sha256(source.read_bytes()).hexdigest()[:12]}.so"
+    if not built.exists():
+        folder.mkdir(parents=True, exist_ok=True)
+        new = built.with_suffix(f".{os.getpid()}.tmp")
+        try:
+            subprocess.run(["gcc", "-O2", "-shared", "-fPIC", "-o", str(new), str(source), "-ldl"], capture_output=True, check=True)
+        except (OSError, subprocess.CalledProcessError):
+            return None
+        os.replace(new, built)
+    return str(built)
 
 
 LOCK_NAME = "launch.lock"
@@ -346,6 +365,8 @@ def run_locked(args, output: Path) -> int:
 
     launch.update(tags=[tag for tag in args.tags.split(",") if tag], job_type=args.job_type,
                   notes=args.notes, float_codec=args.float_codec, no_ledger=args.no_ledger)
+    quiet = quiet_wait(args.job_type)
+    launch["quiet_wait"] = bool(quiet)
     if args.offline:
         os.environ["WANDB_MODE"] = "offline"
     set_earlier_launch_aside(output)
@@ -356,6 +377,9 @@ def run_locked(args, output: Path) -> int:
     env["PYTHONPATH"] = os.pathsep.join(
         [str(COSA_ROOT), str(ROOT / "src"), env.get("PYTHONPATH", "")]).rstrip(os.pathsep)
     env["PYTHONUNBUFFERED"] = "1"
+    if quiet:
+        env["LD_PRELOAD"] = " ".join(filter(None, [quiet, env.get("LD_PRELOAD", "")]))
+        env.setdefault("OMP_WAIT_POLICY", "PASSIVE")     # (the processor's own threads sleep between two loops as well)
     LOGS.mkdir(exist_ok=True)
     print(f"[gsclab] {args.exp}/{args.name}\n[gsclab] {' '.join(command)}\n[gsclab] W&B {run.url}", flush=True)
 

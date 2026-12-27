@@ -524,6 +524,13 @@
   - 同じλ・seedのdev（20シーン、理想のビット）では、VMはG0より+2.887%、VDより+0.152%だった。取っておくシーンでも、同じ向きと、ほぼ同じ大きさである。
   - 残りは21本。次の組（λ4e-4・seed 0のVRと、λ1e-4・seed 0のG0）が、14:55に始まった。
   - スクリプト：[`e074_heldout_pairs.py`](../../scripts/analysis/hand_probes/E074/e074_heldout_pairs.py)（ある分だけを、組ごとに比べる）。
+- 2026-12-27 16:17（UTC）、heldout100の最初の組（λ4e-4・seed 0）に、乱数の表のVRが加わった（[o4j93x5e](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o4j93x5e)、14:55〜16:13）。ここも記述だけで、判定は全部の組で行う。
+  - 100シーン、FCGSの算術符号器のビット、シーンごとの節約の平均 ± SE：
+    | 比べ | geo | 主な記号 |
+    |---|---|---|
+    | VD vs VR（学んだ辞書 − 学ばない乱数の表） | **−0.106 ± 0.005%（2/100）** | −0.057 ± 0.003%（2/100） |
+  - 学んだ辞書は、同じ大きさのMLP（−0.154%）にも、学ばない乱数の表（−0.106%）にも、わずかに負けている。devで「乱数の表と同じ」だったことと、向きは変わらない。
+  - λ1e-4・seed 0のG0も測れた（[f8hl2xjh](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/f8hl2xjh)）：FMに対してgeo −0.020 ± 0.003%（20/100）。学びを続けただけの分は、このλでもほぼ0である。残りは19本。
 
 ## 結論
 
