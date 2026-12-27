@@ -1,0 +1,37 @@
+# E093 (docs/experiments/E093_fcgs_learning_head.md): the final head of E092's line, trained alone on E092's row files (memory R), and measured on heldout100f still and going on
+# learning on the scene's decoded rows (gsclab.fcgs_final, gsclab.fcgs_replay). The head's sizes and its training are E092's. seed, mode, split and the scene set come from the queue.
+seed: 0
+mode: train
+memory: R                # everything decoded before (fcgs_scene_errors.Reach); M: the part's earlier stages (E084)
+head_arms: "EPADKGL.att+AT,VPADKGL.att+AT"   # the first stage: the final head in two forms, side by side; the note's rule picks one from seed 0's saving on dev's drawn rows
+runs: {}                 # still, learning, fresh: what an arm of the held-out scenes is here -> its name (gsclab.analysis.fcgs_learning_head). Filled in by the note's addendum on the
+                         # ways of learning, before any held-out scene is measured
+trained: E093            # whose checkpoint: E093's own training of the final head (outputs/E093/head/seed<s>)
+arms: "EPADKGL.att+AT"
+rows_dir: /workspace/3DGS-Compression/outputs/E092/rows/R    # seed<s>/<split>/<scene>_<part>.pt (about 0.4 GB each); Rp's: rows/Rp
+rows: 8192               # rows drawn per stream and part
+bare: true               # the rows without a candidate are drawn, learnt and coded by the heads as well, their memory covered
+colours: true            # geo's rows with what the decoded colours say (the letter K)
+sites: true              # all rows with how the decoded positions lie around them and their candidates (the letter G)
+reach: {bank: true, grow: 0.125, real: true}                  # R: the scene's earlier parts; a small stage ends when the rows grew by 1/8; near in the scene
+blocks: {fea: 1, feq: 1, geo: 1}                              # one channel at a time
+file_rows: 8192          # rows of a coder file of such a block
+hidden: 256              # the network's two hidden layers
+rep: 48                  # numbers of FM's representation it reads
+emb: 16                  # a channel's embedding
+heads: 4                 # the attentions of the form att
+key_dim: 16
+steps: 38400             # hand probe 13's reading (3) (docs/experiments/E091_fcgs_error_memory.md)
+batch: 1024              # rows per stream and step
+pass_rows: 512           # rows a pass takes (the gradients of a step's passes add up)
+graphs: true             # the passes as captured CUDA graphs (the same bits, 3x faster)
+lr: 1.0e-3               # Adam, cosine to 1/100
+constants_lr: 10         # the numbers per channel learn this many times faster
+clip: 1.0
+train_scenes: 480        # E069's training scenes, one part each
+buffer_scenes: 16        # scenes a batch is drawn from
+refresh_every: 10        # steps between two new scenes
+log_every: 100
+curve_every: 1000
+save_every: 500          # steps between two saves to go on from (gsclab.exact_resume: the same bits)
+curve_scenes: 5          # dev scenes of the training curve (their first part)

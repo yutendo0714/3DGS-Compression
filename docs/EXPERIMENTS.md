@@ -125,11 +125,14 @@ scripts/train/tmux_run.sh baselines scripts/train/queue_E000_E001_baselines.sh
 | E081 | 他のシーンの行をそのまま覚えた記憶（kNN）は、FMの予測に混ぜると何ビット減らすか（送らない外部の辞書の余地。記述の診断） | 完了（2026-12-15 14:45。記述の診断。読み方は「他のシーンの行の記憶は、FMに足すものがほとんどない」） | [E081_fcgs_knn_memory_room.md](experiments/E081_fcgs_knn_memory_room.md) |
 | E082 | そのシーンの先に復号した行の記憶（復号しながら作る辞書、LZ77型）は、FMの予測に混ぜると何ビット減らすか（記述の診断） | 完了（2026-12-15 15:36。記述の診断。読み方1は「余地がある」、読み方2は「届かない」） | [E082_fcgs_self_memory_room.md](experiments/E082_fcgs_self_memory_room.md) |
 | E083 | E082の「自分の記憶」の余地は、空間で近い行から来るのか、鍵で探した離れた行から来るのか（記述の診断） | 完了（2026-12-15 17:51。記述の診断。読み方Aは「近い候補で足りる」、読み方Bは「距離で足りる」） | [E083_fcgs_memory_locality.md](experiments/E083_fcgs_memory_locality.md) |
-| E084 | 先に復号した近くのGaussianの記号への注意を、FCGSの確率モデルの中で学ぶと、同じ大きさのMLPと乱数の記憶より、ビットは減るか（H-F） | 第1段を回している（Mのseed 0の4万回は済み。残りは、MC・R・Lのseed 0と、M・MC・R・Lのseed 1の7本） | [E084_fcgs_memory_form.md](experiments/E084_fcgs_memory_form.md) |
-| E085 | シーンの前の部分の行も記憶の候補にすると（シーンの記憶）、部分の中だけの記憶（E084のM）より、主な記号の実バイトは減るか | 回している（Sのseed 0の学び、4万回。2026-12-19 00:46から） | [E085_fcgs_scene_memory.md](experiments/E085_fcgs_scene_memory.md) |
-| E086 | 記憶の重みを、行の先に復号した記号で更新すると（写し元の事後）、実バイトは減るか | 試運転は済んだ。第1段（3.5 GB）は、GPUの空きを待つ | [E086_fcgs_posterior_source.md](experiments/E086_fcgs_posterior_source.md) |
-| E087 | 復号器の窓の全体（段の区切りと、シーンの前の部分）を候補にして学んだ記憶（W）は、シーンの記憶（E085のS）より、取っておくシーンの主な記号の実バイトを減らすか | 試運転の確かめは通った（2026-12-18 02:44）。Wの学びは、GPUの空きを待つ | [E087_fcgs_window_memory.md](experiments/E087_fcgs_window_memory.md) |
-| E088 | 先に復号した近くのGaussianの記号を、写す（E084のM）のと、写さずにパラメトリックな出力の入力にする（N）のとでは、どちらがビットを減らすか（写す形の効き目） | 事前登録（GPUの空きを待つ） | [E088_fcgs_copy_vs_context.md](experiments/E088_fcgs_copy_vs_context.md) |
-| E089 | 近くの候補を個別の成分に残したまま、候補ごとに中心を学ぶと（MO）、写す形（M）より主な記号の実バイトは減るか — 中心を候補の値に固定する制約の値打ち | 事前登録（GPUの空きを待つ） | [E089_fcgs_center_offset.md](experiments/E089_fcgs_center_offset.md) |
+| E084 | 先に復号した近くのGaussianの記号への注意を、FCGSの確率モデルの中で学ぶと、同じ大きさのMLPと乱数の記憶より、ビットは減るか（H-F） | 第1段を回している（8本のうち、残りはLのseed 1。2026-12-26 21:33から） | [E084_fcgs_memory_form.md](experiments/E084_fcgs_memory_form.md) |
+| E085 | シーンの前の部分の行も記憶の候補にすると（シーンの記憶）、部分の中だけの記憶（E084のM）より、主な記号の実バイトは減るか | 第2段の、最後の評価を回している（Mのseed 1。2026-12-25 17:23から） | [E085_fcgs_scene_memory.md](experiments/E085_fcgs_scene_memory.md) |
+| E086 | 記憶の重みを、行の先に復号した記号で更新すると（写し元の事後）、実バイトは減るか | 止めてある（2026-12-26 18:40。答えの多くがE092の腕と重なる。取りやめるかは、E092の判定の後に決める） | [E086_fcgs_posterior_source.md](experiments/E086_fcgs_posterior_source.md) |
+| E087 | 復号器の窓の全体（段の区切りと、シーンの前の部分）を候補にして学んだ記憶（W）は、シーンの記憶（E085のS）より、取っておくシーンの主な記号の実バイトを減らすか | 止めてある（E086と同じ） | [E087_fcgs_window_memory.md](experiments/E087_fcgs_window_memory.md) |
+| E088 | 先に復号した近くのGaussianの記号を、写す（E084のM）のと、写さずにパラメトリックな出力の入力にする（N）のとでは、どちらがビットを減らすか（写す形の効き目） | 止めてある（E086と同じ） | [E088_fcgs_copy_vs_context.md](experiments/E088_fcgs_copy_vs_context.md) |
+| E089 | 近くの候補を個別の成分に残したまま、候補ごとに中心を学ぶと（MO）、写す形（M）より主な記号の実バイトは減るか — 中心を候補の値に固定する制約の値打ち | 止めてある（E086と同じ） | [E089_fcgs_center_offset.md](experiments/E089_fcgs_center_offset.md) |
 | E090 | 標準のシーン（3DGSの公式の学習済みモデル、13シーン）で、私たちの評価の道（画像のフォルダは`cfg_args`、8枚ごとのtest、8bitで測る）は、圧縮しないモデルで3DGSの論文の値を再現するか（最後の評価の準備） | 事前登録（GPUの空きを待つ。順番はe089の後ろ） | [E090_standard_scenes_protocol.md](experiments/E090_standard_scenes_protocol.md) |
-| E091 | 復号した行に、値だけでなく「FMの予測がどれだけ外れたか」も残す記憶（送るものは増えない）は、E084のMより、主な記号の実バイトを減らすか。その得は、外れを残すことから来るか（値だけの対照Vと比べる） | 事前登録（2026-12-26。行ファイルと学びは、他のキューの横で小さく回す） | [E091_fcgs_error_memory.md](experiments/E091_fcgs_error_memory.md) |
+| E091 | 復号した行に、値だけでなく「FMの予測がどれだけ外れたか」も残す記憶（送るものは増えない）は、E084のMより、主な記号の実バイトを減らすか。その得は、外れを残すことから来るか（値だけの対照Vと比べる） | 手のprobe（2〜18）まで。第1段と第2段は回さず、問いはE092が引き継いだ（2026-12-26 16:57） | [E091_fcgs_error_memory.md](experiments/E091_fcgs_error_memory.md) |
+| E092 | それまでに復号した行の全部を、復号器が持つものを全部使って読む頭は、E084のMより、取っておくシーンの主な記号の実バイトを減らすか。どの部品が効くか（11の判定） | 第1段の学びを回している（記憶R、10の腕、seed 0。2026-12-26 20:11から） | [E092_fcgs_combined_head.md](experiments/E092_fcgs_combined_head.md) |
+| E093 | 最後の頭（E092の全部入り＋A＋T）を、復号しながらシーンの行で学び続けさせると、学ばない頭より実バイトは減るか。ほかのシーンで学んだ頭から始めることは要るか | 事前登録（2026-12-27）。頭の学びを始める | [E093_fcgs_learning_head.md](experiments/E093_fcgs_learning_head.md) |
+| E094 | 復号済みの行を読む頭は、FCGSの符号量－画質の曲線を、3つのレートでどれだけ動かすか（FCGSの公式のtestの100シーン） | 事前登録（2026-12-26）。E093で頭と学び方が決まってから、登録を直して始める | [E094_fcgs_combined_rates.md](experiments/E094_fcgs_combined_rates.md) |
