@@ -4,6 +4,7 @@
 # seed 0 first, so that a first reading at every rate comes early. A guest beside the queues (ops/patient_run_ranked.sh); finished files are kept.
 #   scripts/train/tmux_run.sh e094rows scripts/train/queue_E094_rows.sh [seeds, default "0 1"] [rates, default "0.0016 0.0001"]
 set -uo pipefail
+prlimit --pid $$ --core=1:1                   # (a crash would leave the process's whole memory on the Windows disk: wsl-capture-crash)
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 ROOT=$(pwd)
 SEEDS=${1:-0 1}
@@ -12,6 +13,7 @@ NEED=2.3
 export OMP_NUM_THREADS=3 MKL_NUM_THREADS=3 PYTORCH_ALLOC_CONF=expandable_segments:True PYTHONUNBUFFERED=1
 # tensors of 4 MB and more go back to the system when they are freed (as in queue_E092_rows.sh)
 export MALLOC_MMAP_THRESHOLD_=4194304 MALLOC_TRIM_THRESHOLD_=134217728 MALLOC_ARENA_MAX=4
+export GSCLAB_RAM_MARGIN=5 OMP_WAIT_POLICY=PASSIVE                                               # (a scene is read once the main memory has room for it and 5 GB beside: gsclab.fcgs_rows)
 export GUARD_READINGS=6 AFTER_KILL=again      # (when the card is too full: after the hand probes and the pictures, before the trainings)
 until [[ -f outputs/E092/rows/seed1.train.complete ]]; do sleep 60; done                         # (one production at a time: RAM and disk)
 for seed in ${SEEDS}; do
@@ -23,7 +25,7 @@ for seed in ${SEEDS}; do
                 [[ -f "${OUT}/seed${seed}.${split}.complete" ]] && break
                 echo "[$(date -u +%FT%T)] E094 rows, lambda ${lam}, seed ${seed}, ${split} (attempt ${attempt})"
                 GSCLAB_GPU_FRACTION=$(awk -v n="${NEED}" 'BEGIN { printf "%.4f", n / 24 - 0.01 }') scripts/analysis/hand_probes/ops/patient_run_ranked.sh \
-                    "e094_rows${seed}" "${NEED}" 120 .venv/bin/python -W ignore -m gsclab.fcgs_combined_train "${ROOT}/configs/fcgs/e092.yaml" \
+                    "e094_rows${seed}" "${NEED}" 120 .venv/bin/python -W ignore -m gsclab.fcgs_rows "${ROOT}/configs/fcgs/e092.yaml" \
                     "data.model_path=${OUT}/_seed${seed}_${split}" mode=rows "split=${split}" "seed=${seed}" "lam=${lam}" "memory=R" "rows_dir=${OUT}/R" \
                     "give_way=e094_rows${seed}" && date -u +%FT%T > "${OUT}/seed${seed}.${split}.complete"
             done

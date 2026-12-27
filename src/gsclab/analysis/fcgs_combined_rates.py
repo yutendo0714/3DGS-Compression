@@ -1,8 +1,9 @@
-"""E094 (docs/experiments/E094_fcgs_combined_rates.md): E092's full head at FCGS's rates 1e-4, 4e-4 and 16e-4 on FCGS's own test list (100 scenes).
+"""E094 (docs/experiments/E094_fcgs_combined_rates.md): the head that reads the decoded rows at FCGS's rates 1e-4, 4e-4 and 16e-4 on FCGS's own test list (100 scenes). Which head, and whether it
+goes on learning while a scene is decoded: configs/fcgs/e094_scenes.yaml, as the note's addendum takes it from E093's verdict (`judged`: the arm that the three questions are read on).
 
   outputs/E069/test/lmb<rate>/F0/results.json                 FCGS itself: per scene and stream the coder's bits, and "side": positions, mask and hyperpriors, which
   outputs/E069/test/lmb<rate>/FM_seed<s>_80k/results.json     every arm writes alike; FM, the frozen model below the memory
-  outputs/E094/stage2/lmb<rate>/seed<s>/results.json          gsclab.fcgs_combined_train mode=scenes: FM once more (coded under the memory's name, "R") and the head
+  outputs/E094/stage2/lmb<rate>/seed<s>/results.json          gsclab.fcgs_final mode=scenes: FM once more (coded under the memory's name, "R") and the arms
   outputs/E094/quality/official/results.json                  gsclab.fcgs_rate_quality: the pictures (the same for every arm of a rate)
   outputs/E094/files/lmb<rate>/{encode,decode}/results.json   gsclab.fcgs_rate_files: seed 0's real files (len(scene.bin)), and whether another process read them back
 
@@ -16,7 +17,9 @@ rates' order by its mean saving; the target is LocoMoco's -10.11 % on the same s
 import json
 from pathlib import Path
 
-from ..paths import OUTPUTS
+import yaml
+
+from ..paths import CONFIGS, OUTPUTS
 from .baselines import NOTES, replace_block
 from .fcgs_posterior_source import SEEDS, STREAMS, cell, criteria, stats
 from .rd import bd_psnr, bd_rate
@@ -25,12 +28,22 @@ NOTE = NOTES / "E094_fcgs_combined_rates.md"
 E069, E094 = OUTPUTS / "E069" / "test", OUTPUTS / "E094"
 RATES, MIDDLE = ("0.0001", "0.0004", "0.0016"), "0.0004"       # from the finest to the coarsest
 SHORT = {"0.0001": "1e-4", "0.0004": "4e-4", "0.0016": "16e-4"}
-HEAD, BASE = "EPADKGL.att", "R"                                # R has no head of its own: its bits are FM's
+BASE = "R"                                                     # R has no head of its own: its bits are FM's
+WAYS = CONFIGS / "fcgs" / "e094_scenes.yaml"
 TARGET = -10.11                                                # LocoMoco, table 1, DL3DV-GS, against FCGS (%)
 DEPENDS = 1.0                                                  # points
 PAPER = {"uncompressed": 29.344, "0.0001": 29.178, "0.0016": 28.692}                   # LocoMoco, table 3: PSNR of 3DGS and of FCGS
 CLOSE_DB = 0.10
 MIB = 8 * 2 ** 20
+
+
+def ways(path: Path = WAYS) -> dict:
+    """{"judged": an arm's key, "arms": {key: name}}; as registered (E092's full head, still) until the addendum's file is written."""
+    return yaml.safe_load(path.read_text()) if path.exists() else {"judged": "still", "arms": {"still": "EPADKGL.att"}}
+
+
+ARMS = ways()["arms"]
+HEAD, STILL = ARMS[ways()["judged"]], ARMS["still"]
 
 
 def scenes_of(path: Path, key: str) -> dict | None:
@@ -64,11 +77,11 @@ def checked(rate: dict) -> float:
     return worst
 
 
-def savings(rate: dict, streams=STREAMS, kind: str = "coded") -> dict:
-    """{seed: {scene: s_i}} of the head against FM."""
+def savings(rate: dict, streams=STREAMS, kind: str = "coded", arm: str = HEAD, ref: str = BASE) -> dict:
+    """{seed: {scene: s_i}} of an arm (the judged one) against another (FM)."""
     out = {}
     for seed, scenes in rate["head"].items():
-        out[seed] = {sid: 100.0 * (1 - main_bits(r, kind, HEAD, streams) / main_bits(r, kind, BASE, streams)) for sid, r in scenes.items() if main_bits(r, kind, BASE, streams) > 0}
+        out[seed] = {sid: 100.0 * (1 - main_bits(r, kind, arm, streams) / main_bits(r, kind, ref, streams)) for sid, r in scenes.items() if main_bits(r, kind, ref, streams) > 0}
     return out
 
 
@@ -119,7 +132,7 @@ def reading(st: dict) -> str:
 
 def lines(rates: dict, pictures: dict | None) -> list[str]:
     there = [r for r in RATES if complete(rates[r])]
-    out = ["### H94-T：全部入りの頭 vs FM（主な記号の実バイト、100シーン）", ""]
+    out = ["### H94-T：頭 vs FM（主な記号の実バイト、100シーン）", ""]
     if not there:
         return out + ["- まだない。", ""]
     out += ["| λ | シーンごとの節約（%） | seedごとの平均 | fea | feq | geo | 1 | 2 | 3 | 4 | 読み |", "|---|---|---|---|---|---|---|---|---|---|---|"]
@@ -129,7 +142,10 @@ def lines(rates: dict, pictures: dict | None) -> list[str]:
         means = " / ".join(f"{m:+.3f}" for m in c["seed_means"].values()).replace("-", "−")
         parts = [cell(stats(list(averaged(savings(rates[r], (s,))).values()))) for s in STREAMS]
         out.append(f"| {SHORT[r]} | {cell(c['stats'])} | {means} | " + " | ".join(parts + marks) + f" | **{c['verdict']}** |")
-    out += ["", f"- FMの理想のビットは、E069の記録と、相対で最大{max(checked(rates[r]) for r in there):.1e}の差。", ""]
+    out += ["", f"- 判定する腕：`{HEAD}`。FMの理想のビットは、E069の記録と、相対で最大{max(checked(rates[r]) for r in there):.1e}の差。", ""]
+    if HEAD != STILL:
+        out += ["復号しながらの学びの分（学ばない同じ頭に対する、シーンごとの節約、%。記述だけ）：", "", "| λ | 主な記号 | fea | feq | geo |", "|---|---|---|---|---|"]
+        out += [f"| {SHORT[r]} | " + " | ".join(cell(stats(list(averaged(savings(rates[r], ss, ref=STILL)).values()))) for ss in (STREAMS, *((s,) for s in STREAMS))) + " |" for r in there] + [""]
     if MIDDLE in there and len(there) > 1:
         out += ["### H94-L：得は、レートで変わるか（λ4e-4との、シーンごとの差。ポイント）", "", "| λ | 主な記号 | fea | feq | geo | 読み |", "|---|---|---|---|---|---|"]
         for r in there:
@@ -147,7 +163,7 @@ def lines(rates: dict, pictures: dict | None) -> list[str]:
     if len(there) < len(RATES) or pictures is None:
         return out + ["- 3つのλと画質がそろってから。", ""]
     n = len(pictures)
-    out += ["| λ | PSNR | SSIM | LPIPS | F0（MiB/シーン） | FM | 全部入り | FM vs F0（%） | 全部入り vs F0（%） |", "|---|---|---|---|---|---|---|---|---|"]
+    out += ["| λ | PSNR | SSIM | LPIPS | F0（MiB/シーン） | FM | 頭 | FM vs F0（%） | 頭 vs F0（%） |", "|---|---|---|---|---|---|---|---|---|"]
     for r in RATES:
         q = {k: sum(p[r][k] for p in pictures.values()) / n for k in ("psnr", "ssim", "lpips")}
         per = {s: files(rates[r], s) for s in SEEDS}
@@ -156,7 +172,7 @@ def lines(rates: dict, pictures: dict | None) -> list[str]:
         out.append(f"| {SHORT[r]} | {q['psnr']:.3f} | {q['ssim']:.4f} | {q['lpips']:.4f} | {size['F0']:.2f} | {size['FM']:.2f} | {size['head']:.2f} | "
                    + " | ".join(f"{signed(c['mean'], 2)} ± {c['se']:.2f}" for c in change.values()) + " |")
     out.append("")
-    for arm, name in (("FM", "FM"), ("head", "全部入り")):
+    for arm, name in (("FM", "FM"), ("head", "頭")):
         c = curves(rates, pictures, arm)
         a, b = stats(c["rate"]), stats(c["psnr"])
         out.append(f"- {name} vs F0：BD-rate {signed(a['mean'], 2)} ± {a['se']:.2f}%、BD-PSNR {signed(b['mean'], 3)} ± {b['se']:.3f} dB"
@@ -177,7 +193,7 @@ def real(rate: str) -> dict:
 def file_lines(rates: dict, written: dict) -> list[str]:
     """The files beside what the tables above count for the same symbols (the shared streams and FCGS's coder's bits)."""
     there = [r for r in RATES if written[r]["encode"] and rates[r]["F0"] and rates[r]["head"].get(0)]
-    out = ["### 実ファイル（速い符号器、seed 0の全部入り、`len(scene.bin)`）", ""]
+    out = ["### 実ファイル（速い符号器、seed 0の判定する腕、`len(scene.bin)`）", ""]
     if not there:
         return out + ["- まだない。", ""]
     out += ["| λ | シーン | 実ファイル（MiB/シーン） | 上の表の数え方（MiB/シーン） | 差（%） | F0（上の数え方）に対して（%） | 別のプロセスで全部一致 | FCGSの記号と一致 |", "|---|---|---|---|---|---|---|---|"]

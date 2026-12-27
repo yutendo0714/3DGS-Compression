@@ -11027,7 +11027,7 @@ def test_fcgs_final_heads_and_ways_of_learning_by_their_names(tmp_path, monkeypa
     from gsclab.fcgs_refined_reader import RefinedReader
     from gsclab.fcgs_replay import ReplayingReader
 
-    for module, name in ((CT, "reader_of"), (CT, "asked_readers"), (CT, "plys_of"), (fcgs_passes, "answer")):
+    for module, name in ((CT, "reader_of"), (CT, "asked_readers"), (CT, "plys_of"), (CT.SE, "parts_of"), (fcgs_passes, "answer")):
         monkeypatch.setattr(module, name, getattr(module, name))        # (put back at the end)
     FN.install()
     assert CT.reader_of is FN.reader_of and CT.asked_readers is FN.asked_readers and fcgs_passes.answer is TS.answer
@@ -11068,6 +11068,57 @@ def test_fcgs_final_heads_and_ways_of_learning_by_their_names(tmp_path, monkeypa
                          lambda c: (None, {s: SimpleNamespace(heads_out=out_) for s in STREAMS}, None))
     with pytest.raises(AssertionError, match="cannot be measured on a share"):
         CT.asked_readers(str(tmp_path / "checkpoint.pt"), arms, arms[:3], 4, lambda c: (None, {s: SimpleNamespace(heads_out=out_) for s in STREAMS}, None))
+
+
+def test_main_memory_is_waited_for_before_a_scene_is_read(tmp_path, monkeypatch, capsys):
+    """gsclab.main_memory: a job waits until what it asks for and the margin are available, only where the environment names a margin; gsclab.fcgs_final asks before every scene, by its size."""
+    from gsclab import fcgs_final as FN
+    from gsclab import main_memory as M
+
+    assert 0 < M.available() < 4096
+    free, naps = iter([3.0, 3.0, 6.9, 7.0]), []
+    monkeypatch.setattr(M, "available", lambda: next(free))
+    monkeypatch.setattr(M.time, "sleep", naps.append)
+    monkeypatch.delenv("GSCLAB_RAM_MARGIN", raising=False)
+    M.wait_for(100, "nobody")                                            # (nothing is asked)
+    assert capsys.readouterr().out == "" and not naps
+    monkeypatch.setenv("GSCLAB_RAM_MARGIN", "5")
+    M.wait_for(2, "a scene", every=3)
+    said = capsys.readouterr().out
+    assert naps == [3] and next(free, None) is None and "a scene waits for 2.0 GB of main memory and 5.0 beside it (3.0 are available)" in said and "goes on after" in said
+    ply = tmp_path / "f00d" / "point_cloud" / "iteration_1" / "point_cloud.ply"
+    ply.parent.mkdir(parents=True)
+    ply.write_bytes(b"x" * 24800)
+    asked = []
+    monkeypatch.setattr(M, "wait_for", lambda gb, what: asked.append((gb, what)))
+    monkeypatch.setattr(FN, "READ", lambda ply, device: (ply, device, len(asked)))
+    assert FN.parts_of(ply, device="cpu") == (ply, "cpu", 1) and asked == [(pytest.approx(FN.PER_MILLION * 1e-4), FN.T.scene_id(ply)[:12])]
+
+
+def test_fcgs_rows_wait_by_the_part_that_a_scene_draws(tmp_path, monkeypatch):
+    """gsclab.fcgs_rows: fcgs_combined_train's production of row files, asking for the main memory of a scene's parts up to the last one it needs before it reads the scene."""
+    from gsclab import fcgs_combined_train as CT
+    from gsclab import fcgs_error_train as ET
+    from gsclab import fcgs_rows as R
+
+    ply = tmp_path / "f00d" / "point_cloud" / "iteration_1" / "point_cloud.ply"
+    ply.parent.mkdir(parents=True)
+    with ply.open("wb") as f:
+        f.truncate(1480 + 248 * 4_350_000)                              # (five parts; no bytes on the disk)
+    asked, config = [], tmp_path / "rows.yaml"
+    config.write_text("mode: train\nseed: 1\nsplit: train\n")
+    monkeypatch.setattr(CT, "parts_of", CT.parts_of)                    # (put back at the end)
+    monkeypatch.setattr(CT, "main", lambda argv: CT.parts_of(ply, "cpu"))
+    monkeypatch.setattr(R, "READ", lambda ply, device: (ply, device, len(asked)))
+    monkeypatch.setattr(R.main_memory, "wait_for", lambda gb, what: asked.append(gb))
+    with pytest.raises(AssertionError):
+        R.main([str(config)])
+    drawn = {seed: ET.draw_of(seed, "f00d", 5)[0] for seed in range(8)}
+    assert len(set(drawn.values())) > 1
+    for seed, part in drawn.items():
+        assert R.main([str(config), "mode=rows", f"seed={seed}"]) == (ply, "cpu", len(asked)) and asked[-1] == 3 + 2.5 * part
+    R.main([str(config), "mode=rows", "split=dev"])                     # (dev's scenes give all their parts)
+    assert asked[-1] == 3 + 2.5 * 4
 
 
 def test_fcgs_final_makes_the_coordinates_of_a_checkpoint(tmp_path, monkeypatch):
@@ -11123,10 +11174,15 @@ def test_fcgs_final_makes_the_coordinates_of_a_checkpoint(tmp_path, monkeypatch)
     monkeypatch.undo()
 
 
-def test_fcgs_combined_rates_read_a_made_up_run():
+def test_fcgs_combined_rates_read_a_made_up_run(tmp_path, monkeypatch):
     """E094's analysis: a head that takes the same share off every file changes the curve by just that share; the scenes whose pictures do not follow the rates get
-    their mean saving; the registered words."""
+    their mean saving; the registered words. Which arm it reads: the addendum's file, as registered while there is none; a judged arm that learns is set beside the still one too."""
     from gsclab.analysis import fcgs_combined_rates as R
+
+    assert R.ways(tmp_path / "none.yaml") == {"judged": "still", "arms": {"still": "EPADKGL.att"}}
+    (tmp_path / "ways.yaml").write_text("judged: learning\narms: {still: V.att+AT, learning: 'V.att+AT@head=1e-3+white=1'}\n")
+    assert R.ways(tmp_path / "ways.yaml")["arms"]["learning"] == "V.att+AT@head=1e-3+white=1"
+    monkeypatch.setattr(R, "HEAD", "judged"), monkeypatch.setattr(R, "STILL", "judged"), monkeypatch.setattr(R.savings, "__defaults__", (R.STREAMS, "coded", "judged", "R"))
 
     sizes, psnr = [100.0, 80.0, 60.0], [30.0, 29.5, 28.0]
     bd, db, ordered = R.curve_change(sizes, [0.8 * s for s in sizes], psnr)
@@ -11146,7 +11202,14 @@ def test_fcgs_combined_rates_read_a_made_up_run():
         rates[r] = {"F0": f0, "FM": {0: fm, 1: fm}, "head": head}
     pictures = {f"s{i}": {q: {"psnr": p, "ssim": 0.9, "lpips": 0.1} for q, p in (("uncompressed", 29.344), ("0.0001", 29.178), ("0.0004", 29.0), ("0.0016", 28.692))} for i in range(4)}
     text = "\n".join(R.lines(rates, pictures))
-    assert "| 1e-4 | +20.250 ± 0.065 (4/4) | +20.150 / +20.350 |" in text and text.count("**成り立つ**") == 3
+    assert "| 1e-4 | +20.250 ± 0.065 (4/4) | +20.150 / +20.350 |" in text and text.count("**成り立つ**") == 3 and "復号しながらの学びの分" not in text
+    for rate in rates.values():                                                                                                     # the still head beside a judged one that learns
+        for rec in (r for seed in rate["head"].values() for r in seed.values()):
+            for s in R.STREAMS:
+                rec[s]["coded"]["still"] = 1.25 * rec[s]["coded"][R.HEAD]
+    monkeypatch.setattr(R, "STILL", "still")
+    more = "\n".join(R.lines(rates, pictures))
+    assert more.count("| +20.000 ± 0.000 (4/4) | +20.000 ± 0.000 (4/4) | +20.000 ± 0.000 (4/4) | +20.000 ± 0.000 (4/4) |") == 3 and "復号しながらの学びの分" in more
     assert "| 1e-4 | +1.500 ± 0.000 (4/4)" in text and text.count("**得はレートで変わる**") == 1 and text.count("**ほぼ同じ**") == 1
     assert "超える**（LocoMocoの表1は−10.11%）" in text and "**再現した**" in text and "シーン：0）" in text
     whole = R.files(rates["0.0004"], 0)

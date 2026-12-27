@@ -24,7 +24,8 @@ import torch
 
 from . import fcgs_combined_train as CT
 from . import fcgs_error_train as ET
-from . import fcgs_passes, fcgs_replay, fcgs_third_stage
+from . import fcgs_passes, fcgs_replay, fcgs_third_stage, main_memory
+from . import fcgs_scene_errors as SE
 from . import fcgs_train as T
 from .fcgs_error_memory import LIVE, STREAMS, unpack
 from .fcgs_head_learning import split
@@ -32,7 +33,8 @@ from .fcgs_refined_train import reader_of
 
 
 COORDINATES = "coordinates.pt"                                 # beside a checkpoint: {arm: {stream: fcgs_replay.coordinates(...)}}
-SETS = CT.plys_of
+SETS, READ = CT.plys_of, SE.parts_of
+PER_MILLION = 1.8                                              # GB of main memory that a scene's measurement takes for a million Gaussians (dev's scene of 4.48 M: 9.9 GB, 2 before it)
 
 
 def plys_of(name: str) -> list[Path]:
@@ -97,8 +99,14 @@ def learning(readers: dict, learn: dict, extras: dict, cfg: dict, base: str, kno
     return fcgs_replay.learning(readers, learn, extras, cfg, CT.file_rows_of(cfg), fresh, known, white)
 
 
+def parts_of(ply: Path, device: str = "cuda") -> tuple:
+    """fcgs_train.parts_of once the main memory has room for the scene (248 bytes a Gaussian in its file)."""
+    main_memory.wait_for(PER_MILLION * ply.stat().st_size / 248e6, T.scene_id(ply)[:12])
+    return READ(ply, device=device)
+
+
 def install() -> None:
-    CT.reader_of, CT.asked_readers, CT.plys_of, fcgs_passes.answer = reader_of, asked_readers, plys_of, fcgs_third_stage.answer
+    CT.reader_of, CT.asked_readers, CT.plys_of, SE.parts_of, fcgs_passes.answer = reader_of, asked_readers, plys_of, parts_of, fcgs_third_stage.answer
 
 
 def main(argv=None) -> int:
