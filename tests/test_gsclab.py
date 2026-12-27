@@ -9288,6 +9288,45 @@ def test_fcgs_combined_head_verdicts(tmp_path):
     assert "揃ってから" in "\n".join(A.stage2_lines(tmp_path / "stage2"))
 
 
+def test_fcgs_learning_head_verdicts(tmp_path):
+    """E093's block: the learning head against itself still, against the same learner from an untaught head and without its second looks at the decoded rows, and the still
+    head against E092's, which another run has measured on the same rows; no line for E092 if the final head is E092's own."""
+    from gsclab.analysis import fcgs_learning_head as A
+
+    names = {"still": "EPADKGL.att+T", "learning": "EPADKGL.att+T@head=1e-3+replay=3", "once": "EPADKGL.att+T@head=1e-3", "fresh": "EPADKGL.att+T@head=1e-3+replay=3+fresh=1"}
+    bits = {"FM": 1000.0, "R": 1000.0, names["still"]: 800.0, names["learning"]: 780.0, names["once"]: 782.0, names["fresh"]: 830.0}
+
+    def write(path, per, change=None):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        scenes = {f"h{i}": {**{s: {"rows": 28, **{k: {a: b + 0.01 * i * (a != "FM") - i * (a == change) for a, b in per.items()} for k in ("ideal", "coded")}} for s in A.STREAMS},
+                            "gaussians": 100000 * (8 - i), "parts": 1} for i in range(8)}
+        path.write_text(json.dumps({"fcgs": {"scenes": scenes}}))
+
+    for seed in (0, 1):
+        assert "揃ってから" in "\n".join(A.lines(A.runs(tmp_path / "E093", tmp_path / "E092"), names))
+        write(tmp_path / "E093" / "scenes" / f"seed{seed}" / "results.json", bits, names["learning"])
+    text = "\n".join(A.lines(A.runs(tmp_path / "E093", tmp_path / "E092"), names))
+    assert "| H93-H | probe 18の部品を抜く（E092の全部入り） | まだない |" in text                              # E092 has not measured them yet
+    for seed in (0, 1):
+        write(tmp_path / "E092" / "R" / f"seed{seed}" / "results.json", {"FM": 1000.0, "R": 1000.0, "EPADKGL.att": 803.0})
+        write(tmp_path / "E092" / "M" / f"seed{seed}" / "results.json", {"FM": 1000.0, "M": 950.0})
+    per = A.runs(tmp_path / "E093", tmp_path / "E092")
+    text = "\n".join(A.lines(per, names))
+    got = {line.split("|")[1].strip(): line for line in text.splitlines() if line.startswith("| H93")}
+    assert set(got) == {h[0] for h in A.HYPOTHESES} and all("**成り立つ**" in got[k] for k in ("H93-L", "H93-S", "H93-R")) and "**小さな効き目**" in got["H93-H"]
+    assert "| learning vs M | " in text and "| still vs FM（理想のビット） | " in text and "learning 1.0000" in text
+    sizes = A.by_size(per, names["still"], names["learning"])
+    assert [size for size, _ in sizes] == ["0.10〜0.20M", "0.30〜0.40M", "0.50〜0.60M", "0.70〜0.80M"]
+    assert sizes[0][1]["mean"] > sizes[-1][1]["mean"] > 2                                                # (the last scenes were given the larger gain)
+    plain = {**names, "still": "EPADKGL.att", "learning": "EPADKGL.att@head=1e-3+replay=3"}
+    assert "H93-H" not in "\n".join(A.lines({}, plain))
+    scenes = json.loads((tmp_path / "E092" / "R" / "seed0" / "results.json").read_text())
+    scenes["fcgs"]["scenes"]["h0"]["geo"]["rows"] = 27
+    (tmp_path / "E092" / "R" / "seed0" / "results.json").write_text(json.dumps(scenes))
+    with pytest.raises(AssertionError):
+        A.runs(tmp_path / "E093", tmp_path / "E092")
+
+
 # ---------------------------------------------------------------- the reader that also infers the copy's source (E091 + E086's idea)
 
 def _combined_rows(stream, seed=4):
@@ -11200,7 +11239,7 @@ def test_fcgs_replay_takes_more_steps_on_the_decoded_rows(arm, learn):
         store = RP.Decoded(kept)
         ways = (learn, {**learn, "replay": many + 1})
         make = lambda way, **kw: RP.ReplayingReader(start, way, file, step=step, rows=16, heads_out=out, **kw)  # noqa: E731
-        together, alone = [make(way, known=RP.Shared(store)) for way in ways], [make(way, kept=kept) for way in ways]
+        together, alone = [make(way, known=[RP.Shared(store)]) for way in ways], [make(way, kept=kept) for way in ways]
         for scene in range(2):
             for r in (*together, *alone):
                 r.begin_stream(0, q)
@@ -11220,6 +11259,51 @@ def test_fcgs_replay_takes_more_steps_on_the_decoded_rows(arm, learn):
     with torch.no_grad():
         for a, b in zip(slow.block(slow.group(learning.corrected(f), 0), ev, 0), learning.block(learning.group(f, 0), ev, 0)):
             assert torch.allclose(a, b, atol=1e-5)
+
+
+@pytest.mark.parametrize("learn", [{"head": 2e-3, "fm": 1e-3, "replay": 1, "mean": 1, "ramp": 3}, {"head": 2e-3}])
+def test_fcgs_replay_first_stage_apart(learn):
+    """With `apart` the first stage of every part and the later stages have learners of their own: each codes and learns as one that sees no other rows, over the parts of a scene,
+    and a new scene begins anew; without it one learner goes through all of them."""
+    import torch
+
+    from gsclab import fcgs_combined_train as CT
+    from gsclab import fcgs_error_memory as EM
+    from gsclab import fcgs_replay as RP
+    from gsclab.fcgs_memory import group_slices
+
+    cfg = {"hidden": 32, "rep": 8, "emb": 4, "heads": 2, "key_dim": 4, "blocks": {"fea": 1, "feq": 1, "geo": 1}}
+    d = _error_memory_rows("geo", seed=5)
+    f, _ = EM.features("geo", d["col"], d["head"], d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
+    f, x, q = EM.unpack(EM.pack(f), "cpu"), d["x"].float(), d["q"][d["col"].live]
+    f = {**f, "bare": torch.zeros(len(x))}
+    head = CT.reader_of("EPAD.net", "geo", "M", 0, cfg)
+    out = torch.nn.ModuleDict({k: torch.nn.Linear(512, max(len(range(*c.indices(10 ** 6))) for c in group_slices("geo"))) for k in ("mean", "scale", "logit")})
+    make = lambda way: RP.ReplayingReader(head, way, 64, step=32, rows=16, heads_out=out, kept=100)  # noqa: E731
+    both, one = make({**learn, "apart": 1}), make(learn)
+    first, later = make(learn), make(learn)
+    assert "apart True" in both.way and "apart False" in one.way and both.way != one.way
+    parts = [[40, 30, 34], [36, 60]]                                     # the rows of the stages, a part after the other
+    for scene in range(2):
+        at = 0
+        for r in (first, later):
+            r.begin_stream(0, q)
+        for part, stages in enumerate(parts):
+            for r in (both, one):
+                r.begin_stream(part, q)
+            for g, stage in enumerate(stages):
+                own = later if g else first
+                rows = slice(at, at + stage)
+                with torch.no_grad():                                   # before the stage's first row is learnt
+                    assert torch.equal(both.bits(f, x), own.bits(f, x)), (scene, part, g)
+                    if g or part:
+                        assert not torch.equal(both.bits(f, x), one.bits(f, x))
+                for a in range(0, stage, 32):
+                    k = slice(rows.start + a, min(rows.start + a + 32, rows.stop))
+                    for r in (both, one, own):
+                        r.follow({k_: v[k] for k_, v in f.items()}, x[k], a, stage)
+                assert (both.steps, both.taken) == ((own.steps, own.taken) if g else (0, 0) if not part else (later.steps, later.taken))
+                at += stage
 
 
 # ---------------------------------------------------------------- the quick codec

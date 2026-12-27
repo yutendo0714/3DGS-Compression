@@ -1,0 +1,134 @@
+"""E093 (docs/experiments/E093_fcgs_learning_head.md): the final head of E092's line, still and going on learning on the scene's own decoded rows while the scene is
+decoded (gsclab.fcgs_replay), on the scenes held out (heldout100f):
+
+  outputs/E093/scenes/seed<s>/results.json     gsclab.fcgs_final mode=scenes: per scene and stream the "ideal" and "coded" bits of every row under FM, the memory's own mixture
+                                               and the arms of configs/fcgs/e093.yaml (`runs`: what the arm is here -> its name)
+  outputs/E092/stage2/<R|M>/seed<s>/results.json   E092's full head and E084's M on the same scenes (H93-H's reference; the description against M)
+
+The criteria are E084-E092's (fcgs_posterior_source.criteria) on the main symbols' coder's bits: per scene s_i = 100 (B_ref - B_arm) / B_ref, the two seeds averaged;
+1. mean(s) > 2 SE(s); 2. every leave-one-out mean > 0; 3. each seed's mean > 0; 4. mean(s) >= 0.5 % (1-3 alone: "a small effect").
+
+    python -m gsclab.analysis.fcgs_learning_head            # the note's block
+"""
+import json
+from pathlib import Path
+
+import yaml
+
+from ..paths import CONFIGS, OUTPUTS
+from .baselines import NOTES, replace_block
+from .fcgs_posterior_source import SEEDS, STREAMS, cell, criteria, stats
+
+NOTE = NOTES / "E093_fcgs_learning_head.md"
+ROOT = OUTPUTS / "E093"
+CONFIG = CONFIGS / "fcgs" / "e093.yaml"
+E092_FULL = "EPADKGL.att"
+# name, the arm (its part in `runs`), what it is compared with, what that asks
+HYPOTHESES = (("H93-L", "learning", "still", "復号しながらの学びを止める"), ("H93-S", "learning", "fresh", "ほかのシーンで学んでいない頭から始める"),
+              ("H93-R", "learning", "once", "学び直しをしない"), ("H93-H", "still", "E092", "probe 18の部品を抜く（E092の全部入り）"))
+
+
+def arms() -> dict:
+    return yaml.safe_load(CONFIG.read_text())["runs"]
+
+
+def run_of(path: Path) -> dict | None:
+    return json.loads(path.read_text())["fcgs"]["scenes"] if path.exists() else None
+
+
+def runs(root: Path = ROOT, e092: Path = OUTPUTS / "E092" / "stage2") -> dict:
+    """{seed: {scene: {stream: {"rows", "ideal": {arm: bits}, "coded": {...}}, "gaussians", ...}}} of the seeds that are measured, with E092's full head ("E092") and M put
+    beside this run's arms where E092 has measured the scene on the same rows."""
+    out = {}
+    for seed in SEEDS:
+        own = run_of(root / "scenes" / f"seed{seed}" / "results.json")
+        if own is None:
+            continue
+        for name, folder, theirs in (("E092", "R", E092_FULL), ("M", "M", "M")):
+            other = run_of(e092 / folder / f"seed{seed}" / "results.json") or {}
+            for sid, rec in own.items():
+                for s in STREAMS:
+                    if sid in other:
+                        assert other[sid][s]["rows"] == rec[s]["rows"], (seed, sid, s)
+                        for kind in ("ideal", "coded"):
+                            rec[s][kind][name] = other[sid][s][kind][theirs]
+        out[seed] = own
+    return out
+
+
+def has(run: dict, *names: str) -> bool:
+    return all(n in rec[s]["coded"] for rec in run.values() for s in STREAMS for n in names)
+
+
+def total(rec: dict, name: str, kind: str = "coded", streams=STREAMS) -> float:
+    return sum(rec[s][kind][name] for s in streams)
+
+
+def savings(run: dict, ref: str, arm: str, kind: str = "coded", streams=STREAMS) -> dict:
+    """{scene: 100 (B_ref - B_arm) / B_ref}, for the scenes that have rows of the streams."""
+    return {sid: 100.0 * (1.0 - total(rec, arm, kind, streams) / total(rec, ref, kind, streams)) for sid, rec in run.items() if total(rec, ref, kind, streams) > 0}
+
+
+def paired(per: dict, ref: str, arm: str, kind: str = "coded", streams=STREAMS) -> list:
+    """Per scene the seeds' mean saving."""
+    values = [savings(run, ref, arm, kind, streams) for run in per.values()]
+    return [sum(v[sid] for v in values) / len(values) for sid in sorted(set.intersection(*(set(v) for v in values)))]
+
+
+def by_size(per: dict, ref: str, arm: str, groups: int = 4) -> list[tuple[str, dict]]:
+    """The savings of the scenes in `groups` groups of equal number by their Gaussians."""
+    first = next(iter(per.values()))
+    order = sorted(first, key=lambda sid: first[sid]["gaussians"])
+    values = {sid: sum(savings(run, ref, arm)[sid] for run in per.values()) / len(per) for sid in order}
+    out = []
+    for g in range(groups):
+        part = order[g * len(order) // groups: (g + 1) * len(order) // groups]
+        if part:
+            sizes = [first[sid]["gaussians"] / 1e6 for sid in part]
+            out.append((f"{min(sizes):.2f}〜{max(sizes):.2f}M", stats([values[sid] for sid in part])))
+    return out
+
+
+def lines(per: dict, names: dict) -> list[str]:
+    if len(per) < len(SEEDS):
+        return ["- seed 0と1の2本が揃ってから。", ""]
+    key = {**names, "E092": "E092", "FM": "FM", "M": "M"}
+    out = ["| 仮説 | 比べ（実バイト、全部の行） | シーンごとの節約（%） | seedごとの平均 | 1 | 2 | 3 | 4 | 読み |", "|---|---|---|---|---|---|---|---|---|"]
+    for name, arm, ref, asks in HYPOTHESES:
+        if ref == "E092" and names["still"] == E092_FULL:
+            continue                                                    # (the final head is E092's own)
+        if not all(key.get(k) and has(run, key[k]) for run in per.values() for k in (arm, ref)):
+            out.append(f"| {name} | {asks} | まだない | | | | | | |")
+            continue
+        r = criteria({seed: savings(run, key[ref], key[arm]) for seed, run in per.items()})
+        marks = ["○" if r["criteria"][c] else "×" for c in ("1", "2", "3", "4")]
+        means = " / ".join(f"{m:+.3f}" for m in r["seed_means"].values()).replace("-", "−")
+        out.append(f"| {name} | {key[arm]} vs {key[ref]}（{asks}） | {cell(r['stats'])} | {means} | " + " | ".join(marks) + f" | **{r['verdict']}** |")
+    out += ["", "記述（読み方には使わない。2つのseedを平均した、シーンごとの節約、%）：", "", "| 比べ | 主な記号 | fea | feq | geo |", "|---|---|---|---|---|"]
+    pairs = [("learning", "still"), ("once", "still"), ("fresh", "still"), ("learning", "fresh"), ("learning", "once"), ("still", "E092"),
+             ("learning", "M"), ("still", "M"), ("fresh", "M")]
+    for arm, ref in pairs:
+        if key.get(arm) and key.get(ref) and key[arm] != key[ref] and all(has(run, key[arm], key[ref]) for run in per.values()):
+            out.append(f"| {arm} vs {ref} | " + " | ".join(cell(stats(paired(per, key[ref], key[arm], "coded", ss))) for ss in (STREAMS, *((s,) for s in STREAMS))) + " |")
+    out += [f"| {arm} vs FM（理想のビット） | " + " | ".join(cell(stats(paired(per, "FM", key[arm], "ideal", ss))) for ss in (STREAMS, *((s,) for s in STREAMS))) + " |"
+            for arm in ("still", "learning", "fresh") if key.get(arm)]
+    out += ["", "シーンの大きさごと（learning vs still）：" + "、".join(f"{size} {cell(st)}" for size, st in by_size(per, key["still"], key["learning"])) + "。"]
+    if key.get("fresh"):
+        out += ["シーンの大きさごと（learning vs fresh）：" + "、".join(f"{size} {cell(st)}" for size, st in by_size(per, key["fresh"], key["learning"])) + "。"]
+    ratio = {a: sum(total(rec, key[a]) for run in per.values() for rec in run.values()) / sum(total(rec, key[a], "ideal") for run in per.values() for rec in run.values())
+             for a in names if key.get(a)}
+    return out + ["", "実バイト / 理想のビット：" + "、".join(f"{a} {x:.4f}" for a, x in ratio.items()) + "。", ""]
+
+
+def block() -> str:
+    head = ["### 集計（`python -m gsclab.analysis.fcgs_learning_head` が自動生成。事前に固定した基準をそのまま当てる）", ""]
+    return "\n".join(head + lines(runs(), arms())) + "\n"
+
+
+def main() -> int:
+    replace_block(NOTE, block())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

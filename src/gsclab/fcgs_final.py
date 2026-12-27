@@ -24,7 +24,7 @@ def asked_readers(path: str, arms: list[str], everywhere: list[str], share: int,
     names = {a: split(a) for a in arms}
     trained, cfg = CT.load_readers(path, list(dict.fromkeys(base for base, _ in names.values())))
     frozen = extras_of(cfg)
-    out, known = {}, {s: fcgs_replay.Decoded() for s in STREAMS}        # (the decoded rows, once for all arms)
+    out, known = {}, {s: fcgs_replay.stores() for s in STREAMS}         # (the decoded rows, once for all arms)
     for a, (base, learn) in names.items():
         assert not learn or not share or a in everywhere, f"{a} learns on every file: it cannot be measured on a share of them"
         out[a] = learning(trained[base], learn, frozen[1], cfg, base, known) if learn else trained[base]
