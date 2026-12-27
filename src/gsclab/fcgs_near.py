@@ -8,6 +8,8 @@ group's box and the nearest box left out; the others are asked again, alone and 
 part's: the part's row). The KD-trees order equal distances their own way: apart from those, the answers are the same."""
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 import numpy as np
 import torch
 
@@ -108,10 +110,10 @@ class Blocks:
 
 class OnCard:
     """Stands for fcgs_quick_codec.Ahead: the candidates of a stream's files (`files`: the first and the last row + 1, in the coder's order), those of a sub-stage found together
-    when its first file is asked for."""
+    when its first file is asked for. `memory`: makes the context in which the card searches (whose memory it takes; nothing on the card outlives a search)."""
 
-    def __init__(self, pos, files: list, k: int, device):
-        self.pos, self.view, self.files, self.k, self.device = pos.pos, pos.view, files, k, device
+    def __init__(self, pos, files: list, k: int, device, memory=nullcontext):
+        self.pos, self.view, self.files, self.k, self.device, self.memory = pos.pos, pos.view, files, k, device, memory
         self.starts = [int(a) for a in getattr(self.pos, "starts", sorted({0, *self.pos.cum[1:4]}))]            # (without sub-stages: the stages)
         self.next, self.have = 0, None
         self.xyz = torch.as_tensor(np.ascontiguousarray(self.pos.xyz), dtype=torch.float64, device=device)
@@ -165,7 +167,8 @@ class OnCard:
             last = self.next
             while last + 1 < len(self.files) and (u + 1 == len(self.starts) or self.files[last + 1][0] < self.starts[u + 1]):
                 last += 1
-            self.have = (a, self.files[last][1], *self._sub_stage(a, self.files[last][1], self.starts[u]))
+            with self.memory():
+                self.have = (a, self.files[last][1], *self._sub_stage(a, self.files[last][1], self.starts[u]))
         assert self.have[0] <= a and b <= self.have[1], (a, b, self.have[:2])
         here = slice(a - self.have[0], b - self.have[0])
         self.next += 1

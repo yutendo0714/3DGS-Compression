@@ -265,8 +265,26 @@ class ReplayingReader(HL.LearningReader):
         super().begin_stream(part, q)
 
     def follow(self, f: dict | None, x: torch.Tensor, at: int, stage_rows: int) -> None:
-        super().follow(f, x, at, stage_rows)
-        if at + len(x) == stage_rows:                                   # the next rows that are asked for are a later stage's
+        """As the learner this one comes from, with a file's features in memory once: they are 0.4 GB for feq."""
+        end = at + len(x)
+        if f is None:
+            super().follow(f, x, at, stage_rows)
+        else:
+            rows, last = {**f, "bare": f["bare"] if "bare" in f else x.new_zeros(len(x)), "_x": x.float()}, not end % self.file_rows or end == stage_rows
+            if self.held or not last:                                   # a piece of a file: into tensors that have the file's rows
+                if not self.held:
+                    most = min(self.file_rows, stage_rows - at)
+                    self.held = [{k: v.new_empty((most, *v.shape[1:])) for k, v in rows.items()}, 0]
+                into, n = self.held
+                for k, v in rows.items():
+                    into[k][n: n + len(x)].copy_(v)
+                self.held, rows = [into, n + len(x)], into
+            if last:
+                assert not self.held or self.held[1] == len(rows["_x"]), (self.held[1], len(rows["_x"]), "a file is not whole")
+                self.held = []
+                with torch.enable_grad():
+                    self._file({k: v for k, v in rows.items() if k != "_x"}, rows["_x"])
+        if end == stage_rows:                                           # the next rows that are asked for are a later stage's
             self._turn(1)
 
     @torch.no_grad()

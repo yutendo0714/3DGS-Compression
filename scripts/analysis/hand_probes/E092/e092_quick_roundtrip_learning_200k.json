@@ -1,0 +1,36 @@
+{
+ "what": "the first 200,000 Gaussians of dev's first scene (one part, files of 8,192 rows) written by gsclab.fcgs_quick_codec in one process, decoded in another, compared by gsclab.fcgs_codec check; 2026-12-27 14:50-15:07 UTC, on the shared card, both processes capped at 4.5 of the card's 24 GB",
+ "arm": "E092:R.EPADKGL.att+T@head=1e-3+fm=1e-4+const=10+decay=300+ramp=64+mean=1+white=1+thin=262144+geo:thin=524288",
+ "encode": {
+  "bytes": 2937716,
+  "seconds": [
+   {
+    "side": 5.775,
+    "fea": 41.311,
+    "feq": 37.978,
+    "geo": 40.988
+   }
+  ],
+  "peak_gib": 2.863452434539795
+ },
+ "encode_wall_s": 298,
+ "decode": {
+  "bytes": 2937716,
+  "seconds": [
+   {
+    "xyz": 1.003,
+    "side": 3.531,
+    "fea": 68.32,
+    "feq": 66.182,
+    "geo": 63.127
+   }
+  ],
+  "peak_gib": 2.680713176727295
+ },
+ "decode_wall_s": 374,
+ "check": {
+  "parts": 1,
+  "all_equal": true,
+  "fcgs_equal": true
+ }
+}

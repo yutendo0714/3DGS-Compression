@@ -9464,6 +9464,42 @@ def test_fcgs_learning_head_verdicts(tmp_path):
         A.runs(tmp_path / "E093", tmp_path / "E092")
 
 
+def test_fcgs_learning_head_form(tmp_path):
+    """The final head's form by the note's rule: the symbols' form unless it takes off more than 0.05 points of FM's bits less than the form with FM's errors, on dev's drawn rows scaled to
+    all rows; and the arms' names with that form in them."""
+    from gsclab.analysis import fcgs_learning_head as A
+
+    symbols, errors = A.FORMS
+    assert (symbols, errors) == ("VPADKGL.att+AT", "EPADKGL.att+AT")
+
+    def write(lead, seed=0):
+        """The symbols' form ahead by `lead` points of FM's bits in every scene; the two parts differ in their rows, and in how much the forms take off."""
+        path = tmp_path / "head" / f"seed{seed}" / "results.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = lambda rows, less, own: {s: {"bits": {"FM": [90.0, 100.0, 200.0, 200.0], errors: [90.0, 100.0 - 6.0 * less, 200.0, 200.0],
+                                                     symbols: [90.0, 100.0 - 6.0 * less - 6.0 * own, 200.0, 200.0]}, "fm0": 10.0, "part_rows": rows, "drawn": 100} for s in A.STREAMS}
+        # 1,000,000 and 250,000 rows of 6 bits: the second part counts a quarter of the first, so that lead = (4 a + b) / 5
+        scenes = {f"d{i}": [part(1000000, 20.0 + i, 1.25 * lead - 0.25), part(250000, 5.0, 1.0)] for i in range(4)}
+        path.write_text(json.dumps({"fcgs": {"dev_rows": scenes}}))
+        return path
+
+    path = write(0.3)
+    got, other = A.dev_savings(path, symbols), A.dev_savings(path, errors)
+    assert other == pytest.approx([(4 * (20.0 + i) + 5.0) / 5 for i in range(4)]) and [a - b for a, b in zip(got, other)] == pytest.approx([0.3] * 4)
+    config = tmp_path / "e093.yaml"
+    config.write_text('runs: {still: "{head}", learning: "{head}@head=1e-3+white=1", fresh: "{head}@head=1e-3+fresh=1"}\n')
+    for lead, form in ((0.3, symbols), (0.0, symbols), (-0.04, symbols), (-0.06, errors), (-1.0, errors)):
+        write(lead)
+        write(-lead, seed=1)                                                                             # (seed 1 has no say)
+        assert A.chosen_form(tmp_path) == form
+        assert A.arms(config, tmp_path) == {"still": form, "learning": form + "@head=1e-3+white=1", "fresh": form + "@head=1e-3+fresh=1"}
+    text = "\n".join(A.head_lines(tmp_path))
+    assert f"選んだ形：**{errors}**" in text and "| 0 | 差（VPADKGL.att+AT − EPADKGL.att+AT） | −1.000 ± 0.000 (0/4) |" in text and "| 1 | 差" in text
+    assert A.head_lines(tmp_path / "nothing") == []
+    config.write_text("runs: {}\n")
+    assert A.arms(config, tmp_path / "nothing") == {}                                                    # (not filled in yet)
+
+
 # ---------------------------------------------------------------- the reader that also infers the copy's source (E091 + E086's idea)
 
 def _combined_rows(stream, seed=4):
@@ -11453,6 +11489,18 @@ def test_fcgs_replay_takes_more_steps_on_the_decoded_rows(arm, learn):
             assert store.n == kept
             for a, b in zip(together, alone):
                 assert all(torch.equal(u, v) for u, v in zip(a.state_dict().values(), b.state_dict().values())), scene
+    # a file that comes whole is learnt as one that comes in pieces, to the bit
+    ends = []
+    for size in (file, 32):
+        r, first = RP.ReplayingReader(start, learn, file, step=step, rows=16, heads_out=out, kept=kept), 0
+        r.begin_stream(0, q)
+        for stage in stages:
+            for a in range(0, stage, size):
+                k = slice(first + a, first + min(a + size, stage))
+                r.follow({k_: v[k] for k_, v in f.items() if k_ != "bare"}, x[k], a, stage)
+            first += stage
+        ends.append((r.steps, *r.state_dict().values()))
+    assert ends[0][0] == ends[1][0] == (1 + many) * 8 and all(torch.equal(u, v) for u, v in zip(ends[0][1:], ends[1][1:]))
     # the codec's way of asking goes by the same weights as the bits
     ev = learning.begin(len(x), "cpu")
     slow = copy.deepcopy(learning.reader)
@@ -11866,9 +11914,13 @@ def test_fcgs_quick_codec_steps_code_the_rows(stream, local, letters, errors, mo
     values = torch.zeros(n, len(q))
     values[:, live] = x[:n] * q[live]
     files, whole = [(0, 256), (256, 512), (512, n)], r(f, x)
+    room = Q.Room(1 << 20, torch.device("cpu"))                         # the writer's tensors lie where another stream's were (full of numbers that are none)
 
     def run(side, streams, writes: bool) -> torch.Tensor:
-        steps, out = Q.Steps(r, 256, False, None), []
+        steps, out = Q.Steps(r, 256, False, None, room if writes else None), []
+        for block in room.blocks if writes else ():
+            block.fill_(255)
+        steps.begin()
         side.open(stream, streams, files)
         for a, b in files:
             steps.file(b - a, False)
@@ -11898,6 +11950,7 @@ def test_fcgs_quick_codec_steps_code_the_rows(stream, local, letters, errors, mo
 
     streams, writing = {}, Q.Writing({stream: values}, {stream: (q, live)}, torch.device("cpu"), None)
     assert torch.equal(run(writing, streams, True), x[:n])
+    assert len(room.blocks) > 1 and sum(len(b) for b in room.blocks) < 100 << 20
     assert torch.equal(run(Q.Reading(len(streams[stream]), torch.device("cpu"), None), streams, False), x[:n])
     coded = sum(float((16 - np.log2(v)).sum()) for v in writing.coder.freqs)
     assert coded <= 8 * len(streams[stream]) <= coded + 8 * 8 * 32 + 64
@@ -11911,6 +11964,97 @@ def test_fcgs_quick_codec_steps_code_the_rows(stream, local, letters, errors, mo
     assert c["ledger"]["total"] == len(data) == sum(v for k, v in c["ledger"].items() if k != "total")
     with pytest.raises(AssertionError):
         Q.unpack(data + b"x")
+
+
+@pytest.mark.parametrize("stream,letters,own,words", [("geo", "AT", False, {"mean": 1, "apart": 1}), ("fea", "", True, {"mean": 1, "thin": 64, "replay": 1}), ("feq", "T", True, {"last": 1}),
+                                                       ("geo", "", True, {})])
+def test_fcgs_quick_codec_steps_of_a_head_that_learns(stream, letters, own, words, monkeypatch):
+    """gsclab.fcgs_quick_codec's Steps with a head that goes on learning between two files: what one side writes the other reads, each beginning a scene with the trained weights and learning on
+    what it has decoded; the encoder's tensors lie in a Room, the decoder's do not. The coded size follows the learner's own mixtures of the rows."""
+    import torch
+
+    import numpy as np
+
+    from gsclab import fcgs_quick_codec as Q
+    from gsclab import fcgs_replay as RP
+    from gsclab.fcgs_error_memory import LIVE
+
+    monkeypatch.setattr(Q, "LANES", 32)
+    head, f, x, out, steps_of, _ = _late_case(stream, letters, own=own)
+    n, cpu, live = len(x), torch.device("cpu"), torch.tensor(LIVE[stream])
+    q = torch.ones(1 + max(LIVE[stream]))
+    q[live] = steps_of
+    values = torch.zeros(n, len(q))
+    values[:, live] = x * q[live]
+    files, stages = [(0, 64), (64, 128), (128, 192)], [(0, 128), (128, 192)]
+    make = lambda: RP.ReplayingReader(head, {"head": 1e-2, "fm": 3e-3, **words}, 64, step=32, rows=16, heads_out=out, kept=100)  # noqa: E731
+    r, plain = make(), make()
+
+    def run(r, steps, side, streams) -> torch.Tensor:
+        got = []
+        assert steps.regression and isinstance(r.known, RP.Decoded)     # (the learner's store of decoded rows keeps its name)
+        r.begin_stream(0, steps_of)
+        steps.begin()
+        side.open(stream, streams, files)
+        for a, b in files:
+            steps.file(b - a, False)
+            side.file(steps, torch.arange(a, b), b - a)
+            for j, blocks in enumerate(steps.blocks):
+                steps.show({k: v[a:b].clone() for k, v in f.items() if j == 0 or k in ("m", "ls", "lw", "y")}, 0)
+                steps.group(j)
+                for k in blocks:
+                    steps.net(k)
+                    side.block(stream, steps, k, b - a)
+                    steps.take(k)
+            if isinstance(side, Q.Writing):
+                side.end_file(b - a)
+            got.append(steps.symbols[: b - a].clone())
+            first, end = next(s for s in stages if s[0] <= a < s[1])
+            steps.now = None
+            r.follow({k: v[: b - a] for k, v in steps.shown.items()}, steps.symbols[: b - a].clone(), a - first, end - first)
+        side.close()
+        return torch.cat(got)
+
+    with torch.no_grad():
+        streams, writing, room, other = {}, Q.Writing({stream: values}, {stream: (q, live)}, cpu, None), Q.Room(1 << 20, cpu), make()
+        steps = Q.Steps(r, 64, False, None, room)
+        assert torch.equal(run(r, steps, writing, streams), x)
+        first = dict(streams)
+        for block in room.blocks:                                       # (another stream has had the room meanwhile)
+            block.fill_(255)
+        assert torch.equal(run(r, steps, writing, streams), x) and streams == first      # (another scene begins anew: the same bytes)
+        assert torch.equal(run(other, Q.Steps(other, 64, False, None), Q.Reading(len(streams[stream]), cpu, None), streams), x)
+        plain.begin_stream(0, steps_of)
+        bits = []
+        for a, b in files:
+            bits.append(float(plain.bits({k: v[a:b] for k, v in f.items()}, x[a:b]).sum()))
+            s = next(s for s in stages if s[0] <= a < s[1])
+            plain.follow({k: v[a:b] for k, v in f.items()}, x[a:b], a - s[0], s[1] - s[0])
+        still = float(head.bits(f, x).sum())
+    coded = sum(float((16 - np.log2(v)).sum()) for v in writing.coder.freqs)
+    assert abs(sum(bits) - still) > 1e-3 * still                        # (it has learnt something)
+    assert coded < 1.02 * sum(bits)
+
+
+def test_fcgs_quick_codec_streams_take_turns_in_one_memory():
+    """A Room gives every turn the same bytes from the first on, tensors that do not overlap within a turn, and blocks that stay where they are when a later turn needs more."""
+    import torch
+
+    from gsclab import fcgs_quick_codec as Q
+
+    room = Q.Room(4096, torch.device("cpu"))
+    first = room.turn()
+    a, b, c = first((10, 3)), first((100,), torch.int64), first((2500,), torch.uint8)
+    assert len(room.blocks) == 1 and [t.dtype for t in (a, b, c)] == [torch.float32, torch.int64, torch.uint8] and not any(t.any() for t in (a, b, c))
+    a.fill_(1), b.fill_(2), c.fill_(3)
+    assert (a == 1).all() and (b == 2).all() and (c == 3).all()
+    second = room.turn()
+    d, e = second((5, 2)), second((2000, 4))
+    assert d.data_ptr() == a.data_ptr() == room.blocks[0].data_ptr() and len(room.blocks) == 2 and not d.any() and e.numel() == 8000 and len(room.blocks[1]) == 1 << 24
+    at = [x.data_ptr() for x in room.blocks]
+    third = room.turn()
+    f, g = third((6000,)), third((900,))                                # too large for the first block; the next one has room there again
+    assert f.data_ptr() == at[1] and g.data_ptr() == at[0] and [x.data_ptr() for x in room.blocks] == at
 
 
 @pytest.mark.parametrize("stream,bare", [("feq", False), ("geo", True)])

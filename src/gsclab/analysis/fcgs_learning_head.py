@@ -1,6 +1,7 @@
 """E093 (docs/experiments/E093_fcgs_learning_head.md): the final head of E092's line, still and going on learning on the scene's own decoded rows while the scene is
 decoded (gsclab.fcgs_replay), on the scenes held out (heldout100f):
 
+  outputs/E093/head/seed<s>/results.json       gsclab.fcgs_refined_train: the final head's two forms on the drawn rows of dev's scenes, from which the note's rule picks one (`chosen_form`)
   outputs/E093/scenes/seed<s>/results.json     gsclab.fcgs_final mode=scenes: per scene and stream the "ideal" and "coded" bits of every row under FM, the memory's own mixture
                                                and the arms of configs/fcgs/e093.yaml (`runs`: what the arm is here -> its name)
   outputs/E093/fresh/seed<s>/results.json      the untaught head, if it was measured on its own, on every n-th scene of the set (scene_set=heldout100f/<n>): its comparisons are on these scenes
@@ -10,8 +11,10 @@ The criteria are E084-E092's (fcgs_posterior_source.criteria) on the main symbol
 1. mean(s) > 2 SE(s); 2. every leave-one-out mean > 0; 3. each seed's mean > 0; 4. mean(s) >= 0.5 % (1-3 alone: "a small effect").
 
     python -m gsclab.analysis.fcgs_learning_head            # the note's block
+    python -m gsclab.analysis.fcgs_learning_head arms       # what the queue measures: `runs` with the form that the rule picks in the place of "{head}"
 """
 import json
+import sys
 from pathlib import Path
 
 import yaml
@@ -24,14 +27,51 @@ NOTE = NOTES / "E093_fcgs_learning_head.md"
 ROOT = OUTPUTS / "E093"
 CONFIG = CONFIGS / "fcgs" / "e093.yaml"
 E092_FULL = "EPADKGL.att"
+FORMS = ("VPADKGL.att+AT", "EPADKGL.att+AT")    # the final head: candidates read by their symbols alone, or with FM's errors kept beside them
+NEAR = 0.05                                     # the first unless seed 0's takes off less than the second's by more than this, in points of FM's bits on dev's drawn rows
 # name, the arm (its part in `runs`), what it is compared with, what that asks
 HYPOTHESES = (("H93-L", "learning", "still", "復号しながらの学びを止める"), ("H93-S", "learning", "fresh", "ほかのシーンで学んでいない頭から始める"),
               ("H93-Q", "quick", "still", "歩数を絞った学びも止める"), ("H93-N", "learning", "quick", "学ぶ歩数を、行の数の対数にとどめる"),
               ("H93-H", "still", "E092", "probe 18の部品を抜く（E092の全部入り）"))
 
 
-def arms() -> dict:
-    return yaml.safe_load(CONFIG.read_text())["runs"]
+def dev_bits(parts: list, name: str, streams=STREAMS) -> float:
+    """The ideal bits of a dev scene from its parts' drawn rows, every stream's scaled to all rows of the part (`fm0`: the drawn rows that FM codes alone, the same for every arm)."""
+    return sum((sum(p[s]["bits"][name]) + p[s].get("fm0", 0.0)) * p[s]["part_rows"] / p[s]["drawn"] for p in parts for s in streams)
+
+
+def dev_savings(path: Path, name: str, streams=STREAMS) -> list[float]:
+    """Per dev scene what a form of the final head takes off FM, in points of FM's bits."""
+    scenes = json.loads(path.read_text())["fcgs"]["dev_rows"]
+    return [100.0 * (1.0 - dev_bits(p, name, streams) / dev_bits(p, "FM", streams)) for p in scenes.values()]
+
+
+def chosen_form(root: Path = ROOT) -> str:
+    """The note's rule, on seed 0 for both seeds."""
+    symbols, errors = (sum(v) / len(v) for v in (dev_savings(root / "head" / "seed0" / "results.json", name) for name in FORMS))
+    return FORMS[0] if symbols >= errors - NEAR else FORMS[1]
+
+
+def arms(config: Path = CONFIG, root: Path = ROOT) -> dict:
+    """What an arm of the held-out scenes is here -> its name, with the form of the head that the rule picks in the place of "{head}"."""
+    named = yaml.safe_load(config.read_text())["runs"]
+    form = chosen_form(root) if any("{head}" in v for v in named.values()) else ""
+    return {k: v.replace("{head}", form) for k, v in named.items()}
+
+
+def head_lines(root: Path = ROOT) -> list[str]:
+    """The final head's two forms on dev (description, and the rule's choice)."""
+    out = []
+    for seed in SEEDS:
+        path = root / "head" / f"seed{seed}" / "results.json"
+        if path.exists():
+            v = {name: dev_savings(path, name) for name in FORMS}
+            out += [f"| {seed} | {name} | {cell(stats(v[name]))} | " + " | ".join(cell(stats(dev_savings(path, name, (s,)))) for s in STREAMS) + " |" for name in FORMS]
+            out.append(f"| {seed} | 差（{FORMS[0]} − {FORMS[1]}） | {cell(stats([a - b for a, b in zip(*v.values())]))} | | | |")
+    if not (root / "head" / "seed0" / "results.json").exists():
+        return out
+    return ["頭の形（devの20シーンの引いた行、理想のビット。FMのビットに対する減り、%）：", "", "| seed | 形 | 主な記号 | fea | feq | geo |", "|---|---|---|---|---|---|", *out, "",
+            f"登録の規則（seed 0で、V ≥ E − {NEAR}ならV）で選んだ形：**{chosen_form(root)}**。", ""]
 
 
 def run_of(path: Path) -> dict | None:
@@ -151,10 +191,13 @@ def lines(per: dict, names: dict) -> list[str]:
 
 def block() -> str:
     head = ["### 集計（`python -m gsclab.analysis.fcgs_learning_head` が自動生成。事前に固定した基準をそのまま当てる）", ""]
-    return "\n".join(head + lines(runs(), arms())) + "\n"
+    return "\n".join(head + head_lines() + lines(runs(), arms())) + "\n"
 
 
 def main() -> int:
+    if sys.argv[1:] == ["arms"]:
+        print(json.dumps(arms()))
+        return 0
     replace_block(NOTE, block())
     return 0
 

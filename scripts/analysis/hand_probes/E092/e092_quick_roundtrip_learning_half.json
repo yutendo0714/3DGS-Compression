@@ -1,0 +1,68 @@
+{
+ "ply": "/datasets/DL3DV-GS-960P/3DGS/1K/2bf69e545ec073e22153cf50e681f145468f2f9d509ad8cd8bcd946d3605ff40/point_cloud/iteration_30000/point_cloud.ply",
+ "arm": "E092:R.EPADKGL.att+T@head=1e-3+fm=1e-4+const=10+decay=300+mean=1+white=1+ramp=64+thin=16384+fea:head=3e-3+fea:fm=3e-4+fea:const=3.33+feq:apart=1",
+ "checkpoint": "/workspace/3DGS-Compression/outputs/E092/_quick18/half/checkpoint.pt",
+ "parts": 2,
+ "rows": 30000,
+ "kinds": {
+  "graphs": {
+   "encode_rc": 0,
+   "encode_process_seconds": 213.8,
+   "bytes": 969992,
+   "ledger": {
+    "total": 969992,
+    "header": 168,
+    "lengths": 52,
+    "xyz": 186472,
+    "mask": 6484,
+    "fea_hyp": 468,
+    "feq_hyp": 128,
+    "geo_hyp": 202,
+    "still": 1918,
+    "fea_ranges": 320,
+    "fea": 92472,
+    "feq_ranges": 1019,
+    "feq": 315764,
+    "geo_ranges": 533,
+    "geo": 363992
+   },
+   "encode_peak_gib": 1.7462987899780273,
+   "encode_steps": [
+    {
+     "side": 2.5,
+     "fea": 22.097,
+     "feq": 25.33,
+     "geo": 12.988
+    },
+    {
+     "side": 4.141,
+     "fea": 12.441,
+     "feq": 10.747,
+     "geo": 10.327
+    }
+   ],
+   "decode_rc": 0,
+   "decode_process_seconds": 178.0,
+   "all_equal": true,
+   "fcgs_equal": true,
+   "decode_peak_gib": 1.7265162467956543,
+   "decode_steps": [
+    {
+     "xyz": 0.174,
+     "side": 2.073,
+     "fea": 20.532,
+     "feq": 26.725,
+     "geo": 9.237
+    },
+    {
+     "xyz": 0.279,
+     "side": 6.208,
+     "fea": 11.686,
+     "feq": 6.831,
+     "geo": 6.889
+    }
+   ],
+   "decode_seconds": 91.108
+  }
+ }
+}

@@ -25,10 +25,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import struct
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -57,36 +59,88 @@ SIDE = ("xyz", "mask", "fea_hyp", "feq_hyp", "geo_hyp", "still")
 MAIN = tuple(f"{s}{kind}" for s in C.STREAMS for kind in ("_ranges", ""))
 AHEAD = 6                                            # files whose candidates may wait
 BUILDERS = 6                                         # trees built at once, for the sub-stages to come
+KIB = {True: 90, False: 52}                          # KiB a row of a file that feq's Steps hold with a local regression and without (the most of the three streams)
+WORK = 166                                           # KiB a row that a piece of feq's work needs besides
+
+
+class Room:
+    """The memory in which the streams' Steps lie one over the other: only one stream is coded at a time, and nothing of its files is asked for after it. `turn` begins again at the
+    first byte. Blocks of `first` bytes and, if a stream needs more, of what it asks for; they never move. `graphs`: whether one of the Steps has captured a graph into their pool."""
+
+    def __init__(self, first: int, device):
+        self.device, self.blocks, self.graphs = device, [torch.empty(first, dtype=torch.uint8, device=device)], False
+
+    def turn(self):
+        """A stream's way to tensors of this memory: a function (shape, type) -> zeros."""
+        used = {}
+
+        def zeros(shape, dtype=torch.float32) -> torch.Tensor:
+            size = math.prod(shape) * dtype.itemsize
+            i = next((i for i, b in enumerate(self.blocks) if used.get(i, 0) + size <= len(b)), len(self.blocks))
+            if i == len(self.blocks):
+                self.blocks.append(torch.empty(max(size, 1 << 24), dtype=torch.uint8, device=self.device))
+            at = used.get(i, 0)
+            used[i] = at + -(-size // 512) * 512
+            return self.blocks[i][at: at + size].view(dtype).view(shape).zero_()
+
+        return zeros
+
+
+@contextmanager
+def in_pool(pool):
+    """New tensors of this thread come from the memory of the graphs captured into `pool` (there must be one), which nothing outlives there; as torch._inductor.cudagraph_trees does it.
+    Freed memory serves the CUDA stream again that it was made on, so the work goes to the one captures use. The pool cannot grow into what the allocator keeps for others: that is given back
+    first (a capture does the same)."""
+    device, here, theirs = torch.cuda.current_device(), torch.cuda.current_stream(), torch.cuda.graph.default_capture_stream
+    torch.cuda.empty_cache()
+    theirs.wait_stream(here)
+    with torch.cuda.stream(theirs):
+        torch._C._cuda_beginAllocateCurrentThreadToPool(device, pool)
+        try:
+            yield
+        finally:
+            torch._C._cuda_endAllocateToPool(device, pool)
+            torch._C._cuda_releasePool(device, pool)
+    here.wait_stream(theirs)
 
 
 class Steps:
-    """A stream's head asked block by block about a file of at most `rows` rows. All that a piece of the work reads or writes lies in tensors that never move, so that
-    with `graphs` each piece is captured once and replayed from then on (gsclab.fcgs_passes: the same bits as without). The pieces of a file always come
-    in the same order, which lets them share the memory of `pool`."""
+    """A stream's head asked block by block about a file of at most `rows` rows. All that a piece of the work reads or writes lies in tensors that never move (the large ones in
+    `room`, a Room), so that with `graphs` each piece is captured once and replayed from then on (gsclab.fcgs_passes: the same bits as without). The pieces of a file always
+    come in the same order, which lets them share the memory of `pool`."""
 
-    def __init__(self, reader, rows: int, graphs: bool, pool):
+    def __init__(self, reader, rows: int, graphs: bool, pool, room=None):
         assert reader.blocked and all(u.stop - u.start == 1 for u in reader.by_block.here) and rows % LANES == 0
         self.reader, self.rows, self.graphs, self.pool = blockwise(reader), rows, graphs, pool
         reader, device = self.reader, next(reader.parameters()).device
+        self.room = room or Room(0, device)
+        self.zeros = self.room.turn()
         self.regression = hasattr(reader, "gather")
         if self.regression:                                             # (the neighbourhoods' factors: once a file, or once a channel group)
-            reader.hold(rows, device)
+            reader.hold(rows, device, self.zeros)
         self.shown, self.now, self.mix, self.kept, self.files, self.live = {}, None, None, {}, 0, False
-        self.ev = {k: v.contiguous() for k, v in reader.begin(rows, device).items()}
-        self.symbols, self.value = torch.zeros(rows, reader.C, device=device), torch.zeros(rows, device=device)
+        self.ev = {k: self.zeros(v.shape, v.dtype) for k, v in reader.begin(rows, device).items()}        # (zeros before every file: `file`)
+        self.symbols, self.value = self.zeros((rows, reader.C)), torch.zeros(rows, device=device)
         self.lo, self.levels = (torch.zeros((), dtype=torch.int64, device=device) for _ in range(2))
         self.counted, self.place = torch.zeros(rows, dtype=torch.bool, device=device), torch.arange(rows, device=device)
         self.blocks = [[b for b, k in enumerate(reader.by_block.group.tolist()) if k == j] for j in range(len(reader.col.here))]
         self.third = has_third(reader)                                  # (a last stage on the coded mixture: gsclab.fcgs_third_stage)
         if self.third:
-            self.ev["r"] = torch.zeros(rows, reader.C, device=device)
+            self.ev["r"] = self.zeros((rows, reader.C))
+
+    def begin(self) -> None:
+        """A part's stream begins: nothing is left of what other streams had in the same memory."""
+        for v in (*self.shown.values(), self.symbols):
+            v.zero_()
 
     def do(self, key, work) -> None:
-        """A piece of the work: as it is, or (`live`) captured the first time and replayed."""
+        """A piece of the work: as it is (in the graphs' memory if there are any: a stream's first file needs as much as its graphs do), or (`live`) captured the first time and replayed."""
         if not self.live:
-            return work()
+            with in_pool(self.pool) if self.room.graphs else nullcontext():
+                return work()
         if key not in self.kept:
             self.kept[key] = captured(work, self.pool)
+            self.room.graphs = True
         self.kept[key].replay()
 
     def file(self, n: int, bare: bool) -> None:
@@ -102,7 +156,7 @@ class Steps:
         """The features of rows from place `at` of the file on: all of them, or those that the last channel group has changed."""
         for k, v in f.items():
             if k not in self.shown:
-                self.shown[k] = v.new_zeros(self.rows, *v.shape[1:])
+                self.shown[k] = self.zeros((self.rows, *v.shape[1:]), v.dtype)
             self.shown[k][at: at + len(v)].copy_(v)
 
     def group(self, j: int) -> None:
@@ -124,7 +178,7 @@ class Steps:
             if self.third:
                 got += moved_one(inner(self.reader), self.ev["r"], self.reader.by_block.here[b].start)
             if self.mix is None:
-                self.mix = [torch.zeros_like(t) for t in got]
+                self.mix = [self.zeros(t.shape, t.dtype) for t in got]
             for t, g in zip(self.mix, got):
                 t.copy_(g)
 
@@ -313,9 +367,18 @@ class QuickArm(CombinedArm):
         self.search = search
         assert all(isinstance(h, SE.Reach) for h in self.heads.values()) and all(r.bare for r in self.readers.values())
         self.graphs = graphs and torch.cuda.is_available()
-        self.pool = torch.cuda.graph_pool_handle() if self.graphs else None
-        self.steps = {s: Steps(self.readers[s], self.piece, self.graphs, self.pool) for s in C.STREAMS}
+        learnt = [r.pool for r in self.readers.values() if getattr(r, "pool", None) is not None]          # (a learner's steps come between two files: they and the head's pieces never
+        self.pool = (learnt[0] if learnt else torch.cuda.graph_pool_handle()) if self.graphs else None    #  need their memory at the same time)
+        self.room = Room(self.piece * 1024 * KIB[any(getattr(r, "local", False) for r in self.readers.values())], next(self.model.parameters()).device)
+        if self.graphs:                                                 # (memory for graphs is taken piece by piece as it is asked for, and pieces of a size serve no larger one: so one
+            self.first = captured(lambda: torch.empty(self.piece * 1024 * WORK, dtype=torch.uint8, device="cuda"), self.pool)              # large piece to begin with, which all share)
+            self.room.graphs = True
+        self.steps = {s: Steps(self.readers[s], self.piece, self.graphs, self.pool, self.room) for s in C.STREAMS}
         self.writing = self.reading = None                              # (made at the first part)
+
+    def between(self):
+        """For work on the card between two pieces of a file, of which only the CPU keeps something: it may use the graphs' memory."""
+        return in_pool(self.pool) if self.room.graphs else nullcontext()
 
     def lie(self, world: np.ndarray) -> dict:
         return surroundings(world, next(self.model.parameters()).device) if self.search == "card" else super().lie(world)
@@ -348,7 +411,8 @@ class QuickArm(CombinedArm):
         cum, col, reader, steps, q = state["cum"], state["col"], self.readers[stream], self.steps[stream], q_all[0]
         files = [(a, min(a + self.piece, cum[g + 1]), g) for g in range(4) for a in range(cum[g], cum[g + 1], self.piece)]
         side.open(stream, streams, [f[:2] for f in files])
-        finder = OnCard(state["pos"], [f[:2] for f in files], NEAR, device) if self.search == "card" else Ahead(state["pos"], [f[:2] for f in files])
+        steps.begin()
+        finder = OnCard(state["pos"], [f[:2] for f in files], NEAR, device, self.between) if self.search == "card" else Ahead(state["pos"], [f[:2] for f in files])
         stage = built = None
         groups, keep = [torch.tensor(c, device=device) for c in channel_groups(stream)], SE.read_rows(self.heads[stream], cum, self.scene)
         unmoved = [torch.tensor([c for k, c in enumerate(cs) if k not in set(own.tolist())], dtype=torch.int64, device=device) for cs, own in zip(channel_groups(stream), col.own)]
@@ -384,6 +448,7 @@ class QuickArm(CombinedArm):
             for p, c in zip(pieces, comps) if b <= keep else ():        # later rows may read what FM predicted here
                 state["kept"].write(rows[p], slice(None), steps.symbols[p], *moments(*in_steps(c, q, col.live)))
             if hasattr(reader, "follow"):
+                steps.now = None                                        # (its memory is the learner's now)
                 reader.follow({k: v[:n] for k, v in steps.shown.items()}, steps.symbols[:n].clone(), a - cum[g], cum[g + 1] - cum[g])
             if stream == "feq":                                         # later stages' grids read the decoded colours
                 dec["fe_final"][feq_rows[a:b]] = x[a:b]

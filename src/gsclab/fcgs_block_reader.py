@@ -65,9 +65,11 @@ class BlockReader(CombinedReader):
         out.known = None
         return out
 
-    def hold(self, n: int, device) -> None:
+    def hold(self, n: int, device, zeros=None) -> None:
+        """`zeros`: where the tensors come from (a function of their shape), if not from torch."""
         H, D = self.relations.H, self.relations.D
-        self.known = {"mean": torch.zeros(n, H, D, device=device), "L": torch.zeros(n, H, D, D, device=device), "total": torch.zeros(n, H, device=device)}
+        zeros = zeros or (lambda shape: torch.zeros(shape, device=device))
+        self.known = {"mean": zeros((n, H, D)), "L": zeros((n, H, D, D)), "total": zeros((n, H))}
 
     def begin(self, n: int, device) -> dict:
         H, D = self.relations.H, self.relations.D
