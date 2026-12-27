@@ -5,9 +5,11 @@ channel's place is a product. A codec comes to the channels one after the other:
 
     q_b = (y_b - at_b) / L_bb,   at_c = mean_c + sum_{b before c} L_cb q_b,   the width's sum_{b before c} q_b^2,
 
-each q_b known as soon as its symbol is: forward substitution, one row of L per block instead of two whole matrices, and no inverse. The factors are made once per file, before its
-first channel group (they read the candidates only), `ROWS` rows at a time: their sums need several times the memory of the factor that stays. In exact arithmetic the same places and widths
-as Relations.predict's; an encoder and a decoder both come this way, so their bits agree."""
+each q_b known as soon as its symbol is: forward substitution, one row of L per block instead of two whole matrices, and no inverse. A head that reads FM's errors at the candidates
+(`own`) has all of them before the first channel group: its factors are made once per file. A head that reads symbols only (V) measures the candidates from the row's own prediction, which
+the decoder has up to the channel group it comes to: its factors are made again before every group, with zeros for the channels still to come (the first columns of a factor do not depend on
+the later ones). `ROWS` rows at a time: their sums need several times the memory of the factor that stays. In exact arithmetic the same places and widths as Relations.predict's; an encoder
+and a decoder both come this way, so their bits agree."""
 from __future__ import annotations
 
 import copy
@@ -57,7 +59,7 @@ class BlockReader(CombinedReader):
     def of(cls, reader: CombinedReader) -> CombinedReader:
         if not reader.local:
             return reader
-        assert type(reader) in KINDS and reader.own and [u.start for u in reader.by_block.here] == torch.sort(reader.by_block.of, stable=True).indices.tolist()
+        assert type(reader) in KINDS and [u.start for u in reader.by_block.here] == torch.sort(reader.by_block.of, stable=True).indices.tolist()
         out = copy.copy(reader)
         out.__class__ = KINDS[type(reader)]
         out.known = None
@@ -72,18 +74,25 @@ class BlockReader(CombinedReader):
         return {**super().begin(n, device), "q": torch.zeros(n, H, D, device=device), "size": torch.zeros(n, H, device=device), "at": torch.zeros(n, H, device=device)}
 
     @torch.no_grad()
-    def gather(self, f: dict, ev: dict) -> None:
-        """The factors of the rows with the features f (before the first channel group), and the columns in front, whose values for the row are 0, in the evidence."""
+    def gather(self, f: dict, ev: dict, j: int = 0) -> None:
+        """The factors of the rows with the features f, before channel group j (`own`: before the first one only); before the first, the columns in front, whose values for the row are 0,
+        join the evidence."""
         f, rel, known = self.shown(f), self.relations, self.known
-        for a in range(0, len(f["e"]), ROWS):
+        for a in range(0, len(f["v"]), ROWS):
             at = slice(a, a + ROWS)
             part = {k: f[k][at] for k in ("offsets", "logd", "gap", "apart", "like", "bare") if k in f}
-            P, mean, total = spread(rel, part, f["e"][at], f["lk"][at], self.turns)
+            if self.own:
+                e, lk = f["e"][at], f["lk"][at]
+            else:
+                s, by_now = self.candidates({k: f[k][at] for k in ("m", "ls", "lw", "v")}), self.col.group <= j
+                e, lk = (torch.where(by_now, s[k], 0.0) for k in ("e", "lk"))
+            P, mean, total = spread(rel, part, e, lk, self.turns)
             known["L"][at].copy_(factor(P).view(len(mean), rel.H, rel.D, rel.D))
             known["mean"][at].copy_(mean)
             known["total"][at].copy_(total)
-        for i in range(rel.front):
-            self._join(ev, i, 0.0, self._at(ev, i))
+        if j == 0:
+            for i in range(rel.front):
+                self._join(ev, i, 0.0, self._at(ev, i))
 
     def _at(self, ev: dict, i: int) -> torch.Tensor:
         """The place [n, H] of the column i, from the ones before."""
@@ -131,7 +140,9 @@ def blockwise(reader):
     from .fcgs_late_head import LateHead
 
     if isinstance(reader, LearningReader):
-        reader.reader = blockwise(reader.reader)
+        head = reader.reader = blockwise(reader.reader)
+        if hasattr(head, "gather") and not head.own:                    # (the row's own prediction is FM's as the learner has corrected it so far)
+            reader.__dict__["gather"] = lambda f, ev, j=0: head.gather(reader.corrected(f), ev, j)
         return reader
     if isinstance(reader, LateHead):                                    # (the regression is the still part's)
         reader.early = BlockReader.of(reader.early)

@@ -69,7 +69,7 @@ class Steps:
         self.reader, self.rows, self.graphs, self.pool = blockwise(reader), rows, graphs, pool
         reader, device = self.reader, next(reader.parameters()).device
         self.regression = hasattr(reader, "gather")
-        if self.regression:                                             # (the neighbourhoods' factors: once a file)
+        if self.regression:                                             # (the neighbourhoods' factors: once a file, or once a channel group)
             reader.hold(rows, device)
         self.shown, self.now, self.mix, self.kept, self.files, self.live = {}, None, None, {}, 0, False
         self.ev = {k: v.contiguous() for k, v in reader.begin(rows, device).items()}
@@ -113,8 +113,8 @@ class Steps:
             self.now = self.reader.group(given(), j)
 
         self.now = None                                                 # (the group before is done with: its memory may be used again)
-        if j == 0 and self.regression:
-            self.do(("gather",), lambda: self.reader.gather(given(), self.ev))
+        if self.regression and (j == 0 or not self.reader.own):         # (a head that reads the candidates' symbols only: with the predictions known by now)
+            self.do(("gather", j), lambda: self.reader.gather(given(), self.ev, j))
         self.do(("group", j), work)
 
     def net(self, b: int) -> None:

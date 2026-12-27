@@ -11384,8 +11384,8 @@ def test_fcgs_replay_thins_its_steps_as_the_scene_grows():
         assert all(torch.equal(ends[0][k], v) for k, v in plain.state_dict().items())
 
 
-def _late_case(stream, letters, seed=3):
-    """A made-up trained head with every cue and rows for it: (reader, features, symbols, FM's output networks, the channels' steps, generator)."""
+def _late_case(stream, letters, seed=3, own=True):
+    """A made-up trained head with every cue (`own`: FM's errors at the candidates too) and rows for it: (reader, features, symbols, FM's output networks, the channels' steps, generator)."""
     import torch
 
     from gsclab.fcgs_combined_reader import CombinedReader
@@ -11400,7 +11400,7 @@ def _late_case(stream, letters, seed=3):
     if stream == "geo":
         f.update(like=36 * torch.rand(n, 64, 4, generator=g) ** 3, hue=torch.randn(n, 48, generator=g).clamp(-3, 3))
     kw = dict(seed=2, past=True, block=1, alone=True, colour=stream == "geo", around=True, local=True, hidden=32)
-    r = RefinedReader(stream, "att", True, True, letters, **kw) if letters else CombinedReader(stream, "att", True, True, **kw)
+    r = RefinedReader(stream, "att", own, True, letters, **kw) if letters else CombinedReader(stream, "att", own, True, **kw)
     out = torch.nn.ModuleDict({k: torch.nn.Linear(512, max(len(range(*c.indices(10 ** 6))) for c in group_slices(stream))) for k in ("mean", "scale", "logit")})
     with torch.no_grad():
         for p in r.parameters():
@@ -11705,12 +11705,14 @@ def test_fcgs_lanes_decode_what_they_encode(lanes):
         dec.done()
 
 
-@pytest.mark.parametrize("stream,local,letters", [("fea", False, ""), ("geo", False, ""), ("fea", True, ""), ("geo", True, ""), ("feq", True, ""),
-                                                  ("geo", False, "T"), ("feq", True, "T"), ("geo", True, "AJT"), ("fea", True, "AJ")])
-def test_fcgs_quick_codec_steps_code_the_rows(stream, local, letters, monkeypatch):
+@pytest.mark.parametrize("stream,local,letters,errors", [("fea", False, "", True), ("geo", False, "", True), ("fea", True, "", True), ("geo", True, "", True), ("feq", True, "", True),
+                                                         ("geo", False, "T", True), ("feq", True, "T", True), ("geo", True, "AJT", True), ("fea", True, "AJ", True),
+                                                         ("fea", True, "AT", False), ("feq", True, "AT", False), ("geo", True, "AT", False)])
+def test_fcgs_quick_codec_steps_code_the_rows(stream, local, letters, errors, monkeypatch):
     """gsclab.fcgs_quick_codec's Steps between Writing and Reading, on made-up features in three files (the last one short, its places filled with the rows of the file
     before): every block's mixture is the whole row's, though the decoder is shown a group's features only when the groups before are decoded; the symbols come back
-    from the ranges and the lanes; the size is that of the mixtures. The same for the refined heads (`letters`), whose third stage changes the tables."""
+    from the ranges and the lanes; the size is that of the mixtures. The same for the refined heads (`letters`), whose third stage changes the tables, and for
+    the heads that read the candidates' symbols without FM's errors on them (not `errors`)."""
     import numpy as np
     import torch
 
@@ -11727,7 +11729,7 @@ def test_fcgs_quick_codec_steps_code_the_rows(stream, local, letters, monkeypatc
     if stream == "geo":
         f.update(like=36 * torch.rand(len(x), 64, 4, generator=g) ** 3, hue=torch.randn(len(x), 48, generator=g).clamp(-3, 3))
     kw = dict(seed=2, past=True, block=1, alone=True, colour=stream == "geo", around=True, local=local)
-    r = RefinedReader(stream, "att", True, True, letters, **kw) if letters else CombinedReader(stream, "att", True, True, **kw)
+    r = RefinedReader(stream, "att", errors, True, letters, **kw) if letters else CombinedReader(stream, "att", errors, True, **kw)
     with torch.no_grad():
         for p in r.parameters():
             p.add_(0.03 * torch.randn(p.shape, generator=g))
@@ -11830,6 +11832,40 @@ def test_fcgs_block_reader_goes_through_the_regression_channel_by_channel(stream
                 assert all(torch.allclose(m[:, 0], w[:, c], rtol=2e-3, atol=2e-3) for m, w in zip(b.block(now, ev, k), whole)), (j, k)
                 b.decoded(now, ev, k, x[:, c: c + 1])
         assert all(torch.equal(a, w) for a, w in zip(b(f, x), whole)) and b.local
+
+
+@pytest.mark.parametrize("stream,letters,learnt", [("fea", "AT", False), ("feq", "", False), ("geo", "AT", False), ("fea", "AT", True), ("feq", "AT", True), ("geo", "", True)])
+def test_fcgs_block_reader_of_a_head_that_reads_symbols_only(stream, letters, learnt):
+    """A head without FM's errors at the candidates measures them from the row's own prediction, which a decoder has up to the channel group it comes to: asked group by group, with
+    numbers of no meaning in the later groups' places, it gives the whole rows' mixtures. So does one that has learnt on some rows (`learnt`), whose correction of FM moves that prediction."""
+    import torch
+
+    from gsclab import fcgs_block_reader as B
+    from gsclab import fcgs_replay as RP
+
+    head, f, x, out, q, _ = _late_case(stream, letters, own=False)
+    r = head
+    if learnt:
+        r = RP.ReplayingReader(head, {"head": 3e-3, "fm": 3e-3, "mean": 1}, 64, step=32, rows=16, heads_out=out, kept=100)
+        r.begin_stream(0, q)
+        for at in (0, 64):
+            r.follow({k: v[at: at + 64] for k, v in f.items()}, x[at: at + 64], at, 128)
+    with torch.no_grad():
+        if learnt:
+            assert (r.corrected(f)["m"] - f["m"]).abs().max() > 0.05    # (it does something)
+        whole, asked = r(f, x), B.blockwise(r)
+        asked.hold(len(x), x.device)
+        ev = asked.begin(len(x), x.device)
+        for j in range(len(head.col.here)):
+            later, now = (head.col.group > j)[None, :, None], {**f, "y": f["y"].clone()}
+            now.update({k: torch.where(later, 0.7, f[k]) for k in ("m", "ls", "lw")})
+            now["y"][:, j + 1:] = -0.3
+            asked.gather(now, ev, j)
+            g = asked.group(now, j)
+            for k in [k for k, u in enumerate(head.by_block.group.tolist()) if u == j]:
+                c = head.by_block.here[k].start
+                assert all(torch.allclose(m[:, 0], w[:, c], rtol=3e-3, atol=3e-3) for m, w in zip(asked.block(g, ev, k), whole)), (j, k)
+                asked.decoded(g, ev, k, x[:, c: c + 1])
 
 
 @pytest.mark.parametrize("grid", [False, True])

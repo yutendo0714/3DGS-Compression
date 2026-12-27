@@ -362,7 +362,7 @@ def moments_of(reader, heads_out, stream: str, q, scenes: int = 24, rows: int = 
             x = item["x"][pick].cuda().float()
             for k in range(0, len(x), 256):
                 part = {a: v[k: k + 256] for a, v in f.items()}
-                reader(part, x[k: k + 256])
+                (reader.bits if "T" in getattr(reader, "letters", "") else reader)(part, x[k: k + 256])      # (a third stage reads the coded mixture: it is part of the bits only)
                 for net in heads_out.values():
                     net(part["y"].reshape(-1, part["y"].shape[-1]))
     for h in hooks:
