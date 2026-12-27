@@ -543,6 +543,18 @@
     | VD vs G0 | +2.688 ± 0.033%（100/100） | +1.228 ± 0.020%（100/100） |
   - λ4e-4・seed 0の組と同じ形である。位置と先のgeoの文脈は、取っておくシーンでも効く。学んだ辞書は、同じ大きさのMLPをわずかに下回り、学ばない乱数の表との差は、このλではほぼ0。
   - λ1.6e-3・seed 0のG0も測れた（[f2i5l006](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/f2i5l006)）：FMに対してgeo −0.036 ± 0.006%（21/100）。残りは15本。
+- 2026-12-27 20:48（UTC）、heldout100の3つ目の組（λ1.6e-3・seed 0）がそろった。ここも記述だけで、判定（H74-C、H74-D）は全部の組で行う。
+  - 腕の4本：G0（[f2i5l006](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/f2i5l006)、17:42〜）、VM（[t4qk2ds8](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/t4qk2ds8)、18:29〜）、VD（[m5908jb8](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/m5908jb8)、18:35〜）、VR（[k7sudr5q](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/k7sudr5q)、19:38〜20:46）。
+  - 100シーン（148,690,273個）、全部の行、FCGSの算術符号器のビット。シーンごとの節約の平均 ± SE（減ったシーンの数）：
+    | 比べ | geo | 主な記号（feaとfeqは、同じλ・seedのFM） |
+    |---|---|---|
+    | G0 vs FM（学びを続けた分） | −0.036 ± 0.006%（21/100） | −0.024 ± 0.004% |
+    | VM vs G0（位置の特徴、MLP） | **+3.728 ± 0.042%（100/100）** | **+2.360 ± 0.034%（100/100）** |
+    | VD vs VM（学んだ辞書 − 同じ大きさのMLP） | **+0.005 ± 0.008%（53/100）** | +0.005 ± 0.005%（53/100） |
+    | VD vs VR（学んだ辞書 − 学ばない乱数の表） | **+0.081 ± 0.008%（87/100）** | +0.052 ± 0.005%（87/100） |
+    | VD vs G0 | +3.733 ± 0.041%（100/100） | +2.364 ± 0.035%（100/100） |
+  - seed 0の3つのλがそろった。位置と先のgeoの文脈の得は、レートが低いほど大きい（geoで+2.74・+3.10・+3.73%。λ1e-4・4e-4・16e-4）。学んだ辞書と、同じ大きさのMLPの差は、−0.055・−0.154・+0.005%で、どのλでもMLPを上回らない（2 SEを超えて上回るλがない）。乱数の表との差は、−0.007・−0.106・+0.081%で、符号も決まらない。
+  - λ4e-4・seed 1のG0も測れた（[58wyvhpe](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/58wyvhpe)、19:40〜20:31）。24本のうち13本が終わり、残りは11本（すべてseed 1。2本が回っている）。
 
 ## 結論
 

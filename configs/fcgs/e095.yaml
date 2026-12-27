@@ -1,0 +1,4 @@
+# E095 (docs/experiments/E095_fcgs_standard_scenes.md): FCGS as published on the 13 standard scenes (gsclab.fcgs_base_bits): its own coder's bits and the streams that every arm shares.
+# The arms' measurement takes e093.yaml, as E093's and E094's (gsclab.fcgs_final mode=scenes scene_set=standard); their names: `python -m gsclab.analysis.fcgs_standard_rates arms`.
+scene_set: standard
+lam: 0.0004

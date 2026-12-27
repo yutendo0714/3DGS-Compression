@@ -12581,3 +12581,75 @@ def test_fcgs_refined_train_makes_and_asks_its_variants(monkeypatch):
         bits, edges = RT.answer(third["geo"], f, x.float(), q)
         assert torch.equal(bits, third["geo"].bits(f, x.float())) and not torch.equal(bits, RT._answer(third["geo"], f, x.float(), q)[0]) and edges.shape == (2, *x.shape)
         assert torch.equal(RT.answer(base["geo"], f, x.float(), q)[0], base["geo"].bits(f, x.float()))
+
+
+def test_fcgs_standard_rates_judges_ten_scenes_by_the_note_s_rules():
+    """E095's block on made-up records: the three scenes that development has seen change no verdict, every rule falls on the right side of its line, and what is missing is said."""
+    from gsclab.analysis import fcgs_standard_rates as SR
+    from gsclab.analysis.fcgs_combined_rates import MIDDLE, RATES
+    from gsclab.analysis.fcgs_posterior_source import SEEDS, STREAMS
+
+    names = {"still": "V", "learning": "V@l", "fresh": "V@f"}
+    size = {sid: int((1.0 + 0.4 * k) * 1e6) for k, sid in enumerate(SR.SCENES)}
+
+    fine = dict(zip(RATES, (1.6, 1.0, 0.7)))                        # (the bits of a rate, of the middle one's)
+
+    def record(k: int, cut: dict, seed: int, rate: str = MIDDLE) -> dict:
+        n = 1_000_000 + 400_000 * k
+        fm = {"fea": 10.0 * n * fine[rate], "feq": 25.0 * n * fine[rate], "geo": 40.0 * n * fine[rate]}
+        out = {s: {"rows": n, "ideal": {"FM": b}, "coded": {"R": b, **{a: b * (1 - (c + 0.05 * (k % 3) + 0.02 * seed) / 100) for a, c in cut.items()}}} for s, b in fm.items()}
+        return {**out, "gaussians": n}
+
+    def run(cut: dict, seed: int, seen: dict | None = None, rate: str = MIDDLE) -> dict:
+        return {sid: record(k, seen if seen and sid in SR.SEEN else cut, seed, rate) for k, sid in enumerate(SR.SCENES)}
+
+    base = {r: {sid: {**{s: {"coded": 1.05 * v["coded"]["R"]} for s, v in record(k, {}, 0, r).items() if s in STREAMS}, "side": {"xyz": 12.0 * size[sid], "mask": 0.5 * size[sid]}}
+                for k, sid in enumerate(SR.SCENES)} for r in RATES}
+    pictures = {sid: {r: {"psnr": 28.0 - 0.4 * i + 0.1 * k} for i, r in enumerate(RATES)} for k, sid in enumerate(SR.SCENES)}
+    cut = {"V": 20.0, "V@l": 20.8}
+    got = {"base": base, "scenes": {r: {s: run(cut, s, None, r) for s in SEEDS} for r in RATES}, "fresh": {s: run({"V@f": 20.2}, s) for s in SEEDS}, "pictures": pictures}
+    dl3dv = {r: {s: run({"V@l": 25.0}, s, None, r) for s in SEEDS} for r in RATES}
+    held = {s: run({"V": 20.0, "V@l": 20.4}, s) for s in SEEDS}
+    text = "\n".join(SR.lines(got, names, "learning", dl3dv, held))
+    assert "BD-PSNR +" in text and "BD-rate −" in text
+    assert text.count("**成り立つ**") == 4 and "読み：**持ち越す**" in text and "**種類の違うシーンでは、学び続ける得が大きい**" in text and "別の種類のシーンでも、ファイル全体がF0より小さい" in text
+    # the three seen scenes: their numbers move the tables' last column only
+    odd = {**got, "scenes": {r: {s: run(cut, s, {"V": -30.0, "V@l": -40.0}, r) for s in SEEDS} for r in RATES}}
+    other = "\n".join(SR.lines(odd, names, "learning", dl3dv, held))
+    rows = lambda t: [line.rsplit(" | ", 1)[0] for line in t.split("\n") if line.startswith(("| 1e-4", "| 4e-4", "| 16e-4"))]      # noqa: E731
+    assert len(rows(text)) == 3 and rows(text) == rows(other) and text != other
+    # the lines of H95-C and H95-A
+    assert [SR.carried(v) for v in ([0.7, 0.9, 1.1], [0.66, 0.9, 1.0], [0.9, 0.3, 1.0])] == ["持ち越す", "一部だけ持ち越す", "持ち越さない"]
+    a, b = SR.line_of([1e6, 2e6, 4e6], [1.0, 1.5, 2.0])
+    left = SR.beyond({"x": 2.7, "y": 2.2}, {"x": 4e6, "y": 2e6}, (a, b))
+    assert abs(b - 0.5) < 1e-9 and abs(left["x"] - 0.7) < 1e-9 and abs(left["y"] - 0.7) < 1e-9
+    assert [SR.adapted({"mean": m, "se": 0.1}) for m in (0.3, 0.1, -0.3)] == ["種類の違うシーンでは、学び続ける得が大きい", "同じくらい", "小さい"]
+    r = SR.ratio({"mean": 20.0, "se": 1.0}, {"mean": 25.0, "se": 0.5})
+    assert abs(r["r"] - 0.8) < 1e-12 and abs(r["se"] - 0.8 * (0.05 ** 2 + 0.02 ** 2) ** 0.5) < 1e-12
+    # what is not measured yet is said, and nothing is judged on one seed
+    part = {"base": base, "scenes": {r: ({0: run(cut, 0)} if r == MIDDLE else {}) for r in RATES}, "fresh": {}, "pictures": None}
+    assert "\n".join(SR.lines(part, names, "learning", {}, {})).count("- まだない。") == 4
+
+
+def test_fcgs_base_bits_keeps_the_scenes_that_are_measured(tmp_path, monkeypatch):
+    """FCGS's own bits on a named set: one scene at a time, kept as they are done, the names cut as asked for."""
+    from gsclab import fcgs_base_bits as B
+
+    plys = []
+    for name in ("room", "train", "playroom", "truck"):
+        p = tmp_path / "models" / name / "point_cloud" / "iteration_30000" / "point_cloud.ply"
+        p.parent.mkdir(parents=True)
+        p.write_bytes(b"x" * 1000)
+        plys.append(p)
+    done = []
+    record = lambda n: {**{s: {"ideal": 1.0, "rows": n, "coded": 8.0} for s in B.T.STREAMS}, "gaussians": n, "side": {"xyz": 4.0}}      # noqa: E731
+    monkeypatch.setattr(B, "plys_of", lambda name: plys)
+    monkeypatch.setattr(B.T, "trained", lambda cfg: (None, {}))
+    monkeypatch.setattr(B.fb, "fcgs", lambda gpcc=False: None)
+    monkeypatch.setattr(B.T, "evaluate", lambda model, extras, scenes, coded, side: done.append(B.T.scene_id(scenes[0])) or {B.T.scene_id(scenes[0]): record(len(done))})
+    cfg = {"lam": 0.0004, "scene_set": "standard", "scene": "room,train", "data.model_path": str(tmp_path / "out")}
+    (tmp_path / "out").mkdir()
+    first = B.measure(cfg)
+    assert done == ["room", "train"] and list(first["scenes"]) == done and first["scenes"]["train"]["side"] == {"xyz": 4.0}
+    assert B.measure(cfg)["scenes"] == first["scenes"] and done == ["room", "train"]
+    assert list(B.measure({**cfg, "scene": None})["scenes"]) == ["room", "train", "playroom", "truck"]

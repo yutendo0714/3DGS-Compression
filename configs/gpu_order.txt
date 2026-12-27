@@ -107,6 +107,7 @@ e093f
 e092
 e092b
 e094
+e095
 e086
 e087
 e088
@@ -352,3 +353,6 @@ e044
 # (none had a job or a reservation); nothing of them is dropped, and their places in this list stay. Why now: E074, E077, E084 and E085 end within about a day, and the room they leave (19.5 GB)
 # would go to E078's and E080's trainings (4 and 8 GB, days each) before E093, E092 and E094, the line whose answers the final system waits for, are ready to ask for it. They come back
 # (scripts/train/restart_queues.sh "e078" "e080" ...) when E093, E092 and E094 have the room they need. e090 (the standard scenes' protocol, half an hour) keeps waiting.
+# 2026-12-27 20:50: e095 (scripts/train/queue_E095.sh: the heads trained on DL3DV's scenes, measured on the 13 standard scenes, docs/experiments/E095_fcgs_standard_scenes.md) right after e094. Its first
+# step (FCGS's own bits, 4 GB, three jobs of under an hour each) and the pictures (6 GB, after E090's check) wait for nothing else; the heads' scenes wait for E093's verdict and, at two of the rates,
+# for E094's own scenes with the same head.

@@ -9,7 +9,7 @@
 - **ここまでの判定**（学びに使っていないシーンで、始める前に決めた基準による）：
   - 学習した外部の辞書は、同じ大きさのMLPを上回らなかった（[E069](docs/experiments/E069_fcgs_dictionary.md)、[E077](docs/experiments/E077_fcgs_part_token.md)）。
   - 効くのは、そのシーンの先に復号した行を記憶にして、共有の頭に読ませる形である。候補をシーンの前の部分まで広げると、さらに減る（[E085](docs/experiments/E085_fcgs_scene_memory.md)）。
-- **測っている途中**：読む頭の全部入りと部品の効き目（[E092](docs/experiments/E092_fcgs_combined_head.md)）、復号しながら学び続ける頭（[E093](docs/experiments/E093_fcgs_learning_head.md)）、3つのレートの曲線（[E094](docs/experiments/E094_fcgs_combined_rates.md)）。
+- **測っている途中**：読む頭の全部入りと部品の効き目（[E092](docs/experiments/E092_fcgs_combined_head.md)）、復号しながら学び続ける頭（[E093](docs/experiments/E093_fcgs_learning_head.md)）、3つのレートの曲線（[E094](docs/experiments/E094_fcgs_combined_rates.md)）。これから、種類の違うシーン（標準の13シーン、[E095](docs/experiments/E095_fcgs_standard_scenes.md)）。
 
 2026-12-07までは、公式の**COSA-GS**（arXiv 2609.30245）を基盤に、3案（**Orbit-GS** / **ReCo-GS** / **SetCOSA**）を検証した。この3案は終えている。
 
