@@ -14,6 +14,7 @@ The criteria are E084-E092's (fcgs_posterior_source.criteria) on the main symbol
     python -m gsclab.analysis.fcgs_learning_head arms       # what the queue measures: `runs` with the form that the rule picks in the place of "{head}"
 """
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -153,6 +154,36 @@ def by_size(per: dict, ref: str, arm: str, groups: int = 4) -> list[tuple[str, d
     return out
 
 
+def kilobytes(per: dict, ref: str, arm: str, stream: str) -> list[tuple[float, float]]:
+    """Per scene (the stream's rows in millions, what `arm` takes off `ref` in the coder's kB, the seeds averaged), from the fewest rows to the most."""
+    runs_ = [common(run, ref, arm) for run in per.values()]
+    out = [(runs_[0][sid][stream]["rows"] / 1e6, sum(r[sid][stream]["coded"][ref] - r[sid][stream]["coded"][arm] for r in runs_) / len(runs_) / 8e3) for sid in runs_[0] if all(sid in r for r in runs_)]
+    return sorted(out)
+
+
+def straight(x: list, y: list) -> tuple[float, float, float]:
+    """(a, b, R^2) of y = a + b x by least squares."""
+    mx, my = sum(x) / len(x), sum(y) / len(y)
+    sxx, syy, sxy = sum((u - mx) ** 2 for u in x), sum((v - my) ** 2 for v in y), sum((u - mx) * (v - my) for u, v in zip(x, y))
+    b = sxy / sxx if sxx > 0 else 0.0
+    return my - b * mx, b, sxy ** 2 / (sxx * syy) if sxx > 0 and syy > 0 else float("nan")
+
+
+def kilobyte_lines(per: dict, key: dict, arm: str, ref: str, groups: int = 4) -> list[str]:
+    """The registration's description (2026-12-28 01:05): the differences in kB against the stream's rows, and how much of their spread the rows alone explain."""
+    out = ["", f"{arm}が{ref}より少ないkB（符号器のビット、seedの平均）を、streamの行の数に対して：", "",
+           "| stream | シーンの平均（kB） | 行の少ない組から多い組へ（100万行 → kB） | 直線 a + b × 100万行（kB） | そのR² | log2(行の数)の直線のR² |", "|---|---|---|---|---|---|"]
+    signed = lambda x, n: f"{x:+.{n}f}".replace("-", "−")                # noqa: E731
+    for s in STREAMS:
+        v = [(n, kb) for n, kb in kilobytes(per, key[ref], key[arm], s) if n > 0]
+        parts = [v[g * len(v) // groups: (g + 1) * len(v) // groups] for g in range(groups)]
+        mean = lambda part, i: sum(x[i] for x in part) / len(part)      # noqa: E731
+        a, b, r2 = straight([x[0] for x in v], [x[1] for x in v])
+        by_log = straight([math.log2(x[0]) for x in v], [x[1] for x in v])[2]
+        out.append(f"| {s} | {cell(stats([x[1] for x in v]))} | " + "、".join(f"{mean(q, 0):.2f} → {signed(mean(q, 1), 1)}" for q in parts if q) + f" | {signed(a, 1)} {signed(b, 1)} | {r2:.2f} | {by_log:.2f} |")
+    return out
+
+
 def lines(per: dict, names: dict) -> list[str]:
     if len(per) < len(SEEDS):
         return ["- seed 0と1の2本が揃ってから。", ""]
@@ -184,6 +215,8 @@ def lines(per: dict, names: dict) -> list[str]:
         out += ["シーンの大きさごと（quick vs still）：" + "、".join(f"{size} {cell(st)}" for size, st in by_size(per, key["still"], key["quick"])) + "。"]
     if key.get("fresh") and all(has(run, key["fresh"]) for run in per.values()):
         out += ["シーンの大きさごと（learning vs fresh）：" + "、".join(f"{size} {cell(st)}" for size, st in by_size(per, key["fresh"], key["learning"])) + "。"]
+        out += kilobyte_lines(per, key, "learning", "fresh")
+    out += kilobyte_lines(per, key, "learning", "still")
     ratio = {a: sum(total(rec, key[a]) for run in per.values() for rec in common(run, key[a]).values()) / sum(total(rec, key[a], "ideal") for run in per.values()
              for rec in common(run, key[a]).values()) for a in names if key.get(a) and all(has(run, key[a]) for run in per.values())}
     return out + ["", "実バイト / 理想のビット：" + "、".join(f"{a} {x:.4f}" for a, x in ratio.items()) + "。", ""]

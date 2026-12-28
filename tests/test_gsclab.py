@@ -9479,6 +9479,29 @@ def test_fcgs_learning_head_verdicts(tmp_path):
         A.runs(tmp_path / "E093", tmp_path / "E092")
 
 
+def test_fcgs_learning_head_kilobytes():
+    """The differences in kB against the rows: a straight line comes back as it was put in, with the seeds averaged and only the scenes that both arms were measured on."""
+    from gsclab.analysis import fcgs_learning_head as A
+
+    def run(off):
+        scenes = {}
+        for i in range(8):
+            rows = 100000 * (i + 1)
+            kb = {"fea": 10.0 + 5.0 * rows / 1e6, "feq": 80.0, "geo": 40.0 * math.log2(rows / 5e4)}
+            scenes[f"h{i}"] = {s: {"rows": rows, "ideal": {}, "coded": {"b": 8e6, "a": 8e6 - 8e3 * (kb[s] + off)}} for s in A.STREAMS}
+        scenes["h7"]["geo"]["coded"].pop("a")                            # (not measured)
+        return scenes
+
+    per = {0: run(-1.0), 1: run(1.0)}
+    got = A.kilobytes(per, "b", "a", "fea")
+    assert len(got) == 7 and got[0] == pytest.approx((0.1, 10.5)) and got[-1] == pytest.approx((0.7, 13.5))
+    assert A.straight([x for x, _ in got], [y for _, y in got]) == pytest.approx((10.0, 5.0, 1.0))
+    text = A.kilobyte_lines(per, {"learning": "a", "fresh": "b"}, "learning", "fresh")
+    line = {x.split("|")[1].strip(): x for x in text if x.startswith("|")}
+    assert "| +10.0 +5.0 | 1.00 |" in line["fea"] and line["geo"].endswith("| 1.00 |") and "0.10 → +10.5、0.25 → +11.2" in line["fea"].replace("+11.3", "+11.2")
+    assert "| +80.000 ± 0.000 (7/7) |" in line["feq"] and "| +80.0 +0.0 | nan | nan |" in line["feq"]
+
+
 def test_fcgs_learning_head_form(tmp_path):
     """The final head's form by the note's rule: the symbols' form unless it takes off more than 0.05 points of FM's bits less than the form with FM's errors, on dev's drawn rows scaled to
     all rows; and the arms' names with that form in them."""
