@@ -12802,3 +12802,153 @@ def test_fcgs_thinned_rates_judge_the_share_of_the_gain_that_stays():
     assert abs(k["k"] - 0.75) < 1e-12 and abs(k["se"] - (2 / 3 * sum((v - sum(left) / 3) ** 2 for v in left)) ** 0.5) < 1e-12
     part = {**got, "thin": {r: {0: v[0]} for r, v in got["thin"].items()}}
     assert "\n".join(TR.lines(part, names, "still")).count("- まだない。") == 3
+
+
+def test_family_tree_says_when_two_lines_parted():
+    import numpy as np
+    import torch
+
+    from gsclab.family_tree import CLONE, SPLIT, Family, parted, roots
+
+    g, family = np.random.default_rng(3), Family(7)
+    alive = list(range(7))
+    lines = {k: [(k, 0)] for k in range(7)}                              # each individual's ancestors with the step at which it left the one before
+    for step in range(100, 1500, 100):
+        rows = np.flatnonzero(g.random(len(alive)) < 0.4)
+        clones, splits = rows[::2], rows[1::2]
+        for picked, copies, kind in ((clones, 1, CLONE), (splits, 2, SPLIT)):
+            parents = np.tile(family.who.numpy()[picked], copies)
+            first = family.total
+            family.born(torch.from_numpy(parents), step, kind)
+            for i, q in enumerate(parents):
+                lines[first + i] = [*lines[int(q)], (first + i, step)]
+        mask = torch.zeros(len(family.who), dtype=torch.bool)
+        mask[torch.from_numpy(splits)] = True                            # a split ends the one it is made of
+        mask |= torch.from_numpy(g.random(len(mask)) < 0.05)
+        family.gone(mask)
+        alive = family.who.tolist()
+    t = family.table()
+    assert len(alive) > 30 and (np.diff(t["birth"]) >= 0).all() and len(t["parent"]) == family.total
+    assert [lines[k][0][0] for k in range(family.total)] == roots(t["parent"]).tolist()
+
+    def walked(a, b):
+        if a == b:
+            return np.iinfo(np.int64).max
+        same = 0
+        for x, y in zip(lines[a], lines[b]):
+            if x[0] != y[0]:
+                break
+            same += 1
+        rest = [line[same][1] for line in (lines[a], lines[b]) if len(line) > same]
+        return min(rest) if same else -1
+
+    a, b = (x.ravel() for x in np.meshgrid(alive, alive))
+    assert parted(t["parent"], t["birth"], a, b).tolist() == [walked(int(x), int(y)) for x, y in zip(a, b)]
+    assert parted(t["parent"], t["birth"], a.reshape(len(alive), -1), b.reshape(len(alive), -1)).shape == (len(alive), len(alive))
+
+
+def test_family_rows_leave_out_relatives_or_as_many_others():
+    from types import SimpleNamespace
+
+    import numpy as np
+    import torch
+
+    from gsclab import family_rows as FR
+    from gsclab import fcgs_scene_errors as SE
+    from gsclab import fcgs_scene_memory as SM
+
+    g = np.random.default_rng(5)
+    kin = g.random((300, FR.WIDE)) < g.random((300, 1))
+    gone = FR.pairs(kin[:, :64], np.random.default_rng(1))
+    for a, b in FR.RANKS:                                                # the rarer kind goes and as many of the other: the same number of either in every range of ranks
+        some = np.minimum(kin[:, a:b].sum(1), (~kin[:, a:b]).sum(1))
+        assert (gone[0][:, a:b].sum(1) == some).all() and (gone[1][:, a:b].sum(1) == some).all()
+    assert not (gone[0] & ~kin[:, :64]).any() and not (gone[1] & kin[:, :64]).any()
+    one = np.zeros((1, 64), bool)
+    one[0, [9, 40]] = True                                               # (a lone relative: its neighbour by rank goes in the other memory)
+    assert all(abs(np.flatnonzero(FR.pairs(one, np.random.default_rng(k))[1][0]) - [9, 40]).tolist() == [1, 1] for k in range(5))
+    assert FR.first(np.array([[False, True, True, False, True], [False, False, False, True, False]]), 2).tolist() == [[1, 2], [0, 3]]
+
+    # a part of 6,000 rows of 5 to 40 families that live apart, one of them larger than the first look reaches, behind an earlier part of 3,000
+    n, before, cum = 6000, 3000, [0, 900, 2000, 4000, 6000]
+    size = np.array([4000, *g.integers(20, 400, 24)])
+    root = g.choice(len(size), n + before, p=size / size.sum())
+    xyz = torch.from_numpy(root[:, None] % 5 * 0.2 + 0.1 * g.random((n + before, 3)))
+    parent = np.concatenate([np.full(len(size), -1), np.arange(len(size)), np.arange(len(size), 2 * len(size))[root]])       # a point, its clone, and every row a copy of that clone
+    birth = np.concatenate([np.zeros(len(size)), np.full(len(size), 100), np.arange(n + before) // 10 + 200]).astype(np.int32)
+    who = 2 * len(size) + np.arange(n + before)
+    kinship = FR.Kinship({"who": who, "parent": parent, "birth": birth})
+    for rows in (slice(n, n + before), slice(0, n)):
+        m = np.arange(rows.stop - rows.start) % 3 == 0
+        kinship.add(who[rows], {"mask_fea": torch.from_numpy(m), "mask_feq": torch.from_numpy(~m)})
+    view = SM.BankView(xyz[n:].numpy(), torch.zeros(before, 8, dtype=torch.int16))
+    places, reach = SimpleNamespace(xyz=xyz[:n], sel=None), {"bank": True, "grow": 0.125, "chunk": 512, "real": False}
+    rows = np.sort(g.choice(n, 700, replace=False))
+    plain = SE.positions(SE.Reach("geo", **reach), places, cum, view)
+    FR.POSITIONS = SE.positions
+    found = {m: FR.positions(FR.Kin("geo", m, kinship, **reach), places, cum, view).near(rows) for m in FR.MEMORIES}
+    want, seen = plain.near(rows), kinship.seen["geo"]
+    assert found["all"]["valid"].all() and all(np.array_equal(found["all"][k], want[k]) for k in ("i", "gap", "bank", "stage", "valid")) and np.allclose(found["all"]["d2"], want["d2"])
+    assert np.allclose(plain.offsets(rows, want), FR.positions(FR.Kin("geo", "all", kinship, **reach), places, cum, view).offsets(rows, found["all"]))
+    at = lambda f: np.where(f["bank"], n + f["i"], f["i"])               # noqa: E731
+    starts = plain.pos.starts[plain.pos.sub_stages(rows)]
+    left = (root[at(found["no_kin"])] == root[rows][:, None]).any(1)     # (64 others were not found: only where the part has some rows before the row's sub-stage, but fewer than the wider look asks for)
+    assert np.array_equal(seen["short"], left) and set(starts[left]) == {512, 900} and (seen["kin"].sum(1) > FR.WIDE - 64)[~left].any()
+    for k, r in enumerate(rows):
+        old = np.concatenate([np.arange(starts[k]), np.arange(n, n + before)])
+        others = old[root[old] != root[r]]
+        d2 = ((xyz[others] - xyz[r]) ** 2).sum(-1).numpy()
+        assert left[k] or np.allclose(np.sort(d2)[:64], found["no_kin"]["d2"][k])
+        mine, relatives = at(want)[k], root[at(want)[k]] == root[r]
+        assert np.array_equal(seen["since"][k] >= 0, relatives) and (seen["since"][k][relatives] == np.minimum(birth[who[mine[relatives]]], birth[who[r]])).all()
+        for m, kind in (("fewer_kin", relatives), ("fewer_others", ~relatives)):
+            gone = seen["gone"][m][k]
+            stay = 64 - gone.sum()
+            assert kind[gone].all() and np.array_equal(at(found[m])[k][:stay], mine[~gone]) and (np.diff(found[m]["d2"][k]) >= 0).all()
+        assert seen["gone"]["fewer_kin"][k].sum() == seen["gone"]["fewer_others"][k].sum()
+        near = old[np.argsort(((xyz[old] - xyz[r]) ** 2).sum(-1).numpy(), kind="stable")]
+        look = 256 if (root[near[:256]] == root[r]).sum() >= 64 or 0 < starts[k] < 1024 else 1024
+        mates = near[:look][root[near[:look]] == root[r]][:64]
+        fill = [i for i in near if root[i] != root[r]][: 64 - len(mates)]
+        assert set(at(found["only_kin"])[k]) == {*mates, *fill} and (np.diff(found["only_kin"]["d2"][k]) >= 0).all()
+
+
+def test_family_kin_tells_relatives_from_near_rows():
+    """E097's block on made-up rows: the relatives' share by rank and time, their weight beside other candidates' of the same ranks, how well the pair of memories is matched, and the two readings."""
+    import numpy as np
+    import torch
+
+    from gsclab.analysis import family_kin as FK
+    from gsclab.analysis.fcgs_posterior_source import STREAMS
+
+    g, n = np.random.default_rng(1), 500
+    since = np.where(g.random((n, 64)) < 0.3, g.choice([900, 7000], (n, 64)), -1).astype(np.int16)
+    since[:20] = -2                                                      # (rows without candidates: they count nowhere)
+    rank = 1.0 / (1 + np.arange(64))
+    w = rank * np.where(since == 900, 1.5, np.where(since == 7000, 3.0, 1.0))
+    gone = {}
+    for k, name in enumerate(("fewer_kin", "fewer_others")):
+        drop = np.zeros((n, 64), bool)
+        drop[:, 2 + k] = True
+        gone[name] = torch.from_numpy(np.packbits(drop, axis=1))
+    part = {s: {"since": torch.from_numpy(since), "weights": torch.from_numpy(w).half(), "far": torch.ones(n, 64), "d2": torch.from_numpy(np.arange(1, 65, dtype=np.float32) ** 2).expand(n, 64), "gone": gone}
+            for s in STREAMS}
+    kin = since[20:] >= 0
+    got = FK.shares([part], "geo")
+    assert abs(got["kin"] - kin.mean()) < 1e-9 and np.allclose(got["ranks"], [kin[:, a:b].mean() for a, b in FK.RANKS]) and abs(sum(got["times"]) - 1) < 1e-9 and got["times"][1] == 0
+    whole, early, *_, later = [FK.beside([part], "geo", "weights")[k] for k in (0, 1, 2, 4)]
+    assert 1.4 < early[0] < 1.6 and 2.7 < later[0] < 3.3 and early[0] < whole[0] < later[0]
+    assert all(abs(r - 1) < 1e-9 for r, c in FK.beside([part], "geo", "far") if c) and FK.beside([part], "geo", "far")[2][1] == 0
+    pair = FK.matched([part], "feq")
+    assert pair["gone"] == 1 and abs(pair["distance"] - 3 / 4) < 1e-9
+    assert len(FK.described([part])) == 17
+
+    def run(more: float, stays: float) -> dict:
+        return {f"s{k}": {at: {"all": 20.0 + k, "no_kin": 5 + stays * (15.0 + k), "only_kin": 21.0, "fewer_others": 18.0 + k + more + 0.01 * k, "fewer_kin": 18.0 + k, "none": 5.0} for at in ("main", *STREAMS)}
+                for k in range(10)}
+
+    text = "\n".join(FK.verdict_lines({0: run(1.0, 0.9), 1: run(0.8, 0.9)}))
+    assert "**成り立つ**" in text and "k = 0.900" in text and "近さだけで、ほぼ足りる" in text and "+0.945" in text
+    text = "\n".join(FK.verdict_lines({0: run(1.0, 0.4), 1: run(-0.2, 0.4)}))
+    assert "**成り立たない**" in text and "親戚が、得の大部分を持つ" in text
+    assert "まだない" in FK.verdict_lines({0: run(1.0, 0.4)})[0] and len(FK.table({0: run(1, 0.5)})) == 9

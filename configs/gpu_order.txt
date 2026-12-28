@@ -114,6 +114,7 @@ e087
 e088
 e089
 e090
+e097
 e078
 e080
 e071
@@ -359,3 +360,5 @@ e044
 # for E094's own scenes with the same head.
 # 2026-12-27 21:39: e096 (scripts/train/queue_E096.sh: the same head on thinned scenes, docs/experiments/E096_fcgs_thinned_scenes.md) right after e095. Making the scenes and drawing them takes 2.5 GB, FCGS's own bits
 # and the head's measurements 4 GB (about 7 hours a seed); the latter wait for E093's verdict.
+# 2026-12-28 00:14: e097 (scripts/train/queue_E097.sh: ten scenes trained anew with every Gaussian's family on record, then the final head on their rows, docs/experiments/E097_family_tree.md) right after e090.
+# It explains where the gain comes from and decides nothing about the coder, so it is started only when the measurements of e092 to e096 leave the card room.

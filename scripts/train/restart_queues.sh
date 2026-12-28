@@ -16,7 +16,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 DEC=logs/gpu_reservations/_decisions.log
-# (held since 12-26 and 12-27, not in the list: e094rows e094, e086-e089, e078, e080, e071, e043b, e072, e046a, e046b, e048a, e048b, e044; configs/gpu_order.txt says why)
+# (held since 12-26 and 12-27, not in the list: e094rows e094, e097, e086-e089, e078, e080, e071, e043b, e072, e046a, e046b, e048a, e048b, e044; configs/gpu_order.txt says why)
 GROUPS_=("e074c" "e084" "e074d" "e077b e085" "e093" "e093head" "e092rows e092" "e092b" "e093f" "e095" "e096" "e090")
 [[ $# -gt 0 ]] && GROUPS_=("$@")
 # reservations of jobs that are gone: written before this start, or by a process that no longer lives

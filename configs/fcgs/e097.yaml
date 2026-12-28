@@ -1,0 +1,4 @@
+# E097 (docs/experiments/E097_family_tree.md): 3DGS trained anew with every Gaussian's family on record (gsclab.family_tree). scene=<id> and data.model_path come from the command line.
+seed: 0                 # 3DGS's own (safe_state)
+steps: null             # null: the recipe's 30,000
+ram_gb: 3.0             # main memory asked for before a scene is read (gsclab.main_memory)

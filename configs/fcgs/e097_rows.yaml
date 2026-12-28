@@ -1,0 +1,9 @@
+# E097 (docs/experiments/E097_family_tree.md): the still final head on the drawn rows of the scenes trained with their families on record, with and without a row's relatives among its
+# candidates (gsclab.family_rows). seed, scenes and data.model_path come from the command line.
+seed: 0                 # FM's, the head's and the draw's
+grown_seed: 0           # 3DGS's, of the scenes trained anew
+models: /workspace/3DGS-Compression/outputs/E097/models          # seed<grown_seed>/<scene>, gsclab.family_tree's folders
+scenes: []
+checkpoint: /workspace/3DGS-Compression/outputs/E093/head/seed{seed}/checkpoint.pt
+arm: VPADKGL.att+AT     # E093's head
+rows: 8192              # drawn per part and stream, as for the training's and dev's row files
