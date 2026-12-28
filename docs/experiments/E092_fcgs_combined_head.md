@@ -204,6 +204,7 @@
 - 2026-12-28 03:58、**seed 1の行ファイルが全部そろった**（学習の480部分とdevの49部分。記憶RとRpの両方）。
   - 最後の9シーンは、減らした形で03:24:06から03:54:43までに作った。1シーン145〜296秒。プロセスの山は、はじめの8シーンで6.9〜11.0 GB（11.0 GBは、5番目の部分を引くシーン）。最後の、7番目の部分を引く約1,000万個のシーンの山は、記録に出ていない（次のシーンを読むときに書く形なので）。理想のビットとの突き合わせのずれは、9シーンとも1.0e-3以下で、これまでの982件の範囲（99%が7.8e-4以下、最大1.2e-3）と同じくらいである。
   - これを待っていた、[E093](E093_fcgs_learning_head.md)の最後の頭のseed 1の学びが、03:56:49に始まった（[b12g39nm](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/b12g39nm)）。
+- 2026-12-28 05:23、seed 1の行ファイルも全部読み、有限でない数がないことを確かめた（学習の480個とdevの49個。[`e092_rows_finite.py`](../../scripts/analysis/hand_probes/E092/e092_rows_finite.py)、出力は[学習](../../scripts/analysis/hand_probes/E092/e092_rows_finite_seed1_train.json)と[dev](../../scripts/analysis/hand_probes/E092/e092_rows_finite_seed1_dev.json)）。これで、両方のseedの行ファイルを確かめ終えた。
 
 ## 結論
 
