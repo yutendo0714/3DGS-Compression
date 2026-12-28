@@ -142,7 +142,7 @@ def run(argv: list[str]) -> int:
     from . import fcgs_final as FN
 
     by = [a.partition("=")[2] for a in argv if a.startswith("by=")]
-    assert len(by) == 1 and by[0] in ("fcgs_final", "fcgs_rate_quality", "fcgs_base_bits"), by
+    assert len(by) == 1 and by[0] in ("fcgs_final", "fcgs_fused", "fcgs_rate_quality", "fcgs_base_bits"), by
     SETS, module = FN.plys_of, import_module(f"gsclab.{by[0]}")
     FN.plys_of = CT.plys_of = plys_of
     if hasattr(module, "plys_of"):

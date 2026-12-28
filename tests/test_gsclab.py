@@ -13782,3 +13782,279 @@ def test_spz_base_analysis_reads_the_note_s_rules(tmp_path):
         written({v: 10.1, f: 12.5, v + learning: own}, "stage2")
         text = A.block(tmp_path)
         assert words in next(line for line in text.splitlines() if "H100-S" in line) and "H100-M（段2" in text, (own, text)
+
+
+def _indices_that_collide(loss, filling):
+    """The indexing steps on the way back from `loss` whose gradient adds several numbers to one place (their order is the card's, unless something sorts them). `filling`: the place that only
+    fills up the groups with fewer channels than the largest; what reaches it is thrown away."""
+    import torch
+
+    seen, todo, found = set(), [loss.grad_fn], []
+    while todo:
+        fn = todo.pop()
+        if fn is None or fn in seen:
+            continue
+        seen.add(fn)
+        if fn.name() == "IndexBackward0":
+            at = [i for i in fn._saved_indices if i is not None]
+            at = torch.stack([i.flatten() for i in torch.broadcast_tensors(*at)]) if at[0].dtype != torch.bool else torch.zeros(1, 0)     # (several indices together are one place)
+            at = at[:, (at != filling).all(0)]
+            if at.unique(dim=1).shape[1] < at.shape[1]:
+                found.append(at)
+        todo += [f for f, _ in fn.next_functions]
+    return found
+
+
+@pytest.mark.parametrize("stream", ["fea", "feq", "geo"])
+def test_fcgs_fused_mixture_is_the_head_s_own(stream, monkeypatch):
+    """gsclab.fcgs_fused_kernels: the form of a head that can be fused gives the head's bits and slopes, also with the averages as sums (as inside a compiled function); with it no gradient of a
+    learner reaches one place from several channels through an index (what the card would add up in any order), as it does in the reader's own words where a channel group's numbers are handed to its
+    channels."""
+    import torch
+
+    from gsclab import fcgs_combined_reader as CR
+    from gsclab import fcgs_fused_kernels as K
+    from gsclab import fcgs_local
+    from gsclab.fcgs_head_learning import LearningReader
+
+    for module, name in ((CR.CombinedReader, "mixture"), (fcgs_local, "steps_of"), (torch.compiler, "is_compiling")):
+        monkeypatch.setattr(module, name, getattr(module, name))        # (put back at the end)
+    head, f, x, out, q, _ = _late_case(stream, "AT", own=False)
+    learner = LearningReader(head, {"head": 1e-3, "fm": 1e-4}, 1024, heads_out=out, graphs=False)
+    learner.begin_stream(0, q)
+    whole, got = lambda ts: torch.cat([t.flatten() for t in ts]).double(), {}  # noqa: E731
+    for name in ("own", "fusable", "compiling"):
+        K.ask(name != "own")
+        monkeypatch.setattr(torch.compiler, "is_compiling", lambda: name == "compiling")
+        with torch.enable_grad():
+            bits = learner.bits(f, x)
+            collide = _indices_that_collide(bits.sum(), x.shape[1])
+            slopes = torch.autograd.grad(bits.sum(), [p for ps in learner.clipped for p in ps], allow_unused=True)
+        got[name] = bits.detach(), [s for s in slopes if s is not None], collide
+    bits, slopes, collide = got.pop("own")
+    assert collide
+    for bits2, slopes2, collide2 in got.values():
+        assert not collide2 and len(slopes) == len(slopes2) > 20 and torch.allclose(bits, bits2, atol=2e-4, rtol=1e-5)
+        assert float((whole(slopes) - whole(slopes2)).norm() / whole(slopes).norm()) < 1e-4
+    K.ask(False)
+    assert CR.CombinedReader.mixture is K.AS_WRITTEN and fcgs_local.steps_of is K.ELIMINATION
+
+
+def test_fcgs_fused_kernels_leave_the_elimination_whole(monkeypatch):
+    """The regression's elimination is one step of a compiled function's graph with the very bits of fcgs_local's own; a head's bits and slopes come through the compiler's tracing (no kernels are
+    made here) in one graph; the tensor cores' switch is put back."""
+    import torch
+
+    from gsclab import fcgs_combined_reader as CR
+    from gsclab import fcgs_fused_kernels as K
+    from gsclab import fcgs_local
+
+    for module, name in ((CR.CombinedReader, "mixture"), (fcgs_local, "steps_of")):
+        monkeypatch.setattr(module, name, getattr(module, name))
+    a = torch.randn(5, 9, 7, generator=torch.Generator().manual_seed(1))
+    P = a.transpose(1, 2) @ a + 0.1 * torch.eye(7)
+    assert all(torch.equal(u, v) for u, v in zip(K.steps_of(P), K.ELIMINATION(P)))
+    head, f, x, *_ = _late_case("geo", "AT", own=False)
+    head.requires_grad_(True)
+    seen = []
+
+    def backend(graph, inputs):
+        seen.append(graph)
+        return graph
+
+    def asked(ask) -> tuple:
+        bits = ask(f, x)
+        return bits.detach(), [g for g in torch.autograd.grad(bits.sum(), list(head.parameters()), allow_unused=True) if g is not None]
+
+    K.ask(True)
+    plain, traced = asked(head.bits), asked(torch.compile(head.bits, backend=backend, fullgraph=True))
+    nodes = [node for part in seen[0].modules() if isinstance(part, torch.fx.GraphModule) for node in part.graph.nodes]                    # (the regression has a gradient of its own: a part)
+    assert len(seen) == 1 and sum("steps_of" in str(node.target) for node in nodes) == 1
+    assert torch.allclose(plain[0], traced[0], atol=2e-4, rtol=1e-5) and len(plain[1]) == len(traced[1]) > 20
+    one, two = (torch.cat([g.flatten() for g in got[1]]).double() for got in (plain, traced))
+    assert float((one - two).norm() / one.norm()) < 1e-4
+    was = torch.backends.cuda.matmul.allow_tf32
+    with pytest.raises(KeyError), K.tensor_cores():
+        assert torch.backends.cuda.matmul.allow_tf32
+        raise KeyError
+    assert torch.backends.cuda.matmul.allow_tf32 == was
+
+
+def test_fcgs_fused_elimination_is_one_kernel_with_the_same_bits():
+    """On the card gsclab.fcgs_fused_kernels.steps_of is one kernel: the very bits of fcgs_local.steps_of for the heads' sizes, for a matrix that is not positive definite too, also when it is
+    captured in a CUDA graph; another precision takes PyTorch's own kernels."""
+    import torch
+
+    from gsclab import fcgs_fused_kernels as K
+
+    if not torch.cuda.is_available():
+        pytest.skip("needs the GPU")
+    gen = torch.Generator("cuda").manual_seed(1)
+    for n, D, rank in ((512, 57, 80), (300, 57, 40), (700, 25, 30), (900, 17, 12), (3, 1, 2)):
+        a = torch.randn(n, rank, D, device="cuda", generator=gen) * torch.rand(n, 1, D, device="cuda", generator=gen).exp()
+        P = a.transpose(1, 2) @ a / rank + (1e-3 if rank > D else 0.0) * torch.eye(D, device="cuda")
+        P = torch.tril(P) + torch.tril(P, -1).transpose(1, 2)                                                                # (symmetric to the last bit)
+        want = K.ELIMINATION(P)
+        assert all(torch.equal(u, v) for u, v in zip(want, K.steps_of(P))), (n, D, rank)
+        assert D == 1 or not P.transpose(1, 2).is_contiguous()
+        assert all(torch.equal(u, v) for u, v in zip(want, K.steps_of(P.transpose(1, 2)))), (n, D, rank)
+    got, graph = [torch.zeros_like(P), torch.zeros_like(P)], torch.cuda.CUDAGraph()
+    with torch.cuda.graph(graph):
+        for u, v in zip(got, K.steps_of(P)):
+            u.copy_(v)
+    assert not any(bool(v.any()) for v in got)
+    graph.replay()
+    assert all(torch.equal(u, v) for u, v in zip(want, got))
+    assert all(torch.equal(u, v) for u, v in zip(K.ELIMINATION(P.double()), K.steps_of(P.double())))
+
+
+def test_fcgs_fused_takes_the_measurement_s_place(monkeypatch):
+    """gsclab.fcgs_fused: gsclab.fcgs_final's parts with the fused answers in the place of its own, a function for each reader; its main is fcgs_final's; a kernel keeps the first of its
+    configurations."""
+    from types import SimpleNamespace
+
+    import torch
+    from torch._inductor.runtime import triton_heuristics as TH
+
+    from gsclab import fcgs_combined_reader as CR
+    from gsclab import fcgs_combined_train as CT
+    from gsclab import fcgs_final as FN
+    from gsclab import fcgs_fused as FU
+    from gsclab import fcgs_fused_kernels as K
+    from gsclab import fcgs_local, fcgs_passes
+    from gsclab import fcgs_replay as RP
+    from gsclab import fcgs_third_stage as TS
+
+    for module, name in ((CT, "reader_of"), (CT, "asked_readers"), (CT, "plys_of"), (CT.SE, "parts_of"), (fcgs_passes, "answer"), (FN, "install"), (CR.CombinedReader, "mixture"),
+                         (fcgs_local, "steps_of"), (RP.ReplayingReader, "_pass"), (RP, "words_of")):
+        monkeypatch.setattr(module, name, getattr(module, name))        # (put back at the end)
+    asked, stored = [], {}
+    monkeypatch.setattr(TH, "cached_autotune", lambda sizes, configs, *a, **k: asked.append((sizes, configs, k["filename"])))
+    monkeypatch.setattr(TH, "unique_configs", lambda configs: list(dict.fromkeys(configs)))
+    keeper = lambda filename: SimpleNamespace(save=lambda config, ns: stored.update({filename: config}))  # noqa: E731
+    monkeypatch.setattr(TH, "check_autotune_cache", lambda configs, filename, meta: ([stored[filename]] if filename in stored else configs, keeper(filename), {}))
+    made = []
+    monkeypatch.setattr(torch, "compile", lambda fn, **kw: (made.append(kw), fn)[1])
+    monkeypatch.setattr(CT, "main", lambda argv: argv)
+    monkeypatch.setattr(FN.T, "load_config", lambda path, overrides: {"mode": "scenes"})
+    assert FU.main(["config.yaml", "mode=scenes"]) == ["config.yaml", "mode=scenes"]
+    assert CT.asked_readers is FN.asked_readers and isinstance(fcgs_passes.answer, FU.FusedAnswer) and CR.CombinedReader.mixture is not K.AS_WRITTEN
+    stored["timed.py"] = "b"
+    for _ in range(2):
+        TH.cached_autotune([8], ["a", "b", "a"], {}, None, filename="timed.py", inductor_meta={})
+        TH.cached_autotune([8], ["a", "b"], {}, None, filename="new.py", inductor_meta={})
+        K.settle()                                                      # (a second time changes nothing)
+    assert asked == [([8], ["a", "b"], "timed.py"), ([8], ["a"], "new.py"), ([8], ["a", "b"], "timed.py"), ([8], ["a", "b"], "new.py")] and stored == {"timed.py": "b", "new.py": "a"}
+    # (what a timing picked is found by the compiler's own look; without one the first is taken, and is found from then on)
+    q = torch.ones(8)
+    for own in (False, True):
+        head, f, x, *_ = _late_case("geo", "AT", own=own)
+        with torch.no_grad():
+            for _ in range(2):
+                bits, edges = fcgs_passes.answer(head, f, x, q)
+            again = TS.answer(head, f, x, q)
+        assert torch.equal(bits, again[0]) and torch.equal(edges, again[1])
+    assert made == [{"fullgraph": True, "dynamic": False}] * 2
+    seen = []                                                           # (a learner's passes go to the tensor cores with `fuse=1` only)
+    monkeypatch.setattr(FU, "PASS", lambda learner: seen.append(torch.backends.cuda.matmul.allow_tf32))
+    for fused in (None, print):
+        RP.ReplayingReader._pass(SimpleNamespace(fused=fused))
+    assert seen == [False, True] and RP.words_of({"head": 1e-3, "geo:head": 3e-3}, "geo") == {"head": 3e-3, "fuse": 1}               # (every arm that learns, under its own name)
+    learner = RP.learning({"geo": head}, {"head": 1e-3, "fm": 1e-4}, {"geo": SimpleNamespace(heads_out=_late_case("geo", "AT")[3])}, {"constants_lr": 10, "clip": 1.0}, 1024)["geo"]
+    assert learner.fused is not None and ", fused" in learner.way
+    monkeypatch.setattr(FN, "SETS", lambda name: [Path(f"{name}/{i}") for i in range(7)])
+    assert CT.plys_of is FU.plys_of and FU.plys_of("dev") == [Path(f"dev/{i}") for i in range(7)] and FU.plys_of("dev@6") == [Path("dev/5"), Path("dev/6")]
+    assert FU.plys_of("dev/3@2") == [Path("dev/3"), Path("dev/6")] and FU.plys_of("dev@1+4+6") == [Path("dev/0"), Path("dev/3"), Path("dev/5")]
+    # as other modules: a measurement by gsclab.fcgs_without_fm goes through gsclab.fcgs_final's main, its own names of sets too; gsclab.spz_base installs its parts itself
+    from gsclab import fcgs_without_fm, spz_base
+
+    monkeypatch.setattr(FN, "plys_of", lambda name: [name])
+    assert FU.plys_of("heldout100f@5/10") == ["heldout100f@5/10"]
+    monkeypatch.setattr(fcgs_without_fm, "main", lambda argv: FN.main(argv))
+    monkeypatch.setattr(fcgs_passes, "answer", TS.answer)
+    assert FU.main(["config.yaml", "by=fcgs_without_fm"]) == ["config.yaml", "by=fcgs_without_fm"] and isinstance(fcgs_passes.answer, FU.FusedAnswer)
+    told = []
+    monkeypatch.setattr(spz_base, "install", lambda cfg: (told.append(cfg), setattr(fcgs_passes, "answer", TS.answer)))
+    monkeypatch.setattr(spz_base, "main", lambda argv: (spz_base.install({"mode": "scenes"}), isinstance(fcgs_passes.answer, FU.FusedAnswer))[1])
+    assert FU.main(["config.yaml", "by=spz_base"]) is True and told == [{"mode": "scenes"}]
+
+
+def test_scenes_joined_puts_two_versions_together_openly(tmp_path, monkeypatch, capsys):
+    """gsclab.analysis.scenes_joined: a scene comes from the first run that holds it; nothing is written while scenes are missing, when the runs were asked for different things, or when FM's bits or
+    the rows of a scene measured twice differ; a line cut by a stop is no scene."""
+    from gsclab import fcgs_final
+    from gsclab.analysis import scenes_joined as SJ
+
+    def folder(name: str, module: str, scenes: dict, seed: int = 0, cut: bool = False, **over) -> Path:
+        d = tmp_path / name
+        d.mkdir()
+        (d / "launch.json").write_text(json.dumps({"module": module, "started": "2026-12-28", "wandb": {"url": f"https://w/{name}"},
+                                                   "overrides": ["mode=scenes", f"seed={seed}", "memory=R", f"scene_set={name}", "arms=A,A@head=1e-3", "coded=A", "share=0", "checkpoint=c.pt"]}))
+        lines = [json.dumps({"key": {"code": module}, "scene": s, "at": "", "record": {**{t: {"rows": rows, "ideal": {"FM": 100.0 * rows + fm, "A": a}, "coded": {"A": a + 1}} for t in SJ.STREAMS},
+                                                                                       "gaussians": 2 * rows, "parts": 1, "seconds": 3}}) + "\n" for s, (rows, a, fm) in scenes.items()]
+        text = "".join(lines)
+        (d / "scenes.jsonl").write_text(text[:-9] if cut else text)
+        return d
+
+    plain = folder("plain", "gsclab.fcgs_final", {"s1": (5, 40.0, 0.0), "s2": (6, 50.0, 0.0), "s3": (7, 60.0, 0.0)}, cut=True)
+    fused = folder("fused", "gsclab.fcgs_fused", {"s2": (6, 50.5, 0.0), "s3": (7, 61.0, 0.0)})
+    monkeypatch.setattr(fcgs_final, "plys_of", lambda name: [Path(f"/x/{s}/point_cloud/iteration_30000/point_cloud.ply") for s in name.split("+")])
+    out = tmp_path / "out"
+    assert SJ.main([str(out), "s1+s2+s3+s4", str(plain), str(fused)]) == 1 and not out.exists() and "1 of 4 scenes are missing, first s4" in capsys.readouterr().out
+    assert SJ.main([str(out), "s1+s2+s3", str(plain), str(fused)]) == 0
+    said = capsys.readouterr().out
+    assert "s2 (12 Gaussians, 3 and 3 s): FM ideal +0.00000 %, A ideal +1.00000 %, A coded +0.98039 %" in said and "s3 (" not in said
+    got = json.loads((out / "results.json").read_text())["fcgs"]
+    assert {s: r["geo"]["ideal"]["A"] for s, r in got["scenes"].items()} == {"s1": 40.0, "s2": 50.0, "s3": 61.0} and list(got["scenes"]) == ["s1", "s2", "s3"]
+    assert [(j["module"], j["scenes"]) for j in got["joined"]] == [("gsclab.fcgs_final", ["s1", "s2"]), ("gsclab.fcgs_fused", ["s3"])] and got["arms"] == ["A", "A@head=1e-3"] and got["seed"] == 0
+    assert SJ.main(["-", "s1", str(plain), str(fused)]) == 0 and "A coded +0.98039 %" in capsys.readouterr().out
+    for name, scenes, seed, why in (("other_fm", {"s2": (6, 50.5, 0.1), "s3": (7, 61.0, 0.0)}, 0, "FM's bits differ"), ("other_rows", {"s2": (8, 50.5, 0.0), "s3": (7, 61.0, 0.0)}, 0, "not the same rows"),
+                                    ("other_seed", {"s3": (7, 61.0, 0.0)}, 1, "asked for something else")):
+        assert SJ.main([str(tmp_path / f"no_{name}"), "s1+s2+s3", str(plain), str(folder(name, "gsclab.fcgs_fused", scenes, seed))]) == 1
+        assert why in capsys.readouterr().out and not (tmp_path / f"no_{name}").exists()
+
+
+def test_fcgs_fused_train_takes_the_training_s_place(monkeypatch):
+    """gsclab.fcgs_fused_train: gsclab.fcgs_refined_train's training with passes that ask a compiled function for every reader, once made; the same losses and clipped gradients as the plain passes
+    but for the last bits (here the functions are not compiled: only the mixture is the one that can be), and nothing of the ways of measuring among its modules."""
+    import torch
+
+    from gsclab import fcgs_combined_reader as CR
+    from gsclab import fcgs_combined_train as CT
+    from gsclab import fcgs_error_memory as EM
+    from gsclab import fcgs_fused_kernels as K
+    from gsclab import fcgs_fused_train as FT
+    from gsclab import fcgs_local, fcgs_passes, fcgs_refined_train
+
+    for module, name in ((CT, "reader_of"), (CT, "Passes"), (fcgs_passes, "answer"), (CR.CombinedReader, "mixture"), (fcgs_local, "steps_of")):
+        monkeypatch.setattr(module, name, getattr(module, name))        # (put back at the end)
+    monkeypatch.setattr(K, "settle", lambda: None)
+    monkeypatch.setattr(CT, "main", lambda argv: argv)
+    cfg = {"hidden": 32, "rep": 8, "emb": 4, "heads": 2, "key_dim": 4, "blocks": {"fea": 1, "feq": 1, "geo": 1}}
+    batch = {}
+    for i, s in enumerate(EM.STREAMS):
+        d = _error_memory_rows(s, seed=31 + i)
+        f, _ = EM.features(s, d["col"], d["head"], d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
+        batch[s] = {**{k: v[:32] for k, v in EM.pack(f).items()}, "x": d["x"][:32]}
+    arms = ("EPAL.att", "VPADL.att+AT")
+    made = lambda: {a: {s: fcgs_refined_train.reader_of(a, s, "M", 0, cfg) for s in EM.STREAMS} for a in arms}  # noqa: E731
+    plain, fused, asked = made(), made(), []
+    want = fcgs_passes.Passes(plain, 32, 16, 1.0, "cpu", False)
+    first = want(batch)
+    monkeypatch.setattr(torch, "compile", lambda fn, **kw: (asked.append(kw), fn)[1])
+    assert FT.main(["config.yaml", "mode=train"]) == ["config.yaml", "mode=train"]
+    assert CT.Passes is FT.FusedPasses and CR.CombinedReader.mixture is not K.AS_WRITTEN and CT.reader_of is fcgs_refined_train.reader_of
+    from gsclab import spz_base
+
+    monkeypatch.setattr(spz_base, "main", lambda argv: ("spz", CT.Passes, argv))
+    assert FT.main(["config.yaml", "by=spz_base"]) == ("spz", FT.FusedPasses, ["config.yaml", "by=spz_base"])
+    passes = CT.Passes(fused, 32, 16, 1.0, "cpu", False)
+    for _ in range(2):
+        assert torch.allclose(passes(batch), first, rtol=1e-4)
+    assert asked == [{"fullgraph": True, "dynamic": False}] * len(arms) * len(EM.STREAMS)
+    for a in arms:
+        for s in EM.STREAMS:
+            one, two = (torch.cat([p.grad.flatten() for p in per[a][s].parameters()]).double() for per in (plain, fused))
+            assert float(one.norm()) > 0 and float((one - two).norm() / one.norm()) < 1e-3, (a, s)
+    text = Path(FT.__file__).read_text() + Path(K.__file__).read_text()
+    assert not any(name in text for name in ("fcgs_final", "fcgs_replay", "fcgs_third_stage"))

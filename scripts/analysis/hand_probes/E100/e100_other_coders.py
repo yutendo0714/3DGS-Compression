@@ -5,6 +5,7 @@ order) and as the best general compressors here write them (xz, zstd, bzip2, 7-Z
 
 For E100's criterion the best general compressor is chosen per scene and stream after the fact, tool and layout, which favours it."""
 import json
+import resource
 import sys
 import time
 from pathlib import Path
@@ -49,7 +50,7 @@ def main() -> None:
         out.write_text(json.dumps(found, indent=1))
         n = rec["gaussians"]
         best = {s: min((v, k) for k, v in rec[s].items() if k != "histograms") for s in SB.STREAMS}
-        print(f"{sid[:12]} {n} {time.time() - t0:.0f} s; bytes a Gaussian: SPZ 3 {rec['spz3'] / n:.2f}, SPZ 4 {sum(rec['spz4'].values()) / n:.2f} (positions {rec['spz4']['positions'] / n:.2f}); best general coders "
+        print(f"{sid[:12]} {n} {time.time() - t0:.0f} s, at most {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2 ** 20:.1f} GiB held; bytes a Gaussian: SPZ 3 {rec['spz3'] / n:.2f}, SPZ 4 {sum(rec['spz4'].values()) / n:.2f} (positions {rec['spz4']['positions'] / n:.2f}); best general coders "
               + ", ".join(f"{s} {v / n:.2f} ({k})" for s, (v, k) in best.items()) + "; histograms " + ", ".join(f"{s} {rec[s]['histograms'] / n:.2f}" for s in SB.STREAMS), flush=True)
 
 
