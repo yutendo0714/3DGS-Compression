@@ -11602,6 +11602,98 @@ def test_fcgs_rate_files_by_the_rapid_codec(tmp_path, monkeypatch):
     assert got["all_equal"] and got["fcgs_equal"] and all(p.exists() for p in RA.SOURCES)
 
 
+def test_fcgs_carried_learner_goes_on_where_the_last_scene_left_it(tmp_path, monkeypatch):
+    """gsclab.fcgs_carried: a learner that begins a scene with what the one before it left (weights, running mean, Adam) and draws again only the scene's own rows is the same as one that is never told
+    of a new scene but for the emptied store; a process that goes on from the disk gives the same files as one that was not stopped; the decoder has to have read the same scenes in the same order."""
+    import json
+    from types import SimpleNamespace
+
+    import pytest
+    import torch
+
+    from gsclab import fcgs_carried as CA
+    from gsclab import fcgs_combined_train as CT
+    from gsclab import fcgs_error_memory as EM
+    from gsclab import fcgs_replay as RP
+    from gsclab.fcgs_memory import group_slices
+
+    cfg = {"hidden": 32, "rep": 8, "emb": 4, "heads": 2, "key_dim": 4, "blocks": {"fea": 1, "feq": 1, "geo": 1}, "constants_lr": 10.0, "clip": 1.0}
+    d = _error_memory_rows("geo", seed=5)
+    f, _ = EM.features("geo", d["col"], d["head"], d["comps"], d["ys"], d["x_all"], d["q"], d["found"], d["offsets"], d["kept"])
+    f, x, q = EM.unpack(EM.pack(f), "cpu"), d["x"].float(), d["q"][d["col"].live]
+    head = CT.reader_of("VPAD.net", "geo", "M", 0, cfg)
+    width = max(len(range(*c.indices(10 ** 6))) for c in group_slices("geo"))
+    out = torch.nn.ModuleDict({k: torch.nn.Linear(512, width) for k in ("mean", "scale", "logit")})
+    made = {k: v.clone() for k, v in out.state_dict().items()}
+    learn = {"head": 3e-3, "fm": 1e-3, "fresh": 1, "mean": 1, "replay": 2}
+    make = lambda: RP.ReplayingReader(head, learn, 64, step=32, rows=16, heads_out=out, kept=100)                                      # noqa: E731
+    scenes = [slice(0, 150), slice(70, 170), slice(130, 200), slice(20, 110)]
+    known = lambda r: [t.clone() for ts in (list(r.state_dict().values()), [t for s in r.opt.state.values() for t in s.values()]) for t in ts]       # noqa: E731
+
+    def through(r, rows) -> float:
+        """A scene's bits as the reader codes them, file by file; it learns from every file."""
+        n, bits = rows.stop - rows.start, 0.0
+        for a in range(0, n, 64):
+            k = slice(rows.start + a, rows.start + min(a + 64, n))
+            with torch.no_grad():
+                bits += float(r.bits({name: v[k] for name, v in f.items()}, x[k]).sum())
+            r.follow({name: v[k] for name, v in f.items()}, x[k], a, n)
+        return bits
+
+    never, again, r = make(), make(), CA.carried(make())
+    for i, rows in enumerate(scenes[:3]):
+        if i:
+            never.held, never.steps = [], 0
+            never.known.clear()
+        else:
+            never.begin_stream(0, q)
+        again.begin_stream(0, q)
+        r.begin_stream(0, q)
+        want, anew, got = (through(reader, rows) for reader in (never, again, r))
+        assert got == want and (got == anew) == (i == 0) and r.taken == never.taken
+        assert all(torch.equal(a, b) for a, b in zip(known(r), known(never)))
+        r.leave()
+    assert all(torch.equal(v, made[k]) for k, v in out.state_dict().items())                                                          # (FM's own networks are nobody's to move)
+
+    # ---------------- the list of scenes: files that a stopped run, and the decoder, give again
+    plys = [tmp_path / f"{i}.ply" for i in range(4)]
+
+    def coded(self, name: str, rows) -> str:
+        r = self.readers["geo"]
+        r.begin_stream(0, q)
+        return json.dumps({"arm": name, "bits": through(r, rows)})
+
+    monkeypatch.setattr(CA.F.Rapid, "encode_scene", lambda self, arm, ply, out: out.write_text(coded(self, arm.name, scenes[int(ply.stem)])))
+    monkeypatch.setattr(CA.F.Rapid, "decode_scene", lambda self, arm, data: coded(self, arm.name, scenes[json.loads(data)["which"]]))
+
+    def codec(folder: str):
+        c = CA.Carrying(tmp_path / folder, plys)
+        c.codec = SimpleNamespace(unpack=json.loads)
+        c.take({"geo": make()}, "head")
+        return c
+
+    whole, arm, files = codec("whole"), SimpleNamespace(name="head"), []
+    for ply in plys:
+        whole.encode_scene(arm, ply, tmp_path / "file")
+        files.append((tmp_path / "file").read_text())
+    names = [json.loads(t)["arm"].split("|") for t in files]
+    assert [n[:2] for n in names] == [["head", str(i)] for i in range(4)] and len({n[2] for n in names}) == 4
+    assert sorted(p.name for p in (tmp_path / "whole").iterdir()) == ["3.pt", "4.pt"]
+    codec("whole").encode_scene(arm, plys[3], tmp_path / "file")                                                                      # (stopped after the third scene, or before the fourth's record)
+    assert (tmp_path / "file").read_text() == files[3]
+    reading = codec("read")
+    with pytest.raises(FileNotFoundError):
+        reading.decode_scene(arm, json.dumps({**json.loads(files[1]), "which": 1}))
+    for i in (0, 1, 2):
+        assert reading.decode_scene(arm, json.dumps({**json.loads(files[i]), "which": i})) == files[i]
+    other = codec("other")
+    other.decode_scene(arm, json.dumps({**json.loads(files[0]), "which": 3}))                                                         # (it learns from other rows)
+    with pytest.raises(AssertionError, match="other scenes before"):
+        other.decode_scene(arm, json.dumps({**json.loads(files[1]), "which": 1}))
+    monkeypatch.setattr(CA, "plys_of", lambda s: [f"{s} {i}" for i in range(3)])
+    assert CA.scenes_of("few") == ["few 0", "few 1", "few 2"] and CA.scenes_of("few:back") == ["few 2", "few 1", "few 0"]
+
+
 def test_fcgs_coded_sizes_give_the_coder_the_same_intervals():
     """The two numbers per symbol that gsclab.fcgs_coded_sizes computes are the ones FCGS's encoder reads from its table (written
     out here as its kernels compute them), they come back exactly through a table of two columns, and symbols of the full
@@ -12913,6 +13005,40 @@ def _made_up_file(gaussians: int, level: float, main: dict) -> dict:
     ledger = {"header": 40, "lengths": 9, "xyz": 2 * gaussians, "sides": 30, "mask": gaussians // 10, "fea_hyp": 50, "feq_hyp": 50, "geo_hyp": 50, **{s: round(one * b) for s, b in main.items()},
               "apart": 7, "ranges": 800, "lanes": 4096}
     return {"bytes": sum(ledger.values()), "ledger": {"total": sum(ledger.values()), **ledger}, "gaussians": gaussians}
+
+
+def test_fcgs_carried_analysis_reads_the_experience_in_both_orders():
+    """gsclab.analysis.fcgs_carried on made-up files: the windows follow each run's own order, the scenes after the 50th of two opposite orders are every scene once, and the note's words follow its
+    lines."""
+    import math
+
+    import pytest
+
+    from gsclab.analysis import fcgs_carried as A
+
+    assert [A.enough(g) for g in ([-0.4, 0.1], [-0.9, -0.2, -0.4], [-0.1, -0.6, -0.2], [-0.1, -0.7])] == [1, 2, 3, None]
+    assert "十数" in A.reading_of_n(2) and "3番目" in A.reading_of_n(3) and "足りない" in A.reading_of_n(None)
+    words = [A.reading_of_a({"mean": m, "se": 0.1}) for m in (0.9, 0.2, -0.2, -0.9, 0.6, -0.45)]
+    assert [w[-9:] for w in words] == [w[-9:] for w in ("経験だけで育った頭のほうが、はっきり小さく書ける", "外で学習した頭と、同じところまで来る", "外で学習した頭と、同じところまで来る", "外で学習した頭には、届かない", "境目にある", "境目にある")]
+    sids, bytes_of = [f"s{i:03d}" for i in range(100)], lambda i: {"fea": 1.0 + 0.001 * i, "feq": 2.0, "geo": 3.0}                    # noqa: E731
+    made = lambda i, less: _made_up_file(1000000 + 1000 * i, 1.0, {k: v * (1 - less / 100) for k, v in bytes_of(i).items()})            # noqa: E731
+    run = lambda order, less: {"scenes": {sids[i]: made(i, less(n, i)) for n, i in enumerate(order)}, "all_equal": True, "fcgs_equal": True}       # noqa: E731
+    orders = {0: range(100), 1: range(99, -1, -1)}
+    others = {ref: {s: run(orders[0], lambda n, i, v=v: v) for s in (0, 1)} for ref, v in (("still", -0.8), ("learning", 0.0), ("fresh", -2.0))}
+    runs = {**others, "carried": {s: run(o, lambda n, i: -2.0 * math.exp(-n / 8)) for s, o in orders.items()},
+            "onward": {s: run(o, lambda n, i: 0.2 + 0.05 * (i % 3) * (n > 0)) for s, o in orders.items()}}
+    d = A.against(runs, "carried", "learning")
+    assert [sid for sid, _ in d[1]][:2] == ["s099", "s098"] and d[0][0][1] == pytest.approx(-2.0, abs=0.01) and d[1][0][1] == pytest.approx(-2.0, abs=0.01)
+    w = A.windows(d)
+    assert len(w) == 10 and w[0]["n"] == 20 and w[0]["mean"] == pytest.approx(sum(-2.0 * math.exp(-n / 8) for n in range(10)) / 10, abs=0.01)
+    late = A.late(d)
+    assert set(late[0]) | set(late[1]) == set(sids) and len(late[0]) == len(late[1]) == 50
+    text = "\n".join(A.lines(runs, {"carried": {0: run(range(10), lambda n, i: 0.0)}, "onward": {}}))
+    assert "十数シーンの経験で足りる" in text and "同じところまで来る" in text and "少し伸びる" in text and "`fresh`と同じ：2/2" in text and "順に10シーン" in text
+    with pytest.raises(AssertionError, match="opposite"):
+        A.late({s: d[0] for s in (0, 1)})
+    assert "まだない" in "\n".join(A.lines({a: {} for a in (*A.ARMS, *A.REFERENCES)}))
+    assert "H102" not in "\n".join(A.lines({**runs, "onward": {}, "carried": {0: runs["carried"][0]}}))                                 # (no reading before both orders are there)
 
 
 def test_fcgs_standard_rates_judges_ten_scenes_by_the_note_s_rules():

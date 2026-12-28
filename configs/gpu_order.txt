@@ -119,6 +119,7 @@ e088
 e089
 e090
 e097
+e102
 e078
 e080
 e071
@@ -372,3 +373,4 @@ e044
 # come from these files, not from the counted measurement (stage 2 of e094) nor from the quick codec's files (e094f), if the check on ten scenes of E093 holds.
 # 2026-12-28 20:02: e093r (scripts/train/queue_E093r.sh: E093's three ways as real files of the rapid codec, in place of the untaught head's counted lanes e093f and e093g) after e094r, whose first files wait
 # for nothing; while e094r waits for E093's verdict, the room is e093r's.
+# 2026-12-28 21:30: e102 (scripts/train/queue_E102.sh: a head that goes from scene to scene without being set back) after e097; it is started only once E093's H93-S has held.
