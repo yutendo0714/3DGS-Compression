@@ -14,8 +14,10 @@ in the run registry (docs/experiments/runs.jsonl).
 import argparse
 import datetime as dt
 import hashlib
+import importlib.util
 import json
 import os
+import runpy
 import socket
 import subprocess
 import sys
@@ -36,15 +38,37 @@ def git_revision(path: Path) -> dict[str, str | bool]:
     return {"commit": run("rev-parse", "HEAD"), "dirty": bool(run("status", "--porcelain"))}
 
 
+def torch_versions() -> dict:
+    """PyTorch's version and its CUDA's, read from its version.py without importing it."""
+    found = runpy.run_path(str(Path(importlib.util.find_spec("torch").origin).with_name("version.py")))
+    return {"torch": str(found["__version__"]), "cuda": found["cuda"]}
+
+
+def gpu_name(folder: Path = Path.home() / ".cache" / "gsclab") -> str | None:
+    """The card's name, asked for in a process of its own, once a boot. A launcher lives as long as its job: when it asked by itself (until 2026-12-28), it kept 0.25 GB of the main memory
+    for PyTorch and 0.1 GB of the card for the driver all the while."""
+    if os.environ.get("CUDA_VISIBLE_DEVICES") in ("", "-1"):
+        return None
+    boot, note = Path("/proc/sys/kernel/random/boot_id"), folder / "gpu_name.json"
+    now = boot.read_text().strip() if boot.exists() else None
+    try:
+        kept = json.loads(note.read_text())
+        if now and kept["boot"] == now:
+            return kept["name"]
+    except (OSError, ValueError, KeyError):
+        pass
+    asked = subprocess.run([sys.executable, "-c", "import torch; print(torch.cuda.get_device_name() if torch.cuda.is_available() else '')"], capture_output=True, text=True, check=False)
+    name = (asked.stdout.strip().splitlines() or [""])[-1] or None
+    if now and name:
+        folder.mkdir(parents=True, exist_ok=True)
+        new = note.with_suffix(f".{os.getpid()}.tmp")
+        new.write_text(json.dumps({"boot": now, "name": name}))
+        os.replace(new, note)
+    return name
+
+
 def environment() -> dict:
-    import torch
-    return {
-        "host": socket.gethostname(),
-        "python": sys.version.split()[0],
-        "torch": torch.__version__,
-        "cuda": torch.version.cuda,
-        "gpu": torch.cuda.get_device_name() if torch.cuda.is_available() else None,
-    }
+    return {"host": socket.gethostname(), "python": sys.version.split()[0], **torch_versions(), "gpu": gpu_name()}
 
 
 def quiet_wait(job_type: str, folder: Path = Path.home() / ".cache" / "gsclab") -> str | None:

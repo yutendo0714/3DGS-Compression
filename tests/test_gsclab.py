@@ -1237,6 +1237,33 @@ def test_e017_gate_and_h17_follow_the_pre_registered_rules(monkeypatch, tmp_path
     assert "**小さい改善**" in fake(0.98, 30.90)
 
 
+def test_launch_reads_the_environment_without_holding_torch_or_the_card(tmp_path, monkeypatch):
+    """The launcher's record names PyTorch's versions and the card without importing torch in its own process; the card is asked for once a boot, by another process."""
+    import subprocess
+    import sys
+
+    out = subprocess.run([sys.executable, "-c", "import json, sys; from gsclab import launch; print(json.dumps([launch.torch_versions(), 'torch' in sys.modules]))"],
+                         capture_output=True, text=True, check=True).stdout
+    versions, imported = json.loads(out.strip().splitlines()[-1])
+    import torch
+
+    assert versions == {"torch": str(torch.__version__), "cuda": torch.version.cuda} and not imported
+    monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+    calls = []
+
+    def asked(cmd, **k):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout="a warning\nThe Card\n", stderr="")
+
+    monkeypatch.setattr(launch.subprocess, "run", asked)
+    assert [launch.gpu_name(tmp_path / "c") for _ in range(3)] == ["The Card"] * 3 and len(calls) == 1
+    kept = tmp_path / "c" / "gpu_name.json"
+    kept.write_text(json.dumps({"boot": "an earlier one", "name": "Another Card"}))
+    assert launch.gpu_name(tmp_path / "c") == "The Card" and len(calls) == 2 and json.loads(kept.read_text())["name"] == "The Card"
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
+    assert launch.gpu_name(tmp_path / "c") is None and len(calls) == 2
+
+
 def test_launch_lock_skips_live_holders_and_takes_over_stale_locks(tmp_path):
     import os
     import subprocess
