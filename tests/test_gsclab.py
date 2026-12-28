@@ -13745,3 +13745,40 @@ def test_spz_base_trains_and_learns_on_small_scenes(tmp_path, monkeypatch):
     record = SB.scene_record(readers, trained, plys[2], fcgs_passes.Answers(False), marginals, device="cpu")
     bits = {a: record["feq"]["ideal"][a] + record["geo"]["ideal"][a] for a in ("FM", "untaught", *names)}
     assert bits[way] < bits[names[0]] < bits["untaught"] and bits[names[2]] < bits["untaught"]      # (four steps have taught the head a little; the scene teaches it more)
+
+
+def test_spz_base_analysis_reads_the_note_s_rules(tmp_path):
+    """E100's readings on made-up scenes: every line of the note by numbers that call for it, a missing stage left out, the general compressors' best chosen per scene and stream."""
+    from gsclab.analysis import spz_base as A
+
+    fresh, learning = "@head=1e-3+fresh=1+mean=1", "@head=1e-3+const=10+white=1"
+    v, f = "VPADKGL.att+AT-FM", "FAKG.att-FM"
+    assert [A.way(a) for a in (v, f, v + fresh, f + fresh, v + learning)] == ["V still", "F still", "V fresh", "F fresh", "V learning"]
+    noise = {"a": 1.0, "b": 1.01, "c": 0.99}
+
+    def written(arms: dict, stage: str) -> None:                       # {arm: bytes a Gaussian of both streams together}
+        for seed in (0, 1):
+            scenes = {k: {"gaussians": 1000, "positions": 4000, **{s: {"rows": 1000, "ideal": {"FM": 64000.0}, "coded": {a: 4 * b * 1000 * (n if a.startswith("V") else 1.0) for a, b in arms.items()}}
+                                                                   for s in ("feq", "geo")}} for k, n in noise.items()}
+            path = tmp_path / stage / f"seed{seed}" / "results.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"fcgs": {"scenes": scenes}}))
+
+    tools = {"histograms": 1.0, "xz planes": 6500, "xz rows": 6400, "zstd planes": 7000}
+    others = {k: {"gaussians": 1000, "spz3": 25000, "spz4": {"positions": 7000, "alphas": 1000, "colors": 3000, "scales": 3000, "rotations": 4000, "sh": 6000}, "feq": tools, "geo": {**tools, "xz rows": 6600}}
+              for k in noise}
+    assert A.best_of(others["a"], "feq") == (6400, "xz rows") and A.best_of(others["a"], "geo") == (6500, "xz planes")
+    assert "まだない" in A.block(tmp_path)
+    written({v + fresh: 10.0, f + fresh: 13.0}, "stage1")
+    (tmp_path / "other_coders.json").write_text(json.dumps(others))
+    text = A.block(tmp_path)
+    assert "H100-M（段1" in text and "復号済みの行を読む得は、FCGSの記号に限らない" in text and "はっきり小さい" in text and "H100-S" not in text and "段2" not in text
+    assert "| まっさらな頭、記憶あり | 5.000 | 5.000 | 10.000 | 14.000 |" in text and "| SPZ 版4（形式そのもの） | 9.000 | 8.000 | 17.000 | 24.000 |" in text
+    for memory, general, words in ((12.0, None, "SPZでも効くが、小さい"), (13.5, None, "SPZでは効かない"), (12.0, None, "差は小さい"), (13.2, None, "汎用の圧縮器に勝てない")):
+        written({v + fresh: memory, f + fresh: 13.0}, "stage1")
+        assert words in A.block(tmp_path), (memory, words)
+    written({v + fresh: 10.0, f + fresh: 13.0}, "stage1")
+    for own, words in ((9.5, "学んだ読み方は要る"), (9.97, "小さな効き目"), (10.03, "シーンの中だけで学べる"), (10.4, "シーンの中だけで育てた頭のほうが小さい")):
+        written({v: 10.1, f: 12.5, v + learning: own}, "stage2")
+        text = A.block(tmp_path)
+        assert words in next(line for line in text.splitlines() if "H100-S" in line) and "H100-M（段2" in text, (own, text)

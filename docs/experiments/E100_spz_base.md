@@ -129,4 +129,8 @@
 
 ## 経過（判定に使わない）
 
+- 12-28 08:02 UTC：実行の台本と集計を、取っておくシーンを測る前に書いた。
+  - 行ファイル：[`queue_E100_rows.sh`](../../scripts/train/queue_E100_rows.sh)（CPUだけ）。測りと学び：[`queue_E100.sh`](../../scripts/train/queue_E100.sh)（ほかのキューの空きで動く）。
+  - 集計：[`gsclab.analysis.spz_base`](../../src/gsclab/analysis/spz_base.py)。上の基準をそのまま当てる。判定の文が条件どおりに出ることを、作り物の数字で確かめた（`test_spz_base_analysis_reads_the_note_s_rules`）。
+
 ## 結論

@@ -13,6 +13,7 @@ mixture a channel, fitted to the training rows (`marginals`); "FM" in the record
 
     python -m gsclab.spz_base rows <config> split=train|dev seed=0             the row files, on the CPU (gsclab.fcgs_error_train's, without what comes from FM: a sixth of their size)
     python -m gsclab.spz_base marginals <config> seed=0
+    python -m gsclab.spz_base untaught <config> seed=0 checkpoint=<out.pt>     the heads before any training, for the arms with the word fresh=1 (they learn inside the scene alone)
     python -m gsclab.launch --exp E100 --name ... --module gsclab.spz_base --config configs/fcgs/e100.yaml -- mode=train | mode=coordinates checkpoint=... arms=...
                                                                                | mode=scenes scene_set=... checkpoint=... arms=... | mode=quality scene_set=...
 """
@@ -380,11 +381,14 @@ def quality(cfg: dict) -> dict:
 
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    if argv[0] in ("rows", "marginals"):
+    if argv[0] in ("rows", "marginals", "untaught"):
         what, cfg = argv[0], T.load_config(argv[1], argv[2:])
-        install({})
+        install(cfg if what == "untaught" else {})
         if what == "rows":
             print(json.dumps(make_rows(cfg)))
+        elif what == "untaught":
+            Path(cfg["checkpoint"]).parent.mkdir(parents=True, exist_ok=True)
+            torch.save({"readers": ET.states(CT.readers_of(str(cfg["arms"]).split(","), str(cfg["memory"]), int(cfg["seed"]), cfg)), "cfg": cfg}, cfg["checkpoint"])
         else:
             WF.fit(Path(cfg["rows_dir"]) / f"seed{int(cfg['seed'])}" / "train", Path(cfg["marginals"]))
         return 0
