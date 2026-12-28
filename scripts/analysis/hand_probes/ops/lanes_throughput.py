@@ -1,7 +1,8 @@
 """How much of a scene's measurement the card does in an hour when 1, 2, 4 ... of them run side by side (gsclab.fcgs_final mode=scenes as E093 and E094 run it: the final head as it was trained and
 the one that goes on learning): do the lanes get more out of the card, or do they only slow each other? On a card that nobody else uses. Only the time is read here.
 
-Every lane measures the scenes that are named, one after the other; the last one's time counts (with gsclab.fcgs_fused the first scene's holds the loading of the compiled kernels).
+Every lane measures the scenes that are named, one after the other; the last one is begun by all lanes at once, and its time counts (with gsclab.fcgs_fused the first scene's holds the loading of
+the compiled kernels).
 
     lanes_throughput.py <out.json> [counts, default 1,2,4] [scenes, default dev's two smallest: 23a1c8101358+67eedb3b82b1] [module, default fcgs_final; fcgs_fused]
 """
@@ -41,13 +42,28 @@ folder = out.with_suffix("")
 folder.mkdir(parents=True, exist_ok=True)
 LANE = """
 import sys
+import time
 from importlib import import_module
+from pathlib import Path
 module = import_module("gsclab." + sys.argv[1])            # (first: gsclab.fcgs_fused says where the kernels are kept)
 from gsclab import fcgs_final
 from gsclab.fcgs_train import scene_id
-names, of = sys.argv[2].split("+"), fcgs_final.plys_of
+from gsclab.scene_store import SceneStore
+names, lanes, of, has = sys.argv[2].split("+"), [Path(p) for p in sys.argv[3].split("+")], fcgs_final.plys_of, SceneStore.has
 fcgs_final.plys_of = lambda name: [p for n in names for p in of(name) if scene_id(p).startswith(n)]
-raise SystemExit(module.main(sys.argv[3:]))
+
+
+def together(self, ply):
+    if scene_id(ply).startswith(names[-1]):                # the last scene is begun by all lanes at once (or after half an hour, whatever became of the others)
+        lanes[0].touch()
+        end = time.time() + 1800
+        while time.time() < end and not all(p.exists() for p in lanes):
+            time.sleep(0.5)
+    return has(self, ply)
+
+
+SceneStore.has = together
+raise SystemExit(module.main(sys.argv[4:]))
 """
 
 
@@ -59,16 +75,18 @@ def records(place: Path) -> list[dict]:
 
 for n in counts:
     before = float(subprocess.run([sys.executable, "-c", SPEED], env=env, capture_output=True, text=True, check=True).stdout)
-    begin, jobs = time.time(), []
+    begin, jobs, marks = time.time(), [], [folder / f"{n}_{i}.at_last" for i in range(n)]
+    for mark in marks:
+        mark.unlink(missing_ok=True)
     for i in range(n):
         place = folder / f"{n}_{i}"
-        jobs.append(subprocess.Popen([sys.executable, "-W", "ignore", "-c", LANE, module, "+".join(names), str(ROOT / "configs/fcgs/e093.yaml"), f"data.model_path={place}", "mode=scenes",
+        jobs.append(subprocess.Popen([sys.executable, "-W", "ignore", "-c", LANE, module, "+".join(names), "+".join(str(m) for m in [marks[i], *marks]), str(ROOT / "configs/fcgs/e093.yaml"), f"data.model_path={place}", "mode=scenes",
                                       "scene_set=dev", "seed=0", "lam=0.0004", "memory=R", f"arms={arms}", f"coded=R,{arms}", "share=0", f"checkpoint={ROOT}/outputs/E093/head/seed0/checkpoint.pt"], env=env, cwd=ROOT,
                                      stdin=subprocess.DEVNULL, stdout=open(f"{place}.log", "w"), stderr=subprocess.STDOUT))
     codes = [j.wait() for j in jobs]
     whole = time.time() - begin
     recs = [records(folder / f"{n}_{i}") for i in range(n)] if not any(codes) else []
-    rate = sum(r[-1]["gaussians"] / r[-1]["seconds"] for r in recs)     # Gaussians a second in the last scene, all lanes together (they come to it within seconds of each other)
+    rate = sum(r[-1]["gaussians"] / r[-1]["seconds"] for r in recs)     # Gaussians a second in the last scene, all lanes together (they begin it at the same time)
     found["counts"][n] = {"exit": codes, "seconds": [[s["seconds"] for s in r] for r in recs], "whole": whole, "speed_before": before, "gaussians_per_second": rate}
     out.write_text(json.dumps(found, indent=1))
     print(f"{module}, {n} side by side: {[[s['seconds'] for s in r] for r in recs]} s a scene ({whole:.0f} s with the start), together {rate:,.0f} Gaussians a second in the last; the card before it "

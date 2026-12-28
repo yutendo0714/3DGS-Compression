@@ -26,13 +26,13 @@ if [[ -n ${LEFT} ]]; then
     for p in ${LEFT}; do ps -o pid=,args= -p "${p}" | cut -c1-150; done
 else
     step e098 18000 scripts/train/run_E098.sh
+    step times_fast 2400 scripts/analysis/hand_probes/E098/e098_fast_times.sh      # (the same codec with two of its loops as single kernels, the smallest scene: a description)
     export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 PYTORCH_ALLOC_CONF=expandable_segments:True PYTHONUNBUFFERED=1 OMP_WAIT_POLICY=PASSIVE
     export MALLOC_MMAP_THRESHOLD_=4194304 MALLOC_TRIM_THRESHOLD_=134217728 MALLOC_ARENA_MAX=4
     step split 1200 env GSCLAB_GPU_FRACTION=0.167 .venv/bin/python -W ignore scripts/analysis/hand_probes/E094/e094_measure_split.py outputs/E094/_trial/split.json
-    step split2 1800 env GSCLAB_GPU_FRACTION=0.167 .venv/bin/python -W ignore scripts/analysis/hand_probes/E094/e094_measure_split.py outputs/E094/_trial/split_two_parts.json da5ec53491ee
     # (the same with fused kernels, as the scenes are measured from here on; the first scene loads the kernels, the second counts)
     step split_fused 2400 env GSCLAB_GPU_FRACTION=0.167 .venv/bin/python -W ignore scripts/analysis/hand_probes/E094/e094_measure_split.py outputs/E094/_trial/split_fused.json 23a1c8101358+da5ec53491ee both fused
-    step lanes 3600 .venv/bin/python scripts/analysis/hand_probes/ops/lanes_throughput.py outputs/E094/_trial/lanes_fused.json 1,2,4 23a1c8101358+67eedb3b82b1 fcgs_fused
+    step lanes 3600 .venv/bin/python scripts/analysis/hand_probes/ops/lanes_throughput.py outputs/E094/_trial/lanes_fused.json 1,2,4 23a1c8101358+da5ec53491ee fcgs_fused
     step memory 5400 scripts/analysis/hand_probes/E095/e095_memory_trial.sh &
     step scene 1800 scripts/analysis/hand_probes/E099/e099_scene_trial.sh &
     wait
@@ -40,7 +40,11 @@ else
 fi
 say "the queues again: $*"
 scripts/train/restart_queues.sh "$@"
-claim queue_E092.sh 19.5                      # (a training of 13.5 GB and, when a head is there to measure, an evaluation; to be set again by hand once both are seen)
-claim queue_E092b.sh 6
+if grep -q lib_E092_fused scripts/train/queue_E092.sh; then
+    claim queue_E092.sh 13.5                  # (its training; the fused measurements ask for their scenes' memory themselves)
+else
+    claim queue_E092.sh 19.5                  # (a training of 13.5 GB and, when a head is there to measure, an evaluation; to be set again by hand once both are seen)
+    claim queue_E092b.sh 6
+fi
 claim queue_E093_head.sh 13
 say "the night's order is done"

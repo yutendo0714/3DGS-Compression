@@ -70,6 +70,10 @@ def main(argv=None) -> int:
     if cfg.get("scene"):
         plys = [p for p in plys if scene_id(p).startswith(tuple(str(cfg["scene"]).split(",")))]
     plys = plys[: int(cfg["limit"])] if cfg.get("limit") else plys
+    if cfg.get("fast", True):                                           # two of the codec's loops as one kernel each: the same files, the same symbols (gsclab.fcgs_fast_codec)
+        from . import fcgs_fast_codec
+
+        fcgs_fast_codec.install()
     written = None
     if mode == "decode":                                                # what the encoder's run wrote down
         written = json.loads(Path(cfg["written"]).read_text())["fcgs"]["scenes"]

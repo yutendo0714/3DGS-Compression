@@ -8,9 +8,11 @@
 Both are captured by the CUDA graphs that the codec asks its pieces through. On the CPU everything is as it was.
 
 Usage: python -m gsclab.fcgs_fast_codec encode ... | decode ...      (as gsclab.fcgs_quick_codec; either reads the other's files)
+       python -m gsclab.launch --exp E098 --name times_fast/<way> --module gsclab.fcgs_fast_codec --config configs/fcgs/e098.yaml ... -- way=<way> ...      (gsclab.fcgs_times with these kernels)
 """
 from __future__ import annotations
 
+import sys
 from functools import cache
 
 import torch
@@ -106,7 +108,12 @@ def install(fast: bool = True) -> None:
 
 
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
     install()
+    if argv[0].endswith(".yaml"):
+        from . import fcgs_times
+
+        return fcgs_times.main(argv)
     return fcgs_quick_codec.main(argv)
 
 
