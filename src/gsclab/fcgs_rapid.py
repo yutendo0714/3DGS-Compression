@@ -438,9 +438,13 @@ class Rapid:
                     side.block(asked, table, x[:, c], lows[c])
         # the true symbols: those of the channels that move in tables, the others one by one
         truth = {"fea": torch.round(p["lat_q"][:, self.live]).int(), "feq": torch.round(p["fe_q"] / self.q["feq"]).int(), "geo": torch.round(p["geo_q"] / self.q["geo"]).int()}
-        rest = torch.round(p["lat_q"][:, self.dead]).int()
-        where = rest.nonzero()
-        lists = {"dead": torch.cat([where, rest[where[:, 0], where[:, 1]][:, None]], 1).cpu().numpy()}
+        found = [torch.zeros(0, 3, dtype=torch.int64, device=d)]
+        for i in range(0, n_fea, NET_CHUNK):                            # (the dead channels of a whole part are a table of up to a gigabyte)
+            rest = torch.round(p["lat_q"][i: i + NET_CHUNK][:, self.dead]).int()
+            where = rest.nonzero()
+            found.append(torch.cat([where[:, :1] + i, where[:, 1:], rest[where[:, 0], where[:, 1]][:, None]], 1))
+            del rest, where
+        lists = {"dead": torch.cat(found).cpu().numpy()}
         ranges, tables = bytearray(), {}
         for s in STREAMS:
             files = self.files_of(s, n, mask)
@@ -452,7 +456,7 @@ class Rapid:
         side.truth = truth
         xyz_, hyper = p["xyz_sorted"][C._order(n).to(d)], {s: p[C.HYPER[s][0]] for s in STREAMS}
         fcgs = C.part_digests(xyz_, mask, {}, p["fe_final"], p["geo_q"])
-        del p, rest, where
+        del p, found
         _wait(t, "sides")
         fe_final, geo_q = self.part(xyz_, mask, hyper, side, lists, tables)
         _wait(t, "main")
