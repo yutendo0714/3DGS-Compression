@@ -13,7 +13,8 @@ channel. The row files of a run whose arms all go without FM are held without wh
 
     python -m gsclab.fcgs_without_fm marginals <folder of row files> <out.pt>
     python -m gsclab.launch --exp E099 --name train/seed0 --module gsclab.fcgs_without_fm --config configs/fcgs/e099.yaml -- mode=train arms=... marginals=<out.pt>
-    (mode=scenes: gsclab.fcgs_final's measurement of whole scenes with the heads of such a checkpoint)
+    python -m gsclab.launch --exp E099 --name scenes/seed0 --module gsclab.fcgs_without_fm --config configs/fcgs/e099.yaml -- mode=scenes scene_set=heldout100f@5/10 checkpoint=... arms=...
+    (gsclab.fcgs_final's measurement of whole scenes with the heads of such a checkpoint; `@5/10`: the 5th scene by its name and every tenth after it)
 """
 from __future__ import annotations
 
@@ -75,9 +76,10 @@ class RefinedWithoutFM(WithoutFM, RefinedReader):
 
 
 def marginals_of(cfg: dict, stream: str) -> tuple:
-    """The channels' mixtures (m, ls, lw) [C, 4] of the run (`marginals`, written by `fit`); without the file, for a checkpoint that brings its own, unit Gaussians."""
+    """The channels' mixtures (m, ls, lw) [C, 4] of the run (`marginals`, written by `fit`); a run that names no file gets unit Gaussians. A file that is named and gone is an error: a
+    checkpoint brings its own mixtures, a head that starts untaught inside a scene has them from here."""
     path = cfg.get("marginals")
-    if path and Path(path).exists():
+    if path:
         got = torch.load(path, map_location="cpu", weights_only=True)["mixtures"][stream]
         return got["m"], got["ls"], got["lw"]
     C = len(LIVE[stream])
@@ -92,6 +94,18 @@ def reader_of(name: str, stream: str, memory: str, seed: int, cfg: dict):
     r.__class__ = {CombinedReader: CombinedWithoutFM, RefinedReader: RefinedWithoutFM}[type(r)]
     r.takes(*marginals_of(cfg, stream))
     return r
+
+
+def plys_of(name: str) -> list[Path]:
+    """fcgs_final.plys_of; `<set>@<first>/<step>`: of the set's scenes in the order of their names the first-th (counted from 1) and every step-th after it."""
+    from . import fcgs_final
+
+    name, _, draw = name.partition("@")
+    plys = fcgs_final.SETS(name)
+    if not draw:
+        return plys
+    first, step = map(int, draw.split("/"))
+    return sorted(plys, key=T.scene_id)[first - 1 :: step]
 
 
 def light(path: Path, *args, **kw) -> dict:
@@ -173,7 +187,7 @@ def main(argv=None) -> int:
     if cfg["mode"] != "train":                                         # whole scenes, still or learning (`@`), as gsclab.fcgs_final measures them
         from . import fcgs_final
 
-        fcgs_final.reader_of = reader_of
+        fcgs_final.reader_of, fcgs_final.plys_of = reader_of, plys_of
         return fcgs_final.main(argv)
     CT.reader_of, fcgs_passes.answer = reader_of, RT.answer
     if all(without):
@@ -181,7 +195,7 @@ def main(argv=None) -> int:
     return CT.main(argv)
 
 
-__all__ = ["FLOOR", "MARK", "UNREAD", "fit", "fitted", "hidden", "light", "marginals_of", "reader_of"]
+__all__ = ["FLOOR", "MARK", "UNREAD", "fit", "fitted", "hidden", "light", "marginals_of", "plys_of", "reader_of"]
 
 if __name__ == "__main__":
     raise SystemExit(main())

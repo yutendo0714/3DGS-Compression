@@ -13437,6 +13437,23 @@ def test_fcgs_without_fm_fits_the_channels_and_drops_what_nobody_reads(tmp_path,
     spent = W.fit(folder, tmp_path / "out" / "m.pt", steps=20)
     got = W.marginals_of({"marginals": str(tmp_path / "out" / "m.pt")}, "geo")
     assert [tuple(t.shape) for t in got] == [(len(LIVE["geo"]), 4)] * 3 and len(spent["geo"]) == len(LIVE["geo"])
+    with pytest.raises(FileNotFoundError):                             # (never unit Gaussians in the place of a file that is gone)
+        W.marginals_of({"marginals": str(tmp_path / "gone.pt")}, "geo")
+    assert float(W.marginals_of({"marginals": ""}, "geo")[1].abs().max()) == 0.0
+
+
+def test_fcgs_without_fm_names_its_ten_scenes(monkeypatch):
+    """`<set>@5/10`: the 5th scene by its name and every tenth after it, whatever the set's own order; other names give the set as it is."""
+    from pathlib import Path
+
+    from gsclab import fcgs_final
+    from gsclab import fcgs_without_fm as W
+
+    order = [(37 * k) % 100 for k in range(100)]
+    plys = [Path(f"/models/{k:03d}/point_cloud/iteration_30000/point_cloud.ply") for k in order]
+    monkeypatch.setattr(fcgs_final, "SETS", lambda name: {"some": plys}[name])
+    assert [p.parents[2].name for p in W.plys_of("some@5/10")] == [f"{k:03d}" for k in range(4, 100, 10)]
+    assert W.plys_of("some") == plys and [p.parents[2].name for p in W.plys_of("some@1/50")] == ["000", "050"]
 
 
 def test_fcgs_without_fm_verdicts_on_made_up_records(tmp_path, monkeypatch):
