@@ -13373,6 +13373,29 @@ def test_fcgs_times_rounds_of_the_scenes_of_e098():
         T.rounds_of(cfg, cfg["scenes"][2], True)
 
 
+def test_fcgs_times_counts_the_processes_that_have_the_card_open_but_not_its_own(tmp_path):
+    """gsclab.fcgs_times.others: a process that this one started (torch.compile's workers) may have the card open, one of another origin may not."""
+    import os
+    import signal
+    import subprocess
+
+    from gsclab import fcgs_times as T
+
+    card = tmp_path / "nvidia0"                                          # (what the check looks for in the names of the open files)
+    card.write_text("")
+    with card.open() as f:
+        own = subprocess.Popen(["sleep", "60"], stdin=f)
+    stranger = int(subprocess.run(["bash", "-c", f"sleep 60 < {card} > /dev/null 2>&1 & echo $!"], capture_output=True, text=True, check=True).stdout)        # (its parent is gone at once)
+    try:
+        found = T.others()
+        assert own.pid not in found and stranger in found, (own.pid, stranger, found)
+        assert T._above(own.pid)[:2] == [own.pid, os.getpid()] and os.getpid() not in T._above(stranger)
+    finally:
+        own.kill()
+        own.wait()
+        os.kill(stranger, signal.SIGKILL)
+
+
 def test_fcgs_times_split_counts_every_kind_of_work_once(monkeypatch):
     """gsclab.fcgs_times.Split on toy pieces: a piece that calls another one counts alone, the rest is what is left, and everything is as before afterwards."""
     import time

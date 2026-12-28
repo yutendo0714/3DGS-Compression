@@ -44,16 +44,23 @@ WAYS = ("fcgs", "fm", "still", "learning")                              # the no
 WATCHER = "wandb-symon"                              # W&B's reader of the card's sensors (the record of its power and clock comes from it): a launched run has one, and it computes nothing there
 
 
-def others() -> list[int]:
-    """The processes of this machine's Linux side, but for this one and its parents, that have the card open; W&B's WATCHER is not counted."""
-    mine, pid = set(), os.getpid()
-    while pid > 1:
-        mine.add(pid)
-        pid = int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+def _above(pid: int) -> list[int]:
+    """The process and those it came from."""
     out = []
+    while pid > 1:
+        out.append(pid)
+        pid = int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+    return out
+
+
+def others() -> list[int]:
+    """The processes of this machine's Linux side, but for this one, its parents and what it started itself (torch.compile's workers inherit the open card), that have the card open; W&B's WATCHER is
+    not counted."""
+    me = os.getpid()
+    mine, out = set(_above(me)), []
     for p in Path("/proc").glob("[0-9]*"):
         try:
-            if int(p.name) not in mine and (p / "comm").read_text().strip() != WATCHER and any("dxg" in os.readlink(f) or "nvidia" in os.readlink(f) for f in (p / "fd").iterdir()):
+            if int(p.name) not in mine and (p / "comm").read_text().strip() != WATCHER and any("dxg" in os.readlink(f) or "nvidia" in os.readlink(f) for f in (p / "fd").iterdir()) and me not in _above(int(p.name)):
                 out.append(int(p.name))
         except OSError:                                                 # (gone meanwhile, or not ours to read)
             continue

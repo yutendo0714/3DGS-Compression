@@ -15,7 +15,7 @@ ROOT, NOTE = OUTPUTS / "E098" / "times", NOTES / "E098_fcgs_times.md"
 FAR = 10.0                                                              # reading: from so many times FCGS's decoding on, lighter heads are asked for before the paper
 STEADY = 0.8                                                            # a run counts if the card was always at least so fast, before it and after each of its rounds, as at its fastest beside any run
 SAY = {"fcgs": "FCGS（公式のコード）", "capped": "FCGS（同じコード、確保するメモリを22 GiBまでに抑えて）", "fm": "FM（FCGSの符号器）", "still": "`still`（学びを足さない頭）", "learning": "`learning`（学び続ける頭）",
-       "full": "E092の全部入り", "no_regression": "E092の、回帰（L）なし", "no_attention": "E092の、引いた行への注意なし", "rapid": "`still`と同じ頭、専用のカーネル（E101）"}
+       "full": "E092の全部入り", "no_regression": "E092の、回帰（L）なし", "no_attention": "E092の、引いた行への注意なし", "rapid": "`still`と同じ頭、専用のカーネル（E101）", "rapid_learning": "`learning`と同じ頭、専用のカーネル（E101、記述）"}
 
 
 def load(root: Path = ROOT) -> dict:
