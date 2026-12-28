@@ -29,8 +29,8 @@ else
     step times_fast 2400 scripts/analysis/hand_probes/E098/e098_fast_times.sh      # (the same codec with two of its loops as single kernels, the smallest scene: a description)
     export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 PYTORCH_ALLOC_CONF=expandable_segments:True PYTHONUNBUFFERED=1 OMP_WAIT_POLICY=PASSIVE
     export MALLOC_MMAP_THRESHOLD_=4194304 MALLOC_TRIM_THRESHOLD_=134217728 MALLOC_ARENA_MAX=4
-    step split 1200 env GSCLAB_GPU_FRACTION=0.167 .venv/bin/python -W ignore scripts/analysis/hand_probes/E094/e094_measure_split.py outputs/E094/_trial/split.json
-    # (the same with fused kernels, as the scenes are measured from here on; the first scene loads the kernels, the second counts)
+    # (where the time of the scenes' measurement goes, with the fused kernels as it is done from 2026-12-28 on; the first scene loads the kernels, the second counts. The plain form is no longer
+    # used by anything still to come: its split, which stood here, is left out)
     step split_fused 2400 env GSCLAB_GPU_FRACTION=0.167 .venv/bin/python -W ignore scripts/analysis/hand_probes/E094/e094_measure_split.py outputs/E094/_trial/split_fused.json 23a1c8101358+da5ec53491ee both fused
     step lanes 3600 .venv/bin/python scripts/analysis/hand_probes/ops/lanes_throughput.py outputs/E094/_trial/lanes_fused.json 1,2,4 23a1c8101358+da5ec53491ee fcgs_fused
     step memory 5400 scripts/analysis/hand_probes/E095/e095_memory_trial.sh &
