@@ -13908,6 +13908,62 @@ def test_fcgs_fused_elimination_is_one_kernel_with_the_same_bits():
     assert all(torch.equal(u, v) for u, v in zip(K.ELIMINATION(P.double()), K.steps_of(P.double())))
 
 
+def test_fcgs_fast_codec_reads_and_factors_with_the_same_bits():
+    """gsclab.fcgs_fast_codec, on the card: the lanes' rounds as one kernel read what the encoder wrote, with the states and the place that PyTorch's kernels leave after every block, rows that are not in
+    the file included; the factors as one kernel have the bits of fcgs_block_reader.factor; both also when a CUDA graph has captured them."""
+    import numpy as np
+    import torch
+
+    from gsclab import fcgs_block_reader, fcgs_lanes
+    from gsclab import fcgs_fast_codec as FC
+
+    if not torch.cuda.is_available():
+        pytest.skip("needs the GPU")
+    g, lanes = torch.Generator("cuda").manual_seed(1), 512
+    enc, blocks = fcgs_lanes.Encoder(lanes), []
+    for n, short, levels in ((8192, 0, 2), (8192, 0, 3), (8192, 5000, 17), (8192, 0, 64), (4096, 511, 250), (512, 1, 9), (8192, 8191, 30)):
+        mean, wide = levels * (0.5 + 0.2 * torch.randn(n, 1, device="cuda", generator=g)), 0.02 + levels / 8 * torch.rand(n, 1, device="cuda", generator=g)
+        probs, size = torch.softmax(torch.randn(n, 3, device="cuda", generator=g), -1), 2 ** (levels - 1).bit_length()
+        t = fcgs_lanes.table(mean + wide * torch.randn(n, 3, device="cuda", generator=g), wide.expand(n, 3), probs, torch.zeros((), device="cuda"), torch.tensor(levels, device="cuda"), size)
+        level, counted = (mean + wide * torch.randn(n, 1, device="cuda", generator=g)).round().long().clamp(0, levels - 1), torch.arange(n, device="cuda") < n - short
+        start = torch.gather(t, 1, level)
+        freq = torch.gather(t, 1, level + 1) - start
+        enc.block(start[: n - short, 0].cpu().numpy(), freq[: n - short, 0].cpu().numpy())
+        blocks.append((t, counted, torch.where(counted, level[:, 0], 0)))
+    data = enc.bytes()
+    plain, fast, kept = (fcgs_lanes.Decoder(len(data) + 40, lanes, "cuda") for _ in range(3))
+    for d in (plain, fast, kept):
+        d.load(data)
+    for t, counted, level in blocks:
+        want, got = FC.PLAIN_BLOCK(plain, t, counted), FC.block(fast, t, counted)
+        assert torch.equal(want, level) and torch.equal(got, level) and torch.equal(plain.x, fast.x) and torch.equal(plain.at, fast.at)
+        graph, out = torch.cuda.CUDAGraph(), torch.full_like(level, -1)
+        with torch.cuda.graph(graph):
+            out.copy_(FC.block(kept, t, counted))
+        assert bool((out == -1).all())
+        graph.replay()
+        assert torch.equal(out, level) and torch.equal(kept.x, fast.x)
+    for d in (plain, fast, kept):
+        d.done()
+    assert len(data) == 8 * lanes + 4 * int(fast.at) and np.frombuffer(data, "<u8", lanes).min() >= fcgs_lanes.LOW
+    for n, D, rank in ((512, 57, 80), (300, 57, 40), (700, 25, 30), (900, 17, 12), (3, 1, 2)):
+        a = torch.randn(n, rank, D, device="cuda", generator=g) * torch.rand(n, 1, D, device="cuda", generator=g).exp()
+        P = a.transpose(1, 2) @ a / rank + (1e-3 if rank > D else 0.0) * torch.eye(D, device="cuda")
+        want, got = FC.PLAIN_FACTOR(P.clone()), FC.factor(P)
+        assert torch.equal(want, got), (n, D, rank)
+    out, graph = torch.zeros_like(P), torch.cuda.CUDAGraph()
+    with torch.cuda.graph(graph):
+        out.copy_(FC.factor(P))
+    graph.replay()
+    assert torch.equal(out, want)
+    FC.install()
+    try:
+        assert fcgs_lanes.Decoder.block is FC.block and fcgs_block_reader.factor is FC.factor
+    finally:
+        FC.install(False)
+    assert fcgs_lanes.Decoder.block is FC.PLAIN_BLOCK and fcgs_block_reader.factor is FC.PLAIN_FACTOR
+
+
 def test_fcgs_fused_takes_the_measurement_s_place(monkeypatch):
     """gsclab.fcgs_fused: gsclab.fcgs_final's parts with the fused answers in the place of its own, a function for each reader; its main is fcgs_final's; a kernel keeps the first of its
     configurations."""
@@ -14058,3 +14114,46 @@ def test_fcgs_fused_train_takes_the_training_s_place(monkeypatch):
             assert float(one.norm()) > 0 and float((one - two).norm() / one.norm()) < 1e-3, (a, s)
     text = Path(FT.__file__).read_text() + Path(K.__file__).read_text()
     assert not any(name in text for name in ("fcgs_final", "fcgs_replay", "fcgs_third_stage"))
+
+
+def test_verified_reads_a_file_again_only_after_it_has_changed(tmp_path, monkeypatch):
+    """The held-out files are hashed once; later only a changed size, time or expected hash makes a file be read again, and a wrong file never passes."""
+    import hashlib
+    import os
+
+    from gsclab import verified as VE
+
+    data, kept = tmp_path / "data", tmp_path / "kept" / "set.json"
+    data.mkdir()
+    scenes = {}
+    for name in "abc":
+        body = (name * 100).encode()
+        (data / f"{name}.ply").write_bytes(body)
+        scenes[name] = {"relative_ply": f"{name}.ply", "ply_bytes": len(body), "ply_sha256": hashlib.sha256(body).hexdigest()}
+    manifest = tmp_path / "set_manifest.json"
+    manifest.write_text(json.dumps({"scenes": scenes}))
+    read = []
+    monkeypatch.setattr(VE, "sha256", lambda p: read.append(p.stem) or hashlib.sha256(p.read_bytes()).hexdigest())
+    check = lambda **kw: (read.clear(), VE.check(manifest, kept, data=data, **kw), sorted(read))[1:]      # noqa: E731
+    assert check() == (0, ["a", "b", "c"])
+    assert check() == (0, [])
+    os.utime(data / "b.ply", ns=(1, 1))                                      # (touched, the same bytes)
+    assert check() == (0, ["b"])
+    (data / "c.ply").write_bytes(b"x" * 100)                                 # (the size stays, the bytes do not)
+    os.utime(data / "c.ply", ns=(2, 2))
+    assert check() == (1, ["c"])
+    assert check() == (1, ["c"])                                             # a wrong file is not remembered
+    (data / "c.ply").write_bytes(b"c" * 100)
+    assert check() == (0, ["c"])
+    scenes["a"]["ply_sha256"] = "0" * 64                                     # (another file is expected now)
+    manifest.write_text(json.dumps({"scenes": scenes}))
+    assert check() == (1, ["a"])
+    scenes["a"]["ply_sha256"] = hashlib.sha256(b"a" * 100).hexdigest()
+    manifest.write_text(json.dumps({"scenes": scenes}))
+    kept.unlink()                                                            # a full verification that passed elsewhere counts for the files that have not changed since
+    os.utime(data / "a.ply", ns=(10 ** 9 * 1000, 10 ** 9 * 1000))
+    os.utime(data / "b.ply", ns=(10 ** 9 * 3000, 10 ** 9 * 3000))
+    os.utime(data / "c.ply", ns=(10 ** 9 * 1000, 10 ** 9 * 1000))
+    assert check(passed=2000.0) == (0, ["b"])
+    (data / "a.ply").unlink()
+    assert check() == (1, [])

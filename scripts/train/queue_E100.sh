@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # E100 (docs/experiments/E100_spz_base.md): SPZ's symbols under the heads that read a scene's own decoded rows, on ten scenes of FCGS's test list, seeds 0 and 1. It fills gaps: a guest beside the
 # queues, after the measurements that E092's to E096's verdicts need; it may be stopped by hand at any time (its session and its python) and started again (finished runs and scenes are kept, a
-# training goes on from its last save). The row files and the channels' mixtures first: queue_E100_rows.sh.
+# training goes on from its last save). The trainings and the scenes are gsclab.spz_base's in fused kernels (gsclab.fcgs_fused_train, gsclab.fcgs_fused; the note's addendum of 2026-12-28). The row files and the channels' mixtures first: queue_E100_rows.sh.
 #   scripts/train/tmux_run.sh e100 scripts/train/queue_E100.sh [steps, default "coders quality untaught train trained"] [seeds, default "0 1"]
 #     coders     what the format and the general compressors need (the CPU only)
 #     quality    the pictures of the uncompressed scenes and of SPZ's
@@ -29,13 +29,14 @@ stop() { say "$1: stopping"; exit 1; }
 memory() { .venv/bin/python -m gsclab.main_memory "$@"; }
 job() {  # GB of the card, GB of the main memory, name, overrides...: one logged job (gsclab.launch) of gsclab.spz_base as a guest, three attempts. A training's memory is claimed for as long
          # as it runs; the other modes ask for each scene's part themselves, so here it is only looked whether they could begin
-    local need=$1 ram=$2 name=$3 attempt; shift 3
+    local need=$1 ram=$2 name=$3 attempt module=gsclab.spz_base by=(); shift 3
+    case $1 in mode=train) module=gsclab.fcgs_fused_train by=(by=spz_base) ;; mode=scenes) module=gsclab.fcgs_fused by=(by=spz_base) ;; esac
     for attempt in 1 2 3; do
         [[ -f "${OUT}/${name}/results.json" ]] && return 0
         if [[ $1 == mode=train ]]; then memory wait $$ "${ram}" "E100 ${name}" || exit 1; else until memory room "${ram}" > /dev/null; do sleep 120; done; fi
         say "${name} (attempt ${attempt})"
         GSCLAB_GPU_FRACTION=$(awk -v n="${need}" 'BEGIN { printf "%.3f", n / 24 }') scripts/analysis/hand_probes/ops/patient_run_ranked.sh e100_guest "${need}" 120 \
-            .venv/bin/python -m gsclab.launch --exp E100 --name "${name}" --module gsclab.spz_base --config "${CONFIG}" --output "${OUT}/${name}" --no-ledger --tags "spz,memory,without-fm" -- "$@"
+            .venv/bin/python -m gsclab.launch --exp E100 --name "${name}" --module "${module}" --config "${CONFIG}" --output "${OUT}/${name}" --no-ledger --tags "spz,memory,without-fm" -- "${by[@]}" "$@"
         say "${name}: exit $?"
         [[ $1 == mode=train ]] && memory drop $$ > /dev/null
     done

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # E099's first stage (docs/experiments/E099_fcgs_without_fm.md): the final head and the head without the memory, trained again with nothing of FM shown to them, side by side on E092's row files
 # (memory R) with E093's steps and batches. A guest beside the queues, as E093's head (queue_E093_head.sh): it starts only if the card itself has room, gives way to a queue whose job ended, and goes
-# on later with the same bits (gsclab.exact_resume). It fills gaps: E092's to E096's measurements go first, so it may be stopped by hand at any time (its session and its python) and started again.
+# on later with the same bits (gsclab.exact_resume). The steps are gsclab.fcgs_without_fm's in fused kernels (gsclab.fcgs_fused_train; the note's addendum of 2026-12-28). It fills gaps: E092's to E096's measurements go first, so it may be stopped by hand at any time (its session and its python) and started again.
 #   scripts/train/tmux_run.sh e099 scripts/train/queue_E099.sh [seeds, default "0 1"]
 set -uo pipefail
 prlimit --pid $$ --core=1:1                   # (a crash would leave the process's whole memory on the Windows disk: wsl-capture-crash)
@@ -23,8 +23,8 @@ for seed in ${SEEDS}; do
         .venv/bin/python -m gsclab.main_memory wait $$ "${RAM}" "E099 seed ${seed}" || exit 1
         echo "[$(date -u +%FT%T)] E099 seed ${seed} (attempt ${attempt})"
         GSCLAB_GPU_FRACTION=$(awk -v n="${NEED}" 'BEGIN { printf "%.3f", n / 24 }') scripts/analysis/hand_probes/ops/patient_run_ranked.sh e099_guest "${NEED}" 120 \
-            .venv/bin/python -m gsclab.launch --exp E099 --name "train/seed${seed}" --module gsclab.fcgs_without_fm --config "${CONFIG}" --output "${OUT}/seed${seed}" --no-ledger \
-            --tags "fcgs,memory,without-fm,train" -- mode=train "seed=${seed}" "marginals=${ROOT}/outputs/E099/marginals/seed${seed}.pt" give_way=e099_guest
+            .venv/bin/python -m gsclab.launch --exp E099 --name "train/seed${seed}" --module gsclab.fcgs_fused_train --config "${CONFIG}" --output "${OUT}/seed${seed}" --no-ledger \
+            --tags "fcgs,memory,without-fm,train" -- by=fcgs_without_fm mode=train "seed=${seed}" "marginals=${ROOT}/outputs/E099/marginals/seed${seed}.pt" give_way=e099_guest
         rc=$?
         echo "[$(date -u +%FT%T)] E099 seed ${seed}: exit ${rc}"
     done

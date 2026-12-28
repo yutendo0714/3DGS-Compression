@@ -6,6 +6,8 @@
 #   3. every arm on every row (a learner cannot leave a file out), with the coder's bits.
 # Two lanes side by side: `main` takes these steps with the still and the learning head; `fresh` measures the untaught head on the scenes of `fresh_set`, which needs neither 1 nor 2.
 # Resumable: finished steps and scenes are kept. The note's block after every seed.
+# Since 2026-12-28 the heads' passes are fused kernels (gsclab.fcgs_fused; the note's addendum of that day): they take the scenes that the plain ones (gsclab.fcgs_final) have not finished, in a folder of
+# their own (scenes_fused, fresh_fused), and gsclab.analysis.scenes_joined writes the result.
 #   scripts/train/tmux_run.sh e093 scripts/train/queue_E093.sh main
 #   scripts/train/tmux_run.sh e093f scripts/train/queue_E093.sh fresh
 set -uo pipefail
@@ -65,20 +67,25 @@ codec() {                                     # the learning arm's file, written
     date -u +%FT%T > "${folder}/checked"
     echo "[$(date -u +%FT%T)] E093 the file of ${LEARNING} decodes exactly in another process"
 }
+measured() { [[ -f "$1/scenes.jsonl" ]] && wc -l < "$1/scenes.jsonl" || echo 0; }          # folder: how many of the set's scenes the plain kernels had finished in it (2026-12-28; whole lines)
+join() {                                      # folder, set, the folder of the fused kernels: the result that the analyses read
+    .venv/bin/python -m gsclab.analysis.scenes_joined "$1" "$2" $([[ -f "$1/scenes.jsonl" ]] && echo "$1") "$3"
+}
 scenes() {                                    # folder, seed, arms, set: FM, R and the arms on every row
-    local out="${OUT}/$1/seed$2" attempt
+    local out="${OUT}/$1/seed$2" fast="${OUT}/$1_fused/seed$2" attempt kept
+    kept=$(measured "${out}")
     for attempt in 1 2 3; do                  # (finished scenes are kept)
-        [[ -f "${out}/results.json" ]] && break
+        [[ -f "${out}/results.json" || -f "${fast}/results.json" ]] && break
         reserve "${NEED}"
-        echo "[$(date -u +%FT%T)] E093 $1 seed $2 starts (reserved ${NEED} GB, attempt ${attempt})"
-        .venv/bin/python -m gsclab.launch --exp E093 --name "$1/seed$2" --module gsclab.fcgs_final --config "${CONFIG}" \
-            --output "${out}" --no-ledger --tags "fcgs,memory,final-head,learning" -- mode=scenes "seed=$2" memory=R "scene_set=$4" \
+        echo "[$(date -u +%FT%T)] E093 $1 seed $2 starts after ${kept} scenes (reserved ${NEED} GB, attempt ${attempt})"
+        .venv/bin/python -m gsclab.launch --exp E093 --name "$1_fused/seed$2" --module gsclab.fcgs_fused --config "${CONFIG}" \
+            --output "${fast}" --no-ledger --tags "fcgs,memory,final-head,learning" -- mode=scenes "seed=$2" memory=R "scene_set=$4@$((kept + 1))" \
             "arms=$3" "coded=$3" share=0 "checkpoint=${ROOT}/${OUT}/head/seed$2/checkpoint.pt" < /dev/null
         release
     done
-    [[ -f "${out}/results.json" ]] || stop "$1 of seed $2 failed three times"
+    [[ -f "${out}/results.json" ]] || join "${out}" "$4" "${fast}" || stop "$1 of seed $2 failed three times"
 }
-.venv/bin/python -m gsclab.dl3dv_gs_heldout_late verify heldout100f || stop "heldout100f's files do not verify"
+.venv/bin/python -m gsclab.verified heldout100f || stop "heldout100f's files do not verify"
 trained 0                                     # the head's form is picked by the note's rule from seed 0's saving on dev (gsclab.analysis.fcgs_learning_head)
 STILL=$(of still) && LEARNING=$(of learning) && FRESH=$(of fresh) || stop "no arms: the note's addendum on the ways of learning comes first"
 echo "[$(date -u +%FT%T)] E093 still: ${STILL}; learning: ${LEARNING}; fresh: ${FRESH} on ${FRESH_SET}"

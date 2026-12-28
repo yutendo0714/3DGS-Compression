@@ -9,6 +9,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../../../.."
 ROOT=$(pwd)
 OUT=outputs/E095/_trial/memory
 CKPT=${ROOT}/outputs/E093/head/seed0/checkpoint.pt
+MODULE=${MODULE:-gsclab.fcgs_fused}            # (the heads' passes in fused kernels, as E094's and E095's scenes will be measured; gsclab.fcgs_final: the plain ones)
 export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 PYTORCH_ALLOC_CONF=expandable_segments:True PYTHONUNBUFFERED=1 OMP_WAIT_POLICY=PASSIVE
 export MALLOC_MMAP_THRESHOLD_=4194304 MALLOC_TRIM_THRESHOLD_=134217728 MALLOC_ARENA_MAX=4 GSCLAB_RAM_MARGIN=5 GSCLAB_RAM_RANK=1
 ARMS=$(CUDA_VISIBLE_DEVICES= .venv/bin/python - <<'P'
@@ -19,7 +20,7 @@ P
 ) || exit 1
 one() {  # name, scene set, scene, lambda
     [[ -f "${OUT}/$1/results.json" ]] && return 0
-    GSCLAB_GPU_FRACTION=0.167 .venv/bin/python -m gsclab.launch --exp E095 --name "_trial/memory/$1" --module gsclab.fcgs_final --config "${ROOT}/configs/fcgs/e093.yaml" --output "${OUT}/$1" --no-ledger \
+    GSCLAB_GPU_FRACTION=0.167 .venv/bin/python -m gsclab.launch --exp E095 --name "_trial/memory/$1" --module "${MODULE}" --config "${ROOT}/configs/fcgs/e093.yaml" --output "${OUT}/$1" --no-ledger \
         --tags "fcgs,memory,final-head,trial" -- mode=scenes "scene_set=$2" "scene=$3" seed=0 "lam=$4" memory=R "arms=${ARMS}" "coded=R,${ARMS}" share=0 "checkpoint=${CKPT}" < /dev/null
     echo "[$(date -u +%FT%T)] $1: exit $?"
 }
