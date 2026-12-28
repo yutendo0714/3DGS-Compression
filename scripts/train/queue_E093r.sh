@@ -15,8 +15,8 @@ JOBS=scripts/train/E032.jobs.jsonl
 RESERVATION=logs/gpu_reservations/e093r.json
 OUT=outputs/E093
 LAM=0.0004
-NEED=${NEED:-7}                               # GB of the card with a head
-NEED_FRESH=${NEED_FRESH:-10}                  # and with one that keeps the decoded rows on the card for its replay
+NEED=${NEED:-8}                               # GB of the card with a head (as queue_E094r.sh)
+NEED_FRESH=${NEED_FRESH:-11}                  # and with one that keeps the decoded rows on the card for its replay (2.15 GiB more on the set's first scene)
 RAM=${RAM:-6}                                 # GB of main memory that must be free (and GSCLAB_RAM_MARGIN beside) before a job starts
 CARD_GB=24
 export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 PYTORCH_ALLOC_CONF=expandable_segments:True PYTHONUNBUFFERED=1 OMP_WAIT_POLICY=PASSIVE

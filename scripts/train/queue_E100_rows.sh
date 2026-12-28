@@ -11,7 +11,7 @@ OUT=${ROOT}/outputs/E100
 SEEDS=${1:-0 1}
 export CUDA_VISIBLE_DEVICES= PYTHONPATH=src OMP_NUM_THREADS=3 MKL_NUM_THREADS=3 PYTHONUNBUFFERED=1 OMP_WAIT_POLICY=PASSIVE
 export MALLOC_MMAP_THRESHOLD_=4194304 MALLOC_TRIM_THRESHOLD_=134217728 MALLOC_ARENA_MAX=4      # (tensors of 4 MB and more go back to the system when they are freed)
-export GSCLAB_RAM_RANK=1 GSCLAB_RAM_MARGIN=${GSCLAB_RAM_MARGIN:-6}
+export GSCLAB_RAM_RANK=${GSCLAB_RAM_RANK:-2} GSCLAB_RAM_MARGIN=${GSCLAB_RAM_MARGIN:-6}      # (every measurement and E094's row files go first)
 mkdir -p "${OUT}/rows" "${OUT}/marginals"
 for seed in ${SEEDS}; do
     for split in train dev; do

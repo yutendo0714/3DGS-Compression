@@ -427,6 +427,15 @@
 - 読み戻し：seed 0の、リストの1番目から10番目ごとの10シーンを、3つの腕とも、別のプロセスで復号する。1つでも一致しなければ、原因を直して書き直す。
 - 集計は[`gsclab.analysis.fcgs_learning_head`](../../src/gsclab/analysis/fcgs_learning_head.py)、キューは[`queue_E093r.sh`](../../scripts/train/queue_E093r.sh)。`fresh`だけを測るはずだった2つのキュー（`queue_E093f.sh`、`queue_E093g.sh`）は、上の確かめが通らないときにだけ使う。
 
+### 経過（12-28 20:52 UTC）：`fresh`の最初の実ファイル
+
+- 速い符号器の学習器に、復号済みの行の引き直し（`replay`）を足した（[`gsclab.fcgs_rapid_learning`](../../src/gsclab/fcgs_rapid_learning.py)の`Kept`）。引く行は、登録の測りと同じ乱数で決まり、同じ行になる。
+  - 足す前と後で、`learning`のファイルは1バイトも変わらない（取っておいた最小のシーン、859e25a4e4b4、4,063,051バイト、SHA-256が一致）。
+- リストの最初のシーン（03852e03594b、648,534個、seed 0）を`fresh`で書き、別のプロセスで読んだ（[手順](../../scripts/analysis/hand_probes/E093/e093_files_trial.sh)、[集計](../../scripts/analysis/hand_probes/E093/e093_files_beside_counted.py)）。復号した記号は、全部一致した。
+  - `learning`が`fresh`から減らす割合：実ファイルで+2.853%、数えたビットで+2.849%。差は0.004ポイント。
+  - 書くときのGPUメモリは最大5.69 GiB（同じシーンの`learning`は3.54 GiB。差の2.15 GiBは、引き直しのために残す行）。
+- 20:07の追記の確かめ（21シーンの平均が±0.1ポイント以内）は、キューが書いたファイルで行う。
+
 ## 結論
 
 ## 結果
