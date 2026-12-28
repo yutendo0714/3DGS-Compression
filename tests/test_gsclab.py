@@ -9506,6 +9506,36 @@ def test_fcgs_learning_head_verdicts(tmp_path):
         A.runs(tmp_path / "E093", tmp_path / "E092")
 
 
+def test_fcgs_learning_head_forms(tmp_path):
+    """The learner's saving apart by the form of the calculation: a run joined out of two forms says which scene is whose; one form alone gives no line."""
+    from gsclab.analysis import fcgs_learning_head as A
+
+    key = {"still": "s", "learning": "s@l", "fresh": "s@f"}
+
+    def write(folder, seed, per, joined=None):
+        path = tmp_path / folder / f"seed{seed}" / "results.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        counted = {"ideal": {"FM": 1000.0, **per}, "coded": per}
+        d = {"scenes": {f"h{i}": {**{s: {"rows": 8, **{k: dict(v) for k, v in counted.items()}} for s in A.STREAMS}, "gaussians": 100000 * (i + 1), "parts": 1} for i in range(6)}}
+        if joined:
+            d["joined"] = [{"module": m, "scenes": [f"h{i}" for i in ids]} for m, ids in joined]
+        path.write_text(json.dumps({"fcgs": d}))
+
+    for seed in (0, 1):
+        write("scenes", seed, {"s": 800.0, "s@l": 792.0})
+        write("fresh", seed, {"s@f": 825.0})
+    assert A.forms(tmp_path / "scenes" / "seed0" / "results.json") == {f"h{i}": "前" for i in range(6)} and A.forms(tmp_path / "nowhere.json") == {}
+    assert A.form_lines(A.runs(tmp_path, tmp_path), key, tmp_path) == []
+    write("scenes", 0, {"s": 800.0, "s@l": 792.0}, [("gsclab.fcgs_final", (0, 1, 2, 3)), ("gsclab.fcgs_fused", (4, 5))])
+    write("fresh", 0, {"s@f": 825.0}, [("gsclab.fcgs_final", (0, 1)), ("gsclab.fcgs_fused", (2, 3, 4, 5))])
+    for folder, per in (("scenes", {"s": 800.0, "s@l": 784.0}), ("fresh", {"s@f": 825.0})):
+        write(folder, 1, per, [("gsclab.fcgs_fused", range(6))])
+    still, fresh = A.form_lines(A.runs(tmp_path, tmp_path), key, tmp_path)
+    assert "前／前 +1.000 ± 0.000 (4/4)、新／新 +1.750 ± " in still and "(8/8)。" in still
+    assert "前／前 +4.000 ± 0.000 (2/2)、前／新 +4.000 ± 0.000 (2/2)、新／新 " in fresh and "(8/8)。" in fresh
+    assert still in "\n".join(A.lines(A.runs(tmp_path, tmp_path), key, tmp_path))
+
+
 def test_fcgs_learning_head_kilobytes():
     """The differences in kB against the rows: a straight line comes back as it was put in, with the seeds averaged and only the scenes that both arms were measured on."""
     from gsclab.analysis import fcgs_learning_head as A
@@ -13416,7 +13446,9 @@ def test_fcgs_without_fm_reads_nothing_of_fm(stream, tmp_path):
                     r.decoded(now, ev, b, x[:, here])
         r.bits(few, x).sum().backward()
         assert all(p.grad is None or torch.isfinite(p.grad).all() for p in r.parameters())
-        again = W.reader_of(name + W.MARK, stream, "R", 1, {**cfg, "marginals": str(tmp_path / "gone.pt")})
+        with pytest.raises(FileNotFoundError):                                                    # (a file that is named and gone is an error; without a name: unit Gaussians)
+            W.reader_of(name + W.MARK, stream, "R", 1, {**cfg, "marginals": str(tmp_path / "gone.pt")})
+        again = W.reader_of(name + W.MARK, stream, "R", 1, {k: v for k, v in cfg.items() if k != "marginals"})
         assert not torch.equal(again.own_m, r.own_m)
         again.load_state_dict(r.state_dict())
         with torch.no_grad():

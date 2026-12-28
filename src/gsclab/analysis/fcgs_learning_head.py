@@ -104,6 +104,35 @@ def runs(root: Path = ROOT, e092: Path = OUTPUTS / "E092" / "stage2") -> dict:
     return out
 
 
+KERNELS = {"fcgs_fused": "新"}                    # how a scene was calculated (docs/experiments/E098_fcgs_times.md, 2026-12-28): in few large kernels; anything else is the plain form
+
+
+def forms(path: Path) -> dict:
+    """{scene: "前" or "新"}: the form that measured it, as gsclab.analysis.scenes_joined left it in the result; a result that was never joined is the plain form's."""
+    if not path.exists():
+        return {}
+    d = json.loads(path.read_text())["fcgs"]
+    given = {s: KERNELS.get(part["module"].rpartition(".")[2], "前") for part in d.get("joined", ()) for s in part["scenes"]}
+    return {s: given.get(s, "前") for s in d["scenes"]}
+
+
+def form_lines(per: dict, key: dict, root: Path = ROOT) -> list[str]:
+    """The learner's saving apart by the form in which the two arms were measured, a scene of a seed as the unit: whether the change of form on 2026-12-28 shows in what is compared."""
+    out = []
+    for ref, folder in (("still", "scenes"), ("fresh", "fresh")):
+        if not (key.get(ref) and all(has(run, key["learning"], key[ref]) for run in per.values())):
+            continue
+        groups = {}
+        for seed, run in per.items():
+            one, other = (forms(root / f / f"seed{seed}" / "results.json") for f in ("scenes", folder))
+            for sid, v in savings(run, key[ref], key["learning"]).items():
+                if sid in one:
+                    groups.setdefault((one[sid], other.get(sid, one[sid])), []).append(v)
+        if len(groups) > 1:
+            out.append(f"測りの形ごと（learning vs {ref}。形は、learningのrun／{ref}のrun。1つのseedの1シーンを1つと数える）：" + "、".join(f"{a}／{b} {cell(stats(v))}" for (a, b), v in groups.items()) + "。")
+    return out
+
+
 def common(run: dict, *names: str, kind: str = "coded") -> dict:
     """The scenes on which every one of the names was measured (`kind`: in these bits; FM's are counted as ideal ones only)."""
     return {sid: rec for sid, rec in run.items() if all(n in rec[s][kind] for s in STREAMS for n in names)}
@@ -184,7 +213,7 @@ def kilobyte_lines(per: dict, key: dict, arm: str, ref: str, groups: int = 4) ->
     return out
 
 
-def lines(per: dict, names: dict) -> list[str]:
+def lines(per: dict, names: dict, root: Path = ROOT) -> list[str]:
     if len(per) < len(SEEDS):
         return ["- seed 0と1の2本が揃ってから。", ""]
     key = {**names, "E092": "E092", "FM": "FM", "M": "M"}
@@ -217,6 +246,7 @@ def lines(per: dict, names: dict) -> list[str]:
         out += ["シーンの大きさごと（learning vs fresh）：" + "、".join(f"{size} {cell(st)}" for size, st in by_size(per, key["fresh"], key["learning"])) + "。"]
         out += kilobyte_lines(per, key, "learning", "fresh")
     out += kilobyte_lines(per, key, "learning", "still")
+    out += form_lines(per, key, root)
     ratio = {a: sum(total(rec, key[a]) for run in per.values() for rec in common(run, key[a]).values()) / sum(total(rec, key[a], "ideal") for run in per.values()
              for rec in common(run, key[a]).values()) for a in names if key.get(a) and all(has(run, key[a]) for run in per.values())}
     return out + ["", "実バイト / 理想のビット：" + "、".join(f"{a} {x:.4f}" for a, x in ratio.items()) + "。", ""]

@@ -133,4 +133,9 @@
   - 行ファイル：[`queue_E100_rows.sh`](../../scripts/train/queue_E100_rows.sh)（CPUだけ）。測りと学び：[`queue_E100.sh`](../../scripts/train/queue_E100.sh)（ほかのキューの空きで動く）。
   - 集計：[`gsclab.analysis.spz_base`](../../src/gsclab/analysis/spz_base.py)。上の基準をそのまま当てる。判定の文が条件どおりに出ることを、作り物の数字で確かめた（`test_spz_base_analysis_reads_the_note_s_rules`）。
 
+### 追記（12-28 14:16 UTC。本番のシーンの測りも、頭の学びも、まだ始めていない）：計算の回し方（腕・量・基準・読み方は変えない）
+
+- 第1段の教わっていない頭も、第2段の学んだ頭も、計算を少ない数の大きなカーネルにまとめた形（[`gsclab.fcgs_fused`](../../src/gsclab/fcgs_fused.py)、[`gsclab.fcgs_fused_train`](../../src/gsclab/fcgs_fused_train.py)）で回す。10シーンは、どの腕も、はじめから同じ形で測るので、比べる腕どうしの間に、形の違いは入らない。
+- 2つの形の違いの確かめは、FCGSの記号の上で行った：大きさは最大0.008%、学びの曲線は平均0.02ポイント以下（[E093の12-28 12:54の追記](E093_fcgs_learning_head.md)、[E098の12-28 13:58の項](E098_fcgs_times.md)）。SPZの記号の頭も、同じ計算を使う。それでも、本番の1シーン目の前に、devのいちばん小さいシーンを2つの形で測り、差が0.05%より小さいことを見る。
+
 ## 結論
