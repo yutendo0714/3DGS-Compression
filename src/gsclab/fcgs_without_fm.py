@@ -105,36 +105,38 @@ def light(path: Path, *args, **kw) -> dict:
 
 # ---------------------------------------------------------------- the channels' mixtures
 
-def fitted(values: torch.Tensor, counts: torch.Tensor, steps: int = 1500) -> tuple:
-    """(m, ls, lw) [COMPONENTS] of the mixture that codes the symbols `values` [B], seen `counts` [B] times, in the fewest bits, and those bits a symbol. From two starts (components of
-    growing width at the median; narrower ones along the quantiles) by Adam on the bins' masses; the better one is kept."""
-    values, p = values.double(), counts.double() / counts.sum()
-    mean = (p * values).sum()
-    std = (p * (values - mean) ** 2).sum().sqrt().clamp_min(0.3)
-    at = torch.cumsum(p, 0)
-    quantile = lambda q: values[int(torch.searchsorted(at, torch.tensor(q, dtype=at.dtype)).clamp(max=len(at) - 1))]     # noqa: E731
-    middle, spread = quantile(0.5).expand(COMPONENTS), torch.linspace(-2.0, 1.0, COMPONENTS, dtype=torch.float64)
-    starts = [(middle, torch.log(std) + spread), (torch.stack([quantile((k + 0.5) / COMPONENTS) for k in range(COMPONENTS)]), torch.log(std / 2).expand(COMPONENTS))]
-    best = None
-    for m0, ls0 in starts:
-        m, ls, a = (t.detach().clone().requires_grad_(True) for t in (m0, ls0.clone(), torch.zeros(COMPONENTS, dtype=torch.float64)))
-        opt = torch.optim.Adam([{"params": [m], "lr": 0.03 * float(std)}, {"params": [ls, a], "lr": 0.03}])
-        turn = torch.optim.lr_scheduler.CosineAnnealingLR(opt, steps, eta_min=0.0)
+def fitted(x: torch.Tensor, steps: int = 1500) -> tuple:
+    """(m, ls, lw) [C, COMPONENTS]: every channel's mixture that codes its symbols x [rows, C] in the fewest bits, and those bits a symbol [C]. From two starts (components of growing
+    width at the median; narrower ones along the quantiles) by Adam on the masses of the symbols' bins, all channels at once; each keeps its better one."""
+    low, C = int(x.min()), x.shape[1]
+    values = torch.arange(low, int(x.max()) + 1, dtype=torch.float64)                              # [B]
+    p = torch.stack([torch.bincount(x[:, c].long() - low, minlength=len(values)) for c in range(C)]).double() / len(x)            # [C, B]
+    mean = p @ values
+    std = (p @ values ** 2 - mean ** 2).clamp_min(0).sqrt().clamp_min(0.3)
+    at = torch.cumsum(p, 1)
+    quantiles = lambda *q: values[torch.searchsorted(at, torch.tensor(q, dtype=at.dtype).expand(C, -1).contiguous()).clamp(max=len(values) - 1)]     # noqa: E731 - [C, len(q)]
+    place = lambda v: (v - mean[:, None]) / std[:, None]                                           # noqa: E731
+    even = [(k + 0.5) / COMPONENTS for k in range(COMPONENTS)]
+    u = torch.stack([place(quantiles(0.5)).expand(C, COMPONENTS), place(quantiles(*even))]).clone().requires_grad_(True)          # [2, C, 4]: places in the channel's widths
+    s = torch.stack([torch.linspace(-2.0, 1.0, COMPONENTS, dtype=torch.float64).expand(C, -1), torch.full((C, COMPONENTS), -math.log(2.0), dtype=torch.float64)]).clone().requires_grad_(True)
+    a = torch.zeros(2, C, COMPONENTS, dtype=torch.float64, requires_grad=True)
+    opt = torch.optim.Adam([u, s, a], lr=0.03)
+    turn = torch.optim.lr_scheduler.CosineAnnealingLR(opt, steps, eta_min=0.0)
+    mixture = lambda: (mean[:, None] + std[:, None] * u, (torch.log(std)[:, None] + s).clamp(-3, 8), torch.log_softmax(a, -1))    # noqa: E731
 
-        def bits() -> torch.Tensor:
-            mass = (torch.softmax(a, 0) * bin_mass(values[:, None], m, torch.exp(ls.clamp(-3, 8)))).sum(-1)
-            return -(p * torch.log2(mass.clamp_min(1e-30))).sum()
+    def bits() -> torch.Tensor:                                        # [2, C]
+        m, ls, lw = (v[..., None, :] for v in mixture())
+        return -(p * torch.log2((lw.exp() * bin_mass(values[:, None], m, ls.exp())).sum(-1).clamp_min(1e-30))).sum(-1)
 
-        for _ in range(steps):
-            opt.zero_grad()
-            bits().backward()
-            opt.step()
-            turn.step()
-        with torch.no_grad():
-            got = float(bits())
-        if best is None or got < best[0]:
-            best = got, m.detach(), ls.detach().clamp(-3, 8), torch.log_softmax(a.detach(), 0)
-    return (*(t.float() for t in best[1:]), best[0])
+    for _ in range(steps):
+        opt.zero_grad()
+        bits().sum().backward()
+        opt.step()
+        turn.step()
+    with torch.no_grad():
+        got = bits()
+        best = got.argmin(0)
+        return (*(v[best, torch.arange(C)].float() for v in mixture()), got.min(0).values)
 
 
 def symbols_of(folder: Path) -> dict:
@@ -152,9 +154,8 @@ def fit(folder: Path, out: Path, steps: int = 1500) -> dict:
     """Writes the channels' mixtures of the row files in `folder` (every part counts as much as in a training: by its drawn rows)."""
     mixtures, spent = {}, {}
     for s, x in symbols_of(folder).items():
-        got = [fitted(*torch.unique(x[:, c], return_counts=True), steps=steps) for c in range(x.shape[1])]
-        mixtures[s] = {k: torch.stack([g[i] for g in got]) for i, k in enumerate(("m", "ls", "lw"))}
-        spent[s] = [g[3] for g in got]
+        *got, bits = fitted(x, steps)
+        mixtures[s], spent[s] = dict(zip(("m", "ls", "lw"), got)), bits.tolist()
         print(f"{s}: {len(x):,} rows, {sum(spent[s]):.2f} bits a row", flush=True)
     out.parent.mkdir(parents=True, exist_ok=True)
     torch.save({"mixtures": mixtures, "bits": spent, "folder": str(folder)}, out)

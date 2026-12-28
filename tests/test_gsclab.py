@@ -13381,19 +13381,21 @@ def test_fcgs_without_fm_fits_the_channels_and_drops_what_nobody_reads(tmp_path,
 
     from gsclab import fcgs_error_train as ET
     from gsclab import fcgs_without_fm as W
-    from gsclab.fcgs_error_memory import LIVE, STREAMS
+    from gsclab.fcgs_error_memory import LIVE, STREAMS, mixture_bits
 
     g = torch.Generator().manual_seed(3)
     n = 6000
     narrow, wide = torch.randn(n, generator=g) * 1.5 + 4, torch.randn(n, generator=g) * 30 - 20
     x = torch.round(torch.where(torch.rand(n, generator=g) < 0.6, narrow, wide)).short()
-    values, counts = torch.unique(x, return_counts=True)
-    m, ls, lw, bits = W.fitted(values, counts, steps=500)
-    p = counts.double() / n
-    entropy = float(-(p * torch.log2(p)).sum())
-    assert abs(float(lw.exp().sum()) - 1) < 1e-5 and entropy < bits < entropy + 0.12, (entropy, bits)
-    one = W.fitted(torch.tensor([7]), torch.tensor([100]), steps=300)                              # (a channel that never moves)
-    assert one[3] < 0.1 and abs(float((one[2].exp() * one[0]).sum()) - 7) < 0.6
+    three = torch.stack([x, torch.full_like(x, 7), torch.round(torch.randn(n, generator=g) * 6).short()], 1)       # (the second never moves)
+    m, ls, lw, bits = W.fitted(three, steps=500)
+    assert m.shape == ls.shape == lw.shape == (3, 4) and torch.allclose(lw.exp().sum(-1), torch.ones(3), atol=1e-5)
+    for c in (0, 2):
+        p = torch.unique(three[:, c], return_counts=True)[1].double() / n
+        entropy = float(-(p * torch.log2(p)).sum())
+        assert entropy < float(bits[c]) < entropy + 0.12, (c, entropy, float(bits[c]))
+    assert bits[1] < 0.1 and abs(float((lw[1].exp() * m[1]).sum()) - 7) < 0.6
+    assert torch.allclose(mixture_bits(three.float(), m[None], ls[None].exp(), lw[None].exp()).double().mean(0), bits, atol=2e-3)
 
     folder = tmp_path / "train"
     folder.mkdir()
@@ -13408,3 +13410,60 @@ def test_fcgs_without_fm_fits_the_channels_and_drops_what_nobody_reads(tmp_path,
     spent = W.fit(folder, tmp_path / "out" / "m.pt", steps=20)
     got = W.marginals_of({"marginals": str(tmp_path / "out" / "m.pt")}, "geo")
     assert [tuple(t.shape) for t in got] == [(len(LIVE["geo"]), 4)] * 3 and len(spent["geo"]) == len(LIVE["geo"])
+
+
+def test_fcgs_without_fm_verdicts_on_made_up_records(tmp_path, monkeypatch):
+    """E099's block: a, b and r from four heads' records of the same rows, the readings on both sides of the note's lines; the second stage counts the heads' coded bits against FM's
+    ideal ones, on the scenes measured without FM only."""
+    import json
+
+    from gsclab.analysis import fcgs_learning_head as LH
+    from gsclab.analysis import fcgs_without_fm as A
+
+    share = {"fea": 14.0, "feq": 33.0, "geo": 53.0}
+
+    def drawn(cuts: dict) -> dict:
+        """Three scenes, a record a part; {arm: points it takes off FM}."""
+        out = {}
+        for i in range(3):
+            fm = {s: [v * (i + 1) * w for w in (1, 1, 2, 2)] for s, v in share.items()}
+            out[f"scene{i}"] = [{s: {"bits": {"FM": b, "M": b, **{a: [x * (1 - (c + 0.1 * i) / 100) for x in b] for a, c in cuts.items()}}, "fm0": 0.0, "part_rows": 1000, "drawn": 100}
+                                 for s, b in fm.items()} for _ in range(i + 1)]
+        return out
+
+    def write(path, inside: dict) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"fcgs": inside}))
+
+    for seed in (0, 1):
+        write(tmp_path / f"E092/stage1/R/seed{seed}/results.json", {"dev_rows": drawn({"FAKG.att": 5.0, "EPADKGL.att": 18.0})})
+        write(tmp_path / f"E093/head/seed{seed}/results.json", {"dev_rows": drawn({"VPADKGL.att+AT": 23.0 + seed, "EPADKGL.att+AT": 22.0})})
+    assert A.dev_rows(tmp_path) == {} and "まだない" in "\n".join(A.stage1_lines({}))
+    write(tmp_path / "E099/train/seed0/results.json", {"dev_rows": drawn({"VPADKGL.att+AT-FM": 19.0, "FAKG.att-FM": -15.0})})
+    one = A.dev_rows(tmp_path)
+    assert list(one) == [0] and "判定は2つ揃ってから" in "\n".join(A.stage1_lines(one))
+    write(tmp_path / "E099/train/seed1/results.json", {"dev_rows": drawn({"VPADKGL.att+AT-FM": 19.0, "FAKG.att-FM": -15.0})})
+    per = A.dev_rows(tmp_path)
+    assert [round(v, 6) for v in A.saved(per, "V")] == [23.5, 23.6, 23.7] and [round(v, 6) for v in A.saved(per, "V⁻", ("geo",), 3)] == [19.0, 19.1, 19.2]
+    text = "\n".join(A.stage1_lines(per))
+    assert "a = 4.500" in text and "r = 0.225" in text and "FMは、まだ要る" in text and "大部分を引き受けた" in text and "段3" in text and "揃ってから" not in text
+    assert A.needed({"mean": 0.3, "se": 0.05}) == "FMは、もう要らない" and A.needed({"mean": 0.55, "se": 0.05}) == "境目にある" and A.needed({"mean": 0.65, "se": 0.05}) == "FMは、まだ要る"
+    assert [A.overlap(r) for r in (0.33, 0.5, 0.67)] == ["記憶を読む頭が、FMの働きの大部分を引き受けた", "一部を引き受けた", "FMと記憶は、別のことを知っている"]
+
+    monkeypatch.setattr(LH, "arms", lambda: {"still": "V", "learning": "V@l", "fresh": "V@f"})
+
+    def scenes(ids, cuts: dict) -> dict:
+        return {"scenes": {f"s{i}": {**{s: {"rows": 100 * (i + 1), "ideal": {"FM": 1e6 * (i + 1) * v}, "coded": {a: 1e6 * (i + 1) * v * (1 - (c + 0.05 * i) / 100) for a, c in cuts.items()}}
+                                        for s, v in share.items()}, "gaussians": 100 * (i + 1)} for i in ids}}
+
+    for seed in (0, 1):
+        write(tmp_path / f"E093/scenes/seed{seed}/results.json", scenes(range(6), {"V": 23.0, "V@l": 24.0}))
+        write(tmp_path / f"E093/fresh/seed{seed}/results.json", scenes(range(6), {"V@f": 22.0}))
+        write(tmp_path / f"E099/scenes/seed{seed}/results.json", scenes((1, 3, 5), {A.WITHOUT["still"]: 19.0, A.WITHOUT["fresh"]: 14.0 if seed else 13.0}))
+    got = A.runs(tmp_path)
+    assert list(got) == [0, 1] and list(got[0]) == ["s1", "s3", "s5"] and set(got[0]["s1"]["fea"]) == {"FM", "still", "fresh", "still⁻", "fresh⁻"}
+    text = "\n".join(A.stage2_lines(got))
+    assert "+13.650" in text and "○・○・○" in text and "外で学習したFMより小さく書ける" in text and text.count("| まっさらな頭") == 2
+    write(tmp_path / "E099/scenes/seed1/results.json", scenes((1, 3, 5), {A.WITHOUT["still"]: 19.0, A.WITHOUT["fresh"]: -1.0}))
+    assert "×" in "\n".join(A.stage2_lines(A.runs(tmp_path))) and "どちらかは要る" in "\n".join(A.stage2_lines(A.runs(tmp_path)))
+    assert A.block(tmp_path).count("###") == 3

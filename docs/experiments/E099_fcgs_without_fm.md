@@ -84,6 +84,12 @@ FMなしの頭（[`gsclab.fcgs_without_fm`](../../src/gsclab/fcgs_without_fm.py)
 <!-- results:start -->
 <!-- results:end -->
 
+### 追記（12-28 04:44 UTC。FMなしの頭は、まだ1つも学習していない）：段2の数え方と、集計のコード
+
+- 段2のFMは、理想のビットで数える。E093の記録には、FMの実際の符号のビットが入っていないためである。頭のほうは、登録したとおり、実際の符号のビットで数える。こちらに少し不利な数え方になる。H99-0の基準は変えない。
+- チャネルごとの分布は、学習用の480部分の、引いた行に当てはめた（seedごと。`outputs/E099/marginals/seed<s>.pt`）。1行あたり、fea 25.1、feq 170.3、geo 52.3ビット。
+- 判定の表：`python -m gsclab.analysis.fcgs_without_fm`（[コード](../../src/gsclab/analysis/fcgs_without_fm.py)）。
+
 ## 結論
 
 （まだ無い）
