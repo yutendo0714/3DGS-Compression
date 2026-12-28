@@ -16,8 +16,8 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 DEC=logs/gpu_reservations/_decisions.log
-# (ended: e074c, e074d, e077b, e084's phase 1, e085, e090, e092rows, e094quality. Not in the list: e093g until E094's heads are trained (they need the same main memory; RESEARCH_PLAN, 12-28 08:06), e094f until
-# E093's verdict, e095, e096, e097 and the gap fillers e099, e100rows, e100 (by name when there is room); held since 12-26 and 12-27: e084's phase 2, e086-e089, e078, e080, e071, e043b, e072, e046a, e046b,
+# (ended: e074c, e074d, e077b, e084's phase 1, e085, e090, e092rows, e094quality. Not in the list: e093g until E094's heads are trained (they need the same main memory; RESEARCH_PLAN, 12-28 08:06), e094f (its place
+# is e094r's now: by name once the rapid codec is fixed, the addendum of 12-28), e095, e096, e097 and the gap fillers e099, e100rows, e100 (by name when there is room); held since 12-26 and 12-27: e084's phase 2, e086-e089, e078, e080, e071, e043b, e072, e046a, e046b,
 # e048a, e048b, e044; configs/gpu_order.txt says why)
 GROUPS_=("e093" "e093head" "e092" "e092b" "e093f" "e094" "e094rows")
 [[ $# -gt 0 ]] && GROUPS_=("$@")
@@ -61,7 +61,7 @@ for group in "${GROUPS_[@]}"; do
     started=()
     for q in ${group}; do start "${q}" && started+=("${q}"); done
     # e046b waits for other runs before it asks, E092's, E093's and E094's lanes for a trained head, and the guests never ask: at most 300 s (5 s) for them
-    for q in "${started[@]}"; do wait_decision "${q}" "${off}" "$(case ${q} in e046b | e092 | e092b | e093 | e093f | e093g | e094 | e094f | e095 | e096) echo 300 ;; e092rows | e094rows | e094quality | e093head | e099 | e100 | e100rows) echo 5 ;; *) echo 0 ;; esac)"; done
+    for q in "${started[@]}"; do wait_decision "${q}" "${off}" "$(case ${q} in e046b | e092 | e092b | e093 | e093f | e093g | e094r | e094f | e095 | e096) echo 300 ;; e092rows | e094 | e094rows | e094quality | e093head | e099 | e100 | e100rows) echo 5 ;; *) echo 0 ;; esac)"; done
 done
 echo "[$(date -u +%FT%T)] all restarted"
 # the records of the machine's state (hourly, and of Windows' video memory manager every minute; no GPU memory held)

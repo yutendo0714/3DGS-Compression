@@ -11559,6 +11559,31 @@ def test_fcgs_rate_files_keep_and_compare_what_was_written(tmp_path, monkeypatch
         F.decoded("arm", file, rec)
 
 
+def test_fcgs_rate_files_by_the_rapid_codec(tmp_path, monkeypatch):
+    """The same calls around gsclab.fcgs_rapid: a scene is read while the one before it is coded, each once; the ledger names what stands in the lanes' one stream and adds up to the file."""
+    import torch
+
+    from gsclab import fcgs_rapid as RA
+    from gsclab import fcgs_rate_files as F
+
+    read, digests = [], [{"decoder": {"xyz": "a"}, "fcgs": {"xyz": "a"}}, {"decoder": {"xyz": "b"}, "fcgs": {"xyz": "b"}}]
+    monkeypatch.setattr(F.C, "scene_parts", lambda ply: read.append(ply.name) or [(torch.zeros(3, 3), torch.zeros(3, 56)), (torch.zeros(2, 3), torch.zeros(2, 56))])
+    monkeypatch.setattr(torch.cuda, "reset_peak_memory_stats", lambda: None)
+    monkeypatch.setattr(torch.cuda, "max_memory_allocated", lambda: 2 ** 30)
+    data = RA.pack("FM", b"12345678", 0.0004, [{k: bytes(20 * i + 7) for i, k in enumerate(RA.SECTIONS)}] * 2)
+    monkeypatch.setattr(RA, "encode_scene", lambda arm, parts: (data, {"digests": digests, "seconds": [{"main": 1.0}] * 2, "share": {"mask": 10.2, "geo": 100.7}}))
+    monkeypatch.setattr(RA, "decode_scene", lambda arm, got: (torch.zeros(5, 3), torch.zeros(5, 56), {"digests": [d["decoder"] for d in digests], "seconds": [{"main": 1.0}] * 2}))
+    plys = [Path("a.ply"), Path("b.ply"), Path("c.ply")]
+    codec = F.Rapid(F.Ahead(plys))
+    recs = [F.encoded("arm", ply, tmp_path / f"{ply.stem}.bin", codec) for ply in plys]
+    assert read == ["a.ply", "b.ply", "c.ply"]
+    ledger = recs[1]["ledger"]
+    assert recs[1]["gaussians"] == 5 and ledger["total"] == recs[1]["bytes"] == len(data) == sum(v for k, v in ledger.items() if k != "total")
+    assert (ledger["mask"], ledger["geo"], ledger["lanes"], ledger["xyz"]) == (10, 101, 2 * 87 - 111, 14)
+    got = F.decoded("arm", tmp_path / "b.bin", recs[1], codec)
+    assert got["all_equal"] and got["fcgs_equal"] and all(p.exists() for p in RA.SOURCES)
+
+
 def test_fcgs_coded_sizes_give_the_coder_the_same_intervals():
     """The two numbers per symbol that gsclab.fcgs_coded_sizes computes are the ones FCGS's encoder reads from its table (written
     out here as its kernels compute them), they come back exactly through a table of two columns, and symbols of the full
@@ -13284,6 +13309,8 @@ def test_fcgs_rapid_times_block_reads_by_the_registered_rules(tmp_path):
     assert "**FCGSの3.0倍。頭はこのままにする。**" in RT.block(new(rate=30), old, got(10), {"same": True}) and "**軽い頭の実験を登録する。**" in RT.block(new(rate=101), old, got(10), {"same": True})
     for more in (dict(capped=None), dict(other=None), dict(other={"same": False}), dict(rapid=new(main=0.99)), dict(rapid=new(main=1.002)), dict(rapid=new(exact=False)), dict(rapid=new(speed=(26.0, 20.0)))):
         assert "**まだ数えない。**" in RT.block(**{**dict(rapid=new(), old=old, capped=got(10), other={"same": True}), **more}), more
+    more = RT.block(new(), {**old, "learning": got(200)}, got(10), {"same": True}, new(rate=12))
+    assert "`rapid_learning`、記述）：4回のうち4回で" in more and "復号の合計は24.0秒で、FCGSの1.2倍、E098の`learning`（400秒）の17分の1。主な記号の合計は、それに対して-0.10%。" in more
     (tmp_path / "times" / "rapid").mkdir(parents=True)
     (tmp_path / "times" / "rapid" / "results.json").write_text(json.dumps({"times": got(4, more={"apart": 5, "lanes": 4096})}))
     assert RT.load(tmp_path / "none") is None and RT.load(tmp_path)["scenes"]["a"]["rounds"][0]["ledger"]["still"] == 5 and RT.apart(tmp_path) is None
@@ -13293,6 +13320,43 @@ def test_fcgs_rapid_times_block_reads_by_the_registered_rules(tmp_path):
     assert RT.apart(tmp_path) == {"bytes": 9, "same": True}
     (tmp_path / "apart" / "read.pt.json").write_text(json.dumps({"bytes": 9, "digests": [{"xyz": "2"}]}))
     assert not RT.apart(tmp_path)["same"]
+
+
+def test_fcgs_rapid_rates_block_on_made_up_files(tmp_path, monkeypatch):
+    """E094's block on files of one codec: the main symbols with what a file spends on them, the whole file against F0's of the same kind and against FCGS's own, the learning's part, the reading back."""
+    import json
+
+    from gsclab.analysis import fcgs_rapid_rates as RR
+
+    monkeypatch.setattr(RR, "ways", lambda: {"judged": "learning", "arms": {"still": "a", "learning": "b"}})
+    ids, level = [f"s{i}" for i in range(6)], {"0.0001": 16, "0.0004": 12, "0.0016": 8}
+
+    def rec(k: int, r: str, main: float) -> dict:
+        one = 10_000 * (k + 1) * level[r]
+        ledger = {"header": 40, "lengths": 9, "xyz": one, "sides": 30, "mask": 500, "fea_hyp": 50, "feq_hyp": 50, "geo_hyp": 50, "fea": round(one * main), "feq": round(2 * one * main), "geo": round(3 * one * main),
+                  "apart": 7, "ranges": 800, "lanes": 4096}
+        return {"bytes": sum(ledger.values()), "ledger": {"total": sum(ledger.values()), **ledger}}
+
+    share = {"F0": 1.0, "FM": 0.95, "still": 0.72, "learning": 0.713}
+    for r in RR.RATES:
+        for arm, main in share.items():
+            for s in (0, 1):
+                folder = tmp_path / f"lmb{r}" / (arm if arm == "F0" else f"{arm}_seed{s}")
+                for mode, scenes in (("encode", {sid: rec(k, r, main + 0.001 * s * (arm != "F0")) for k, sid in enumerate(ids)}), ("decode", {sid: {"all_equal": True, "fcgs_equal": sid != "s3"} for sid in ids[:4]})):
+                    (folder / mode).mkdir(parents=True, exist_ok=True)
+                    (folder / mode / "results.json").write_text(json.dumps({"fcgs": {"scenes": scenes}}))
+    rates = {r: RR.load(r, tmp_path) for r in RR.RATES}
+    text = "\n".join(RR.asked(rates, set(ids), "learning"))
+    assert text.count("**成り立つ**") == 3 and "**ほぼ同じ**" in text and "学ばない同じ頭に対する" in text
+    one, base = (sum(rec(2, "0.0004", main)["ledger"][k] for k in RR.MAIN) for main in (0.714, 0.951))
+    assert abs(RR.savings(rates["0.0004"], "learning")[1]["s2"] - 100 * (1 - one / base)) < 1e-9
+    pictures = {sid: {r: {"psnr": q + 0.01 * k, "ssim": 0.9, "lpips": 0.1} for r, q in zip(RR.RATES, (30.0, 29.8, 29.4))} for k, sid in enumerate(ids)}
+    own = {r: {sid: 1.01 * rec(k, r, 1.0)["bytes"] for k, sid in enumerate(ids)} for r in RR.RATES}
+    text = "\n".join(RR.files(rates, own, pictures, "learning"))
+    assert "**LocoMocoが同じ100シーンで報告する値を超える**" in text and text.count("−0.99 ± 0.00") == 3 and "3点が曲線にならないシーン：0" in text, text
+    assert "まだない" in "\n".join(RR.asked({**rates, "0.0001": {}, "0.0004": {}, "0.0016": {}}, set(ids), "learning")) and "そろってから" in "\n".join(RR.files(rates, own, None, "learning"))
+    text = "\n".join(RR.read_back(rates, {r: RR.load(r, tmp_path, "decode") for r in RR.RATES}))
+    assert text.count("| 4/6 | 4 | 3 |") == 3 * 7
 
 
 def test_fcgs_times_rounds_of_the_scenes_of_e098():
@@ -14269,7 +14333,7 @@ def _rapid_case(stream, letters, seed=3):
     from gsclab.fcgs_refined_reader import RefinedReader
 
     g, C, M = torch.Generator().manual_seed(seed), len(LIVE[stream]), 300
-    r = RefinedReader(stream, "att", False, True, letters, seed=2, past=True, block=1, alone=True, colour=stream == "geo", around=True, local=True, gaps=5)
+    r = RefinedReader(stream, "att", False, True, letters, seed=2, past=True, block=1, alone=True, colour=stream == "geo", around=True, local=True, gaps=5, hidden=256 if stream == "feq" else 128)
     with torch.no_grad():
         for p in r.parameters():
             p.add_(0.03 * torch.randn(p.shape, generator=g))
@@ -14416,6 +14480,25 @@ def test_fcgs_rapid_near_finds_the_nearest_rows_decoded_before(bank):
         names = torch.cat([bank + torch.arange(len(own)), torch.arange(len(other))])
         d = ((xyz[a:b, None].double() - torch.cat([own, other]).double()) ** 2).sum(-1)
         assert torch.equal(got.long(), names[torch.sort(d, dim=1, stable=True).indices[:, :64]]), u
+
+
+def test_fcgs_rapid_near_in_a_large_cloud():
+    """The same for clouds of uneven density: trees of many leaves, questions that stand far from their neighbours on the curve; by the distances as the kernel adds them up (32 bits, fused steps)."""
+    import torch
+
+    from gsclab import fcgs_rapid_near as RN
+
+    g = torch.Generator().manual_seed(6)
+    cloud = lambda n: torch.randn(n, 3, generator=g) * torch.exp(1.5 * torch.randn(n, 1, generator=g)) + 4 * torch.randint(0, 3, (n, 3), generator=g)    # noqa: E731
+    xyz, earlier = cloud(5000).float(), cloud(9000).float()
+    f = RN.Finder(RN.program("cpu"), xyz, [0, 64, 1200, 4900], earlier)
+    for u, (a, b) in enumerate(((0, 64), (64, 1200), (1200, 4900), (4900, 5000))):
+        at = torch.arange(a, b)[:: 7]
+        pool, names = torch.cat([xyz[:a] if a >= 64 else xyz[:0], earlier]), torch.cat([9000 + torch.arange(a if a >= 64 else 0), torch.arange(9000)])
+        step, d = (xyz[at][:, None] - pool).double(), torch.zeros(len(at), len(pool))
+        for i in range(3):
+            d = (step[..., i] ** 2 + d.double()).float()
+        assert torch.equal(f.ids(u)[at - a].long(), names[torch.sort(d, dim=1, stable=True).indices[:, :64]]), u
 
 
 @pytest.mark.parametrize("n", [10, 900])
@@ -14630,6 +14713,55 @@ def test_fcgs_rapid_learner_learns_as_the_replaying_reader(stream, monkeypatch):
         assert plain.steps == quick.steps == [2, 3, 3][k]                                                 # (a step for the first 32 rows, then one for every e-fold of them)
         both = [torch.cat([(v - start[key]).flatten() for key, v in one.state_dict().items()]) for one in (plain, quick)]
         assert float(both[0].norm()) > 0 and float(torch.dot(*both) / both[0].norm() / both[1].norm()) > 0.97, k
+
+
+@pytest.mark.parametrize("own", [True, False])
+@pytest.mark.parametrize("stream", ["fea", "feq", "geo"])
+def test_fcgs_rapid_codes_with_fm_s_mixture_alone(stream, own):
+    """gsclab.fcgs_rapid without a head: the tables are those of FM's mixture (`own`: with its fourth component, else FCGS's released three) as the project's own functions have it, and what the writer
+    takes from them the reader gives back."""
+    import torch
+
+    from gsclab import fcgs_rapid as RA
+    from gsclab.fcgs_dict import fcgs_components
+    from gsclab.fcgs_error_memory import LIVE, in_steps
+
+    model, extra, q, sizes = _fcgs_like(stream)
+    live, n, g = torch.tensor(LIVE[stream]), 50, torch.Generator().manual_seed(0)
+    run = RA.Pass(model, extra if own else None, None, stream, q, False, None)
+    a, C, tables = run.asked, len(live), {}
+    x = torch.randint(-3, 4, (n, C), generator=g).int()
+    lows, levels = RA.Rapid.windows(x, [(0, n)])
+    run.ctx[:n], run.hyper[:n] = (torch.randn(n, k, generator=g) for k in sizes)
+    a.ctl.copy_(torch.tensor([n, 1, 0, n, n, n, 0, 0, *lows[0].tolist(), *levels[0].tolist()]))
+    channel = a.channel
+
+    def kept(t: int) -> None:
+        channel(t)
+        tables[a.p.order[t]] = a.table[:n].clone()
+
+    a.channel = kept
+    with torch.no_grad():
+        w = RA.Writing("cpu")
+        w.truth = {stream: x}
+        w.open(stream)
+        w.file(a, 0, n)
+        run.run(w)
+        w.filed(a, n, levels[0])
+        read = RA.Reading(1 << 16, "cpu")
+        read.load(w.bytes(a))
+        a.X.zero_()
+        run.run(read)
+        read.done()
+        assert torch.equal(a.X[:n], x.float()) and sorted(a.p.order) == list(range(C))
+        known = torch.zeros(n, len(q))
+        known[:, live] = x * q[live]
+        r = {"ctx": run.ctx[:n], "hyper": run.hyper[:n], "x": known, "q": q.expand(n, -1)}
+        m, ls, lw = (v.double() for v in in_steps(fcgs_components(model, stream, r) + ([extra(r)] if own else []), q, live))
+        for c in range(C):
+            edge = (torch.arange(levels[0, c] + 1) + lows[0, c] - 0.5)[None, :, None]
+            cdf = (0.5 * lw[:, c, None].exp() * torch.special.erfc((m[:, c, None] - edge) / (ls[:, c, None].exp() * 2 ** 0.5))).sum(-1)
+            assert (tables[c][:, : levels[0, c] + 1] - torch.stack([RA.whole(row) for row in cdf])).abs().max() < 1e-4 * 2 ** RA.BITS
 
 
 def test_fcgs_rapid_file_adds_up():

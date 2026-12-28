@@ -1,5 +1,5 @@
 """The real files of E094 (docs/experiments/E094_fcgs_combined_rates.md): a set of scenes written by the quick codec (gsclab.fcgs_quick_codec) with a trained head,
-and read again by another process.
+and read again by another process. With `codec: rapid` by the rapid codec (gsclab.fcgs_rapid), which writes a scene with FM's mixture or FCGS's own too (arm=FM or arm=F0, with lam=).
 
     mode=encode   every scene's file into <files>/<scene id>.bin: `len(scene.bin)`, its ledger (the components add up to it), the digests of the symbols, the seconds
     mode=decode   every one of these files decoded; whether each part's positions, mask, symbols, colours and geometry equal the encoder's copy of the decoder's
@@ -19,10 +19,12 @@ import json
 import os
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import torch
 
+from . import fcgs_codec as C
 from . import fcgs_quick_codec as Q
 from .fcgs_error_train import AGAIN, guest
 from .fcgs_final import plys_of
@@ -35,10 +37,49 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def encoded(arm, ply: Path, file: Path) -> dict:
+class Ahead:
+    """The scenes' parts (gsclab.fcgs_codec.scene_parts), each read from the disk while the one before it is coded."""
+
+    def __init__(self, plys: list):
+        self.plys, self.thread, self.next = list(plys), ThreadPoolExecutor(1), None
+
+    def parts(self, ply: Path) -> list:
+        here = self.next[1] if self.next is not None and self.next[0] == ply else self.thread.submit(C.scene_parts, ply)
+        parts, after = here.result(), self.plys[self.plys.index(ply) + 1:][:1]
+        self.next = (after[0], self.thread.submit(C.scene_parts, after[0])) if after else None
+        return parts
+
+
+class Rapid:
+    """The rapid codec, called as the quick one is."""
+
+    def __init__(self, ahead: Ahead | None = None):
+        from . import fcgs_rapid
+
+        self.codec, self.ahead = fcgs_rapid, ahead
+
+    def load(self, arm: str, checkpoint: str | None, lam: float | None = None):
+        return self.codec.load(arm, checkpoint, lam=lam)
+
+    def encode_scene(self, arm, ply: Path, out: Path) -> dict:
+        torch.cuda.reset_peak_memory_stats()
+        parts = self.ahead.parts(ply) if self.ahead is not None else C.scene_parts(ply)
+        data, info = self.codec.encode_scene(arm, parts)
+        out.write_bytes(data)
+        return {"gaussians": sum(len(xyz) for xyz, _ in parts), "bytes": len(data), "ledger": self.codec.ledger_of(data, info["share"]), "digests": info["digests"], "seconds": info["seconds"],
+                "peak_gib": torch.cuda.max_memory_allocated() / 2 ** 30}
+
+    def decode_scene(self, arm, data: bytes) -> tuple:
+        torch.cuda.reset_peak_memory_stats()
+        t0 = time.time()
+        xyz, fea, info = self.codec.decode_scene(arm, data)
+        return xyz, fea, {"bytes": len(data), "digests": info["digests"], "seconds": info["seconds"], "decode_seconds": round(time.time() - t0, 3), "peak_gib": torch.cuda.max_memory_allocated() / 2 ** 30}
+
+
+def encoded(arm, ply: Path, file: Path, codec=Q) -> dict:
     t0 = time.time()
     tmp = file.with_suffix(".tmp")
-    info = Q.encode_scene(arm, ply, tmp)
+    info = codec.encode_scene(arm, ply, tmp)
     assert info["bytes"] == tmp.stat().st_size == sum(v for k, v in info["ledger"].items() if k != "total"), info["ledger"]
     tmp.replace(file)
     return {**{k: info[k] for k in ("gaussians", "bytes", "ledger", "digests", "seconds", "peak_gib")}, "sha256": sha(file.read_bytes()), "wall_seconds": round(time.time() - t0, 1)}
@@ -50,10 +91,10 @@ def equal(enc: dict, dec: dict) -> dict:
             for name, side in (("all_equal", "decoder"), ("fcgs_equal", "fcgs"))}
 
 
-def decoded(arm, file: Path, written: dict) -> dict:
+def decoded(arm, file: Path, written: dict, codec=Q) -> dict:
     data = file.read_bytes()
     assert (len(data), sha(data)) == (written["bytes"], written["sha256"]), f"{file} is not the file that was written"
-    xyz, _, info = Q.decode_scene(arm, data)
+    xyz, _, info = codec.decode_scene(arm, data)
     assert len(xyz) == written["gaussians"], (len(xyz), written["gaussians"])
     return {**{k: info[k] for k in ("bytes", "seconds", "decode_seconds", "peak_gib")}, **equal(written, info), "sha256": written["sha256"]}
 
@@ -70,7 +111,8 @@ def main(argv=None) -> int:
     if cfg.get("scene"):
         plys = [p for p in plys if scene_id(p).startswith(tuple(str(cfg["scene"]).split(",")))]
     plys = plys[: int(cfg["limit"])] if cfg.get("limit") else plys
-    if cfg.get("fast", True):                                           # two of the codec's loops as one kernel each: the same files, the same symbols (gsclab.fcgs_fast_codec)
+    rapid = str(cfg.get("codec", "quick")) == "rapid"
+    if not rapid and cfg.get("fast", True):                             # two of the codec's loops as one kernel each: the same files, the same symbols (gsclab.fcgs_fast_codec)
         from . import fcgs_fast_codec
 
         fcgs_fast_codec.install()
@@ -78,8 +120,12 @@ def main(argv=None) -> int:
     if mode == "decode":                                                # what the encoder's run wrote down
         written = json.loads(Path(cfg["written"]).read_text())["fcgs"]["scenes"]
         assert set(written) >= {scene_id(p) for p in plys}, "scenes without a file"
-    way, arm = guest(cfg), Q.load(str(cfg["arm"]), str(cfg["checkpoint"]))
-    store = SceneStore(out, cfg, plys, [cfg["checkpoint"]])
+    way, checkpoint = guest(cfg), str(cfg["checkpoint"]) if cfg.get("checkpoint") else None                                   # (FCGS's own networks have none here)
+    codec = Rapid() if rapid else Q
+    arm = codec.load(str(cfg["arm"]), checkpoint, *([float(cfg["lam"]) if cfg.get("lam") else None] if rapid else []))
+    store = SceneStore(out, cfg, plys, [*([checkpoint] if checkpoint else []), *(codec.codec.SOURCES if rapid else [])])
+    if rapid and mode == "encode":
+        codec.ahead = Ahead([p for p in plys if not store.has(p)])
     for k, ply in enumerate(plys, 1):
         if store.has(ply):
             continue
@@ -88,14 +134,14 @@ def main(argv=None) -> int:
             return AGAIN
         sid = scene_id(ply)
         file = files / f"{sid}.bin"
-        rec = encoded(arm, ply, file) if mode == "encode" else decoded(arm, file, written[sid])
+        rec = encoded(arm, ply, file, codec) if mode == "encode" else decoded(arm, file, written[sid], codec)
         store.keep(ply, rec)
         said = "" if mode == "encode" else f", equal {rec['all_equal']} (FCGS's own {rec['fcgs_equal']})"
         print(f"[files] {mode} {sid[:12]}: {rec['bytes']} bytes, parts' seconds {[round(sum(s.values()), 1) for s in rec['seconds']]}, peak {rec['peak_gib']:.2f} GiB{said}", flush=True)
         with (out / "metrics.jsonl").open("a") as f:
             f.write(json.dumps({"iteration": k, "test_file_bytes": rec["bytes"]}) + "\n")
     records = store.records_of(plys)
-    summary = {"mode": mode, "arm": cfg["arm"], "checkpoint": str(cfg["checkpoint"]), "set": cfg["scene_set"], "scenes": records}
+    summary = {"mode": mode, "arm": cfg["arm"], "checkpoint": str(checkpoint), "set": cfg["scene_set"], "scenes": records, **({"codec": "rapid"} if rapid else {})}
     if mode == "decode":
         summary["all_equal"], summary["fcgs_equal"] = (all(r[k] for r in records.values()) for k in ("all_equal", "fcgs_equal"))
         print(f"[files] {len(records)} files: all symbols equal {summary['all_equal']}, FCGS's own {summary['fcgs_equal']}", flush=True)

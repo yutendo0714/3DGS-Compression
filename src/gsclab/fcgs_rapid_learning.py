@@ -26,13 +26,14 @@ def fused() -> None:
 
 
 class Rows:
-    """A field of a file's `n` rows that is made when some of them are asked for."""
+    """A field of a file's `n` rows that is made when some of them are asked for (its numbers one after the other: the fused kernels are made for tensors laid out so, and a capture that met others
+    would have to make them anew, which it cannot)."""
 
     def __init__(self, n: int, make):
         self.n, self.make = n, make
 
     def __getitem__(self, rows: slice) -> torch.Tensor:
-        return self.make(slice(rows.start or 0, min(rows.stop, self.n)))
+        return self.make(slice(rows.start or 0, min(rows.stop, self.n))).contiguous()
 
 
 class Learner:
@@ -63,7 +64,7 @@ class Learner:
         a, C, F, G = self.asked, self.asked.p.C, self.asked.F, self.G
         rows = lambda make: Rows(n, make)                                                                                      # noqa: E731
         fixed = lambda v, *shape, dtype=torch.float32: rows(lambda s: torch.full((), v, dtype=dtype, device=lay.device).expand(s.stop - s.start, *shape))       # noqa: E731
-        turned = lambda t: rows(lambda s: t[s].transpose(1, 2))                                                                # noqa: E731
+        turned = lambda t: rows(lambda s: t[s].float().transpose(1, 2))                                                                # noqa: E731
         out = {k: rows(lambda s, i=i: self.fm[s].view(-1, C, 3, F)[:, :, i]) for i, k in enumerate(("m", "ls", "lw"))}
         out |= {"y": rows(lambda s: self.y[s]), "logd": rows(lambda s: a.logd[s]), "offsets": turned(a.off), "gap": rows(lambda s: a.gap[s].long()), "apart": turned(a.apart),
                 "stats": rows(lambda s: a.stats[s][:, None].expand(-1, G, -1)), "lay": rows(lambda s: lay[s]), "bare": fixed(float(ids is None)),

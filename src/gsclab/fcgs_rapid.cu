@@ -4,16 +4,15 @@
 // nearest rows without a head of the memory's own (`alone`), and has the attention, the evidence of the row's symbols, the errors decoded before, the lie of the positions and the local
 // regression. What does not change from one channel to the next is worked out once a file or once a channel group; sums over the channels decoded so far grow by one term a channel.
 //
-// Sizes come as macros from gsclab.fcgs_rapid_reader: C live channels, F components of FM, D columns of the regression, FRONT of them in front, O numbers of the network, KNOWN numbers of the errors
-// decoded before (2 C, or 4 C with the letter A), CAP levels a table holds, LANES of the coder, BITS of its probabilities; COLOUR, THIRD, AGAIN: 1 or 0; PC_* and PS_*: where the numbers of a
-// channel and of the stream begin.
+// Sizes come as macros from gsclab.fcgs_rapid_reader: C live channels, F components of FM, D columns of the regression, FRONT of them in front, HID the network's width, O its numbers, KNOWN numbers
+// of the errors decoded before (2 C, or 4 C with the letter A), CAP levels a table holds, LANES of the coder, BITS of its probabilities; COLOUR, THIRD, AGAIN: 1 or 0; PC_* and PS_*: where the numbers of a
+// channel and of the stream begin. Without HID (FM's mixture codes the symbols, no head is asked) only `alone` and the coder's kernels are made; these need C, F, CAP, LANES and BITS.
 
 #define K 64                                          // candidates
 #define TOP 16                                        // those that stand in the mixture as copies
 #define R 7                                           // ranges: the 16 by weight, the 16 nearest, the 64 nearest, four attentions
 #define ASKED 4                                       // attentions
 #define H 2                                           // neighbourhoods of the regression
-#define HID 128                                       // width of the network
 #define KEYS 16
 #define IN 28                                         // the network's inputs that change with the channel
 #define N (F + TOP + 1 + ASKED + H)                   // components of the coded mixture
@@ -51,6 +50,17 @@ FN float of_half(unsigned short h) {
     if (e == 0) { const float v = (float)m * (1.0f / 16777216.0f); return sign ? -v : v; }
     return float_of(sign | ((e + 112u) << 23) | (m << 13));
 }
+#ifdef CARD
+FN float wide_of(unsigned short h) { float x; asm("cvt.f32.f16 %0, %1;" : "=f"(x) : "h"(h)); return x; }
+FN unsigned short half_of(float x) { unsigned short h; asm("cvt.f16.f32.rn %0, %1;" : "=h"(h) : "f"(x)); return h; }
+#else
+FN float wide_of(unsigned short h) { return of_half(h); }
+FN unsigned short half_of(float x) {
+    const float v = as_half(x), a = fabsf(v);
+    const unsigned u = bits_of(v);
+    return (unsigned short)((u >> 16 & 0x8000u) | (a < 6.103515625e-05f ? (unsigned)(a * 16777216.0f) : ((u >> 23 & 255u) - 112u) << 10 | (u >> 13 & 1023u)));
+}
+#endif
 FN float score_of(float p) {                          // the normal score of the probability p (Wichura 1988, AS 241, PPND7)
     const float q = p - 0.5f;
     if (fabsf(q) <= 0.425f) {
@@ -70,20 +80,60 @@ FN float score_of(float p) {                          // the normal score of the
 FN int most(int a, int b) { return a > b ? a : b; }
 FN int least(int a, int b) { return a < b ? a : b; }
 
+// ---------------------------------------------------------------- FM's mixture by itself
+
+// The cumulative probabilities of the levels of channel c in FM's own mixture fm [n, C, 3 F] (means, log scales, log weights, in steps), in whole numbers as `answer` writes them.
+KERNEL alone(const int* ctl, const float* fm, int* table, int c, int n) {
+    ROWS_OF(row, n) {
+        if (row < ctl[0]) {
+        LOCAL(float, m, 3 * F) LOCAL(int, tab, CAP + 1)
+        EACH(j, F) {
+            const float* const f = fm + ((long long)row * C + c) * 3 * F;
+            m[j] = f[j]; m[F + j] = 1.0f / (expf(f[F + j]) * ROOT2); m[2 * F + j] = expf(f[2 * F + j]);
+        }
+        SYNC
+        const int levels = ctl[LO + C + c], left = (1 << BITS) - levels;
+        EACH(i, levels + 1) {
+            if (i == 0) tab[i] = 0;
+            else if (i == levels) tab[i] = left;
+            else {
+                const float edge = (float)(ctl[LO + c] + i) - 0.5f;
+                float a = 0.0f;
+                for (int j = 0; j < F; j++) a += m[2 * F + j] * 0.5f * erfcf((m[j] - edge) * m[F + j]);
+                tab[i] = (int)floorf(clip(a, 0.0f, 1.0f) * left);
+            }
+        }
+        SYNC
+        EACH(one, 1) {
+            int high = 0;
+            for (int i = 0; i <= levels; i++) { high = most(high, tab[i]); table[(long long)row * (CAP + 1) + i] = high + i; }
+        }
+        }
+    }
+}
+
+#ifdef HID
 // ---------------------------------------------------------------- once a file: what the candidates show
 
-FN float told_by(const float* apart, const float* like, const float* on_apart, const float* on_like, int k) {        // the positions' and the colours' part of a range's evidence
-    float s = 0.0f;
-    for (int i = 0; i < 6; i++) { const float d = apart[i * K + k]; s += on_apart[i] * (-0.5f * d * d) - on_apart[6 + i] * fabsf(d); }
-    for (int i = 0; i < 4; i++) s += on_apart[12 + i] * apart[(6 + i) * K + k];
+#define CUES (16 + 8 * COLOUR)
+FN void cues_of(float* x, const unsigned short* apart, const unsigned short* like, int k) {          // what the positions and the colours of a pair say, as a range's evidence weighs it
+    for (int i = 0; i < 6; i++) { const float d = wide_of(apart[i * K + k]); x[i] = -0.5f * d * d; x[6 + i] = -fabsf(d); }
+    for (int i = 0; i < 4; i++) x[12 + i] = wide_of(apart[(6 + i) * K + k]);
 #if COLOUR
-    for (int i = 0; i < 4; i++) { const float v = like[i * K + k]; s += on_like[i] * (-0.5f * v) - on_like[4 + i] * logf(v + 0.05f); }
+    for (int i = 0; i < 4; i++) { const float v = wide_of(like[i * K + k]); x[16 + i] = -0.5f * v; x[20 + i] = -logf(v + 0.05f); }
+#endif
+}
+FN float told_by(const float* x, const float* on_apart, const float* on_like) {
+    float s = 0.0f;
+    for (int i = 0; i < 16; i++) s += on_apart[i] * x[i];
+#if COLOUR
+    for (int i = 0; i < 8; i++) s += on_like[i] * x[16 + i];
 #endif
     return s;
 }
 
 KERNEL candidates(const int* ctl, const double* scale, const int* ids, const int* rows, const int* who, const float* pos, const float* size, const float* normal, const float* along,
-                  const short* symbols, const unsigned short* tint, const float* ps, float* V, float* logd, float* logw, float* off, unsigned char* gap, float* apart, float* like,
+                  const short* symbols, const unsigned short* tint, const float* ps, float* V, float* logd, float* logw, float* off, unsigned char* gap, unsigned short* apart, unsigned short* like,
                   float* regw, float* cols, float* stats, int n) {
     ROWS_OF(row, n) {
         LOCAL(float, d2, K) LOCAL(float, away, 3 * K) LOCAL(float, ld, K) LOCAL(float, sums, 4)
@@ -102,15 +152,15 @@ KERNEL candidates(const int* ctl, const double* scale, const int* ids, const int
         EACH(k, K) {
             const bool none = row >= ctl[0] || ctl[1];
             const float ref = fmaxf(fmaxf(d2[0], 1e-4f * d2[K - 1]), 1e-12f), root = sqrtf(ref);
-            float* const ap = apart + (long long)row * 10 * K + k;
+            unsigned short* const ap = apart + (long long)row * 10 * K + k;
             ld[k] = logf(fmaxf(d2[k], ref) / ref);
             logd[(long long)row * K + k] = ld[k];
             for (int i = 0; i < 3; i++) off[((long long)row * 3 + i) * K + k] = none ? 0.0f : as_half(away[3 * k + i] / root);
             if (none) {
                 gap[(long long)row * K + k] = 0;
-                for (int i = 0; i < 10; i++) ap[i * K] = 0.0f;
+                for (int i = 0; i < 10; i++) ap[i * K] = 0;
 #if COLOUR
-                for (int i = 0; i < 4; i++) like[((long long)row * 4 + i) * K + k] = 0.0f;
+                for (int i = 0; i < 4; i++) like[((long long)row * 4 + i) * K + k] = 0;
 #endif
             } else {
                 const int id = ids[row * K + k], in = id - ctl[2];
@@ -127,17 +177,17 @@ KERNEL candidates(const int* ctl, const double* scale, const int* ids, const int
                     bn += w * normal[3 * b + i];
                 }
                 rr = fmaxf(rr, 1e-30f);
-                for (int i = 0; i < 6; i++) ap[i * K] = d[i] = as_half(clip(size[6 * a + i] - size[6 * b + i], -4.0f, 4.0f));
-                ap[6 * K] = as_half(clip(nn * nn, 0.0f, 1.0f));
-                ap[7 * K] = as_half(clip(tt * tt, 0.0f, 1.0f));
-                ap[8 * K] = as_half(clip(an * an / rr, 0.0f, 1.0f));
-                ap[9 * K] = as_half(clip(bn * bn / rr, 0.0f, 1.0f));
+                for (int i = 0; i < 6; i++) d[i] = wide_of(ap[i * K] = half_of(clip(size[6 * a + i] - size[6 * b + i], -4.0f, 4.0f)));
+                ap[6 * K] = half_of(clip(nn * nn, 0.0f, 1.0f));
+                ap[7 * K] = half_of(clip(tt * tt, 0.0f, 1.0f));
+                ap[8 * K] = half_of(clip(an * an / rr, 0.0f, 1.0f));
+                ap[9 * K] = half_of(clip(bn * bn / rr, 0.0f, 1.0f));
 #if COLOUR
                 for (int i = 0, c = 0; i < 4; i++) {                    // the harmonics' degrees: 1, 3, 5 and 7 coefficients of three colours
                     const int m = 3 * (2 * i + 1);
                     float s = 0.0f;
                     for (int l = 0; l < m; l++, c++) { const float v = (of_half(tint[48 * a + c]) - of_half(tint[48 * b + c])) * ps[PS_TINT + c]; s += fminf(v * v, 36.0f); }
-                    like[((long long)row * 4 + i) * K + k] = as_half(s / m);
+                    like[((long long)row * 4 + i) * K + k] = half_of(s / m);
                 }
 #endif
                 for (int c = 0; c < C; c++) {
@@ -171,15 +221,17 @@ KERNEL candidates(const int* ctl, const double* scale, const int* ids, const int
             const bool none = row >= ctl[0] || ctl[1];
             const long long at = (long long)row * K + k;
             const float r = 0.5f * (ld[k] - ld[15]), wide = expf(-0.5f * ld[15]);
-            const float* const ap = apart + (long long)row * 10 * K;
+            const unsigned short* const ap = apart + (long long)row * 10 * K;
+            float x[CUES];
+            cues_of(x, ap, like + (long long)row * 4 * K, k);
             if (k < TOP) logw[row * TOP + k] = -ld[k] - sums[0];
             for (int h = 0; h < H; h++) {
                 float w = ps[PS_WEIGHT + h] - expf(r) * ps[PS_LENGTH + h] - ps[PS_POWER + h] * fmaxf(r, -2.3f) + ps[PS_GAP + 5 * h + gap[at]];
-                w += told_by(ap, like + (long long)row * 4 * K, ps + PS_APART + 16 * h, ps + PS_LIKE + 8 * h, k);
+                w += told_by(x, ps + PS_APART + 16 * h, ps + PS_LIKE + 8 * h);
                 regw[((long long)row * H + h) * K + k] = clip(w, -20.0f, 3.0f) - (none ? 40.0f : 0.0f);
             }
             for (int i = 0; i < 3; i++) cols[((long long)row * FRONT + i) * K + k] = clip(off[((long long)row * 3 + i) * K + k] * wide, -6.0f, 6.0f);
-            for (int i = 0; i < 6; i++) cols[((long long)row * FRONT + 3 + i) * K + k] = -ap[i * K + k];
+            for (int i = 0; i < 6; i++) cols[((long long)row * FRONT + 3 + i) * K + k] = -wide_of(ap[i * K + k]);
         }
     }
 }
@@ -189,9 +241,15 @@ KERNEL candidates(const int* ctl, const double* scale, const int* ids, const int
 // FM's moments on the group's channels c0, c0 + dc, ... (`count` of them), the candidates' likeness to its prediction on all channels up to the group (`upto`), the attentions' logits before the
 // row's own symbols say anything, and the part of the network's first layer that the group's channels share.
 KERNEL grouped(const int* ctl, const float* ps, const float* fm, const float* query, const float* shared, float* V, const float* logd, const float* off, const unsigned char* gap,
-               const float* apart, float* mu, float* lp, float* seen, float* a0, float* base, float* rowsnum, int c0, int dc, int count, int upto, int n) {
+               const unsigned short* apart, float* mu, float* lp, float* seen, float* a0, float* base, float* rowsnum, int c0, int dc, int count, int upto, int n) {
     ROWS_OF(row, n) {
-        LOCAL(float, m, 16) LOCAL(float, is, 16) LOCAL(float, near, K) LOCAL(float, all, 2)
+        LOCAL(float, m, 16) LOCAL(float, is, 16) LOCAL(float, near, K) LOCAL(float, all, 2) LOCAL(float, asks, ASKED * 32)
+        EACH(i, ASKED * 32) {                                           // (the row's query meets the second layer of the keys' network once, not once a candidate)
+            const int h = i / 32, j = i % 32;
+            float s = 0.0f;
+            for (int l = 0; l < KEYS; l++) s += query[(long long)row * ASKED * KEYS + h * KEYS + l] * ps[PS_KEY2 + j * ASKED * KEYS + h * KEYS + l];
+            asks[i] = s;
+        }
         EACH(i, count) {
             const long long at = (long long)row * C + c0 + i * dc;
             const float* const f = fm + at * 3 * F;
@@ -226,7 +284,8 @@ KERNEL grouped(const int* ctl, const float* ps, const float* fm, const float* qu
         EACH(k, K) {
             const long long at = (long long)row * K + k;
             const int g = gap[at];
-            float x[20], deep[32], key[ASKED * KEYS];
+            float x[21], a[ASKED];
+            for (int h = 0; h < ASKED; h++) a[h] = 0.0f;
             x[0] = logd[at];
             for (int i = 0; i < 3; i++) x[1 + i] = clip(off[((long long)row * 3 + i) * K + k], -10.0f, 10.0f);
             for (int i = 0; i < 3; i++) x[4 + i] = least(g, 2) == i ? 1.0f : 0.0f;
@@ -234,22 +293,14 @@ KERNEL grouped(const int* ctl, const float* ps, const float* fm, const float* qu
             x[8] = logf(near[k] + 0.05f);                               // (the same number twice in the head: its two weights stand here as one)
             x[9] = g == 3 ? 1.0f : 0.0f;
             x[10] = g == 4 ? 1.0f : 0.0f;
+            for (int i = 0; i < 10; i++) x[11 + i] = wide_of(apart[((long long)row * 10 + i) * K + k]);
             for (int i = 0; i < 32; i++) {
                 float s = ps[PS_KEYB + i];
-                for (int j = 0; j < 11; j++) s += ps[PS_KEY1 + j * 32 + i] * x[j];
-                for (int j = 0; j < 10; j++) s += ps[PS_KEY1 + (11 + j) * 32 + i] * apart[((long long)row * 10 + j) * K + k];
-                deep[i] = gelu(s);
+                for (int j = 0; j < 21; j++) s += ps[PS_KEY1 + j * 32 + i] * x[j];
+                s = gelu(s);
+                for (int h = 0; h < ASKED; h++) a[h] += s * asks[h * 32 + i];
             }
-            for (int i = 0; i < ASKED * KEYS; i++) {
-                float s = 0.0f;
-                for (int j = 0; j < 32; j++) s += ps[PS_KEY2 + j * ASKED * KEYS + i] * deep[j];
-                key[i] = s;
-            }
-            for (int h = 0; h < ASKED; h++) {
-                float s = 0.0f;
-                for (int i = 0; i < KEYS; i++) s += query[(long long)row * ASKED * KEYS + h * KEYS + i] * key[h * KEYS + i];
-                a0[((long long)row * ASKED + h) * K + k] = s * 0.25f - ps[PS_BETA + h] * logd[at];
-            }
+            for (int h = 0; h < ASKED; h++) a0[((long long)row * ASKED + h) * K + k] = a[h] * 0.25f - ps[PS_BETA + h] * logd[at];
         }
         EACH(i, HID) base[(long long)row * HID + i] = shared[(long long)row * HID + i] + all[0] * ps[PS_ROWS + i];
     }
@@ -295,12 +346,8 @@ KERNEL regression(const float* ps, const float* V, const float* mu, const float*
         }
         SYNC
         for (int j = 0; j < last; j++) {
-            if (j >= first) {
-                EACH(one, 1) {
-                    float s = a[TRI(j) + j];
-                    for (int l = 0; l < j; l++) s -= a[TRI(j) + l] * a[TRI(j) + l];
-                    a[TRI(j) + j] = sqrtf(fmaxf(s, 1e-6f));
-                }
+            if (j >= first) {                                           // (every row has taken its own steps off its diagonal)
+                EACH(one, 1) a[TRI(j) + j] = sqrtf(fmaxf(a[TRI(j) + j], 1e-6f));
                 SYNC
             }
             const int from = most(j + 1, first);
@@ -308,7 +355,8 @@ KERNEL regression(const float* ps, const float* V, const float* mu, const float*
                 const int i = from + e;
                 float s = a[TRI(i) + j];
                 for (int l = 0; l < j; l++) s -= a[TRI(i) + l] * a[TRI(j) + l];
-                a[TRI(i) + j] = s / a[TRI(j) + j];
+                a[TRI(i) + j] = s /= a[TRI(j) + j];
+                a[TRI(i) + i] -= s * s;
             }
             SYNC
         }
@@ -470,67 +518,73 @@ KERNEL one(const int* ctl, const float* pcs, const float* V, const float* mu, co
     }
 }
 
-// The second pass's questions for the channel c of turn t, the row's symbols of the turns before known.
-KERNEL ask(const int* ctl, const float* pc, const float* ps, const float* V, const float* mu, const float* lp, const float* logw, const float* a0, const float* apart, const float* like,
+// The second pass's questions for the channel c of turn t, the row's symbols of the turns before known. (Here and in the two kernels below the terms of a sum are the work of all threads; a few
+// add them up.)
+KERNEL ask(const int* ctl, const float* pc, const float* ps, const float* V, const float* mu, const float* lp, const float* logw, const float* a0, const unsigned short* apart, const unsigned short* like,
            const float* base, const float* rowsnum, const float* Lk, const float* past, const float* acc, const float* sums, const float* mean, const float* total, const float* L,
            const float* q, const float* size, float* wide, float* mid, float* loc, float* h1, int c, int t, int n) {
     ROWS_OF(row, n) {
         if (row < ctl[0]) {
-        LOCAL(float, s, R * K) LOCAL(float, big, R) LOCAL(float, e, R) LOCAL(float, z, R) LOCAL(float, some, 12) LOCAL(float, x, IN)
+        LOCAL(float, s, R * K) LOCAL(float, y1, K) LOCAL(float, y2, K) LOCAL(float, lw, TOP) LOCAL(float, top, R) LOCAL(float, all, R) LOCAL(float, e, R) LOCAL(float, z, R)
+        LOCAL(float, part, (3 + H) * K) LOCAL(float, some, 12) LOCAL(float, x, IN)
         EACH(k, K) {
-            float v[R];
-            for (int r = 0; r < R; r++) v[r] = told_by(apart + (long long)row * 10 * K, like + (long long)row * 4 * K, pc + PC_APART + 16 * r, pc + PC_LIKE + 8 * r, k);
+            float v[R], cue[CUES];
+            cues_of(cue, apart + (long long)row * 10 * K, like + (long long)row * 4 * K, k);
+            for (int r = 0; r < R; r++) v[r] = told_by(cue, pc + PC_APART + 16 * r, pc + PC_LIKE + 8 * r);
             for (int b = 0; b < t; b++) { const float l = Lk[((long long)row * C + b) * K + k]; for (int r = 0; r < R; r++) v[r] += l * pc[PC_TEMPER + b * R + r]; }
             if (k < TOP) v[0] += logw[row * TOP + k];
             for (int h = 0; h < ASKED; h++) v[3 + h] += a0[((long long)row * ASKED + h) * K + k];
             for (int r = 0; r < R; r++) s[r * K + k] = v[r];
+            const float y = (V[((long long)row * C + c) * K + k] - mu[(long long)row * C + c]) * expf(-lp[(long long)row * C + c]);
+            y1[k] = clip(y, -3.0f, 3.0f); y2[k] = fminf(y * y, 36.0f);
+            for (int u = 0; u < 3 + H; u++) part[u * K + k] = 0.0f;
         }
         SYNC
         EACH(r, R) {
-            const int m = r < 2 ? 16 : K;
-            float top = s[r * K], a = 0.0f;
-            for (int k = 1; k < m; k++) top = fmaxf(top, s[r * K + k]);
-            for (int k = 0; k < m; k++) a += expf(s[r * K + k] - top);
-            big[r] = top + logf(a);
+            float m = s[r * K];
+            for (int k = 1; k < (r < 2 ? 16 : K); k++) m = fmaxf(m, s[r * K + k]);
+            top[r] = m;
+        }
+        EACH(i, KNOWN) {                                                // the errors decoded before: the shift of FM's means, b, a
+            const float p = past[(long long)row * KNOWN + i];
+            for (int u = 0; u < 3; u++) part[u * K + i % K] += pc[PC_PAST + u * KNOWN + i] * p;
+        }
+        EACH(j, FRONT + t) for (int h = 0; h < H; h++) part[(3 + h) * K + j % K] += L[((long long)row * H + h) * LOWS + TRI(FRONT + t) + j] * q[((long long)row * H + h) * D + j];          // the regressions' places
+        SYNC
+        EACH(k, K) {
+            if (k < TOP) lw[k] = s[k] - top[0];
+            for (int r = 0; r < R; r++) s[r * K + k] = r < 2 && k >= 16 ? 0.0f : expf(s[r * K + k] - top[r]);
+        }
+        SYNC
+        EACH(r, R) {
+            float a = 0.0f, b = 0.0f, d = 0.0f;
+            for (int k = 0; k < (r < 2 ? 16 : K); k++) { const float w = s[r * K + k]; a += w; b += w * y1[k]; d += w * y2[k]; }
+            all[r] = 1.0f / a; e[r] = b / a; z[r] = d / a;
+        }
+        EACH(u, 3 + H) {
+            float a = 0.0f;
+            for (int k = 0; k < K; k++) a += part[u * K + k];
+            if (u < 3) some[4 + u] = a;
+            else {                                                      // the regressions' place and log width
+                const int h = u - 3, i = FRONT + t;
+                const long long b = (long long)row * H + h;
+                some[7 + h] = mean[b * D + i] + a;
+                some[9 + h] = logf(L[b * LOWS + TRI(i) + i]) + 0.5f * (log1pf(size[b]) - logf(total[b] + ps[PS_NU + h] + i) + log1pf(1.0f / (total[b] + ps[PS_KAPPA + h]))) + pc[PC_WIDTH + h];
+            }
         }
         SYNC
         EACH(k, K) {
             float* const out = wide + (long long)row * (ASKED * K + 2 * TOP);
-            if (k < TOP) { out[ASKED * K + TOP + k] = s[k] - big[0]; out[ASKED * K + k] = s[k] = expf(s[k] - big[0]); s[K + k] = expf(s[K + k] - big[1]); }
-            s[2 * K + k] = expf(s[2 * K + k] - big[2]);
-            for (int h = 0; h < ASKED; h++) out[h * K + k] = s[(3 + h) * K + k] = expf(s[(3 + h) * K + k] - big[3 + h]);
+            if (k < TOP) { out[ASKED * K + k] = s[k] = s[k] * all[0]; out[ASKED * K + TOP + k] = lw[k] += logf(all[0]); }
+            for (int h = 0; h < ASKED; h++) out[h * K + k] = s[(3 + h) * K + k] * all[3 + h];
         }
         SYNC
-        EACH(r, R) {
-            const long long at = (long long)row * C + c;
-            const float m = mu[at], is = expf(-lp[at]);
-            const float* const v = V + at * K;
-            float a = 0.0f, b = 0.0f;
-            for (int k = 0; k < (r < 2 ? 16 : K); k++) { const float y = (v[k] - m) * is; a += s[r * K + k] * clip(y, -3.0f, 3.0f); b += s[r * K + k] * fminf(y * y, 36.0f); }
-            e[r] = a; z[r] = b;
-        }
-        EACH(job, 7) {
-            if (job == 0) {                                             // the copies' mean and variance, the entropy and the largest of their weights
-                const float* const v = V + ((long long)row * C + c) * K;
-                const float* const lw = wide + (long long)row * (ASKED * K + 2 * TOP) + ASKED * K + TOP;
-                float a = 0.0f, b = 0.0f, ent = 0.0f, top = 0.0f;
-                for (int k = 0; k < TOP; k++) { a += s[k] * v[k]; ent -= s[k] * lw[k]; top = fmaxf(top, s[k]); }
-                for (int k = 0; k < TOP; k++) b += s[k] * (v[k] - a) * (v[k] - a);
-                some[0] = a; some[1] = b; some[2] = ent; some[3] = top;
-            } else if (job < 4) {                                       // the errors decoded before: the shift of FM's means, b, a
-                const float *const w = pc + PC_PAST + (job - 1) * KNOWN, *const p = past + (long long)row * KNOWN;
-                float a = 0.0f;
-                for (int i = 0; i < KNOWN; i++) a += w[i] * p[i];
-                some[3 + job] = a;
-            } else if (job < 6) {                                       // the regressions' place and log width
-                const int h = job - 4, i = FRONT + t;
-                const long long b = (long long)row * H + h;
-                const float *const l = L + b * LOWS + TRI(i), *const own = q + b * D;
-                float a = mean[b * D + i];
-                for (int j = 0; j < i; j++) a += l[j] * own[j];
-                some[7 + h] = a;
-                some[9 + h] = logf(l[i]) + 0.5f * (log1pf(size[b]) - logf(total[b] + ps[PS_NU + h] + i) + log1pf(1.0f / (total[b] + ps[PS_KAPPA + h]))) + pc[PC_WIDTH + h];
-            }
+        EACH(one, 1) {                                                  // the copies' mean and variance, the entropy and the largest of their weights
+            const float* const v = V + ((long long)row * C + c) * K;
+            float a = 0.0f, b = 0.0f, ent = 0.0f, m = 0.0f;
+            for (int k = 0; k < TOP; k++) { a += s[k] * v[k]; ent -= s[k] * lw[k]; m = fmaxf(m, s[k]); }
+            for (int k = 0; k < TOP; k++) b += s[k] * (v[k] - a) * (v[k] - a);
+            some[0] = a; some[1] = b; some[2] = ent; some[3] = m;
         }
         SYNC
         EACH(one, 1) {
@@ -568,12 +622,17 @@ KERNEL answer(const int* ctl, const float* pc, const float* ps, const float* V, 
               const float* o, const float* third, const float* acc3, float* mix, int* table, int c, int t, int n) {
     ROWS_OF(row, n) {
         if (row < ctl[0]) {
-        LOCAL(float, g, 8) LOCAL(float, ce, K) LOCAL(float, km, 1 + ASKED) LOCAL(float, kv, 1 + ASKED) LOCAL(float, m, 3 * N) LOCAL(float, deep, 64) LOCAL(float, turn, 2) LOCAL(int, tab, CAP + 1)
+        LOCAL(float, g, 8) LOCAL(float, ce, K) LOCAL(float, km, 1 + ASKED) LOCAL(float, kv, 1 + ASKED) LOCAL(float, m, 3 * N) LOCAL(float, part, 2 * ASKED * K) LOCAL(float, deep, 2 * K)
+        LOCAL(float, turn, 2) LOCAL(int, tab, CAP + 1)
         EACH(one, 1) spoken(g, o + (long long)row * (O + 2 * H), pc + PC_BIAS, mid + (long long)row * MID, lp[(long long)row * C + c], ctl[1]);
         SYNC
         EACH(k, K) ce[k] = centre(V[((long long)row * C + c) * K + k], mu[(long long)row * C + c], g);
 #if THIRD
-        EACH(l, 64) deep[l] = gelu(acc3[(long long)row * 64 + l] + pc[PC_DEEP + l]);
+        EACH(l, K) {                                                    // the terms of the third stage's shift and stretch
+            const float d = gelu(acc3[(long long)row * 64 + l] + pc[PC_DEEP + l]);
+            for (int i = 0; i < 2; i++) deep[i * K + l] = ps[PS_OUT + i * 64 + l] * d;
+        }
+        EACH(l, 2 * C) for (int i = 0; i < 2; i++) deep[i * K + l % K] += pc[PC_THIRD + i * 2 * C + l] * third[(long long)row * 2 * C + l];
 #endif
         SYNC
         EACH(one, 1) {
@@ -584,17 +643,20 @@ KERNEL answer(const int* ctl, const float* pc, const float* ps, const float* V, 
             km[0] = a; kv[0] = b;
         }
         SYNC
+        EACH(k, K) {
+            const float d = ce[k] - km[0];
+            for (int h = 0; h < ASKED; h++) { const float w = wide[(long long)row * (ASKED * K + 2 * TOP) + h * K + k]; part[2 * h * K + k] = w * d; part[(2 * h + 1) * K + k] = w * d * d; }
+        }
+        SYNC
         EACH(h, ASKED) {
-            const float* const w = wide + (long long)row * (ASKED * K + 2 * TOP) + h * K;
             float a = 0.0f, b = 0.0f;
-            for (int k = 0; k < K; k++) { const float d = ce[k] - km[0]; a += w[k] * d; b += w[k] * d * d; }
+            for (int k = 0; k < K; k++) { a += part[2 * h * K + k]; b += part[(2 * h + 1) * K + k]; }
             km[1 + h] = km[0] + a; kv[1 + h] = fmaxf(b - a * a, 0.0f);
         }
 #if THIRD
-        EACH(i, 2) {                                                    // the third stage's shift and stretch
+        EACH(i, 2) {
             float a = ps[PS_OUTB + i];
-            for (int l = 0; l < 2 * C; l++) a += pc[PC_THIRD + i * 2 * C + l] * third[(long long)row * 2 * C + l];
-            for (int l = 0; l < 64; l++) a += ps[PS_OUT + i * 64 + l] * deep[l];
+            for (int l = 0; l < K; l++) a += deep[i * K + l];
             turn[i] = i ? expf(clip(a, -2.0f, 2.0f)) : clip(a, -3.0f, 3.0f);
         }
 #endif
@@ -648,6 +710,7 @@ KERNEL answer(const int* ctl, const float* pc, const float* ps, const float* V, 
     }
 }
 
+#endif
 // ---------------------------------------------------------------- the coder (gsclab.fcgs_lanes, with BITS of precision)
 
 // The decoder's side: the symbols of a channel, a thread a lane, one block. `stride`: from one row's table to the next (0: all rows share one, and `fix` has a single number).
@@ -758,29 +821,44 @@ KERNEL pack(const int* start, const int* width, const long long* from, const int
 #endif
 }
 
+#ifdef HID
 // ---------------------------------------------------------------- the symbols join the evidence
 
 KERNEL taken(const int* ctl, const float* pc, const float* ps, const float* value, const float* V, const float* mu, const float* lp, const float* fm, const float* logw, const float* ones,
              const float* mix, const float* loc, const float* L, float* Lk, float* past, float* acc, float* sums, float* q, float* size, float* third, float* acc3, float* X, int c, int t, int n) {
     ROWS_OF(row, n) {
         if (row < ctl[0]) {
-        LOCAL(float, mass, K) LOCAL(float, some, 8)
-        EACH(one, 1) {
-            const long long at = (long long)row * C + c;
-            const float *const f = fm + at * 3 * F, *const w = ones + ((long long)row * C + t) * ONE, x = value[row];
-            float p = 0.0f, raw = 0.0f, ker = 0.0f;
-            for (int j = 0; j < F; j++) { p += expf(f[2 * F + j]) * bin_mass(x, w[j], w[F + j]); raw += expf(f[2 * F + j]) * bin_mass(x, f[j], expf(f[F + j])); }
-            for (int u = 0; u < 1 + ASKED; u++) ker += w[2 * F + 6 + 2 * (1 + ASKED) + 1 + u] * bin_mass(x, w[2 * F + 6 + u], w[2 * F + 6 + 1 + ASKED + u]);
-            some[0] = w[2 * F] * p; some[1] = raw; some[2] = ker;
-            X[at] = x;
+        LOCAL(float, mass, K) LOCAL(float, some, 8) LOCAL(float, part, 2 * F + 1 + ASKED) LOCAL(float, below, 2 * N) LOCAL(float, above, 2 * N)
+        EACH(j, 2 * F + 1 + ASKED) {                                    // the symbol's mass in FM's components as the first pass moved them, as they are, and in the averaged kernels
+            const float *const f = fm + ((long long)row * C + c) * 3 * F, *const w = ones + ((long long)row * C + t) * ONE;
+            float m, s, p;
+            if (j < F) { m = w[j]; s = w[F + j]; p = expf(f[2 * F + j]); }
+            else if (j < 2 * F) { m = f[j - F]; s = expf(f[j]); p = expf(f[F + j]); }
+            else { const int u = j - 2 * F; m = w[2 * F + 6 + u]; s = w[2 * F + 6 + 1 + ASKED + u]; p = w[2 * F + 6 + 2 * (1 + ASKED) + 1 + u]; }
+            part[j] = p * bin_mass(value[row], m, s);
         }
 #if THIRD
-        EACH(i, 2) {                                                    // the normal scores of the two edges of the symbol's bin in the mixture that coded it
-            const float *const m = mix + (long long)row * 3 * N, x = value[row] + (i ? 0.5f : -0.5f);
-            float below = 0.0f, above = 0.0f;
-            for (int j = 0; j < N; j++) { const float u = (x - m[j]) * m[N + j]; below += 0.5f * m[2 * N + j] * erfcf(-u); above += 0.5f * m[2 * N + j] * erfcf(u); }
-            const float z = score_of(clip(fminf(below, above), 1e-12f, 0.5f));
-            some[4 + i] = clip(below < above ? z : -z, -6.5f, 6.5f);
+        EACH(e, 2 * N) {                                                // the two edges of the symbol's bin in the mixture that coded it
+            const int i = e / N, j = e % N;
+            const float *const m = mix + (long long)row * 3 * N, u = (value[row] + (i ? 0.5f : -0.5f) - m[j]) * m[N + j], near = erfcf(fabsf(u)), half = 0.5f * m[2 * N + j];
+            below[e] = half * (u > 0.0f ? 2.0f - near : near);
+            above[e] = half * (u > 0.0f ? near : 2.0f - near);
+        }
+#endif
+        SYNC
+        EACH(one, 1) {
+            float p = 0.0f, raw = 0.0f, ker = 0.0f;
+            for (int j = 0; j < F; j++) { p += part[j]; raw += part[F + j]; }
+            for (int u = 0; u < 1 + ASKED; u++) ker += part[2 * F + u];
+            some[0] = ones[((long long)row * C + t) * ONE + 2 * F] * p; some[1] = raw; some[2] = ker;
+            X[(long long)row * C + c] = value[row];
+        }
+#if THIRD
+        EACH(i, 2) {                                                    // their normal scores
+            float a = 0.0f, b = 0.0f;
+            for (int j = 0; j < N; j++) { a += below[i * N + j]; b += above[i * N + j]; }
+            const float z = score_of(clip(fminf(a, b), 1e-12f, 0.5f));
+            some[4 + i] = clip(a < b ? z : -z, -6.5f, 6.5f);
         }
 #endif
         SYNC
@@ -830,3 +908,4 @@ KERNEL taken(const int* ctl, const float* pc, const float* ps, const float* valu
         }
     }
 }
+#endif

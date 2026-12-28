@@ -33,9 +33,7 @@ class Rapid(T.Quick):
 
     def write(self, parts: list) -> tuple:
         data, info = RA.encode_scene(self.arm, parts)
-        ledger = RA.unpack(data)["ledger"]
-        main, share = ledger.pop("main"), {k: round(v) for k, v in info["share"].items()}
-        return data, len(data), info["digests"], {"ledger": {**ledger, **share, "lanes": main - sum(share.values())}, "steps": T.added(info["seconds"])}
+        return data, len(data), info["digests"], {"ledger": RA.ledger_of(data, info["share"]), "steps": T.added(info["seconds"])}
 
     def read(self, data: bytes) -> tuple:
         xyz, fea, info = RA.decode_scene(self.arm, data)

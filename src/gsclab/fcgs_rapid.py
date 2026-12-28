@@ -8,6 +8,8 @@ gsclab.fcgs_quick_codec does with several hundred of PyTorch's small kernels a c
 A file of a stage (FILE rows) runs from FM's inputs to its symbols without the processor: one captured CUDA graph a stream (`Pass`), the same for the writer and the reader but for the coder's kernel.
 Of a part the processor makes the positions (G-PCC, as FCGS), the lists of the symbols' ranges and the order of the work.
 
+Without a head the same file is written with FM's own mixture (`FM`) or with that of FCGS's released networks (`F0`): what a head saves is then the difference of two files of one kind.
+
 The bits are this codec's own: it takes the same networks and the same rows as the quick codec, but rounds otherwise, so neither reads the other's files. The probabilities have 20 bits, not 16. All
 of a part's symbols (the mask, the hyperpriors, fea, feq, geo) stand in one stream of 512 lanes (rANS), where the plain codecs and FCGS open a new code every 10,000 symbols; and the channels of
 fea that hardly ever move are a list of what differs from zero, where FCGS codes 240 numbers a row. Both make a file smaller than FCGS's coder would with the same probabilities, which is the
@@ -21,6 +23,7 @@ container's merit and not the head's: the ledger names the parts.
     main        the lanes' last states and their words.
 
     python -m gsclab.fcgs_rapid encode scene.ply scene.bin --arm "E092:R.VPADKGL.att+AT" --checkpoint c.pt [--parts n] [--rows n] | decode scene.bin out.pt --checkpoint c.pt
+        (--arm FM --lam 0.0004 with FM's checkpoint; --arm F0 --lam 0.0004 without one)
 """
 from __future__ import annotations
 
@@ -38,6 +41,8 @@ import torch
 
 from . import fcgs_bridge as fb
 from . import fcgs_codec as C
+from . import fcgs_rapid_near as RN
+from . import fcgs_rapid_reader as RR
 from . import fcgs_scene_errors as SE
 from .fcgs_colours import SCALE, in_steps
 from .fcgs_dict import SIZES
@@ -47,12 +52,13 @@ from .fcgs_head_learning import LearningReader
 from .fcgs_passes import captured
 from .fcgs_rapid_near import Finder, around, program
 from .fcgs_rapid_prior import LiveGrids, Prior
-from .fcgs_rapid_reader import BITS, CAP, LANES, Asked, Packed
+from .fcgs_rapid_reader import BITS, CAP, LANES, Alone, Asked, File, Packed
 
 MAGIC, VERSION = b"GSRP", 1
 FILE = 8192                                          # rows of a stage computed at once
 SECTIONS = ("xyz", "sides", "apart", "ranges", "main")
 STREAMS = C.STREAMS
+SOURCES = (RR.HEAD, RR.SOURCE, RN.SOURCE)            # the kernels' texts: they decide the bits as the modules do
 START = 1 << 31                                      # a lane's state before its first symbol
 
 
@@ -133,22 +139,22 @@ class Reading:
         self.words[: self.size] = torch.from_numpy(words.copy()).to(self.device)
         self.at.zero_()
 
-    def block(self, asked: Asked, table: torch.Tensor, rows: int, lo: int) -> torch.Tensor:
+    def block(self, asked: File, table: torch.Tensor, rows: int, lo: int) -> torch.Tensor:
         """The symbols of `rows` rows that share a table (a side's)."""
         out = torch.zeros(rows, device=self.device)
         asked.run("lanes", 1, asked.one(rows, lo, len(table) - 1), asked.none, table, self.words, self.state, self.at, out, 0, 0, self.most)
         return out
 
-    def channel(self, asked: Asked, t: int) -> None:
+    def channel(self, asked: File, t: int) -> None:
         asked.run("lanes", 1, asked.ctl, asked.fix, asked.table, self.words, self.state, self.at, asked.value, asked.p.order[t], CAP + 1, self.most)
 
     def open(self, name: str) -> None:
         pass
 
-    def file(self, asked: Asked, a: int, b: int) -> None:
+    def file(self, asked: File, a: int, b: int) -> None:
         pass
 
-    def filed(self, asked: Asked, n: int, levels) -> None:
+    def filed(self, asked: File, n: int, levels) -> None:
         pass
 
     def done(self) -> None:
@@ -167,7 +173,7 @@ class Writing:
         """What follows belongs to `name`: a stream, whose true symbols are truth[name] [rows, C], or one of the sides."""
         self.name = name
 
-    def block(self, asked: Asked, table: torch.Tensor, x: torch.Tensor, lo: int) -> None:
+    def block(self, asked: File, table: torch.Tensor, x: torch.Tensor, lo: int) -> None:
         s = (x - lo).long()
         self._keep(table[s][None], (table[s + 1] - table[s])[None])
 
@@ -175,20 +181,20 @@ class Writing:
         self.blocks.append((start.int().contiguous(), width.int().contiguous()))
         self.bits.setdefault(self.name, []).append((BITS - torch.log2(width.double())).sum())
 
-    def _of(self, asked: Asked) -> tuple:
+    def _of(self, asked: File) -> tuple:
         if id(asked) not in self.kept:
             C_, i32 = asked.p.C, dict(dtype=torch.int32, device=self.device)
             self.kept[id(asked)] = torch.zeros(asked.rows, C_, **i32), torch.zeros(C_, asked.rows, **i32), torch.zeros(C_, asked.rows, **i32)
         return self.kept[id(asked)]
 
-    def file(self, asked: Asked, a: int, b: int) -> None:
+    def file(self, asked: File, a: int, b: int) -> None:
         self._of(asked)[0][: b - a].copy_(self.truth[self.name][a:b])
 
-    def channel(self, asked: Asked, t: int) -> None:
+    def channel(self, asked: File, t: int) -> None:
         truth, start, width = self._of(asked)
         asked.run("codes", -(-asked.rows // 256), asked.ctl, asked.fix, truth, asked.table, asked.value, start, width, asked.p.order[t], asked.rows)
 
-    def filed(self, asked: Asked, n: int, levels) -> None:
+    def filed(self, asked: File, n: int, levels) -> None:
         """A file of n rows is through; `levels`: its channels' (those with one have no code)."""
         coded = [c for c in asked.p.order if levels[c] > 1]
         if coded:
@@ -196,7 +202,7 @@ class Writing:
             at = torch.tensor(coded, device=self.device)
             self._keep(start[at, :n], width[at, :n])
 
-    def bytes(self, asked: Asked) -> bytes:
+    def bytes(self, asked: File) -> bytes:
         bits = {k: torch.stack(v).sum() for k, v in self.bits.items()}
         total = float(sum(bits.values())) if bits else 0.0
         room = int(total / 32 * 1.002) + 4 * LANES + 1024 + len(self.blocks)
@@ -217,11 +223,12 @@ class Writing:
 
 class Pass:
     """A stream's file from FM's inputs to its symbols, in tensors that never move; with `graphs` one captured graph for each side of the coder. (The first file a side sees runs without: what CUDA's
-    libraries set up at their first call cannot be captured.)"""
+    libraries set up at their first call cannot be captured.) `reader`: the stream's head; None: the mixture of `model` and `extra` codes the symbols."""
 
     def __init__(self, model, extra, reader, stream: str, q: torch.Tensor, graphs: bool, pool):
         self.prior, self.graphs, self.pool, self.kept, self.warm = Prior(model, extra, stream, q), graphs, pool, {}, set()
-        self.asked = Asked(Packed(reader), FILE, 3 if stream == "geo" else 4)
+        components = (2 if stream == "geo" else 3) + (extra is not None)
+        self.asked = Alone(stream, FILE, components, q.device) if reader is None else Asked(Packed(reader), FILE, components)
         spatial, hyper, _ = SIZES[stream]
         zeros = lambda c: torch.zeros(FILE, c, device=q.device)                                                                # noqa: E731
         self.ctx, self.hyper, self.lay, self.hue = zeros(spatial), zeros(hyper), zeros(24), zeros(48)
@@ -262,20 +269,22 @@ class Pass:
 # ---------------------------------------------------------------- scenes
 
 class Rapid:
-    """`arm`: gsclab.fcgs_combined_codec's of the head's checkpoint (its networks; nothing of its own way of coding)."""
+    """`arm`: gsclab.fcgs_combined_codec's of the head's checkpoint, or gsclab.fcgs_codec's FM or F0 (their networks; nothing of their own way of coding)."""
 
-    def __init__(self, arm, graphs: bool = True):
-        self.arm, self.model, self.name, self.lam = arm, arm.model, arm.name, arm.lam
+    def __init__(self, arm, lam: float, graphs: bool = True):
+        self.arm, self.model, self.name, self.lam = arm, arm.model, arm.name, float(lam)
         self.device = next(self.model.parameters()).device
-        self.reaches = arm.heads
-        assert all(isinstance(h, SE.Reach) and h.bank and h.grow and h.real and h.chunk == FILE for h in self.reaches.values()), "the memory R is meant"
+        self.reaches, readers = getattr(arm, "heads", None), getattr(arm, "readers", {})
+        self.reads = bool(readers)                                      # (without a head no row's neighbours are looked for)
+        assert self.reads == bool(self.reaches), arm.name
+        assert not self.reads or all(isinstance(h, SE.Reach) and h.bank and h.grow and h.real and h.chunk == FILE for h in self.reaches.values()), "the memory R is meant"
         assert self.model.Q == 1, self.model.Q
         with torch.no_grad():
             q_fe, q_geo = C._steps(self.model, 1, 1)
         self.q = {"fea": torch.ones(256, device=self.device), "feq": q_fe[0].detach(), "geo": q_geo[0].detach()}
         self.graphs = graphs and self.device.type == "cuda"
         pool = torch.cuda.graph_pool_handle() if self.graphs else None
-        self.passes = {s: Pass(self.model, arm.extras[s], arm.readers[s], s, self.q[s], self.graphs, pool) for s in STREAMS}
+        self.passes = {s: Pass(self.model, arm.extras.get(s), readers.get(s), s, self.q[s], self.graphs, pool) for s in STREAMS}
         self.near, self.live = program(self.device), torch.tensor(LIVE["fea"], device=self.device)
         self.dead = torch.tensor([c for c in range(256) if c not in set(LIVE["fea"])], device=self.device)
         self.hues = torch.tensor(SCALE, device=self.device)
@@ -305,12 +314,12 @@ class Rapid:
         kn = sofar[torch.tensor(sn, device=d)].tolist()
         p = {"n": n, "norm_xyz": norm, "freq": _rows_apply(model.freq_enc, norm), "mask_fea": mask_fea, "mask_feq": ~mask_fea, "sn": sn, "kn": kn, "tn": [a - b for a, b in zip(sn, kn)],
              "determ": True, "fe_final": torch.zeros(n, 48, device=d), "geo_q": torch.zeros(n, 8, device=d)}
-        lie = around(self.near, xyz)
-        for key, v in (("pos", xyz), ("size", lie["size"]), ("normal", lie["normal"]), ("along", lie["main"])):
+        lie = around(self.near, xyz) if self.reads else {"own": None}
+        for key, v in (("pos", xyz), ("size", lie["size"]), ("normal", lie["normal"]), ("along", lie["main"])) if self.reads else ():
             self.places[key] = torch.cat([self.places[key], v]).contiguous()
         for s in STREAMS:
             rows = {"fea": mask_fea, "feq": ~mask_fea}[s].nonzero()[:, 0] if s != "geo" else torch.arange(n, device=d)
-            if s == "geo":                                              # (all of the part's colours are known)
+            if s == "geo" and self.reads:                               # (all of the part's colours are known)
                 self.tint = torch.cat([self.tint, in_steps(p["fe_final"], d)]).contiguous()
             self.stream(p, s, rows, hyper[s], lie["own"], scale, side, lists[s], *ranges[s])
             if s == "fea" and len(rows):
@@ -331,10 +340,10 @@ class Rapid:
             out.append(torch.cat([model.head_f_dc(h), model.head_f_rst(h)], -1))
         return torch.cat(out)
 
-    def stream(self, p: dict, s: str, rows: torch.Tensor, hyper: torch.Tensor, own: torch.Tensor, scale: torch.Tensor, side, fixes: np.ndarray, lows: np.ndarray, levels: np.ndarray) -> None:
-        run, d, C_ = self.passes[s], self.device, len(LIVE[s])
+    def stream(self, p: dict, s: str, rows: torch.Tensor, hyper: torch.Tensor, own: torch.Tensor | None, scale: torch.Tensor, side, fixes: np.ndarray, lows: np.ndarray, levels: np.ndarray) -> None:
+        run, d, C_, reads = self.passes[s], self.device, len(LIVE[s]), self.reads
         asked, n, first = run.asked, len(rows), len(self.who[s])
-        earlier = self.places["pos"][self.who[s].long()] if first else None
+        earlier = self.places["pos"][self.who[s].long()] if first and reads else None
         self.who[s] = torch.cat([self.who[s], (self.count + rows).int()])
         self.symbols[s] = torch.cat([self.symbols[s], torch.zeros(n, C_, dtype=torch.int16, device=d)])
         if run.learner is not None:
@@ -345,14 +354,14 @@ class Rapid:
         grids, target = LiveGrids(self.model, p, s, table), {"feq": p["fe_final"], "geo": p["geo_q"]}.get(s)
         cum = [int(c) for c in grids.cum]
         files = [(a, min(a + FILE, cum[g + 1]), g) for g in range(4) for a in range(cum[g], cum[g + 1], FILE)]
-        starts = [int(a) for a in self.reaches[s].starts(cum)]
-        finder = Finder(self.near, self.places["pos"][self.count:][rows], starts, earlier)
+        starts = [int(a) for a in self.reaches[s].starts(cum)] if reads else []
+        finder = Finder(self.near, self.places["pos"][self.count:][rows], starts, earlier) if reads else None
         ctl = np.zeros((len(files), 8 + 2 * C_), dtype=np.int32)
         for i, (a, b, g) in enumerate(files):
-            ctl[i, :7] = b - a, not finder.some(a), first, *cum[1:4], g
+            ctl[i, :7] = b - a, not (reads and finder.some(a)), first, *cum[1:4], g
         ctl[:, 8: 8 + C_], ctl[:, 8 + C_:] = lows, levels
         ctl, fixed = torch.from_numpy(ctl).to(d), torch.from_numpy(fixes).to(d)
-        lay, hue = own[rows].float(), (self.tint[self.count:].float() / self.hues).clamp(-3, 3).half().float() if s == "geo" else None
+        lay, hue = own[rows].float() if reads else None, (self.tint[self.count:].float() / self.hues).clamp(-3, 3).half().float() if s == "geo" and reads else None
         at, stage, u, built, filled = torch.arange(first, first + n, dtype=torch.int32, device=d), None, -1, None, 0
         side.open(s)
 
@@ -374,15 +383,16 @@ class Rapid:
             asked.ctl.copy_(ctl[i])
             run.ctx[:k].copy_(C._contexts(grids, built, torch.arange(a, b, device=d)))
             run.hyper[:k].copy_(hyper[a:b])
-            run.lay[:k].copy_(lay[a:b])
-            if hue is not None:
-                run.hue[:k].copy_(hue[a:b])
             from_, to = (int(v) for v in np.searchsorted(fixes[:, 0], (a, b)))
             if to > from_:
                 asked.fix[fixed[from_:to, 0] - a, fixed[from_:to, 1]] = fixed[from_:to, 2].int()
-            here = asked.none if ids is None else ids[a - starts[u]: b - starts[u]].contiguous()
-            asked.show(scale, here, at[a:b].contiguous(), self.who[s], self.places["pos"], self.places["size"], self.places["normal"], self.places["along"], self.symbols[s],
-                       self.tint if s == "geo" else asked.none)
+            if reads:
+                run.lay[:k].copy_(lay[a:b])
+                if hue is not None:
+                    run.hue[:k].copy_(hue[a:b])
+                here = asked.none if ids is None else ids[a - starts[u]: b - starts[u]].contiguous()
+                asked.show(scale, here, at[a:b].contiguous(), self.who[s], self.places["pos"], self.places["size"], self.places["normal"], self.places["along"], self.symbols[s],
+                           self.tint if s == "geo" else asked.none)
             side.file(asked, a, b)
             run.run(side)
             table[a:b] = asked.X[:k].short()
@@ -572,6 +582,13 @@ def unpack(data: bytes) -> dict:
     return {**out, "ledger": {"total": len(data), **ledger}}
 
 
+def ledger_of(data: bytes, share: dict) -> dict:
+    """The file's ledger with the lanes' one stream by what stands in it (`share`: the writer's, its codes' lengths, rounded to bytes); `lanes`: what is left of it, the last states and the rounding."""
+    ledger = unpack(data)["ledger"]
+    main, share = ledger.pop("main"), {k: round(v) for k, v in share.items()}
+    return {**ledger, **share, "lanes": main - sum(share.values())}
+
+
 def encode_scene(arm: Rapid, parts: list) -> tuple:
     """(the file's bytes, {"digests", "seconds", "share"}) of a scene given as its parts' (xyz, fea)."""
     arm.begin_scene()
@@ -605,14 +622,19 @@ def decode_scene(arm: Rapid, data: bytes) -> tuple:
     return torch.cat(xyzs), torch.cat(feas), info
 
 
-def load(name: str, checkpoint: str, graphs: bool = True) -> Rapid:
+def load(name: str, checkpoint: str | None, graphs: bool = True, lam: float | None = None) -> Rapid:
+    """`lam`: FM's or F0's rate (a head's checkpoint knows its own)."""
+    if name in ("FM", "F0"):
+        return Rapid(C.load_arm(name, lam, checkpoint), lam, graphs)
     from .fcgs_combined_codec import load as load_combined
 
     if "@" in name:                                                     # (a head that goes on learning takes the fused steps)
         from .fcgs_rapid_learning import fused
 
         fused()
-    return Rapid(load_combined(name, checkpoint), graphs)
+    arm = load_combined(name, checkpoint)
+    assert lam is None or abs(arm.lam - lam) < 1e-9, (arm.lam, lam)
+    return Rapid(arm, arm.lam, graphs)
 
 
 def main(argv=None) -> int:
@@ -624,24 +646,26 @@ def main(argv=None) -> int:
     e.add_argument("--arm", required=True)
     e.add_argument("--parts", type=int)
     e.add_argument("--rows", type=int)
+    e.add_argument("--lam", type=float, help="FM's or F0's rate")
     d = sub.add_parser("decode")
     d.add_argument("bin", type=Path)
     d.add_argument("out", type=Path)
     for p in (e, d):
-        p.add_argument("--checkpoint", required=True)
+        p.add_argument("--checkpoint", help="the head's or FM's (F0 has none)")
         p.add_argument("--plain", action="store_true", help="without captured graphs (the same bits)")
     a = ap.parse_args(argv)
     if os.environ.get("GSCLAB_GPU_FRACTION"):
         torch.cuda.set_per_process_memory_fraction(float(os.environ["GSCLAB_GPU_FRACTION"]))
     if a.cmd == "encode":
-        data, info = encode_scene(load(a.arm, a.checkpoint, not a.plain), C.scene_parts(a.ply, a.rows)[: a.parts])
+        data, info = encode_scene(load(a.arm, a.checkpoint, not a.plain, a.lam), C.scene_parts(a.ply, a.rows)[: a.parts])
         a.out.parent.mkdir(parents=True, exist_ok=True)
         a.out.write_bytes(data)
         info = {"ply": str(a.ply), "bytes": len(data), "ledger": unpack(data)["ledger"], **info}
         Path(f"{a.out}.json").write_text(json.dumps(info, indent=1))
     else:
         data = a.bin.read_bytes()
-        xyz, fea, info = decode_scene(load(unpack(data)["arm"], a.checkpoint, not a.plain), data)
+        head = unpack(data)
+        xyz, fea, info = decode_scene(load(head["arm"], a.checkpoint, not a.plain, head["lam"]), data)
         torch.save({"xyz": xyz, "fea": fea}, a.out)
         info = {"bytes": len(data), **info}
         Path(f"{a.out}.json").write_text(json.dumps(info, indent=1))

@@ -1,7 +1,7 @@
 """The rapid codec (gsclab.fcgs_rapid) on a scene of the official test or a cut of it: whether what is read is what was written (and what FCGS's own preparation gives), the file's bytes by
 section, the seconds of writing and of reading, and where they go (the card is waited for around each kind of work in one more round, whose total is not a time of the codec).
 
-    .venv/bin/python scripts/analysis/hand_probes/E101/e101_first_look.py <scene id's beginning> [--set official] [--rows n] [--parts n] [--rounds 2] [--plain] [--out x.json]
+    .venv/bin/python scripts/analysis/hand_probes/E101/e101_first_look.py <scene id's beginning> [--set official] [--rows n] [--parts n] [--rounds 2] [--plain] [--learn] [--arm FM|F0] [--out x.json]
 """
 import argparse
 import json
@@ -13,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "src"))
 
 ARM, CHECKPOINT = "E092:R.VPADKGL.att+AT", ROOT / "outputs/E093/head/seed0/checkpoint.pt"
+FM = ROOT / "outputs/E069/lmb0.0004/FM_seed0_80k/checkpoint.pt"
+LEARN = "@head=1e-3+fm=1e-4+const=10+decay=300+ramp=64+mean=1+white=1+thin=262144+geo:thin=524288"
 
 
 class Split:
@@ -56,6 +58,8 @@ def main() -> None:
     ap.add_argument("--parts", type=int)
     ap.add_argument("--rounds", type=int, default=2)
     ap.add_argument("--plain", action="store_true")
+    ap.add_argument("--learn", action="store_true", help="the head goes on learning (E098's `learning`)")
+    ap.add_argument("--arm", choices=("FM", "F0"), help="no head: FM's mixture alone, or that of FCGS's released networks")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
 
@@ -73,7 +77,7 @@ def main() -> None:
     ply = next(p for p in plys_of(a.set) if scene_id(p).startswith(a.scene))
     parts = C.scene_parts(ply, a.rows)[: a.parts]
     n, t0 = sum(len(x) for x, _ in parts), time.time()
-    arm = RA.load(ARM, str(CHECKPOINT), not a.plain)
+    arm = RA.load(a.arm, str(FM) if a.arm == "FM" else None, not a.plain, 4e-4) if a.arm else RA.load(ARM + (LEARN if a.learn else ""), str(CHECKPOINT), not a.plain)
     arm.identity()
     print(f"{scene_id(ply)[:12]}: {n} Gaussians in {len(parts)} parts; networks loaded in {time.time() - t0:.1f} s", flush=True)
     out = {"scene": scene_id(ply), "gaussians": n, "rounds": []}

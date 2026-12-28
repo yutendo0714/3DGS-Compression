@@ -4,93 +4,164 @@
 // A tree lies over points in the order of a space-filling curve, LEAF of them a leaf: node 1 is the root, 2 i and 2 i + 1 are the children of node i, the nodes from `leaves` (a power of two) on are
 // the leaves; box [2 leaves, 6] holds each node's lowest and highest coordinates, name [leaves LEAF] what a point is called. Places without a point lie at infinity.
 //
-// A question walks down to the nearer child first and keeps the k best points in a heap whose top is the farthest; a node is left out if its box is farther than that. The box's distance and a point's
-// are rounded in the same steps, so that no point can be nearer than its box. Of equal distances the lower name comes first: the answer does not depend on the way.
+// A question first looks at the WINDOW points around its own place on the curve: among them k or more stand in a row whose farthest is not far, and none of the k nearest can be farther than that. Then
+// it walks down the tree, the nearer child first, and keeps the best points in a heap whose top is the farthest; a node is left out if its box is farther than that. The box's distance and a point's
+// are rounded in the same steps, so that no point can be nearer than its box. Of equal distances (of 32 bits) the lower name comes first: the answer does not depend on the way.
 
 #define MOST 64                                       // the most points asked for
-#define NONE 1e300                                    // farther than any point
-#define OTHER 0x40000000                              // from here on: the names of the second tree's points
+#define WINDOW 128                                    // points looked at first
+#define RUN 8                                         // they are looked at in runs of so many
+#define NEVER 3.0e38f                                 // farther than any point
+#define OTHER 0x40000000u                             // from here on: the names of the second tree's points
+#define DEEP 28
 
-FN bool before(double d, int i, double e, int j) { return d < e || (d == e && i < j); }
+typedef unsigned long long Key;                       // a distance's 32 bits (they stand in the order of the distances) above a name
 
-// The heap's farthest gives way to (x, name).
-FN void put(double* d, int* who, int k, double x, int name) {
+// Where the thread's heap lies: on the card in its block's shared memory (64 threads a block), the threads' numbers side by side.
+#ifdef CARD
+#define HEAP __shared__ Key heap_[MOST * 64]; Key* const heap = heap_ + threadIdx.x;
+#define AT(i) heap[(i) * 64]
+#else
+#define HEAP Key heap[MOST];
+#define AT(i) heap[i]
+#endif
+
+FN float far_of(Key x) { union { unsigned u; float f; } v; v.u = (unsigned)(x >> 32); return v.f; }
+FN Key key_of(float d, unsigned name) { union { float f; unsigned u; } v; v.f = d; return ((Key)v.u << 32) | name; }
+
+// The heap's farthest (of k) gives way to x.
+FN void put(Key* heap, int k, Key x) {
     int i = 0;
     for (;;) {
         int c = 2 * i + 1;
         if (c >= k) break;
-        if (c + 1 < k && before(d[c], who[c], d[c + 1], who[c + 1])) c++;
-        if (!before(x, name, d[c], who[c])) break;
-        d[i] = d[c]; who[i] = who[c];
+        Key best = AT(c);
+        if (c + 1 < k) { const Key other = AT(c + 1); if (other > best) { best = other; c++; } }
+        if (x >= best) break;
+        AT(i) = best;
         i = c;
     }
-    d[i] = x; who[i] = name;
+    AT(i) = x;
 }
 
-FN double to_box(const float* box, const double* q) {
-    double s = 0.0;
+FN float to_point(const float* p, const float* q) {
+    float s = 0.0f;
+    for (int a = 0; a < 3; a++) { const float g = q[a] - p[a]; s = fmaf(g, g, s); }
+    return s;
+}
+
+FN float to_box(const float* box, const float* q) {
+    float s = 0.0f;
     for (int a = 0; a < 3; a++) {
-        const double under = (double)box[a] - q[a], over = q[a] - (double)box[3 + a];
-        double g = under > over ? under : over;
-        if (g < 0.0) g = 0.0;
-        s = fma(g, g, s);
+        const float g = fmaxf(fmaxf(box[a] - q[a], q[a] - box[3 + a]), 0.0f);
+        s = fmaf(g, g, s);
     }
     return s;
 }
 
-FN void walk(const float* box, const float* points, const int* name, int leaves, int add, const double* q, double* d, int* who, int k) {
-    double bound[32];
-    int stack[32], depth = 0, at = 1;
+// No less than the distance to the k-th nearest of a tree's `count` points: `place` of them stand before the question on the curve.
+FN float reach(const float* points, int count, int place, const float* q, int k) {
+    const int need = (k + RUN - 1) / RUN;
+    float least = NEVER, most[WINDOW / RUN];
+    int from = place - WINDOW / 2;
+    if (from > count - WINDOW) from = count - WINDOW;
+    if (from < 0) from = 0;
+    if (count < k) return NEVER;
+    for (int r = 0; r < WINDOW / RUN; r++) {
+        float m = 0.0f;
+        for (int i = 0; i < RUN; i++) m = from + r * RUN + i < count ? fmaxf(m, to_point(points + 3 * (long long)(from + r * RUN + i), q)) : NEVER;
+        most[r] = m;
+    }
+    for (int r = 0; r + need <= WINDOW / RUN; r++) {
+        float m = most[r];
+        for (int i = 1; i < need; i++) m = fmaxf(m, most[r + i]);
+        least = fminf(least, m);
+    }
+    return least;
+}
+
+FN void walk(const float* box, const float* points, const int* name, int leaves, unsigned add, const float* q, Key* heap, int k) {
+    float bound[DEEP];
+    int stack[DEEP], depth = 0, at = 1;
     if (!leaves) return;
+    Key top = AT(0);
+    float far = far_of(top);
     for (;;) {
-        bool down = false;
-        if (at < leaves) {
-            int near = 2 * at, far = near + 1;
-            double a = to_box(box + 6 * (long long)near, q), b = to_box(box + 6 * (long long)far, q);
-            if (b < a) { const double c = a; a = b; b = c; near = far; far = 2 * at; }
-            if (b < NONE && b <= d[0]) { stack[depth] = far; bound[depth++] = b; }
-            if (a < NONE && a <= d[0]) { at = near; down = true; }
-        } else {
-            const long long from = (long long)(at - leaves) * LEAF;
-            for (int i = 0; i < LEAF; i++) {
-                const float* const p = points + 3 * (from + i);
-                double s = 0.0;
-                for (int a = 0; a < 3; a++) { const double g = q[a] - (double)p[a]; s = fma(g, g, s); }
-                if (s < NONE && before(s, name[from + i] + add, d[0], who[0])) put(d, who, k, s, name[from + i] + add);
+        while (at < leaves) {                         // down to a leaf that may hold something
+            const int left = 2 * at;
+            const float a = to_box(box + 6 * (long long)left, q), b = to_box(box + 6 * (long long)(left + 1), q);
+            const bool turn = b < a;
+            const float close = turn ? b : a, other = turn ? a : b;
+            if (close <= far && close < NEVER) {
+                if (other <= far && other < NEVER) { stack[depth] = left + (turn ? 0 : 1); bound[depth++] = other; }
+                at = left + (turn ? 1 : 0);
+            } else {
+                do { if (!depth) return; depth--; } while (bound[depth] > far);
+                at = stack[depth];
             }
         }
-        while (!down) {
-            if (!depth) return;
-            depth--;
-            at = stack[depth];
-            down = bound[depth] <= d[0];
+        const long long from = (long long)(at - leaves) * LEAF;
+        for (int i = 0; i < LEAF; i++) {
+            const float s = to_point(points + 3 * (from + i), q);
+            if (s <= far && s < NEVER) {
+                const Key x = key_of(s, (unsigned)name[from + i] + add);
+                if (x < top) { put(heap, k, x); top = AT(0); far = far_of(top); }
+            }
         }
+        do { if (!depth) return; depth--; } while (bound[depth] > far);
+        at = stack[depth];
     }
 }
 
-// The k best points of the trees, the nearest first.
-FN void ask(const float* box0, const float* points0, const int* name0, int leaves0, const float* box1, const float* points1, const int* name1, int leaves1, const double* q, double* d, int* who, int k) {
-    for (int i = 0; i < k; i++) { d[i] = NONE; who[i] = 0x7fffffff; }
-    walk(box0, points0, name0, leaves0, 0, q, d, who, k);
-    walk(box1, points1, name1, leaves1, OTHER, q, d, who, k);
-    for (int m = k - 1; m > 0; m--) {                                   // the farthest to the end, one after the other
-        const double x = d[m];
-        const int name = who[m];
-        d[m] = d[0]; who[m] = who[0];
-        put(d, who, m, x, name);
+// The k best points of the trees, the nearest first (their names in the keys' lower halves).
+FN void ask(const float* box0, const float* points0, const int* name0, int leaves0, int count0, int place0, const float* box1, const float* points1, const int* name1, int leaves1, int count1, int place1,
+            const float* q, Key* heap, int k) {
+    float far = NEVER;
+    if (leaves0) far = fminf(far, reach(points0, count0, place0, q, k));
+    if (leaves1) far = fminf(far, reach(points1, count1, place1, q, k));
+    const Key none = key_of(far, 0xffffffffu);
+    for (int i = 0; i < k; i++) AT(i) = none;
+    walk(box0, points0, name0, leaves0, 0u, q, heap, k);
+    walk(box1, points1, name1, leaves1, OTHER, q, heap, k);
+    for (int m = k - 1; m > 0; m--) {                 // the farthest to the end, one after the other
+        const Key x = AT(m);
+        AT(m) = AT(0);
+        put(heap, m, x);
     }
 }
 
-// The candidates of the rows asked[0 .. n-1] of a part (`pos`: where its rows lie), as rows of the table that holds the scene's earlier parts (the second tree) and then the part (from row `first` on).
-KERNEL nearest(const float* box0, const float* points0, const int* name0, int leaves0, const float* box1, const float* points1, const int* name1, int leaves1, const float* pos, const int* asked,
-               int* ids, int from, int first, int k, int n) {
+// The candidates of the rows asked[0 .. n-1] of a part (`pos`: where its rows lie; `place0`, `place1`: how many of each tree's points stand before them on the curve), as rows of the table that holds
+// the scene's earlier parts (the second tree) and then the part (from row `first` on): ids [(row - from) k ...], the nearest first.
+KERNEL nearest(const float* box0, const float* points0, const int* name0, int leaves0, int count0, const float* box1, const float* points1, const int* name1, int leaves1, int count1,
+               const float* pos, const int* asked, const int* place0, const int* place1, int* ids, int from, int first, int k, int n) {
+    HEAP
     ALONE(j, n) {
         const long long row = asked[j];
-        const double q[3] = {pos[3 * row], pos[3 * row + 1], pos[3 * row + 2]};
-        double d[MOST];
-        int who[MOST];
-        ask(box0, points0, name0, leaves0, box1, points1, name1, leaves1, q, d, who, k);
-        for (int i = 0; i < k; i++) ids[(row - from) * k + i] = who[i] >= OTHER ? who[i] - OTHER : first + who[i];
+        const float q[3] = {pos[3 * row], pos[3 * row + 1], pos[3 * row + 2]};
+        ask(box0, points0, name0, leaves0, count0, place0[j], box1, points1, name1, leaves1, count1, place1[j], q, heap, k);
+        for (int i = 0; i < k; i++) { const unsigned who = (unsigned)AT(i); ids[(row - from) * k + i] = who >= OTHER ? (int)(who - OTHER) : first + (int)who; }
+    }
+}
+
+// The points' numbers along Hilbert's curve through the box low .. high, 20 bits an axis (Skilling 2004: the axes turned into the number's bits). Neighbours on it are neighbours in space, without the
+// jumps of the plain order of the bits.
+KERNEL curve(const float* pos, const double* low, const double* high, long long* code, int n) {
+    ALONE(j, n) {
+        unsigned x[3], t = 0;
+        for (int a = 0; a < 3; a++) {
+            const double c = ((double)pos[3 * (long long)j + a] - low[a]) / fmax(high[a] - low[a], 1e-300);
+            x[a] = (unsigned)(fmin(fmax(c, 0.0), 1.0) * 1048575.0);
+        }
+        for (unsigned q = 1u << 19; q > 1; q >>= 1)
+            for (int a = 0; a < 3; a++) {
+                if (x[a] & q) x[0] ^= q - 1;
+                else { const unsigned y = (x[0] ^ x[a]) & (q - 1); x[0] ^= y; x[a] ^= y; }
+            }
+        x[1] ^= x[0]; x[2] ^= x[1];
+        for (unsigned q = 1u << 19; q > 1; q >>= 1) if (x[2] & q) t ^= q - 1;
+        long long out = 0;
+        for (int b = 19; b >= 0; b--) for (int a = 0; a < 3; a++) out = (out << 1) | (((x[a] ^ t) >> b) & 1u);
+        code[j] = out;
     }
 }
 
@@ -117,15 +188,22 @@ FN void eigen(const double* s, double* value, double* small, double* large) {
 
 // gsclab.fcgs_sites' numbers of the rows asked[0 .. n-1] of a part, whose tree holds all of its rows by their numbers: `own` the logarithms of the distances to the 1st, 4th and 16th neighbour, of the
 // mean squared one to the first three and of the eigenvalues of the 16 neighbours' covariance; the directions of the smallest and of the largest. `floor_`: the least distance. `k`: 17, or the
-// rows of a smaller part (the farthest again for those it lacks).
-KERNEL lies(const float* box, const float* points, const int* name, int leaves, const float* pos, const int* asked, const double* floor_, double* own, float* normal, float* along, int k, int n) {
+// rows of a smaller part (the farthest again for those it lacks). `asked` stands in the tree's order.
+KERNEL lies(const float* box, const float* points, const int* name, int leaves, int count, const float* pos, const int* asked, const double* floor_, double* own, float* normal, float* along, int from,
+            int k, int n) {
+    HEAP
     ALONE(j, n) {
         const long long row = asked[j];
         const double q[3] = {pos[3 * row], pos[3 * row + 1], pos[3 * row + 2]}, least = floor_[0];
-        double d[MOST], mean[3] = {0, 0, 0}, s[6] = {0, 0, 0, 0, 0, 0}, value[3], small[3], large[3], *const out = own + 7 * row;
-        int who[MOST];
-        ask(box, points, name, leaves, box, points, name, 0, q, d, who, k);
-        for (int i = k; i < 17; i++) { d[i] = d[k - 1]; who[i] = who[k - 1]; }
+        const float near[3] = {pos[3 * row], pos[3 * row + 1], pos[3 * row + 2]};
+        double d[17], mean[3] = {0, 0, 0}, s[6] = {0, 0, 0, 0, 0, 0}, value[3], small[3], large[3], *const out = own + 7 * row;
+        int who[17];
+        ask(box, points, name, leaves, count, from + j, box, points, name, 0, 0, 0, near, heap, k);
+        for (int i = 0; i < 17; i++) {
+            who[i] = (int)(unsigned)AT(i < k ? i : k - 1);
+            d[i] = 0.0;
+            for (int a = 0; a < 3; a++) { const double g = q[a] - (double)pos[3 * (long long)who[i] + a]; d[i] = fma(g, g, d[i]); }
+        }
         for (int i = 1; i < 17; i++) for (int a = 0; a < 3; a++) mean[a] += (double)pos[3 * (long long)who[i] + a] / 16.0;            // (the first is the row, or one in the same place)
         for (int i = 1; i < 17; i++) {
             double w[3];

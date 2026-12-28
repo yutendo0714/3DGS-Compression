@@ -3,7 +3,8 @@
     Program     the kernels for one set of sizes, on the card (NVRTC) or, for the tests, on the CPU (g++; the same text);
     Packed      a head's numbers as the kernels read them: those of each channel in a row (in the coding order), those of the stream in one list. Two inputs that are the same number in a head that reads
                 symbols only (V: the errors are the likenesses) share one weight; layers without a bend between them are multiplied out;
-    Asked       a file of rows: `begin` (what the candidates show), `group` (FM's answers on a channel group, the first pass), `channel` (the coded mixture's table), `take` (the symbols join).
+    Asked       a file of rows: `show` (what the candidates show), `group` (FM's answers on a channel group, the first pass), `channel` (the coded mixture's table), `take` (the symbols join);
+    Alone       the same questions without a head: the tables are those of FM's own mixture.
 
 Heads: V, with the updates by the row's symbols (P, A), the lie of the positions (G), the local regression (L), without the memory's own head (D), for geo with the colours (K), form `att`; of the refined
 letters A and T. The answers are the trained head's up to rounding; a writer and a reader both come this way, so their bits agree."""
@@ -21,6 +22,7 @@ import torch
 from torch.nn import functional as nnf
 
 from .fcgs_colours import SCALE
+from .fcgs_error_memory import LIVE, Columns
 from .fcgs_third_stage import inner
 
 HEAD, SOURCE = (Path(__file__).with_name(f"fcgs_rapid.{end}") for end in ("h", "cu"))
@@ -85,7 +87,7 @@ class Packed:
         self.order = [u.start for u in r.by_block.here]                  # turn -> live channel
         self.tables = torch.tensor(self.order, device=device), torch.tril_indices(rel.D, rel.D, device=device), 1 / torch.tensor(SCALE, device=device)
         self.pc, self.ps, self.rep, self.ask, self.still, self.second, self.last, more = self._numbers(r)
-        self.macros = {"C": C, "D": rel.D, "FRONT": rel.front, "O": r.O, "KNOWN": (4 if "A" in letters else 2) * C, "COLOUR": int(r.colour), "THIRD": int("T" in letters),
+        self.macros = {"C": C, "D": rel.D, "FRONT": rel.front, "HID": r.net[0].out_features, "O": r.O, "KNOWN": (4 if "A" in letters else 2) * C, "COLOUR": int(r.colour), "THIRD": int("T" in letters),
                        "AGAIN": int("A" in letters), **more}
         # per channel group: the first live channel, the step to the next, how many, the first turn, how many up to it
         self.groups, at = [], 0
@@ -107,7 +109,7 @@ class Packed:
         w1, b1 = r.net[0].weight.detach(), r.net[0].bias.detach()
         sizes = {"rep": r.rep.out_features, "emb": r.emb.shape[1], "per": 6, "D": r.R, "Y": r.R, "l": r.R, "m": r.R, "rows": 2, "stats": 7, "own": 4, "past": r.read_past.out_features,
                  **({"hue": r.read_hue.out_features} if r.colour else {}), "lay": r.read_lay.out_features, "near": 2 * rel.H}
-        assert sum(sizes.values()) == w1.shape[1] and (r.R, r.H, r.key_dim, rel.H, w1.shape[0], rel.front, r.O) == (7, 4, 16, 2, 128, 9, 27), (sizes, w1.shape)
+        assert sum(sizes.values()) == w1.shape[1] and (r.R, r.H, r.key_dim, rel.H, rel.front, r.O) == (7, 4, 16, 2, 9, 27), (sizes, w1.shape)
         w = dict(zip(sizes, w1.split(list(sizes.values()), 1)))
         zero = torch.zeros(C, 0, device=device)
         lin, third = r.lin.detach(), "T" in letters
@@ -134,39 +136,83 @@ class Packed:
         return pc, ps, rep, ask, still, second, last, {**by_channel, **by_stream}
 
 
-class Asked:
-    """A file of at most `rows` rows. `components`: FM's (3 for geo, else 4)."""
+class File:
+    """What the coder needs of a file of at most `rows` rows, whoever makes the tables; `p`: the stream's channels (`C` of them, `order`: turn -> live channel, `groups` as Packed's)."""
 
-    def __init__(self, packed: Packed, rows: int, components: int, zeros=None, cap: int = CAP, lanes: int = LANES):
-        self.p, self.rows, self.F, self.cap, self.lanes = packed, rows, components, cap, lanes
-        self.device = packed.pc.device
-        p, n, C, D, self.N = packed, rows, packed.C, packed.D, components + 23
-        assert not (torch.device(self.device).type == "cuda" and lanes != LANES)
-        self.run = Program({**p.macros, "F": components, "CAP": cap, "BITS": BITS, "LANES": lanes}, self.device)
-        z = zeros or (lambda shape, dtype=torch.float32: torch.zeros(shape, dtype=dtype, device=self.device))
-        i32 = torch.int32
-        low, wide, known = D * (D + 1) // 2, max(g[2] for g in p.groups), p.macros["KNOWN"]
-        self.ctl, self.order = z((8 + 2 * C,), i32), torch.tensor(p.order, dtype=i32, device=self.device)
-        # once a file
-        self.V, self.logd, self.logw, self.off, self.gap, self.apart = z((n, C, 64)), z((n, 64)), z((n, 16)), z((n, 3, 64)), z((n, 64), torch.uint8), z((n, 10, 64))
-        self.like, self.regw, self.cols, self.stats = z((n, 4, 64)), z((n, 2, 64)), z((n, 9, 64)), z((n, 7))
-        self.static = z((n, 128))
-        # once a group
-        self.fm, self.mu, self.lp, self.seen, self.a0, self.base, self.rowsnum = z((n, C, 3 * components)), z((n, C)), z((n, C)), z((n, 64)), z((n, 4, 64)), z((n, 128)), z((n,))
-        self.mean, self.total, self.L, self.q, self.size = z((n, 2, D)), z((n, 2)), z((n, 2, low)), z((n, 2, D)), z((n, 2))
-        self.wide1, self.mid1, self.h1, self.ones = z((n, 4, 64)), z((n, wide, 11)), z((n, wide, 128)), z((n, C, 2 * components + 22))
-        # once a channel
-        self.wide, self.mid, self.loc, self.deep = z((n, 4 * 64 + 32)), z((n, 11)), z((n, 4)), z((n, 128))
-        self.mix, self.table, self.value = z((n, 3 * self.N)), z((n, cap + 1), i32), z((n,))
-        # what the row's symbols say so far
-        self.Lk, self.past, self.acc, self.sums, self.third, self.acc3 = z((n, C, 64)), z((n, known)), z((n, 128)), z((n, 2)), z((n, 2 * C)), z((n, 64))
-        self.X, self.fix, self.none = z((n, C)), z((n, C), i32), torch.zeros(1, dtype=i32, device=self.device)
+    def __init__(self, p, rows: int, components: int, macros: dict, device, zeros=None, cap: int = CAP, lanes: int = LANES):
+        self.p, self.rows, self.F, self.cap, self.lanes, self.device = p, rows, components, cap, lanes, device
+        assert not (torch.device(device).type == "cuda" and lanes != LANES)
+        self.run = Program({**macros, "F": components, "CAP": cap, "BITS": BITS, "LANES": lanes}, device)
+        self.z = z = zeros or (lambda shape, dtype=torch.float32: torch.zeros(shape, dtype=dtype, device=device))
+        n, C, i32 = rows, p.C, torch.int32
+        self.ctl, self.order = z((8 + 2 * C,), i32), torch.tensor(p.order, dtype=i32, device=device)
+        self.fm, self.table, self.value = z((n, C, 3 * components)), z((n, cap + 1), i32), z((n,))
+        self.X, self.fix, self.none = z((n, C)), z((n, C), i32), torch.zeros(1, dtype=i32, device=device)
 
     def one(self, rows: int, lo: int, levels: int) -> torch.Tensor:
         """A `ctl` for a block of the coder by itself: `rows` symbols from `lo` on, of `levels` levels (as the first channel's)."""
         ctl = [0] * len(self.ctl)
         ctl[0], ctl[8], ctl[8 + self.p.C] = rows, lo, levels
         return torch.tensor(ctl, dtype=torch.int32, device=self.device)
+
+    def mixture(self, j: int, m: torch.Tensor, ls: torch.Tensor, lw: torch.Tensor) -> None:
+        """FM's components on group j's channels [n, count, F], in steps."""
+        c0, dc, count, _, _ = self.p.groups[j]
+        self.fm[:, c0: c0 + dc * count: dc].copy_(torch.cat([m, ls, lw], -1))
+
+
+class Channels:
+    """A stream's live channels as Packed gives them, for the coder without a head: each channel group's one after the other."""
+
+    def __init__(self, stream: str):
+        self.stream, self.groups, self.order = stream, [], []
+        for u in Columns(stream).here:
+            of = list(range(len(LIVE[stream])))[u]
+            self.groups.append((of[0], of[1] - of[0] if len(of) > 1 else 1, len(of), len(self.order), len(self.order) + len(of)))
+            self.order += of
+        self.C = len(self.order)
+
+
+class Alone(File):
+    """FM's own mixture codes the symbols."""
+
+    def __init__(self, stream: str, rows: int, components: int, device, **more):
+        p = Channels(stream)
+        super().__init__(p, rows, components, {"C": p.C}, device, **more)
+
+    def start(self, lay, hue) -> None:
+        pass
+
+    def group(self, j: int, m: torch.Tensor, ls: torch.Tensor, lw: torch.Tensor, y: torch.Tensor) -> None:
+        self.mixture(j, m, ls, lw)
+
+    def channel(self, t: int) -> None:
+        self.run("alone", self.rows, self.ctl, self.fm, self.table, self.p.order[t], self.rows)
+
+    def take(self, t: int) -> None:
+        self.X[:, self.p.order[t]].copy_(self.value)
+
+
+class Asked(File):
+    """A file of at most `rows` rows. `components`: FM's (3 for geo, else 4)."""
+
+    def __init__(self, packed: Packed, rows: int, components: int, zeros=None, cap: int = CAP, lanes: int = LANES):
+        super().__init__(packed, rows, components, packed.macros, packed.pc.device, zeros, cap, lanes)
+        p, n, C, D, hid, self.N, z = packed, rows, packed.C, packed.D, packed.macros["HID"], components + 23, self.z
+        low, wide, known = D * (D + 1) // 2, max(g[2] for g in p.groups), p.macros["KNOWN"]
+        # once a file
+        self.V, self.logd, self.logw, self.off, self.gap, self.apart = z((n, C, 64)), z((n, 64)), z((n, 16)), z((n, 3, 64)), z((n, 64), torch.uint8), z((n, 10, 64), torch.float16)
+        self.like, self.regw, self.cols, self.stats = z((n, 4, 64), torch.float16), z((n, 2, 64)), z((n, 9, 64)), z((n, 7))
+        self.static = z((n, hid))
+        # once a group
+        self.mu, self.lp, self.seen, self.a0, self.base, self.rowsnum = z((n, C)), z((n, C)), z((n, 64)), z((n, 4, 64)), z((n, hid)), z((n,))
+        self.mean, self.total, self.L, self.q, self.size = z((n, 2, D)), z((n, 2)), z((n, 2, low)), z((n, 2, D)), z((n, 2))
+        self.wide1, self.mid1, self.h1, self.ones = z((n, 4, 64)), z((n, wide, 11)), z((n, wide, hid)), z((n, C, 2 * components + 22))
+        # once a channel
+        self.wide, self.mid, self.loc, self.deep = z((n, 4 * 64 + 32)), z((n, 11)), z((n, 4)), z((n, hid))
+        self.mix = z((n, 3 * self.N))
+        # what the row's symbols say so far
+        self.Lk, self.past, self.acc, self.sums, self.third, self.acc3 = z((n, C, 64)), z((n, known)), z((n, hid)), z((n, 2)), z((n, 2 * C)), z((n, 64))
 
     def show(self, scale, ids, rows, who, pos, size, normal, along, symbols, tint) -> None:
         """What the candidates `ids` [., 64] of the table's `rows` show; ctl says how many rows there are and of which stage. (The table grows with the scene and moves: this is no piece of a graph.)"""
@@ -188,13 +234,13 @@ class Asked:
         """FM's components on the group's channels [n, count, F] in steps, its representation y [n, 512] (content_value of it)."""
         c0, dc, count, t0, t1 = self.p.groups[j]
         n, run = self.rows, self.run
-        self.fm[:, c0: c0 + dc * count: dc].copy_(torch.cat([m, ls, lw], -1))
+        self.mixture(j, m, ls, lw)
         said = nnf.linear(nnf.linear(y, *self.p.rep), *self.p.ask)
         query, shared = said[:, :64].contiguous(), said[:, 64:] + self.static
         run("grouped", n, self.ctl, self.p.ps, self.fm, query, shared, self.V, self.logd, self.off, self.gap, self.apart, self.mu, self.lp, self.seen, self.a0, self.base, self.rowsnum,
             c0, dc, count, t1, n)
         run("regression", 2 * n, self.p.ps, self.V, self.mu, self.lp, self.regw, self.cols, self.order, self.mean, self.total, self.L, self.q, self.size, t0, t1, n)
-        h1, mid = self.h1.view(-1, 128)[: n * count], self.mid1.view(-1, 11)[: n * count]
+        h1, mid = self.h1.view(-1, self.h1.shape[-1])[: n * count], self.mid1.view(-1, 11)[: n * count]
         run("ask_first", n, self.ctl, self.p.pc, self.p.ps, self.V, self.mu, self.lp, self.logw, self.a0, self.base, self.rowsnum, self.wide1, mid, h1, c0, dc, count, t0, n)
         run("one", n, self.ctl, self.p.pc, self.V, self.mu, self.lp, self.fm, self.logw, self.wide1, mid, self._answers(h1), self.ones, c0, dc, count, t0, n)
 

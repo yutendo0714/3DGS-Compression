@@ -10,6 +10,7 @@ import torch
 from torch import nn
 from torch.nn import functional as nnf
 
+from .fcgs_dict import channel_groups
 from .fcgs_error_memory import Columns
 from .fcgs_lean import LeanGrids, grid
 from .fcgs_memory import content_value
@@ -36,34 +37,37 @@ def _through(x: torch.Tensor, layers: list) -> torch.Tensor:
 
 
 class Prior:
-    """`model`: FCGS's networks (FM's), `extra`: its fourth component (gsclab.fcgs_dict.Extra), `q` [channels]: the stream's steps."""
+    """`model`: FCGS's networks (FM's), `extra`: its fourth component (gsclab.fcgs_dict.Extra; None: FCGS's own mixture has none), `q` [channels]: the stream's steps."""
 
     def __init__(self, model, extra, stream: str, q: torch.Tensor):
         device = q.device
         col = Columns(stream, device)
         self.stream, self.col, self.q = stream, col, q[col.live].float()
-        C, channels, self.groups = len(col.live), len(q), len(col.here)
+        C, channels, self.groups, members_of = len(col.live), len(q), len(col.here), channel_groups(stream)
         three = torch.cat([col.live + i * channels for i in range(3)])
         self.spatial, self.hyper = _cut(getattr(model, ANALYSER[stream]), three), _cut(getattr(model, HYPER[stream]), three)
         # the channel context: constants for the first group, a network of the groups before for each later one
         self.channel, group = [], col.group
         places = {}                                                     # a live channel's place in the networks' input: the groups before, one after the other
-        for j, members in enumerate(extra.groups):
-            places.update({ch: sum(len(g) for g in extra.groups[:j]) + i for i, ch in enumerate(members)})
+        for j, members in enumerate(members_of):
+            places.update({ch: sum(len(g) for g in members_of[:j]) + i for i, ch in enumerate(members)})
         place = torch.tensor([places[int(ch)] for ch in col.live], device=device)
         for j in range(self.groups if stream in CHANNEL else 0):
             net = getattr(model, CHANNEL[stream])
             if j == 0:
                 self.channel.append(torch.stack([v.detach()[0, col.own[0]] for v in (net.mean_d0, net.scale_d0, net.prob_d0)]))
                 continue
-            width = len(extra.groups[j])
+            width = len(members_of[j])
             (w, b), *rest = _cut(getattr(net, f"MLP_d{j - 1}"), torch.cat([col.own[j] + i * width for i in range(3)]))
             into = torch.zeros(len(w), C, device=device)
             into[:, group < j] = w[:, place[group < j]] * self.q[group < j]
             self.channel.append([(into, b), *rest])
+        self.extra, self.learnt, self.frozen = extra is not None, None, None
+        if not self.extra:
+            return
         # FM's component: its first layer and its way past the blocks in one matrix
         both, bias = torch.cat([extra.inp.weight, extra.skip.weight]).detach(), torch.cat([extra.inp.bias, extra.skip.bias]).detach()
-        marks = len(extra.groups)
+        marks = len(members_of)
         prefix = channels if marks > 1 else 0
         known = both.shape[1] - prefix - marks
         self.still, self.before = (both[:, :known], bias), []
@@ -73,7 +77,7 @@ class Prior:
                 into[:, group < j] = both[:, known + col.live[group < j]] * self.q[group < j]
             self.before.append((into, both[:, known + prefix + j]))
         self.blocks = [(b.norm, _layers(b.net)) for b in (extra.pre, extra.read, extra.post)]
-        self.out, self.learnt, self.frozen = self._out(extra.heads_out), None, None
+        self.out = self._out(extra.heads_out)
 
     def _out(self, nets) -> tuple:
         """The output networks of FM's component side by side: their first layers in one, and per channel group their second ones [3, width, channels], [3, 1, channels]."""
@@ -115,15 +119,18 @@ class Prior:
         """What the rows' spatial contexts and hyperpriors [n, .] say, whatever the group."""
         n, C = len(ctx), len(self.q)
         self.said = [_through(x, net).view(n, 3, C) for x, net in ((ctx, self.spatial), (hyper, self.hyper))]
-        self.known = nnf.linear(torch.cat([ctx, hyper], 1), *self.still)
+        if self.extra:
+            self.known = nnf.linear(torch.cat([ctx, hyper], 1), *self.still)
 
     def group(self, j: int, x: torch.Tensor) -> tuple:
-        """FM's components on group j's channels (means, log scales, log weights [n, channels, components], in steps) and its representation [n, 512]; `x` [n, C]: the rows' symbols so far
-        (those of the groups to come are not looked at)."""
+        """FM's components on group j's channels (means, log scales, log weights [n, channels, components], in steps) and its representation [n, 512] (None without its own component); `x` [n, C]:
+        the rows' symbols so far (those of the groups to come are not looked at)."""
         n, here = len(x), self.col.here[j]
         comps = [s[:, :, here] for s in self.said]
         if self.channel:
             comps.append(self.channel[j].expand(n, -1, -1) if j == 0 else _through(x, self.channel[j]).view(n, 3, -1))
+        if not self.extra:
+            return *self._in_steps(comps, j), None
         h = self.known + nnf.linear(x, *self.before[j])
         skip, h = h[:, h.shape[1] // 2:], h[:, : h.shape[1] // 2]
         for norm, ((w1, b1), (w2, b2)) in self.blocks:

@@ -1,11 +1,12 @@
 """The candidates of the rows and the lie of the positions, by the kernels of fcgs_rapid_near.cu: what gsclab.fcgs_near finds with some twenty kernels of PyTorch a group of questions, in one.
 
+    Curve       the order of points along Hilbert's curve through a box;
     Tree        points under a tree of boxes;
     Finder      a stream of a part: per sub-stage (gsclab.fcgs_scene_errors.Reach.starts) the 64 nearest of the rows decoded before it, in the part and in the scene's earlier parts;
     around      gsclab.fcgs_sites.sites of a part.
 
-Distances are those of the world: the frame that the memory measures in is the world moved and scaled alike on its three axes, so the nearest are the same but where two distances differ by
-less than the frame's rounding. Of equal ones the part's row comes first, then the lower one."""
+Distances are those of the world, in single precision: the frame that the memory measures in is the world moved and scaled alike on its three axes, so the nearest are the same but where two
+distances differ by less than some ten millionths. Of equal ones the part's row comes first, then the lower one."""
 from __future__ import annotations
 
 from bisect import bisect_right
@@ -13,7 +14,6 @@ from pathlib import Path
 
 import torch
 
-from .fcgs_near import curve
 from .fcgs_rapid_reader import Program
 from .fcgs_sites import CELL_SHIFTS, GRID, NEIGHBOURS
 
@@ -27,18 +27,34 @@ def program(device) -> Program:
     return Program({"LEAF": LEAF}, device, SOURCE)
 
 
-def along_curve(xyz: torch.Tensor) -> torch.Tensor:
-    """The points' numbers in the order of the curve through their box."""
-    p = xyz.double()
-    return torch.argsort(curve(p, p.amin(0), p.amax(0)), stable=True) if len(p) else torch.zeros(0, dtype=torch.int64, device=xyz.device)
+class Curve:
+    """The order of points [n, 3] (fp32) along the curve through their box."""
+
+    def __init__(self, run: Program, points: torch.Tensor):
+        self.run, self.box = run, None
+        if len(points):
+            self.box = tuple(v.double().contiguous() for v in points.aminmax(dim=0))
+        code = self.codes(points)
+        self.order = torch.argsort(code, stable=True)
+        self.code = code[self.order]
+
+    def codes(self, points: torch.Tensor) -> torch.Tensor:
+        out = torch.zeros(len(points), dtype=torch.int64, device=points.device)
+        if len(points):
+            self.run("curve", -(-len(points) // THREADS), points.contiguous(), *self.box, out, len(points))
+        return out
+
+    def places(self, points: torch.Tensor) -> torch.Tensor:
+        """How many of the curve's points stand before each of other ones (int32)."""
+        return torch.searchsorted(self.code, self.codes(points)).int()
 
 
 class Tree:
     def __init__(self, points: torch.Tensor, names: torch.Tensor):
         """`points` [n, 3] (fp32) in the order of a curve, `names` [n]."""
         n, device = len(points), points.device
-        self.leaves = L = 1 << max(0, (n + LEAF - 1) // LEAF - 1).bit_length()
-        inf = float("inf")
+        self.count, self.leaves = n, 1 << max(0, (n + LEAF - 1) // LEAF - 1).bit_length()
+        L, inf = self.leaves, float("inf")
         self.points, self.name = torch.full((L * LEAF, 3), inf, device=device), torch.zeros(L * LEAF, dtype=torch.int32, device=device)
         self.points[:n], self.name[:n] = points, names.int()
         self.box = torch.zeros(2 * L, 6, device=device)
@@ -49,12 +65,7 @@ class Tree:
             self.box[L: 2 * L, :3], self.box[L: 2 * L, 3:] = two[..., :3].amin(1), two[..., 3:].amax(1)
 
     def args(self) -> tuple:
-        return self.box, self.points, self.name, self.leaves
-
-
-def _pieces(asked: torch.Tensor):
-    for i in range(0, len(asked), AT_ONCE):
-        yield asked[i: i + AT_ONCE].contiguous()
+        return self.box, self.points, self.name, self.leaves, self.count
 
 
 class Finder:
@@ -63,12 +74,12 @@ class Finder:
 
     def __init__(self, run: Program, xyz: torch.Tensor, starts, earlier: torch.Tensor | None):
         self.run, self.xyz, self.starts, self.first = run, xyz.contiguous(), [int(s) for s in starts], 0 if earlier is None else len(earlier)
-        self.order = along_curve(xyz)
+        self.order = Curve(run, self.xyz).order
         self.none = Tree(xyz[:1], torch.zeros(1, device=xyz.device))
         self.bank = None
         if self.first >= NEAR:
-            by = along_curve(earlier)
-            self.bank = Tree(earlier[by], by)
+            along = Curve(run, earlier)
+            self.bank, self.place = Tree(earlier[along.order], along.order), along.places(self.xyz)                             # (and where the part's rows stand among them)
 
     def sub_stage(self, row: int) -> int:
         return bisect_right(self.starts, row) - 1
@@ -83,11 +94,15 @@ class Finder:
         own = a >= NEAR
         if not own and self.bank is None:
             return None
-        before = self.order[self.order < a] if own else None
-        tree, none = Tree(self.xyz[before], before) if own else self.none, (*self.none.args()[:3], 0)
+        known, here = self.order < a, ((self.order >= a) & (self.order < b)).nonzero()[:, 0]
+        before = self.order[known] if own else None
+        tree, none = Tree(self.xyz[before], before) if own else self.none, (*self.none.args()[:3], 0, 0)
+        asked = self.order[here]
+        places = known.cumsum(0)[here].int(), self.place[asked] if self.bank else torch.zeros(len(asked), dtype=torch.int32, device=self.xyz.device)
         out = torch.zeros(b - a, NEAR, dtype=torch.int32, device=self.xyz.device)
-        for asked in _pieces(self.order[(self.order >= a) & (self.order < b)].int()):
-            self.run("nearest", -(-len(asked) // THREADS), *(tree.args() if own else none), *(self.bank.args() if self.bank else none), self.xyz, asked, out, a, self.first, NEAR, len(asked))
+        for i in range(0, len(asked), AT_ONCE):
+            some = [v[i: i + AT_ONCE].int().contiguous() for v in (asked, *places)]
+            self.run("nearest", -(-len(some[0]) // THREADS), *(tree.args() if own else none), *(self.bank.args() if self.bank else none), self.xyz, *some, out, a, self.first, NEAR, len(some[0]))
         return out
 
 
@@ -99,11 +114,12 @@ def around(run: Program, xyz: torch.Tensor) -> dict:
     y = xyz.double()
     lo, hi = y.amin(0), y.amax(0)
     floor = ((hi - lo) / GRID).min().div(2).clamp_min(1e-12).view(1)
-    order = along_curve(xyz)
+    order = Curve(run, xyz).order
     tree = Tree(xyz[order], order)
     raw, normal, main = torch.zeros(n, 7, dtype=torch.float64, device=device), torch.zeros(n, 3, device=device), torch.zeros(n, 3, device=device)
-    for asked in _pieces(order.int()):
-        run("lies", -(-len(asked) // THREADS), *tree.args(), xyz.contiguous(), asked, floor, raw, normal, main, min(NEIGHBOURS + 1, n), len(asked))
+    for i in range(0, n, AT_ONCE):
+        asked = order[i: i + AT_ONCE].int().contiguous()
+        run("lies", -(-len(asked) // THREADS), *tree.args(), xyz.contiguous(), asked, floor, raw, normal, main, i, min(NEIGHBOURS + 1, n), len(asked))
     up = torch.triu_indices(3, 3, device=device)
     own = [raw, *((v[:, up[0]] * v[:, up[1]]) for v in (normal.double(), main.double()))]
     grid = torch.round((y - lo) / (hi - lo).clamp_min(1e-30) * GRID).long()

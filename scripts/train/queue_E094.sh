@@ -7,8 +7,11 @@
 #   3. beside the trainings, the 100 scenes on every row (gsclab.fcgs_fused): FM and the arms, ideal bits and the coder's, a run per rate and seed as soon as its head is trained. Which arms: `arms` of
 #      configs/fcgs/e094_scenes.yaml, written by the addendum's table from E093's verdict; the scenes wait for it. It reserves its room as every queue (configs/gpu_order.txt).
 # Resumable: finished trainings and scenes are kept. The files of the quick coder and the pictures' quality are measured by scripts of their own.
-#   scripts/train/tmux_run.sh e094 scripts/train/queue_E094.sh
+# Since the addendum of 2026-12-28 on real files, the sizes come from the files of queue_E094r.sh: this queue trains the heads (step 1) and no more. `scenes` (or "train scenes") as its first argument
+# brings steps 2 and 3 back, the measurement as it was registered: for the case that the addendum's check of the two against each other fails.
+#   scripts/train/tmux_run.sh e094 scripts/train/queue_E094.sh [steps]
 set -uo pipefail
+STEPS=${1:-train}
 prlimit --pid $$ --core=1:1                   # (a crash would leave the process's whole memory on the Windows disk: wsl-capture-crash)
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 ROOT=$(pwd)
@@ -127,11 +130,11 @@ lane() {                                      # the first rate and seed that is 
     done
 }
 echo "[$(date -u +%FT%T)] E094 trains ${FORM} and ${FULL}"
-trainings &
+LANE=0
+[[ ${STEPS} == *train* ]] && trainings &
 TRAININGS=$!
 trap 'rm -f "${RESERVATION}"; kill "${TRAININGS}" 2>/dev/null' EXIT
-( lane )                                      # (a failed evaluation does not stop the trainings)
-LANE=$?
+[[ ${STEPS} == *scenes* ]] && { ( lane ); LANE=$?; }              # (a failed evaluation does not stop the trainings)
 wait "${TRAININGS}"
 [[ ${LANE} -eq 0 ]] || stop "the lane of stage 2 failed"
 echo "[$(date -u +%FT%T)] E094 done"

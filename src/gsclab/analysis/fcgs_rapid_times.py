@@ -19,9 +19,9 @@ KINDS = {"passes": "FM・頭・確率の表・算術符号（1ファイルに1�
          "sides": "mask・ハイパープライア", "colours": "feaの色の復号", "writer": "書く側の記録とまとめ", "positions": "位置（G-PCC）", "rest": "そのほか"}
 
 
-def load(root: Path = ROOT) -> dict | None:
+def load(root: Path = ROOT, way: str = "rapid") -> dict | None:
     """The rapid codec's times; in its ledgers the symbols given one by one bear the name that the quick codec's dead channels have there."""
-    path = root / "times" / "rapid" / "results.json"
+    path = root / "times" / way / "results.json"
     if not path.exists():
         return None
     got = json.loads(path.read_text())["times"]
@@ -41,6 +41,16 @@ def apart(root: Path = ROOT) -> dict | None:
 
 def main_bytes(got: dict, s: str) -> int:
     return sum(scene["rounds"][-1]["ledger"][s] for scene in got["scenes"].values())
+
+
+def learnt(got: dict, old: dict, capped: dict | None) -> str:
+    """The form that goes on learning while it decodes: a description, no part of the registered readings."""
+    rounds = [r for s in got["scenes"].values() for r in s["rounds"]]
+    own, was = FT.total(FT.fastest(old["fcgs"], capped), "decode"), old.get("learning")
+    beside = "" if not was else (f"、E098の`learning`（{FT.total(was, 'decode'):.0f}秒）の{FT.total(was, 'decode') / FT.total(got, 'decode'):.0f}分の1。主な記号の合計は、それに対して"
+                                 f"{100 * (sum(main_bytes(got, s) for s in MAIN) / sum(main_bytes(was, s) for s in MAIN) - 1):+.2f}%")
+    return (f"- 学びながら復号する形（`rapid_learning`、記述）：{len(rounds)}回のうち{sum(r['exact'] for r in rounds)}回で、FCGSが復号するGaussianと1ビットまで一致。復号の合計は{FT.total(got, 'decode'):.1f}秒で、"
+            f"FCGSの{FT.total(got, 'decode') / own:.1f}倍{beside}。")
 
 
 def reading(rapid: dict, old: dict, capped: dict | None, other: dict | None) -> list[str]:
@@ -66,14 +76,16 @@ def reading(rapid: dict, old: dict, capped: dict | None, other: dict | None) -> 
     return [*out, ""]
 
 
-def block(rapid: dict | None = None, old: dict | None = None, capped: dict | None = None, other: dict | None = None) -> str:
+def block(rapid: dict | None = None, old: dict | None = None, capped: dict | None = None, other: dict | None = None, learning: dict | None = None) -> str:
     head = ["### 集計（`python -m gsclab.analysis.fcgs_rapid_times` が自動生成。事前に固定した読み方をそのまま当てる）", ""]
     if rapid is None:
-        rapid, old, capped, other = load(), FT.load(), FT.beside()["capped"], apart()
+        rapid, old, capped, other, learning = load(), FT.load(), FT.beside()["capped"], apart(), load(way="rapid_learning")
     if rapid is None or not {"fcgs", "still"} <= set(old):
         return "\n".join([*head, "- まだない。", ""]) + "\n"
-    rows = {"fcgs": old["fcgs"], **({"capped": capped} if capped else {}), "still": old["still"], "rapid": rapid}
-    lines = [*head, *reading(rapid, old, capped, other), *FT.table(rows), *FT.cold({"rapid": rapid}), *FT.split({"rapid": rapid}, KINDS), *FT.files({k: v for k, v in rows.items() if k != "capped"})]
+    new = {"rapid": rapid, **({"rapid_learning": learning} if learning else {})}
+    rows = {"fcgs": old["fcgs"], **({"capped": capped} if capped else {}), "still": old["still"], **new}
+    lines = [*head, *reading(rapid, old, capped, other), *([learnt(learning, old, capped), ""] if learning else []), *FT.table(rows), *FT.cold(new), *FT.split(new, KINDS),
+             *FT.files({k: v for k, v in rows.items() if k != "capped"})]
     return "\n".join(lines) + "\n"
 
 
