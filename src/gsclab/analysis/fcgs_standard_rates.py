@@ -22,7 +22,7 @@ import yaml
 from ..paths import CONFIGS, OUTPUTS
 from ..standard_scenes import SCENES
 from .baselines import NOTES, replace_block
-from .fcgs_combined_rates import BASE, MIB, MIDDLE, RATES, SHORT, WAYS, curve_change, main_bits, scenes_of, signed
+from .fcgs_combined_rates import BASE, MIB, MIDDLE, RATES, SHORT, WAYS, curve_change, main_bits, scenes_of, signed, why
 from .fcgs_posterior_source import SEEDS, STREAMS, cell, criteria, stats
 
 NOTE = NOTES / "E095_fcgs_standard_scenes.md"
@@ -192,6 +192,14 @@ def lines(got: dict, names: dict, which: str, dl3dv: dict, held: dict) -> list[s
     word = "別の種類のシーンでも、ファイル全体がF0より小さい" if st["mean"] + 2 * st["se"] < 0 else "成り立たない"
     out.append(f"- 判定に使う10シーン：BD-rate {signed(st['mean'], 2)} ± {st['se']:.2f}%" + (f"、BD-PSNR {signed(sum(db) / len(db), 3)} dB" if db else "")
                + f"（3点が曲線にならないシーン：{sum(not rate[head][s][2] for s in JUDGED)}）。読み：**{word}**。")
+    with_curve = {sid: rate[head][sid][0] for sid in JUDGED if rate[head][sid][2]}                # (added on 2026-12-28 after an outside review, before anything was measured; nothing is judged by it)
+    reasons = {sid: why([got["pictures"][sid][r]["psnr"] for r in RATES]) for sid in JUDGED if sid not in with_curve}
+    say = {"order": "PSNRがλの順に並ばない", "narrow": "PSNRの幅が0.05 dBに足りない"}
+    st = stats(list(with_curve.values())) if len(with_curve) > 1 else None
+    out.append(f"  - 記述：BD-rateを出せた{len(with_curve)}シーンだけでは、" + (f"{signed(st['mean'], 2)} ± {st['se']:.2f}%" if st else "—") + "。代わりに3点の大きさの変化の平均を入れたシーン："
+               + ("、".join(f"{sid}（{say[w]}）" for sid, w in reasons.items()) or "なし") + "。")
+    out += ["  - 記述：λごとの、ファイル全体の変化（F0に対して、%）：" + "、".join(
+        f"{SHORT[r]} " + cell(stats([100 * (files[r][sid] / (sum(got["base"][r][sid]["side"].values()) + main_bits(got["base"][r][sid])) - 1) for sid in JUDGED])) for r in RATES) + "。"]
     out.append("- 並べて書く外の値（入力の3DGSが違う）：LocoMoco −9.39%（Mip-NeRF 360）、−10.35%（Tanks and Temples）。")
     return out + [""]
 

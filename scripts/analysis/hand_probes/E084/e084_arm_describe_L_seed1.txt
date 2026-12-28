@@ -1,0 +1,14 @@
+FM bits vs M: largest relative difference 0; rows equal: True; scenes 20
+
+| 比べ | fea | feq | geo | 主な記号 | 正のシーン | 範囲 | 合計 |
+|---|---|---|---|---|---|---|---|
+| L vs FM | +1.044 ± 0.050% | +0.214 ± 0.033% | +0.142 ± 0.029% | +0.295 ± 0.022% | 20/20 | +0.126〜+0.498% | +0.304% |
+| L vs M | -5.831 ± 0.226% | -2.247 ± 0.196% | -4.745 ± 0.266% | -4.100 ± 0.204% | 0/20 | -6.476〜-3.044% | -4.094% |
+| M vs L | +5.502 ± 0.200% | +2.191 ± 0.187% | +4.518 ± 0.241% | +3.931 ± 0.186% | 20/20 | +2.954〜+6.082% | +3.933% |
+| M vs FM | +6.488 ± 0.208% | +2.400 ± 0.193% | +4.653 ± 0.259% | +4.215 ± 0.194% | 20/20 | +3.285〜+6.493% | +4.226% |
+
+L: saved bits by stream fea 48.5% (FM share 14.1%), feq 22.1% (FM share 30.7%), geo 29.4% (FM share 55.2%); saved in total 1.26 MB
+M: saved bits by stream fea 21.3% (FM share 14.1%), feq 16.2% (FM share 30.7%), geo 62.4% (FM share 55.2%); saved in total 17.45 MB
+
+L seed 1: train_seconds 92,881, head parameters 1,514,939 {'fea': 561462, 'feq': 483896, 'geo': 469581}, train_chunk 2048, dev peak 2.586 GiB
+M seed 1: train_seconds 83,386, head parameters 1,515,196 {'fea': 561796, 'feq': 483876, 'geo': 469524}, train_chunk 2048, dev peak 3.078 GiB

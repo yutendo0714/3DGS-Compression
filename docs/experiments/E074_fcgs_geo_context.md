@@ -579,8 +579,45 @@
     | VD vs G0 | +2.742 ± 0.035%（100/100） | +1.254 ± 0.021%（100/100） | +2.688 |
   - 形は、ほかの4つの組と同じである。学んだ辞書とMLPの差は、5つの組で、−0.154・−0.084・−0.074・−0.055・+0.005%。2 SEを超えてMLPを上回った組は、まだない。
   - 残りは、λ1.6e-3・seed 1のVM・VD・VRの3本で、VM（23:33〜）とVD（23:54〜）が回っている。
+- 12-28 01:20 UTC：取っておくシーンの測りの、最後の組（λ1.6e-3・seed 1）がそろった（01:11）。これで、24本の腕の測りが全部終わった。判定は、復号の時間の測りが終わった後に、キューが書く集計で行う（下の数字は記述）。
+  - 腕の4本：G0（[vxaevjw3](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/vxaevjw3)）、VM（[29ef1wws](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/29ef1wws)）、VD（[q1f2uw9d](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/q1f2uw9d)）、VR（[r2nodier](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/r2nodier)）。
+  - 100シーン（148,690,273個）、全部の行、FCGSの算術符号器のビット。シーンごとの節約の平均 ± SE（減ったシーンの数）：
+
+    | 比べ | geo | 主な記号 |
+    |---|---|---|
+    | G0 vs FM（学びを続けた分） | +0.005 ± 0.007%（48/100） | +0.004 ± 0.004% |
+    | VM vs G0（位置の特徴、MLP） | **+3.823 ± 0.047%（100/100）** | **+2.428 ± 0.037%（100/100）** |
+    | VD vs VM（学んだ辞書 − 同じ大きさのMLP） | **−0.210 ± 0.009%（4/100）** | −0.132 ± 0.006%（4/100） |
+    | VD vs VR（学んだ辞書 − 学ばない乱数の表） | **−0.047 ± 0.006%（14/100）** | −0.030 ± 0.003%（14/100） |
+    | VD vs G0 | +3.621 ± 0.048%（100/100） | +2.299 ± 0.037%（100/100） |
+
+  - 6つの組を並べる（VD vs VM、geo）：λ4e-4で−0.154・−0.084%、λ1e-4で−0.055・−0.074%、λ1.6e-3で+0.005・−0.210%（seed 0・1）。学んだ辞書が、2 SEを超えて同じ大きさのMLPを上回った組は、1つもなかった。
 
 ## 結論
+
+（2026-12-28 01:41 UTC。第2段の学び24本、取っておくシーンでの測り24本と、復号の時間の測り1本がそろい、事前に固定した基準を、集計のコードがそのまま当てた。数字は下の「第2段の集計」。heldout100の100シーンの全部分、λ 3つ × seed 2つ）
+
+- **H74-C（文脈の効き目）は成り立つ。** geoを1チャネルずつ読み、復号した位置の特徴を足すと（VM）、もとの文脈（G0）より、主な記号が+1.831 ± 0.029%少ない。λの順に+1.300 / +1.737 / +2.455%。geoだけでは+3.265%、算術符号の実際のビットでは、主な記号で+1.787%である。
+- **H74-D（辞書の形の効き目）は成り立たない。** 同じ新しい文脈の上で、学んだ辞書は、同じ大きさのMLPに−0.051 ± 0.003%で、3つのλのどれでも負ける。乱数で固定した表との差は+0.002 ± 0.001%で、ないのと同じである。
+- 事前に固定した書き方のとおり、**文脈の改善として記録し、辞書の成果とは呼ばない。**
+- 速さ：VMのgeoの復号は、G0の7.00倍かかる（3つの部分の合計で513.87秒と73.37秒。うち位置の特徴が43.97秒）。「実用の範囲」と決めた2倍を超える。
+  - 1チャネルずつ計算するので、4つ目の成分の計算と算術符号の呼び出しが8倍になる（ファイルの数は、最初の部分で992と124）。
+  - ほかのジョブとカードを分け合いながらの値で、同じ部分でも3回の測りが121〜197秒に散らばる。3回の一番速い値どうしで比べると6.4倍、一番遅い値どうしでは7.8倍である。第1段の試運転（下の経過の12-14の項）では、G3eが36〜39秒、G0が7.1〜7.2秒で、約5倍だった。
+- 辞書の主題にとっての意味：
+  - 「学んだ辞書 対 同じ大きさのMLP」を、3つの条件で、それぞれ別の100シーンで比べ終わった。どれも、辞書は勝たなかった。
+
+    | 条件 | 学んだ辞書 − 同じ大きさのMLP（節約、主な記号） | 学んだ辞書 − 乱数で固定した表 |
+    |---|---|---|
+    | もとの文脈（[E069](E069_fcgs_dictionary.md)） | −0.090 ± 0.004% | +0.016 ± 0.002% |
+    | 部分ごとのTokenと組む（[E077](E077_fcgs_part_token.md)） | −0.113 ± 0.005% | +0.019 ± 0.002% |
+    | geoの文脈を強くする（このノート） | −0.051 ± 0.003% | +0.002 ± 0.001% |
+
+  - 文脈が弱いから辞書が働かないのではない、と分かった。文脈を強くしても、辞書の形の分は出てこない。
+  - 強い文脈そのものは、シーンをまたいで共有する重みだけで効く。いまの系の頭（[E092](E092_fcgs_combined_head.md)・[E093](E093_fcgs_learning_head.md)）は、この2つにあたるもの（先に復号した自分のチャネルと、位置の並び方）を、入力に持っている。
+- 次（事前の「その後」は、「仮説H-B（Scene Token）を、VMの問い合わせの上で事前登録する」である）：
+  - いまは登録しない。事前の「その後」から外れるので、理由を書いておく。[E077](E077_fcgs_part_token.md)の結論で、Tokenと強い文脈の組み合わせについて書いた理由と同じである：いまの系の頭が、強い文脈の役目を持ち、シーンに合わせる役目は、復号しながらの学び（E093）が受け持つ。FMの上でVMとTokenを合わせても、いまの系の答えにはならない見込みである。
+  - E093の`learning`が成り立たなかったときに、「固定の頭＋Token」を候補に戻す。
+- 限界：土台は1つ（FCGS）、データは1つ（DL3DV）、測ったのはgeoだけである。heldout100は、この判定で使い切った。
 
 ## 結果
 
@@ -628,3 +665,48 @@
 - その後：第2段に進む：G3eの問い合わせで、MLP・学んだ辞書・乱数で固定した辞書とG0（3λ × 2 seed）を事前登録する
 
 <!-- results:end -->
+
+<!-- phase2:start -->
+### 第2段の集計（`python -m gsclab.analysis.fcgs_geo_heldout` が自動生成。取っておく100シーン、全部分。事前に固定した基準をそのまま当てる）
+
+V* = G3e。揃ったrun：学ぶrun 24/24、取っておくシーンでの測り 24/24、E069のFMの測り 6/6
+
+節約（主な記号の理想のビット、%。シーンごとにλとseedで平均。1〜4：平均 > 2 SE、1シーン抜きの最小 > 0、λごとの平均 > 0、平均 ≥ 0.5%）：
+
+| 比べ | シーン | 平均 ± SE | 1シーン抜きの最小 | λ 1e-4 / 4e-4 / 16e-4 | 1 2 3 4 | 判定 |
+|---|---|---|---|---|---|---|
+| VM vs G0 | 100 | +1.831 ± 0.029 | +1.823 | +1.300 / +1.737 / +2.455 | ○○○○ | 成り立つ |
+| VD vs VM | 100 | −0.051 ± 0.003 | −0.052 | −0.028 / −0.060 / −0.067 | ×××× | 成り立たない |
+| VD vs VR | 100 | +0.002 ± 0.001 | +0.002 | −0.007 / +0.007 / +0.006 | ×○×× | 成り立たない |
+
+- **H74-C**（VM vs G0）：成り立つ
+- **H74-D**（VD vs VM と VD vs VR）：成り立たない
+- 速さ（devの最初の3シーンの最初の部分、3回の中央値の和）：VM 513.87秒（うち位置の特徴 43.97秒）、G0 73.37秒、比 7.00。復号した記号はすべて一致。2倍を超える（代価：7.00倍）。
+- その後：H74-Cが成り立ち、H74-Dが成り立たない：文脈の改善として記録し、辞書の成果とは呼ばない。次は、仮説H-B（Scene Token）を、VMの問い合わせの上で事前登録する。
+
+記述（判定に使わない）：同じ節約の、実際の符号化のビットとgeoだけ。E069のFMのgeoとG0：
+
+| 比べ | 量 | 平均（%） | λ 1e-4 / 4e-4 / 16e-4 |
+|---|---|---|---|
+| VM vs G0 | 主な記号（実際の符号化） | +1.787 | +1.270 / +1.698 / +2.394 |
+| VM vs G0 | geo（理想） | +3.265 | +2.820 / +3.175 / +3.799 |
+| VM vs G0 | geo（実際の符号化） | +3.232 | +2.778 / +3.142 / +3.776 |
+| VD vs VM | 主な記号（実際の符号化） | −0.052 | −0.029 / −0.064 / −0.064 |
+| VD vs VM | geo（理想） | −0.092 | −0.061 / −0.108 / −0.105 |
+| VD vs VM | geo（実際の符号化） | −0.095 | −0.065 / −0.119 / −0.102 |
+| VD vs VR | 主な記号（実際の符号化） | +0.003 | −0.007 / +0.007 / +0.011 |
+| VD vs VR | geo（理想） | +0.002 | −0.015 / +0.012 / +0.009 |
+| VD vs VR | geo（実際の符号化） | +0.004 | −0.017 / +0.012 / +0.017 |
+| G0 vs FM | geo（理想） | +0.008 | +0.004 / +0.037 / −0.016 |
+
+ビット/個（100シーンの合計、seedで平均。主な記号 / geo）：
+
+| arm | λ 0.0001 | λ 0.0004 | λ 0.0016 | W&B（取っておくシーンでの測り、seed 0、λ順） |
+|---|---|---|---|---|
+| G0 | 118.365 / 54.973 | 87.780 / 48.602 | 62.429 / 41.012 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/f8hl2xjh) [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3wiu8lif) [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/f2i5l006) |
+| VM | 116.849 / 53.458 | 86.269 / 47.091 | 60.905 / 39.488 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pp4yp6j1) [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pweaw3c1) [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/t4qk2ds8) |
+| VD | 116.882 / 53.490 | 86.322 / 47.144 | 60.939 / 39.521 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pdfq57ph) [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/zhqnu4jb) [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/m5908jb8) |
+| VR | 116.874 / 53.482 | 86.326 / 47.148 | 60.948 / 39.530 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/f71jci94) [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/o4j93x5e) [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/k7sudr5q) |
+| FM | 118.370 / 54.978 | 87.800 / 48.622 | 62.422 / 41.004 | [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3jgd1nyz) [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/lduxujna) [run](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qij5a2ol) |
+
+<!-- phase2:end -->

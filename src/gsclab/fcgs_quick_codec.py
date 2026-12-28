@@ -39,7 +39,7 @@ import torch
 from . import fcgs_codec as C
 from . import fcgs_scene_errors as SE
 from .fcgs_block_reader import blockwise
-from .fcgs_combined_codec import CombinedArm
+from .fcgs_combined_codec import CombinedArm, reads_errors
 from .fcgs_combined_codec import load as load_combined
 from .fcgs_dict import channel_groups
 from .fcgs_lean import LeanGrids
@@ -53,13 +53,14 @@ from .fcgs_passes import captured
 from .fcgs_third_stage import edges_of, has_third, inner, middle, moved_one, warped
 from .fcgs_sites import told
 
-MAGIC, VERSION, LANES = b"GSQK", 3, 512
+MAGIC, VERSION, LANES = b"GSQK", 4, 512                 # (4: 2026-12-28, a learning head is no longer shown the marks of an earlier file)
 SEARCHES = ("trees", "card")                         # who finds the candidates
 SIDE = ("xyz", "mask", "fea_hyp", "feq_hyp", "geo_hyp", "still")
 MAIN = tuple(f"{s}{kind}" for s in C.STREAMS for kind in ("_ranges", ""))
 AHEAD = 6                                            # files whose candidates may wait
 BUILDERS = 6                                         # trees built at once, for the sub-stages to come
 KIB = {True: 90, False: 52}                          # KiB a row of a file that feq's Steps hold with a local regression and without (the most of the three streams)
+ERRORS = 12                                          # KiB a row of these: what FM predicted at the candidates, which a head that reads their symbols only does without
 WORK = 166                                           # KiB a row that a piece of feq's work needs besides
 
 
@@ -119,6 +120,7 @@ class Steps:
         if self.regression:                                             # (the neighbourhoods' factors: once a file, or once a channel group)
             reader.hold(rows, device, self.zeros)
         self.shown, self.now, self.mix, self.kept, self.files, self.live = {}, None, None, {}, 0, False
+        self.unread = () if reads_errors(reader) else ("e", "lk")       # (features that the head is given and does not look at: they take no memory here)
         self.ev = {k: self.zeros(v.shape, v.dtype) for k, v in reader.begin(rows, device).items()}        # (zeros before every file: `file`)
         self.symbols, self.value = self.zeros((rows, reader.C)), torch.zeros(rows, device=device)
         self.lo, self.levels = (torch.zeros((), dtype=torch.int64, device=device) for _ in range(2))
@@ -130,7 +132,7 @@ class Steps:
 
     def begin(self) -> None:
         """A part's stream begins: nothing is left of what other streams had in the same memory."""
-        for v in (*self.shown.values(), self.symbols):
+        for v in (*(v for k, v in self.shown.items() if k not in self.unread), self.symbols):
             v.zero_()
 
     def do(self, key, work) -> None:
@@ -155,20 +157,24 @@ class Steps:
     def show(self, f: dict, at: int) -> None:
         """The features of rows from place `at` of the file on: all of them, or those that the last channel group has changed."""
         for k, v in f.items():
+            if k in self.unread:
+                self.shown.setdefault(k, v.new_zeros(()).expand(self.rows, *v.shape[1:]))
+                continue
             if k not in self.shown:
                 self.shown[k] = self.zeros((self.rows, *v.shape[1:]), v.dtype)
             self.shown[k][at: at + len(v)].copy_(v)
 
-    def group(self, j: int) -> None:
-        def given() -> dict:
-            return {k: v for k, v in self.shown.items() if self.bare or k != "bare"}
+    def given(self) -> dict:
+        """The features of the file at hand, for the head and for one that learns from them. A file without candidates marks its rows ("bare"), and the mark lies in the tensors from then on."""
+        return {k: v for k, v in self.shown.items() if self.bare or k != "bare"}
 
+    def group(self, j: int) -> None:
         def work():
-            self.now = self.reader.group(given(), j)
+            self.now = self.reader.group(self.given(), j)
 
         self.now = None                                                 # (the group before is done with: its memory may be used again)
         if self.regression and (j == 0 or not self.reader.own):         # (a head that reads the candidates' symbols only: with the predictions known by now)
-            self.do(("gather", j), lambda: self.reader.gather(given(), self.ev, j))
+            self.do(("gather", j), lambda: self.reader.gather(self.given(), self.ev, j))
         self.do(("group", j), work)
 
     def net(self, b: int) -> None:
@@ -193,6 +199,11 @@ class Steps:
                 self.ev["r"][:, self.reader.by_block.here[b]] = middle(*edges_of(self.value[:, None], *(t[:, None] for t in self.mix[:3])))
 
         self.do(("take", b), work)
+
+    def teach(self, learner, n: int, at: int, stage_rows: int) -> None:
+        """The file's n rows (the first of them row `at` of its stage) are decoded: a head that goes on learning is shown what it was asked with, and their symbols."""
+        self.now = None                                                 # (its memory is the learner's now)
+        learner.follow({k: v[:n] for k, v in self.given().items()}, self.symbols[:n].clone(), at, stage_rows)
 
     def table(self, size: int) -> torch.Tensor:
         """The cumulative probabilities of the block's levels (fcgs_lanes.table)."""
@@ -369,7 +380,8 @@ class QuickArm(CombinedArm):
         self.graphs = graphs and torch.cuda.is_available()
         learnt = [r.pool for r in self.readers.values() if getattr(r, "pool", None) is not None]          # (a learner's steps come between two files: they and the head's pieces never
         self.pool = (learnt[0] if learnt else torch.cuda.graph_pool_handle()) if self.graphs else None    #  need their memory at the same time)
-        self.room = Room(self.piece * 1024 * KIB[any(getattr(r, "local", False) for r in self.readers.values())], next(self.model.parameters()).device)
+        kib = KIB[any(getattr(r, "local", False) for r in self.readers.values())] - (0 if any(reads_errors(r) for r in self.readers.values()) else ERRORS)
+        self.room = Room(self.piece * 1024 * kib, next(self.model.parameters()).device)
         if self.graphs:                                                 # (memory for graphs is taken piece by piece as it is asked for, and pieces of a size serve no larger one: so one
             self.first = captured(lambda: torch.empty(self.piece * 1024 * WORK, dtype=torch.uint8, device="cuda"), self.pool)              # large piece to begin with, which all share)
             self.room.graphs = True
@@ -445,11 +457,10 @@ class QuickArm(CombinedArm):
                 x[a:b, cols[col.own[j]]] = steps.symbols[:n, col.here[j]] * q[cols[col.own[j]]]
             if isinstance(side, Writing):
                 side.end_file(n)
-            for p, c in zip(pieces, comps) if b <= keep else ():        # later rows may read what FM predicted here
+            for p, c in zip(pieces, comps) if b <= keep and reads_errors(reader) else ():              # later rows may read what FM predicted here
                 state["kept"].write(rows[p], slice(None), steps.symbols[p], *moments(*in_steps(c, q, col.live)))
             if hasattr(reader, "follow"):
-                steps.now = None                                        # (its memory is the learner's now)
-                reader.follow({k: v[:n] for k, v in steps.shown.items()}, steps.symbols[:n].clone(), a - cum[g], cum[g + 1] - cum[g])
+                steps.teach(reader, n, a - cum[g], cum[g + 1] - cum[g])
             if stream == "feq":                                         # later stages' grids read the decoded colours
                 dec["fe_final"][feq_rows[a:b]] = x[a:b]
         finder.close()

@@ -15,7 +15,7 @@ import torch
 from . import fcgs_codec as C
 from . import fcgs_combined_train as CT
 from . import fcgs_scene_errors as SE
-from .fcgs_error_memory import Columns, Kept, in_steps, moments
+from .fcgs_error_memory import LIVE, Columns, Kept, in_steps, moments
 from .fcgs_error_train import PIECE, group_lists, rounded
 from .fcgs_final import coordinates_of, install, learning
 from .fcgs_head_learning import LearningReader, split
@@ -24,6 +24,31 @@ from .fcgs_memory_train import base_components, mixture_lists
 from .fcgs_replay import in_white
 from .fcgs_sites import sites, told
 from .fcgs_third_stage import has_third
+
+
+def reads_errors(reader) -> bool:
+    """Whether the head is asked with what FM predicted at the candidates (`own`; the judge J of a refined head reads it too). A head without it reads the candidates' symbols only."""
+    return bool(reader.own) or "J" in getattr(reader, "letters", "")
+
+
+class NothingKept:
+    """In the place of a part's fcgs_error_memory.Kept and of the earlier parts' fcgs_scene_errors.KeptScene, for a head that `reads_errors` not: nothing is written down of FM's predictions at the
+    decoded rows (4 bytes a live channel of every row), and where the features ask for them there are zeros, which such a head never looks at (fcgs_error_memory's `candidates`)."""
+
+    def __init__(self, channels: int, device):
+        self.none = torch.zeros(1, channels, dtype=torch.float16, device=device)
+        self.e = self.lk = self
+
+    def __getitem__(self, at: torch.Tensor) -> torch.Tensor:
+        return self.none.new_zeros(*at.shape, self.none.shape[1])
+
+    def at(self, rows) -> tuple:
+        return self.none, self.none
+
+    def write(self, *what) -> None:
+        pass
+
+    add = write
 
 
 class CombinedArm(C.SceneArm):
@@ -52,7 +77,8 @@ class CombinedArm(C.SceneArm):
 
     def begin_scene(self) -> None:
         super().begin_scene()
-        self.records, self.kept, self.part = {s: SE.KeptScene() for s in C.STREAMS}, {}, -1
+        device = next(self.model.parameters()).device
+        self.records, self.kept, self.part = {s: SE.KeptScene() if reads_errors(r) else NothingKept(len(LIVE[s]), device) for s, r in self.readers.items()}, {}, -1
         self.seen, self.around = [], []                                 # (of the earlier parts: what the cues read of them; the lie of the positions, the part's last)
 
     def begin_part(self, xyz: torch.Tensor) -> None:
@@ -81,7 +107,7 @@ class CombinedArm(C.SceneArm):
 
     def begin_stream(self, stream: str, grids, x: torch.Tensor, q: torch.Tensor, part_key: str, piece: int) -> dict:
         cum, col, view = [int(c) for c in grids.cum], Columns(stream, x.device), self.views[stream]
-        self.kept[stream] = Kept(SE.read_rows(self.heads[stream], cum, self.scene), len(col.live), x.device)
+        self.kept[stream] = Kept(SE.read_rows(self.heads[stream], cum, self.scene), len(col.live), x.device) if reads_errors(self.readers[stream]) else NothingKept(len(col.live), x.device)
         before, reader = self.seen if view is not None else [], self.readers[stream]              # (every colour of the part is decoded before geo's first symbol)
         if hasattr(reader, "begin_stream"):
             reader.begin_stream(self.part, q[0][col.live])
@@ -158,7 +184,7 @@ class CombinedArm(C.SceneArm):
             for p, values in zip(feats, call(cols, lists)):
                 if reader.updates:
                     reader.decoded(p["now"], p["evidence"], mine[0], torch.round(values[:, own] / p["unit"][:, own]))
-        if (g < 3 or self.scene or SE.of_window(head)) and j == len(col.here) - 1:               # the rows are decoded: later ones may read what FM predicted there
+        if (g < 3 or self.scene or SE.of_window(head)) and j == len(col.here) - 1 and reads_errors(reader):              # the rows are decoded: later ones may read what FM predicted there
             for p in feats:
                 here = rows[p["rows"]]
                 steps = torch.round(state["x"][here][:, col.live] / q[col.live])

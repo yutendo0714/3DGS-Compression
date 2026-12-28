@@ -11,6 +11,9 @@ H94-T, per rate: s_i = 100 (B_FM - B_head) / B_FM on the main symbols' coder's b
 H94-L: the scenes' differences of s_i between a rate and 4e-4; "the gain depends on the rate" if |mean| > 2 SE and >= 1 point.
 H94-B: per scene the Bjontegaard rate against F0 of the whole file (side + main) over the three points (rd.bd_rate, pchip), a scene whose PSNR does not follow the
 rates' order by its mean saving; the target is LocoMoco's -10.11 % on the same scenes.
+Beside it (added on 2026-12-28 after an outside review, before anything of E094 was measured; nothing is judged by it): the same mean over the scenes that have a curve only, how many got the
+substitute and why, and what the other cut of the symbols alone costs or saves (FM's coder's bits in E094's runs against E069's: E069 codes a stream's channels in one row after another, E094 the
+channel groups and blocks of the head).
 
     python -m gsclab.analysis.fcgs_combined_rates            # the note's block
 """
@@ -97,6 +100,11 @@ def files(rate: dict, seed: int) -> dict:
             "head": {sid: side[sid] + main_bits(r, "coded", HEAD) for sid, r in rate["head"][seed].items()}}
 
 
+def why(psnr: list[float]) -> str:
+    """Why three points make no curve: "order" (the PSNR does not follow the rates), "narrow" (rd.bd_rate finds too little of it), or "" where they do."""
+    return "order" if not psnr[0] > psnr[1] > psnr[2] else "narrow" if psnr[0] - psnr[2] < 0.05 else ""
+
+
 def curve_change(reference: list[float], test: list[float], psnr: list[float]) -> tuple[float, float | None, bool]:
     """(the change of the size at the same quality in %, that of the PSNR at the same size in dB, whether the points make a curve) from the finest rate to the coarsest."""
     ordered = psnr[0] > psnr[1] > psnr[2]
@@ -107,8 +115,9 @@ def curve_change(reference: list[float], test: list[float], psnr: list[float]) -
 
 
 def curves(rates: dict, pictures: dict, arm: str) -> dict:
-    """Per scene the change against F0, the seeds averaged: {"rate": [..], "psnr": [..], "without_curve": n, "apart": n}: a scene whose two curves share no size has no change of the PSNR ("apart")."""
-    ids, out = sorted(rates[MIDDLE]["F0"]), {"rate": [], "psnr": [], "without_curve": 0, "apart": 0}
+    """Per scene the change against F0, the seeds averaged: {"rate": [..], "psnr": [..], "without_curve": n, "apart": n}: a scene whose two curves share no size has no change of the PSNR ("apart").
+    "defined": the rates of the scenes that have a curve; "order", "narrow": how many got the mean of the three changes instead, by reason."""
+    ids, out = sorted(rates[MIDDLE]["F0"]), {"rate": [], "psnr": [], "without_curve": 0, "apart": 0, "defined": [], "order": 0, "narrow": 0}
     per_seed = {s: {r: files(rates[r], s) for r in RATES} for s in SEEDS}
     for sid in ids:
         psnr = [pictures[sid][r]["psnr"] for r in RATES]
@@ -117,8 +126,26 @@ def curves(rates: dict, pictures: dict, arm: str) -> dict:
         if got[0][2] and all(g[1] is not None for g in got):
             out["psnr"].append(sum(g[1] for g in got) / len(got))
         out["without_curve"] += not got[0][2]
+        assert (why(psnr) == "") == got[0][2], (sid, psnr)
+        if got[0][2]:
+            out["defined"].append(out["rate"][-1])
+        else:
+            out[why(psnr)] += 1
         out["apart"] += got[0][2] and any(g[1] is None for g in got)
     return out
+
+
+def cut_change(rate: dict, streams=STREAMS) -> dict:
+    """{seed: {scene: %}}: FM's coder's bits in E094's run over E069's for the same symbols and the same model: what the other cut of the symbols alone does."""
+    return {seed: {sid: 100.0 * (main_bits(r, "coded", BASE, streams) / main_bits(rate["FM"][seed][sid], "coded", None, streams) - 1) for sid, r in scenes.items()
+                   if main_bits(rate["FM"][seed][sid], "coded", None, streams) > 0} for seed, scenes in rate["head"].items()}
+
+
+def defined_line(name: str, c: dict) -> str:
+    """The same scenes' rates without the substitutes."""
+    st = f"{signed(stats(c['defined'])['mean'], 2)} ± {stats(c['defined'])['se']:.2f}%" if c["defined"] else "—"
+    return (f"  - 記述：BD-rateを出せた{len(c['defined'])}シーンだけでは、{name} vs F0 {st}。代わりに3点の大きさの変化の平均を入れたシーン：PSNRがλの順に並ばない{c['order']}、"
+            f"PSNRの幅が0.05 dBに足りない{c['narrow']}。")
 
 
 def signed(x: float, digits: int) -> str:
@@ -144,6 +171,9 @@ def lines(rates: dict, pictures: dict | None) -> list[str]:
         parts = [cell(stats(list(averaged(savings(rates[r], (s,))).values()))) for s in STREAMS]
         out.append(f"| {SHORT[r]} | {cell(c['stats'])} | {means} | " + " | ".join(parts + marks) + f" | **{c['verdict']}** |")
     out += ["", f"- 判定する腕：`{HEAD}`。FMの理想のビットは、E069の記録と、相対で最大{max(checked(rates[r]) for r in there):.1e}の差。", ""]
+    out += ["同じFM・同じ記号の、符号の区切り方だけの差（E094のrunの実ビット / E069の記録の実ビット − 1、%。記述だけ。H94-Bの総量は、F0とFMにE069の記録を使う）：", "", "| λ | 主な記号 | fea | feq | geo |",
+            "|---|---|---|---|---|"]
+    out += [f"| {SHORT[r]} | " + " | ".join(cell(stats(list(averaged(cut_change(rates[r], ss)).values()))) for ss in (STREAMS, *((s,) for s in STREAMS))) + " |" for r in there] + [""]
     if HEAD != STILL:
         out += ["復号しながらの学びの分（学ばない同じ頭に対する、シーンごとの節約、%。記述だけ）：", "", "| λ | 主な記号 | fea | feq | geo |", "|---|---|---|---|---|"]
         out += [f"| {SHORT[r]} | " + " | ".join(cell(stats(list(averaged(savings(rates[r], ss, ref=STILL)).values()))) for ss in (STREAMS, *((s,) for s in STREAMS))) + " |" for r in there] + [""]
@@ -178,6 +208,7 @@ def lines(rates: dict, pictures: dict | None) -> list[str]:
         a, b = stats(c["rate"]), stats(c["psnr"])
         out.append(f"- {name} vs F0：BD-rate {signed(a['mean'], 2)} ± {a['se']:.2f}%、BD-PSNR {signed(b['mean'], 3)} ± {b['se']:.3f} dB"
                    f"（3点が曲線にならないシーン：{c['without_curve']}{'、大きさの範囲が重ならずBD-PSNRを出せないシーン：%d' % c['apart'] if c['apart'] else ''}）。" + (f"読み：**{reading(a)}**（LocoMocoの表1は{signed(TARGET, 2)}%）。" if arm == "head" else ""))
+        out.append(defined_line(name, c))
     raw = {k: sum(p[k]["psnr"] for p in pictures.values()) / n for k in PAPER}
     gaps = {k: raw[k] - PAPER[k] for k in PAPER}
     word = "再現した" if all(abs(g) <= CLOSE_DB for g in gaps.values()) else "0.10 dBを超える差がある"

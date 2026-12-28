@@ -1,18 +1,21 @@
 """What the memory of a scene's decoded rows is worth without a row's relatives (docs/experiments/E097_family_tree.md): the still final head on the drawn rows of scenes that were trained with every
-Gaussian's family on record (gsclab.family_tree). Two Gaussians are relatives if they descend from the same point of the sparse cloud. From one pass over a scene, the same rows under six memories:
+Gaussian's family on record (gsclab.family_tree). Two Gaussians are relatives if they descend from the same point of the sparse cloud. From one pass over a scene, the same rows under seven memories:
 
     all            R's 64 nearest decoded rows (gsclab.fcgs_scene_errors.Reach);
     no_kin         the 64 nearest decoded rows that are not relatives of the row;
+    as_far         64 decoded rows as far away as no_kin's, whoever they are (each drawn from the places, nearest first, around one of no_kin's);
     only_kin       the 64 nearest decoded relatives (where there are fewer, all of them and the nearest other rows);
     fewer_kin      R's 64 without some of the row's relatives, the next nearest rows, of either kind, behind them;
     fewer_others   R's 64 without as many of its other candidates, the same next nearest rows behind them;
     none           no candidates at all: the head as it reads the rows of a scene's first stage, which have nothing decoded before them.
 
 `fewer_kin` and `fewer_others` are a pair: in every row and every range of ranks (RANKS) the rarer kind goes, all of it, in the one, and as many of the other kind, those next to them by rank, in the
-other. Both memories so lose the same number of candidates at about the same distances, and differ in who went only.
+other. Both memories so lose the same number of candidates at about the same distances, and differ in who went only. `as_far` splits what no_kin loses: from `all` to `as_far` the candidates move away, from
+`as_far` to `no_kin` the relatives go.
 
 For every drawn row and stream: its bits under FM and under the head with each of the six; for `all` how close each candidate is, the step since which its line and the row's are two (-1: never one),
-the source's weights over the 64 once all channels but the last are decoded, and how far each candidate's symbols are from the row's.
+the source's weights over the 64 once all channels but the last are decoded, and how far each candidate's symbols are from the row's; for every memory the mean distance of its 64 and how many of
+them are relatives.
 
     python -m gsclab.family_rows configs/fcgs/e097_rows.yaml data.model_path=<out>          (through gsclab.launch; one file per scene, scenes that have theirs are left alone)
 """
@@ -30,9 +33,9 @@ import torch
 from .family_tree import parted, roots
 from .fcgs_scene_errors import Reach
 
-WIDE, FARTHEST, AT_ONCE = 256, {"no_kin": 16384, "only_kin": 1024}, 512  # how many of a row's nearest are looked at: at first, and at most, where there are too few of the kind; rows of such a look
+WIDE, FARTHEST, AT_ONCE = 256, {"no_kin": 16384, "as_far": 16384, "only_kin": 1024}, 512  # how many of a row's nearest are looked at: at first, and at most, where there are too few of the kind; rows of such a look
 RANKS = ((0, 2), (2, 4), (4, 8), (8, 16), (16, 32), (32, 64))
-MEMORIES = ("all", "no_kin", "only_kin", "fewer_kin", "fewer_others")   # those that have candidates of their own
+MEMORIES = ("all", "no_kin", "as_far", "only_kin", "fewer_kin", "fewer_others")   # those that have candidates of their own
 MEASURED = (*MEMORIES, "none")
 STREAMS = ("fea", "feq", "geo")
 LAST = 2                                                                # the range of the 64 nearest candidates, all with the same weight before any symbol is known (fcgs_combined_reader: M's, the nearest, the attentions)
@@ -64,6 +67,16 @@ def pairs(kin: np.ndarray, generator: np.random.Generator) -> tuple[np.ndarray, 
 def first(fits: np.ndarray, k: int) -> np.ndarray:
     """[n, k] the places, nearest first, of the k nearest that fit; where fewer do, all of them and the nearest others."""
     return np.sort(np.argsort(~fits, axis=1, kind="stable")[:, :k], axis=1)
+
+
+def around(places: np.ndarray, width: int, generator: np.random.Generator) -> np.ndarray:
+    """[n, k] places among the `width` nearest that are spread as the places [n, k] (rising in each row) are, whoever is there: each of these stands for the places up to half-way to its neighbours, and one
+    of those is drawn. No place is drawn twice."""
+    first_, last = places[:, 0] - (places[:, 1] - places[:, 0]) // 2, places[:, -1] + (places[:, -1] - places[:, -2]) // 2
+    middle = (places[:, :-1] + places[:, 1:] - generator.integers(2, size=(len(places), places.shape[1] - 1))) // 2         # the last place of the nearer one (a place half-way goes to either)
+    low = np.concatenate([np.maximum(first_, 0)[:, None], middle + 1], 1)
+    high = np.concatenate([middle, np.minimum(last, width - 1)[:, None]], 1)
+    return low + np.floor(generator.random(places.shape) * (high - low + 1)).astype(np.int64)
 
 
 def whole(inner, rows: np.ndarray, wide: int, k: int) -> np.ndarray:
@@ -119,7 +132,7 @@ class Kinship:
             since[~found["valid"]] = -2                                 # no candidates
             assert since.max(initial=-2) < 2 ** 15, "a row is its own candidate"
             self.seen[stream] = {"rows": rows, "inner": inner, "found": found, "kin": kin, "since": since.astype(np.int16),
-                                 "d2": found["d2"][:, :k].astype(np.float32), "short": found["valid"] & ~sees}
+                                 "d2": found["d2"][:, :k].astype(np.float32), "short": found["valid"] & ~sees, "looks": {}}
             draw = np.random.default_rng([self.seed, len(self.parts), STREAMS.index(stream)])
             self.seen[stream]["gone"] = dict(zip(("fewer_kin", "fewer_others"), (g & found["valid"][:, None] for g in pairs(kin[:, :k], draw))))
         got = self.seen[stream]
@@ -148,12 +161,13 @@ class KinPositions:
     def near(self, rows: np.ndarray, k: int = 64) -> dict:
         head, rows = self.head, np.asarray(rows, dtype=np.int64)
         got = head.kinship.around(head.stream, self.inner, rows, k)
-        found, fits = got["found"], np.ones(got["kin"].shape, bool)
+        found, fits, draw = got["found"], np.ones(got["kin"].shape, bool), np.random.default_rng([head.kinship.seed, len(head.kinship.parts), STREAMS.index(head.stream), 1])
+        chosen = lambda at, width: around(at, width, draw) if head.how == "as_far" else at          # noqa: E731
         if head.how in got["gone"]:
             fits[:, :k] = ~got["gone"][head.how]
         elif head.how != "all":
             fits = got["kin"] if head.how == "only_kin" else ~got["kin"]
-        at, fields = first(fits, k), ("i", "d2", "gap", "bank")
+        at, fields = chosen(first(fits, k), WIDE), ("i", "d2", "gap", "bank")
         out = {f: np.take_along_axis(found[f], at, 1) for f in fields}
         left, wide = np.flatnonzero((fits.sum(1) < k) & found["valid"]), WIDE
         while len(left) and wide < FARTHEST[head.how]:                  # rows with fewer than k of the kind so near: they look farther
@@ -161,13 +175,15 @@ class KinPositions:
             for some in np.array_split(left, -(-len(left) // AT_ONCE)):
                 more = got["inner"].near(rows[some], wide)
                 fits = (head.kinship.related(head.stream, rows[some], more) == (head.how == "only_kin")) & more["valid"][:, None]
-                at, all_seen = first(fits, k), whole(got["inner"], rows[some], wide, k)          # (where there are not that many rows, what the last look found stays)
+                at, all_seen = chosen(first(fits, k), wide), whole(got["inner"], rows[some], wide, k)          # (where there are not that many rows, what the last look found stays)
                 for f in fields:
                     out[f][some[all_seen]] = np.take_along_axis(more[f], at, 1)[all_seen]
                 still.append(some[(fits.sum(1) < k) & all_seen])
             left = np.concatenate(still)
+        mates = head.kinship.related(head.stream, rows, out) & found["valid"][:, None]
         if head.how == "no_kin":                                        # (a few may stay with a relative among their 64: the comparisons leave them out)
-            got["short"] |= head.kinship.related(head.stream, rows, out).any(1) & found["valid"]
+            got["short"] |= mates.any(1)
+        got["looks"][head.how] = np.stack([np.sqrt(out["d2"]).mean(1), mates.sum(1)], 1).astype(np.float32)
         return {**out, "valid": found["valid"], "stage": found["stage"]}
 
 
@@ -214,23 +230,30 @@ def measured(readers: dict, rows: dict, kinship: Kinship) -> dict:
         out[s] = {"bits": {k: torch.cat(b) for k, b in bits.items()}, "weights": torch.cat([a for a, _ in source]), "far": torch.cat([b for _, b in source]),
                   "since": torch.from_numpy(known["since"]), "d2": torch.from_numpy(known["d2"]),
                   "wide_kin": torch.from_numpy(known["kin"].sum(1).astype(np.int16)), "short": torch.from_numpy(known["short"]), "gone": gone,
+                  "looks": {k: torch.from_numpy(v) for k, v in known["looks"].items()},             # [n, 2] of each memory: the candidates' mean distance, how many are relatives
                   "part_rows": rows["all"][s]["part_rows"], "drawn": rows["all"][s]["drawn"]}
     return out
 
 
-def savings(parts: list) -> dict:
-    """{memory: percent of FM's main bits that the head takes off with it}, over a scene's parts, the drawn rows standing for all; and per stream. Rows that found no 64 candidates without a relative
-    count in none of them."""
+def totals(parts: list, rows=None) -> dict:
+    """{stream, "main": {"fm", memory: bits}} of a scene, the drawn rows of its parts standing for all. Rows that found no 64 candidates without a relative count in none of them. `rows` (of a part's
+    stream): which of the others count, the same scale for each."""
     total = {}
     for got in parts:
         for s, v in got.items():
             ok = ~v["short"]
+            scale = v["part_rows"] / max(int(ok.sum()), 1)
+            ok = ok if rows is None else ok & rows(v)
             for k, b in v["bits"].items():
-                part = float(b[ok].double().sum()) * v["part_rows"] / max(int(ok.sum()), 1)
                 for at in (s, "main"):
                     total.setdefault(at, {}).setdefault(k, 0.0)
-                    total[at][k] += part
-    return {at: {m: 100 * (1 - t[m] / t["fm"]) for m in MEASURED} for at, t in total.items()}
+                    total[at][k] += float(b[ok].double().sum()) * scale
+    return total
+
+
+def savings(parts: list) -> dict:
+    """{stream, "main": {memory: percent of FM's bits that the head takes off with it}} of a scene."""
+    return {at: {m: 100 * (1 - t[m] / t["fm"]) for m in MEASURED if m in t} for at, t in totals(parts).items()}
 
 
 @torch.no_grad()
@@ -310,11 +333,11 @@ def run(cfg: dict) -> dict:
         target = out / f"{folder.name}.json"
         if not target.exists():
             size, t0 = about(folder)["here"]["gaussians"], time.time()
-            main_memory.wait_for(2.5 + 2.5 * size / 1e6 + 2.1, f"the rows of {folder.name}")
+            main_memory.wait_for(2.5 + 2.5 * size / 1e6 + 2.5, f"the rows of {folder.name}")
             parts, n = scene_rows(model, extras, readers[arm], folder, int(cfg["rows"]), seed, reach, lambda t: print(t, flush=True))
             torch.save(parts, target.with_suffix(".tmp"))
             target.with_suffix(".tmp").replace(target.with_suffix(".pt"))
-            target.write_text(json.dumps({"gaussians": n, "savings": savings(parts), "seconds": round(time.time() - t0)}) + "\n")
+            target.write_text(json.dumps({"gaussians": n, "savings": savings(parts), "fm_bits": {s: round(v["fm"]) for s, v in totals(parts).items()}, "seconds": round(time.time() - t0)}) + "\n")
         result[folder.name] = json.loads(target.read_text())
         print(f"[kin] {folder.name}: {result[folder.name]}", flush=True)
     return {"arm": arm, "seed": seed, "checkpoint": str(cfg["checkpoint"]).format(seed=seed), "scenes": result, "peak_gib": round(torch.cuda.max_memory_allocated() / 2 ** 30, 3)}

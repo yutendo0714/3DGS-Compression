@@ -23,7 +23,7 @@ for attempt in 1 2 3 4 5 6; do
     echo "[$(date -u +%FT%T)] E094 pictures (attempt ${attempt})"
     GSCLAB_GPU_FRACTION=$(awk -v n="${NEED}" 'BEGIN { printf "%.4f", n / 24 - 0.004 }') scripts/analysis/hand_probes/ops/patient_run_ranked.sh \
         e094_quality "${NEED}" 120 .venv/bin/python -m gsclab.launch --exp E094 --name quality/official --module gsclab.fcgs_rate_quality \
-        --config configs/fcgs/e094_quality.yaml --output "${OUT}" --no-ledger --tags "fcgs,rates,quality" -- scene_set=official give_way=e094_quality
+        --config "${ROOT}/configs/fcgs/e094_quality.yaml" --output "${OUT}" --no-ledger --tags "fcgs,rates,quality" -- scene_set=official give_way=e094_quality
 done
 [[ -f "${OUT}/results.json" ]] || { echo "[$(date -u +%FT%T)] E094 pictures failed six times"; exit 1; }
 echo "[$(date -u +%FT%T)] E094 pictures done"

@@ -1,0 +1,19 @@
+# E098 (docs/experiments/E098_fcgs_times.md): the seconds and the memory of writing a scene and reading it back, on a card that does nothing else (gsclab.fcgs_times).
+way: still               # fcgs | fm | still | learning, or another name of `arms`: one process each
+alone: true              # the run ends if another process has the card open
+scene_set: official      # FCGS's own test list, 100 scenes of DL3DV-GS; of these the 10th, the 50th and the 90th by size (565,388, 1,398,406 and 2,642,662 Gaussians)
+scenes:
+  - 4c3b30427d79a95d0f1c5b5e56e9028727da5b8e32013a250afe843c5c09caa5
+  - aefd52169b81db31aa726f146a17cc72a07c067ad3b919ee093d885827d3c81f
+  - 4920e9e5d3ee54053641e4f66d882a42003ff63f99f5cc19801c78b74dc51e93
+rounds: 2
+lam: 0.0004
+fm: /workspace/3DGS-Compression/outputs/E069/lmb0.0004/FM_seed0_80k/checkpoint.pt
+checkpoint: /workspace/3DGS-Compression/outputs/E093/head/seed0/checkpoint.pt
+arms:
+  still: "E092:R.VPADKGL.att+AT"
+  learning: "E092:R.VPADKGL.att+AT@head=1e-3+fm=1e-4+const=10+decay=300+ramp=64+mean=1+white=1+thin=262144+geo:thin=524288"
+  # beside them, for the description of what a part of the head costs: E092's arms (their bits are E092's stage 2)
+  full: {arm: "E092:R.EPADKGL.att", checkpoint: /workspace/3DGS-Compression/outputs/E092/stage1/R/seed0/checkpoint.pt}
+  no_regression: {arm: "E092:R.EPADKG.att", checkpoint: /workspace/3DGS-Compression/outputs/E092/stage1/R/seed0/checkpoint.pt}
+  no_attention: {arm: "E092:R.EPADKGL.net", checkpoint: /workspace/3DGS-Compression/outputs/E092/stage1/R/seed0/checkpoint.pt}

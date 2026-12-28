@@ -11333,6 +11333,15 @@ def test_fcgs_combined_rates_read_a_made_up_run(tmp_path, monkeypatch):
     monkeypatch.setattr(R, "files", lambda rate, seed, files=R.files: {**files(rate, seed), "far": {sid: v * (0.3 if sid == "s0" else 0.9) for sid, v in files(rate, seed)["F0"].items()}})
     apart = R.curves(rates, pictures, "far")
     assert (apart["apart"], apart["without_curve"], len(apart["rate"]), len(apart["psnr"])) == (1, 0, 4, 3)
+    # beside the registered mean: the scenes that have a curve only, why the others have none, and what the cut of the symbols alone does (the same FM in E094's runs and in E069's)
+    assert "BD-rateを出せた4シーンだけでは" in text and text.count("並ばない0、PSNRの幅が0.05 dBに足りない0") == 2 and [R.why(v) for v in ([30.0, 29.0, 28.0], [30.0, 30.1, 28.0], [30.0, 29.98, 29.96])] == ["", "order", "narrow"]
+    assert "| 4e-4 | +0.000 ± 0.000 (0/4) | +0.000 ± 0.000 (0/4) | +0.000 ± 0.000 (0/4) | +0.000 ± 0.000 (0/4) |" in text
+    odd = {sid: {q: {**v, "psnr": {"s0": {"0.0004": 29.5}, "s1": {"0.0001": 28.72, "0.0004": 28.70}}.get(sid, {}).get(q, v["psnr"])} for q, v in p.items()} for sid, p in pictures.items()}
+    some = R.curves(rates, odd, "head")
+    assert (some["order"], some["narrow"], some["without_curve"], len(some["defined"]), len(some["rate"])) == (1, 1, 2, 2, 4)
+    assert "BD-rateを出せた2シーンだけでは" in "\n".join(R.lines(rates, odd)) and "並ばない1、PSNRの幅が0.05 dBに足りない1" in "\n".join(R.lines(rates, odd))
+    cut = {**rates["0.0004"], "FM": {seed: {sid: {s: {**v, "coded": 0.98 * v["coded"]} for s, v in rec.items()} for sid, rec in run.items()} for seed, run in rates["0.0004"]["FM"].items()}}
+    assert all(v == pytest.approx(100 * (1 / 0.98 - 1)) for run in R.cut_change(cut).values() for v in run.values())
     whole = R.files(rates["0.0004"], 0)
     assert whole["F0"]["s1"] == pytest.approx(2 * (250 + 2100)) and whole["head"]["s1"] == pytest.approx(2 * (250 + 2000 * (1 - 0.186)))
     assert "まだない" in "\n".join(R.lines({r: {"F0": None, "FM": {}, "head": {}} for r in R.RATES}, None))
@@ -12189,7 +12198,7 @@ def test_fcgs_quick_codec_steps_code_the_rows(stream, local, letters, errors, mo
     """gsclab.fcgs_quick_codec's Steps between Writing and Reading, on made-up features in three files (the last one short, its places filled with the rows of the file
     before): every block's mixture is the whole row's, though the decoder is shown a group's features only when the groups before are decoded; the symbols come back
     from the ranges and the lanes; the size is that of the mixtures. The same for the refined heads (`letters`), whose third stage changes the tables, and for
-    the heads that read the candidates' symbols without FM's errors on them (not `errors`)."""
+    the heads that read the candidates' symbols without FM's errors on them (not `errors`), for which the Steps keep no room for the errors."""
     import numpy as np
     import torch
 
@@ -12250,6 +12259,8 @@ def test_fcgs_quick_codec_steps_code_the_rows(stream, local, letters, errors, mo
                 side.end_file(b - a)
             out.append(steps.symbols[: b - a].clone())
         side.close()
+        for k in ("e", "lk"):                                           # (2 bytes for all the zeros that stand there, or a number for each)
+            assert steps.shown[k].shape == f[k][:256].shape and (steps.shown[k].stride() == (0, 0, 0)) == (not errors), k
         return torch.cat(out)
 
     streams, writing = {}, Q.Writing({stream: values}, {stream: (q, live)}, torch.device("cpu"), None)
@@ -12274,17 +12285,23 @@ def test_fcgs_quick_codec_steps_code_the_rows(stream, local, letters, errors, mo
                                                        ("geo", "", True, {})])
 def test_fcgs_quick_codec_steps_of_a_head_that_learns(stream, letters, own, words, monkeypatch):
     """gsclab.fcgs_quick_codec's Steps with a head that goes on learning between two files: what one side writes the other reads, each beginning a scene with the trained weights and learning on
-    what it has decoded; the encoder's tensors lie in a Room, the decoder's do not. The coded size follows the learner's own mixtures of the rows."""
+    what it has decoded; the encoder's tensors lie in a Room, the decoder's do not. The coded size follows the learner's own mixtures of the rows, and it ends with the weights that a learner gets
+    which is shown the same rows without a codec. As in a scene, the first file's rows have no candidates and say so, and the later ones say nothing about it."""
     import torch
 
     import numpy as np
 
     from gsclab import fcgs_quick_codec as Q
     from gsclab import fcgs_replay as RP
+    from gsclab.fcgs_combined_reader import covered
     from gsclab.fcgs_error_memory import LIVE
 
     monkeypatch.setattr(Q, "LANES", 32)
     head, f, x, out, steps_of, _ = _late_case(stream, letters, own=own)
+    f.pop("bare")
+    hidden = covered({k: v[:64] for k, v in f.items()})
+    f = {k: torch.cat([hidden[k], v[64:]]) for k, v in f.items()}
+    shown = lambda a, b: {**{k: v[a:b].clone() for k, v in f.items()}, **({"bare": torch.ones(b - a)} if a == 0 else {})}  # noqa: E731
     n, cpu, live = len(x), torch.device("cpu"), torch.tensor(LIVE[stream])
     q = torch.ones(1 + max(LIVE[stream]))
     q[live] = steps_of
@@ -12301,10 +12318,10 @@ def test_fcgs_quick_codec_steps_of_a_head_that_learns(stream, letters, own, word
         steps.begin()
         side.open(stream, streams, files)
         for a, b in files:
-            steps.file(b - a, False)
+            steps.file(b - a, a == 0)
             side.file(steps, torch.arange(a, b), b - a)
             for j, blocks in enumerate(steps.blocks):
-                steps.show({k: v[a:b].clone() for k, v in f.items() if j == 0 or k in ("m", "ls", "lw", "y")}, 0)
+                steps.show({k: v for k, v in shown(a, b).items() if j == 0 or k in ("m", "ls", "lw", "y")}, 0)
                 steps.group(j)
                 for k in blocks:
                     steps.net(k)
@@ -12314,8 +12331,7 @@ def test_fcgs_quick_codec_steps_of_a_head_that_learns(stream, letters, own, word
                 side.end_file(b - a)
             got.append(steps.symbols[: b - a].clone())
             first, end = next(s for s in stages if s[0] <= a < s[1])
-            steps.now = None
-            r.follow({k: v[: b - a] for k, v in steps.shown.items()}, steps.symbols[: b - a].clone(), a - first, end - first)
+            steps.teach(r, b - a, a - first, end - first)
         side.close()
         return torch.cat(got)
 
@@ -12331,13 +12347,44 @@ def test_fcgs_quick_codec_steps_of_a_head_that_learns(stream, letters, own, word
         plain.begin_stream(0, steps_of)
         bits = []
         for a, b in files:
-            bits.append(float(plain.bits({k: v[a:b] for k, v in f.items()}, x[a:b]).sum()))
+            bits.append(float(plain.bits(shown(a, b), x[a:b]).sum()))
             s = next(s for s in stages if s[0] <= a < s[1])
-            plain.follow({k: v[a:b] for k, v in f.items()}, x[a:b], a - s[0], s[1] - s[0])
-        still = float(head.bits(f, x).sum())
+            plain.follow(shown(a, b), x[a:b], a - s[0], s[1] - s[0])
+        still = sum(float(head.bits(shown(a, b), x[a:b]).sum()) for a, b in files)
+        ends, start = plain.state_dict(), {k: v for k, v in make().state_dict().items()}
+        assert all(torch.allclose(v, ends[k], atol=1e-6) for side in (r, other) for k, v in side.state_dict().items())
+        assert any(not torch.equal(v, start[k]) for k, v in ends.items())
     coded = sum(float((16 - np.log2(v)).sum()) for v in writing.coder.freqs)
     assert abs(sum(bits) - still) > 1e-3 * still                        # (it has learnt something)
     assert coded < 1.02 * sum(bits)
+
+
+def test_fcgs_combined_codec_keeps_no_errors_for_heads_that_do_not_read_them():
+    """gsclab.fcgs_combined_codec's NothingKept in the place of a part's record and of the earlier parts': it takes what they are given, and the features find zeros of their shape, for candidates of the
+    part and of earlier parts alike. The heads that need the record: those with FM's errors at the candidates (`own`), and a refined one with the judge J."""
+    import numpy as np
+    import torch
+
+    from gsclab import fcgs_combined_codec as CC
+    from gsclab import fcgs_scene_errors as SE
+    from gsclab.fcgs_combined_reader import CombinedReader
+    from gsclab.fcgs_error_memory import Kept
+    from gsclab.fcgs_refined_reader import RefinedReader
+
+    kw = dict(seed=0, past=True, block=1, alone=True, colour=True, around=True, local=True, hidden=16)
+    heads = {(own, letters): RefinedReader("geo", "att", own, True, letters, **kw) if letters else CombinedReader("geo", "att", own, True, **kw)
+             for own in (True, False) for letters in ("", "AT", "AJT")}
+    assert {k for k, r in heads.items() if CC.reads_errors(r)} == {(True, ""), (True, "AT"), (True, "AJT"), (False, "AJT")}
+    cpu, rows, C = torch.device("cpu"), 50, 8
+    kept, earlier, x = CC.NothingKept(C, cpu), CC.NothingKept(C, cpu), torch.randn(rows, C)
+    assert kept.write(torch.arange(rows), slice(None), x, x, x) is None and earlier.add(kept.e, kept.lk) is None
+    real, before = Kept(rows, C, cpu), SE.KeptScene()
+    real.write(torch.arange(rows), slice(None), x, 0 * x, x)
+    before.add(real.e, real.lk)
+    i, bank = np.random.default_rng(0).integers(rows, size=(20, 64)), np.random.default_rng(1).random((20, 64)) < 0.3
+    for found in ({"i": i}, {"i": i, "bank": bank}, {"i": i, "bank": np.zeros_like(bank)}):
+        for a, b in zip(SE.kept_at(found, kept, earlier, cpu), SE.kept_at(found, real, before, cpu)):
+            assert a.shape == b.shape == (20, 64, C) and a.dtype == b.dtype == torch.float16 and not a.any() and b.any()
 
 
 def test_fcgs_quick_codec_streams_take_turns_in_one_memory():
@@ -12671,6 +12718,9 @@ def test_fcgs_standard_rates_judges_ten_scenes_by_the_note_s_rules():
     held = {s: run({"V": 20.0, "V@l": 20.4}, s) for s in SEEDS}
     text = "\n".join(SR.lines(got, names, "learning", dl3dv, held))
     assert "BD-PSNR +" in text and "BD-rate −" in text
+    assert "BD-rateを出せた10シーンだけでは" in text and "入れたシーン：なし。" in text
+    bent = {**got, "pictures": {sid: {r: {"psnr": v["psnr"] + (2.0 if sid == "truck" and r == MIDDLE else 0.0)} for r, v in p.items()} for sid, p in pictures.items()}}
+    assert "BD-rateを出せた9シーンだけでは" in (more := "\n".join(SR.lines(bent, names, "learning", dl3dv, held))) and "入れたシーン：truck（PSNRがλの順に並ばない）。" in more and "3点が曲線にならないシーン：1）" in more
     assert text.count("**成り立つ**") == 4 and "読み：**持ち越す**" in text and "**種類の違うシーンでは、学び続ける得が大きい**" in text and "別の種類のシーンでも、ファイル全体がF0より小さい" in text
     # the three seen scenes: their numbers move the tables' last column only
     odd = {**got, "scenes": {r: {s: run(cut, s, {"V": -30.0, "V@l": -40.0}, r) for s in SEEDS} for r in RATES}}
@@ -12868,6 +12918,10 @@ def test_family_rows_leave_out_relatives_or_as_many_others():
     one[0, [9, 40]] = True                                               # (a lone relative: its neighbour by rank goes in the other memory)
     assert all(abs(np.flatnonzero(FR.pairs(one, np.random.default_rng(k))[1][0]) - [9, 40]).tolist() == [1, 1] for k in range(5))
     assert FR.first(np.array([[False, True, True, False, True], [False, False, False, True, False]]), 2).tolist() == [[1, 2], [0, 3]]
+    picks = np.sort(np.array([g.choice(200, 64, replace=False) for _ in range(200)]), 1)                # `around`: places next to those given, none twice, inside the look, and the same ones where there is no room
+    drawn = np.stack([FR.around(picks, 210, np.random.default_rng(k)) for k in range(50)])
+    assert (np.diff(drawn, axis=-1) > 0).all() and drawn.min() >= 0 and drawn.max() < 210 and abs((drawn - picks).mean()) < 0.1 and (drawn != picks).mean() > 0.3
+    assert (FR.around(np.arange(64)[None], 64, g) == np.arange(64)).all()
 
     # a part of 6,000 rows of 5 to 40 families that live apart, one of them larger than the first look reaches, behind an earlier part of 3,000
     n, before, cum = 6000, 3000, [0, 900, 2000, 4000, 6000]
@@ -12894,6 +12948,10 @@ def test_family_rows_leave_out_relatives_or_as_many_others():
     starts = plain.pos.starts[plain.pos.sub_stages(rows)]
     left = (root[at(found["no_kin"])] == root[rows][:, None]).any(1)     # (64 others were not found: only where the part has some rows before the row's sub-stage, but fewer than the wider look asks for)
     assert np.array_equal(seen["short"], left) and set(starts[left]) == {512, 900} and (seen["kin"].sum(1) > FR.WIDE - 64)[~left].any()
+    far, mixed = (np.sqrt(found[m]["d2"][~left]).mean(1) for m in ("no_kin", "as_far"))                  # as far away as the others, but with relatives among them, and nobody twice
+    mates = (root[at(found["as_far"])] == root[rows][:, None]).sum(1)
+    assert abs(mixed.mean() / far.mean() - 1) < 0.02 and mates[~left].mean() > 5 and all(len(set(row)) == 64 for row in at(found["as_far"]).tolist())
+    assert set(seen["looks"]) == set(FR.MEMORIES) and np.array_equal(seen["looks"]["as_far"][:, 1], mates) and np.allclose(seen["looks"]["no_kin"][~left, 0], far) and not seen["looks"]["no_kin"][~left, 1].any()
     for k, r in enumerate(rows):
         old = np.concatenate([np.arange(starts[k]), np.arange(n, n + before)])
         others = old[root[old] != root[r]]
@@ -12952,3 +13010,116 @@ def test_family_kin_tells_relatives_from_near_rows():
     text = "\n".join(FK.verdict_lines({0: run(1.0, 0.4), 1: run(-0.2, 0.4)}))
     assert "**成り立たない**" in text and "親戚が、得の大部分を持つ" in text
     assert "まだない" in FK.verdict_lines({0: run(1.0, 0.4)})[0] and len(FK.table({0: run(1, 0.5)})) == 9
+
+    # beside the registered numbers: k's interval over the scenes, what is lost by distance and what by kinship, and the pair where the distances are equal
+    two = {0: run(1.0, 0.4), 1: run(0.8, 0.4)}
+    low, high = FK.interval(two)
+    assert low < FK.share_kept(two[0]) < high and high - low < 0.05 and "をまたぐ" not in "".join(FK.by_stream(two)) and len(FK.by_stream(two)) == 7
+    far = {s: {i: {at: {**v, "as_far": v["no_kin"] + 3.0} for at, v in got.items()} for i, got in x.items()} for s, x in two.items()}
+    bits = {s: {i: {"fea": 1.0, "feq": 3.0, "geo": 4.0, "main": 8.0} for i in x} for s, x in far.items()}
+    assert "| ・同じ遠さで、親戚がいなくなって失う分 | +3.00 | +0.38 | +1.12 | +1.50 |" in FK.where_it_goes(far, bits) and len(FK.where_it_goes(two, bits)) == 6
+    one = {**part["geo"], "short": torch.from_numpy(np.arange(n) % 10 == 3), "part_rows": 9000}
+    one["d2"] = one["d2"].clone()
+    one["d2"][: n // 2, 3] = one["d2"][: n // 2, 2] * 1.0201 ** 2 * 0.998                                     # (in half of the rows the two that go are as far away)
+    one["bits"] = {"fm": torch.full((n,), 10.0), **{m: torch.full((n,), 8.0) for m in FK.MEASURED}}
+    one["bits"]["fewer_kin"] = torch.where(torch.arange(n) < n // 2, 8.5, 9.0)
+    parts = [{s: one for s in STREAMS}]
+    assert abs(FK.totals(parts)["main"]["fm"] - 3 * 9000 * 10) < 1e-6
+    got = FK.equal_rows(parts)
+    assert abs(got["gone"]["geo"][0] - 7.5) < 1e-6 and abs(got["equal"]["main"][0] - 5.0) < 1e-6 and got["gone"]["feq"][1] == 1 and abs(got["equal"]["feq"][1] - 0.5) < 1e-9
+    near = FK.neighbours(parts, "fea")
+    assert 3 < near["pairs"] < 5 and near["far"] == 1 and near["weights"] > 1 and abs(near["d"] - 1) < 0.03
+    assert "数に入れなかった行（`short`）：fea 50/500" in "\n".join(FK.sensitivity(parts))
+
+
+def test_fcgs_times_block_reads_the_clock_by_the_registered_rule():
+    """E098's block on made-up times: the ratios, the line at ten times FCGS's decoding, the card's speed that makes a run count, and what a single scene pays."""
+    from gsclab.analysis import fcgs_times as FT
+
+    def got(per_million: float, speed=(10.0, 9.5)) -> dict:
+        main = {"fea": 0.1, "feq": 0.3, "geo": 0.4}
+        one = lambda n, more: {"encode": 2 * per_million * n / 1e6 + more, "decode": per_million * n / 1e6 + more, "exact": True, "bytes": n, "encode_gib": [2.0, 3.0], "decode_gib": [1.5, 2.5],  # noqa: E731
+                               "ledger": {"xyz": 0.15 * n, "mask": 0.05 * n, **{s: v * n * (1 - per_million / 1000) for s, v in main.items()}, "header": 0.8 * n * per_million / 1000, "total": n},
+                               "steps": {k: {s: per_million * n / 1e6 / 3 for s in main} for k in ("encode", "decode")}}
+        return {"speed": list(speed), "load_seconds": 5.0, "main_memory_gib": 3.0, "scenes": {k: {"gaussians": n, "rounds": [one(n, 7.0), one(n, 0.0)]} for k, n in (("a", 500_000), ("b", 1_500_000))}}
+
+    per = {"fcgs": got(6), "fm": got(7), "still": got(48), "learning": got(144)}
+    text = FT.block(per)
+    assert "**8.0倍**" in text and "`still`の3.0倍" in text and "頭はこのままにして" in text and "8割以上" in text and "still 9.5〜10.0" in text
+    assert "| FCGS（公式のコード） | 6.0／3.0 | 18.0／9.0 | 12.0／6.0 | 2.00／1.50 |" in text
+    assert "still 55.0／31.0秒（2回目は48.0／24.0秒" in text
+    per["still"], per["fm"] = got(61), got(7, speed=(10.0, 7.9, 9.9))        # (slow after one of the rounds only)
+    text = FT.block(per)
+    assert "**10.2倍**" in text and "軽い頭の実験を" in text and "**fmは8割を下回ったので、測り直す。**" in text
+    per["fcgs"]["scenes"]["a"]["rounds"][0]["exact"] = False
+    assert "**fcgsで1回、書いたものと違う値が戻った**" in FT.block(per) and "まだない（learningが残っている）" in FT.block({k: per[k] for k in ("fcgs", "fm", "still")})
+    assert "どの回も一致した" in text and "| geo | still | 40.7 | 0.751 | 0.043 | 1 |" in text and "| feq | fm | 4.7 | 0.596 | — | — |" in text       # (2 M Gaussians: 48.8 kB less for 36 s more)
+    assert "| `learning`（学び続ける頭） | 2.000 | 0.400 | 1.370 | 0.2304 | +0.00% |" in text and "作業の種類ごと" not in text
+    per["still"]["split"] = {"scene": "a", "split": {"encode": {"coder": 1.0, "rest": 3.0}, "decode": {"channels": 2.0, "rest": 0.0}}}
+    per["no_regression"] = got(30)                                       # (an arm beside the note's four)
+    text = FT.block(per)
+    assert "| E092の、回帰（L）なし | 30.0／15.0 |" in text and "| feq | no_regression |" in text and "**10.2倍**" in text
+    assert "| 確率の表と算術符号 | 25% | 0% |" in text and "| 頭の、チャネルごとの計算 | 0% | 100% |" in text
+
+
+def test_fcgs_times_split_counts_every_kind_of_work_once(monkeypatch):
+    """gsclab.fcgs_times.Split on toy pieces: a piece that calls another one counts alone, the rest is what is left, and everything is as before afterwards."""
+    import time
+    from types import SimpleNamespace
+
+    import torch
+
+    from gsclab import fcgs_times as T
+
+    monkeypatch.setattr(torch.cuda, "synchronize", lambda: None)
+    nap = lambda s: time.sleep(s)                                        # noqa: E731
+
+    class Search:
+        def __init__(self):
+            nap(0.01)
+
+        def get(self):
+            nap(0.02)
+
+    class Grids:
+        def build(self):
+            nap(0.01)
+
+    class Toy:
+        def __getattr__(self, name):
+            if name.startswith("__") or name in ("end_file", "follow"):
+                raise AttributeError(name)
+            return lambda *a: nap(0.01)
+
+    class Side(Toy):
+        def block(self, steps):
+            steps.table()
+
+    class Arm:
+        def __init__(self):
+            self.steps, self.readers = {s: Toy() for s in T.C.STREAMS}, {s: Toy() for s in T.C.STREAMS}
+            self.readers["geo"].__dict__["follow"] = lambda: nap(0.03)
+            self.writing, self.reading = Side(), Side()
+
+        def features(self):
+            self._still()
+
+        def _still(self):
+            nap(0.02)
+
+    way = SimpleNamespace(arm=Arm(), Q=SimpleNamespace(OnCard=Search, LeanGrids=Grids))
+    before = Search.get, Search.__init__, Grids.build, T.C._contexts, T.C.decode_positions
+    with T.Split(way) as split:
+        t0 = time.time()
+        Search().get()
+        way.arm.features()                                               # (what it calls is the coder's kind, but counts as FM's here)
+        way.arm._still()
+        way.arm.steps["fea"].net()
+        way.arm.reading.block(way.arm.steps["feq"])
+        way.arm.readers["geo"].follow()
+        nap(0.02)
+        got = split.of(time.time() - t0)
+    want = {"search": 0.03, "FM": 0.02, "coder": 0.03, "channels": 0.01, "learning": 0.03, "rest": 0.02}
+    assert set(got) == set(want) and all(want[k] <= got[k] + 1e-3 < want[k] + 0.02 for k in want), got
+    assert before == (Search.get, Search.__init__, Grids.build, T.C._contexts, T.C.decode_positions) and "features" not in vars(way.arm) and "net" not in vars(way.arm.steps["fea"])
+    assert T.added([{"xyz": 1.0, "fea": 2.0}, {"xyz": 0.5, "geo": 1.0}]) == {"xyz": 1.5, "fea": 2.0, "geo": 1.0}
