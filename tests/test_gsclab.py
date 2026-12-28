@@ -13009,6 +13009,28 @@ def test_family_tree_says_when_two_lines_parted():
     assert parted(t["parent"], t["birth"], a.reshape(len(alive), -1), b.reshape(len(alive), -1)).shape == (len(alive), len(alive))
 
 
+def test_family_tree_starts_from_a_model_s_positions(tmp_path):
+    """The training without copies begins at the positions of a model's .ply, bit for bit, whatever else its rows hold; its families are single Gaussians."""
+    import numpy as np
+    import torch
+    from plyfile import PlyData, PlyElement
+
+    from gsclab.family_tree import Family, positions_of, roots
+
+    want = np.random.default_rng(5).normal(size=(50, 3)).astype(np.float32)
+    rows = np.zeros(50, dtype=[(c, "<f4") for c in ("x", "y", "z", "nx", "opacity")])
+    for i, c in enumerate("xyz"):
+        rows[c] = want[:, i]
+    rows["opacity"] = 7
+    PlyData([PlyElement.describe(rows, "vertex")]).write(str(tmp_path / "a.ply"))
+    got = positions_of(tmp_path / "a.ply")
+    assert got.dtype == np.float32 and np.array_equal(got, want)
+    family = Family(len(got))
+    family.gone(torch.zeros(len(got), dtype=torch.bool))
+    table = family.table()
+    assert np.array_equal(roots(table["parent"])[table["who"]], np.arange(50))
+
+
 def test_family_rows_leave_out_relatives_or_as_many_others():
     from types import SimpleNamespace
 

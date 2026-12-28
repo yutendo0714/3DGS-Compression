@@ -5,6 +5,9 @@ utils/loss_utils.py. 3DGS writes the copies it makes behind its other rows and d
 otherwise, with the same numbers: the pictures wait on the card in 8 bits, SSIM's window is made once, and the statistics of a step are kept without asking the card which rows were seen.
 
     python -m gsclab.family_tree configs/fcgs/e097.yaml scene=<id> data.model_path=<out>          (through gsclab.launch)
+    ... start=<a model's .ply>          the same scene without a copy: a Gaussian at every position of that model from the first step on, all grey, round and alike but for the size that 3DGS gives
+                                        its first points (the distance to their neighbours), and the recipe without its cloning, splitting, pruning and resetting of opacities. Whatever two
+                                        near Gaussians have in common afterwards, neither has it from the other
 
 Writes point_cloud/iteration_30000/point_cloud.ply (3DGS's), family.npz (`Family.table`) and results.json (the test views' quality beside that of DL3DV-GS-960P's own model of the scene)."""
 from __future__ import annotations
@@ -154,8 +157,17 @@ def recipe():
     return OptimizationParams(argparse.ArgumentParser())
 
 
-def grown(folder: Path, seed: int, steps: int | None, log) -> tuple:
-    """(the trained model, its recipe) of the scene in `folder` ({images, sparse/0}); log(record) every 1,000 steps. `steps`: fewer than the recipe's, for a trial."""
+def positions_of(ply: Path) -> np.ndarray:
+    """[N, 3] fp32: where a model's Gaussians are."""
+    from plyfile import PlyData
+
+    v = PlyData.read(str(ply)).elements[0].data
+    return np.stack([np.asarray(v[c], dtype=np.float32) for c in "xyz"], 1)
+
+
+def grown(folder: Path, seed: int, steps: int | None, log, start: str | None = None) -> tuple:
+    """(the trained model, its recipe) of the scene in `folder` ({images, sparse/0}); log(record) every 1,000 steps. `steps`: fewer than the recipe's, for a trial. `start`: a model whose
+    positions are taken in the place of the scene's sparse cloud, and no Gaussian is ever copied or dropped."""
     from gaussian_renderer import render
     from scene.colmap_loader import read_points3D_binary
     from scene.dataset_readers import getNerfppNorm
@@ -172,8 +184,12 @@ def grown(folder: Path, seed: int, steps: int | None, log) -> tuple:
     random.shuffle(vs)
     pictures, cameras = [picture(v) for v in vs], [camera(v) for v in vs]
     extent = getNerfppNorm([SimpleNamespace(R=v.R, T=v.T) for v in vs])["radius"]
-    points, colours, _ = read_points3D_binary(str(folder / "sparse" / "0" / "points3D.bin"))
-    points = points.astype(np.float32)                                   # (3DGS reads them back from a .ply in fp32)
+    if start:
+        points = positions_of(Path(start))
+        colours = np.full_like(points, 127.5)
+    else:
+        points, colours, _ = read_points3D_binary(str(folder / "sparse" / "0" / "points3D.bin"))
+        points = points.astype(np.float32)                               # (3DGS reads them back from a .ply in fp32)
     model = watched()(3)
     model.create_from_pcd(BasicPointCloud(points=points, colors=colours / 255.0, normals=np.zeros_like(points)), extent)
     model.training_setup(opt)
@@ -195,7 +211,7 @@ def grown(folder: Path, seed: int, steps: int | None, log) -> tuple:
         loss.backward()
         with torch.no_grad():
             since += loss.detach()
-            if step < opt.densify_until_iter:
+            if step < opt.densify_until_iter and not start:
                 model.seen(shown["viewspace_points"], shown["radii"])
                 if step > opt.densify_from_iter and step % opt.densification_interval == 0:
                     model.densify_and_prune(opt.densify_grad_threshold, 0.005, extent, 20 if step > opt.opacity_reset_interval else None)
@@ -262,7 +278,7 @@ def run(cfg: dict) -> dict:
             print(f"[family] {sid[:12]} {json.dumps(record)}", flush=True)
 
         t0 = time.time()
-        model, opt = grown(folder, int(cfg.get("seed", 0)), cfg.get("steps"), log)
+        model, opt = grown(folder, int(cfg.get("seed", 0)), cfg.get("steps"), log, cfg.get("start"))
         seconds = time.time() - t0
         ply = out / "point_cloud" / "iteration_30000" / "point_cloud.ply"
         model.save_ply(str(ply))
@@ -275,7 +291,7 @@ def run(cfg: dict) -> dict:
         test = fr.views(folder, "test")
         here, theirs = drawn(ply, test), drawn(own, test)
         living = roots(table["parent"])[table["who"]]
-        result = {"scene": sid, "subset": subset, "steps": int(cfg.get("steps") or opt.iterations), "seconds": round(seconds), "peak_gib": round(peak, 3), "points": int((table["parent"] < 0).sum()),
+        result = {"scene": sid, "subset": subset, "start": cfg.get("start"), "steps": int(cfg.get("steps") or opt.iterations), "seconds": round(seconds), "peak_gib": round(peak, 3), "points": int((table["parent"] < 0).sum()),
                   "born": len(table["parent"]), "families": len(np.unique(living)), "clones": int((table["kind"][table["who"]] == CLONE).sum()),
                   "splits": int((table["kind"][table["who"]] == SPLIT).sum()), "here": here, "released": theirs}
         log({"iteration": result["steps"], "test_psnr": here["psnr"], "test_ssim": here["ssim"], "test_gaussians": here["gaussians"], "test_psnr_minus_released": here["psnr"] - theirs["psnr"],
