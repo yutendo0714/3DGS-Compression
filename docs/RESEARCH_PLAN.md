@@ -723,4 +723,15 @@ G1（E002）は提案の**測った仕組み**についての判定で、記録�
     - この形は、1つずつ順にしか復号できない。並べて復号できる形（節を8組に分けるなど）と、大きい網では、値が変わる。
   - **印**：先に復号した行のうち近い24行の印を読む小さな網（[集め方](../scripts/analysis/hand_probes/rest_of_file/mask_prepare.py)、[当てはめ](../scripts/analysis/hand_probes/rest_of_file/mask_fit.py)、[値](../scripts/analysis/hand_probes/rest_of_file/mask_fit.txt)）は、23.7 ± 1.1%少ない（devの12シーン、λ4e-4。同じく半分ずつ）。ファイルの0.2%にあたる。
   - 読み：どちらも、頭の得（主な記号の23%）に比べれば小さい。位置は、学習した共有の知識が効く場所の1つとして、E094の後に、登録して測る候補に残す。印は、それだけでは実験にしない。
+- 2026-12-28 06:59 UTC：CPUだけの下見を2つした（[スクリプト](../scripts/analysis/hand_probes/general_compressors/)）。
+  - **汎用の圧縮器は、FCGSの文脈モデルに届かない（記述）**。FCGSの記号（λ4e-4）を、FCGSが決めた順ではなく空間の順（Morton順）に並べて、xz・zstd・bzip2・PPMd（7-Zip）に渡した。並べ方（行ごとか、チャネルごとか）は、devの1シーンでstreamごとに選んだ。
+    - 公式のtestの10シーンで、一番よいxzでも、主な記号のビットが、F0（FCGSのまま）より **17.6 ± 1.7%**、FMより24.7 ± 1.8%多い。F0に対して、feaは+10.1 ± 1.7、feqは+38.4 ± 2.2、geoは+4.8 ± 0.3%。streamごとに一番よい圧縮器を選んでも+17.3 ± 1.6%。シーン自身の、チャネルごとのヒストグラム（表の代金は数えない）は+20.8 ± 1.5%。
+    - 読み：シーンの中の一致を探すだけの圧縮器でも、ヒストグラムより少し縮む。しかし、色（feq）では大きく負ける。行の中と近くの行を、数の近さとして読むことが効いている。
+  - **FCGSではない土台の候補：SPZ**。Nianticが公開している3DGSの形式で、値を決まった刻みに丸めて、gzip（v1〜3）かzstd（v4、属性ごとに1本、水準12）に渡すだけである。学習した変換も、文脈モデルもない（[コード](https://github.com/nianticlabs/spz)、[量子化](https://raw.githubusercontent.com/nianticlabs/spz/main/src/cc/load-spz.cc)、[v4の説明](https://www.nianticspatial.com/blog/spz4)。12-28に読んだ）。
+    - devの7シーンで、1個あたり、SPZ 3は25.1 ± 0.4バイト、SPZ 4は24.2 ± 0.4バイト。位置を除く属性は、zstdで16.9 ± 0.4、Morton順のxzで13.6 ± 0.3、チャネルごとのヒストグラムで16.6 ± 0.4バイト。位置は、zstdで7.3、Morton順のxzで4.1バイト。
+    - 使いみち：いまの結果は、どれもFCGSの記号の上のものである。「シーン自身の復号済みの行を読む頭」が、だれも学習していない土台の記号でも縮めるなら、得はFCGSの性質ではなく、3DGSのシーンの性質だと言える。[E099](experiments/E099_fcgs_without_fm.md)のために作った「FMを見せない頭」が、そのまま使える。
+    - 先行研究：SPZやSOGのファイルを、学習した文脈モデルで圧縮し直した研究は、3回の検索では見つからなかった（近いもの：[HEMGS](https://arxiv.org/abs/2411.18473)、[Mixture of Priors](https://arxiv.org/abs/2505.03310)、[EntropyGS](https://arxiv.org/abs/2508.10227)）。網羅ではない。
+    - 次：土台のモジュール（[`gsclab.spz_base`](../src/gsclab/spz_base.py)）を作り、devの1シーンで「何も学んでいない頭」がどれだけ縮めるかを見てから、実験として登録する。順番は、E092〜E094の判定に要る測りの後ろに置く。
+- 2026-12-28 06:59 UTC：[E097](experiments/E097_family_tree.md)の下見の結果。複製を1回も使わずに作った3DGS（1シーン）でも、近い行を読む得は残った（FMのビットに対する割合で1.08倍、ビットの量で0.80倍）。登録した10シーンの判定は変えない。10シーンの複製なしのモデルを、次の実験の候補に入れる。
+
 - 評価の分け方（事前に固定）：新テーマの開発には、mipnerf360の開発に使っていないシーンのうち小さい3つ（counter・kitchen・bonsai）を使う。残りの10シーン（bicycle・flowers・stump・treehill・room・garden・train・truck・playroom・drjohnson）は、最終の評価にとっておく。比べる相手はO3（Orbit-T）で、データセットの平均曲線のBD-rateで判定する。

@@ -2,9 +2,10 @@
 the best of the general compressors here codes them, and under every channel's own histogram: is there room for a head that reads the scene's own decoded rows on a base that nobody trained?
 
     spz.py <out.json> <dev scene prefix,...>
+    spz.py v4 <out.json>        adds to a finished file what version 4 of the format itself writes (one zstd stream an attribute at level 12: zstd-batch.cc, read on 2026-12-28), the points in the .ply's order
 
 The symbols of versions 3 and 4 with their defaults: opacity, colour and log scales in 8 bits, the rotation's three smallest numbers in 10 bits and which was the largest, the spherical harmonics in steps
-of 8/128 (degree 1) and 16/128 (degrees 2 and 3), the positions in steps of 1/4096. `colorScale` 0.15 is from memory of that file (the page was cut before its definition).
+of 8/128 (degree 1) and 16/128 (degrees 2 and 3), the positions in steps of 1/4096; `colorScale` 0.15 (splat-utils.h).
 """
 import json
 import subprocess
@@ -66,9 +67,24 @@ def histograms(x: np.ndarray) -> list:
     return out
 
 
+def version4(out: Path) -> None:
+    found = json.loads(out.read_text())
+    plys = {scene_id(p)[:12]: p for p in splits()["dev"]}
+    for key, rec in found.items():
+        for k, v in symbols(plys[key]).items():
+            rec["attributes"][k]["zstd -12"] = compressed(["zstd", "-12", "-q", "-c"], packed(k, v))
+        n = rec["gaussians"]
+        whole = sum(r["zstd -12"] for r in rec["attributes"].values())
+        rec["spz4 (zstd -12, a stream an attribute)"] = whole
+        out.write_text(json.dumps(found, indent=1))
+        print(key, "spz4", round(whole / n, 2), "bytes a Gaussian, spz3", round(rec["spz3 (gzip, all in one)"] / n, 2), {k: round(r["zstd -12"] / n, 2) for k, r in rec["attributes"].items()}, flush=True)
+
+
 def main() -> None:
     from general import morton
 
+    if sys.argv[1] == "v4":
+        return version4(Path(sys.argv[2]))
     out, names, found = Path(sys.argv[1]), sys.argv[2].split(","), {}
     torch.set_num_threads(2)
     plys = {scene_id(p)[:12]: p for p in splits()["dev"]}

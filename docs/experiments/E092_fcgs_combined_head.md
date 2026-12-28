@@ -205,6 +205,10 @@
   - 最後の9シーンは、減らした形で03:24:06から03:54:43までに作った。1シーン145〜296秒。プロセスの山は、はじめの8シーンで6.9〜11.0 GB（11.0 GBは、5番目の部分を引くシーン）。最後の、7番目の部分を引く約1,000万個のシーンの山は、記録に出ていない（次のシーンを読むときに書く形なので）。理想のビットとの突き合わせのずれは、9シーンとも1.0e-3以下で、これまでの982件の範囲（99%が7.8e-4以下、最大1.2e-3）と同じくらいである。
   - これを待っていた、[E093](E093_fcgs_learning_head.md)の最後の頭のseed 1の学びが、03:56:49に始まった（[b12g39nm](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/b12g39nm)）。
 - 2026-12-28 05:23、seed 1の行ファイルも全部読み、有限でない数がないことを確かめた（学習の480個とdevの49個。[`e092_rows_finite.py`](../../scripts/analysis/hand_probes/E092/e092_rows_finite.py)、出力は[学習](../../scripts/analysis/hand_probes/E092/e092_rows_finite_seed1_train.json)と[dev](../../scripts/analysis/hand_probes/E092/e092_rows_finite_seed1_dev.json)）。これで、両方のseedの行ファイルを確かめ終えた。
+- 2026-12-28 06:59、第2段のうち、記憶M（E084の頭）の評価が、2 seedとも終わった（判定は、Rの評価と揃ってから）。
+  - seed 1は12-28 05:27:59（[ellciege](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ellciege)）、seed 0は06:54:09（[gsw6giet](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/gsw6giet)）。どちらもheldout100fの100シーン（146,503,837個）で、途中から拾った記録はない。100万個あたり381〜382秒（混んだカード）、カードの山1.24 GiB。
+  - 理想のビットで、M vs FMは **+4.394 ± 0.097%**（100シーンの平均±標準誤差。seedごとに4.422と4.366。100/100シーンで正、最小2.62、最大8.04）。fea +7.039 ± 0.136、feq +2.587 ± 0.096、geo +4.731 ± 0.107。[E085](E085_fcgs_scene_memory.md)のheldout100eでの+4.395 ± 0.077と、同じ値である。
+  - 符号化器のビットは、理想より1.64%多い。FMの符号化器のビットは、Rの評価で数えるので、実バイトの比べはまだ出せない。
 
 ## 結論
 
