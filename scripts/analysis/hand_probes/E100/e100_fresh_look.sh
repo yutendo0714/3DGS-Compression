@@ -32,4 +32,4 @@ torch.save({"readers": states(CT.readers_of(cfg["arms"].split(","), "R", 0, cfg)
 P
 LEARN="@head=1e-3+fresh=1+mean=1+replay=3+geo:head=3e-3"
 exec .venv/bin/python -m gsclab.spz_base "${CONFIG}" mode=scenes scene_set=dev scene="${SCENE}" checkpoint="${OUT}/untaught.pt" \
-  arms="VPADKGL.att+AT-FM${LEARN},FAKG.att-FM${LEARN}" data.model_path="${OUT}/${SCENE}"
+  marginals="$(pwd)/${OUT}/marginals.pt" arms="VPADKGL.att+AT-FM${LEARN},FAKG.att-FM${LEARN}" data.model_path="${OUT}/${SCENE}"

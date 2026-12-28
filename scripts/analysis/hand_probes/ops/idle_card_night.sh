@@ -29,6 +29,7 @@ else
     export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 PYTORCH_ALLOC_CONF=expandable_segments:True PYTHONUNBUFFERED=1 OMP_WAIT_POLICY=PASSIVE
     export MALLOC_MMAP_THRESHOLD_=4194304 MALLOC_TRIM_THRESHOLD_=134217728 MALLOC_ARENA_MAX=4
     step split 1200 env GSCLAB_GPU_FRACTION=0.167 .venv/bin/python -W ignore scripts/analysis/hand_probes/E094/e094_measure_split.py outputs/E094/_trial/split.json
+    step split2 1800 env GSCLAB_GPU_FRACTION=0.167 .venv/bin/python -W ignore scripts/analysis/hand_probes/E094/e094_measure_split.py outputs/E094/_trial/split_two_parts.json da5ec53491ee
     step lanes 1800 .venv/bin/python scripts/analysis/hand_probes/ops/lanes_throughput.py outputs/E094/_trial/lanes.json 1,2,4
     step memory 5400 scripts/analysis/hand_probes/E095/e095_memory_trial.sh &
     step scene 1800 scripts/analysis/hand_probes/E099/e099_scene_trial.sh &

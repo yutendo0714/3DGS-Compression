@@ -106,4 +106,5 @@ def main() -> None:
         print("   bits a channel", {k: r["bits a channel"] for k, r in rec["attributes"].items()}, flush=True)
 
 
-main()
+if __name__ == "__main__":
+    main()
