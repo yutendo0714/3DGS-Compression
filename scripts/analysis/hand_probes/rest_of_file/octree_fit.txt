@@ -1,0 +1,9 @@
+67eedb3b82b1 G-PCC 22.105, network 21.157 bits a point (+4.3 % less; 0.06 % double points not counted), 1812 steps
+15b4cbbd8cbe G-PCC 18.403, network 17.531 bits a point (+4.7 % less; 0.94 % double points not counted), 1812 steps
+93d7374123e5 G-PCC 17.911, network 17.025 bits a point (+4.9 % less; 1.53 % double points not counted), 1812 steps
+da5ec53491ee G-PCC 17.818, network 17.116 bits a point (+3.9 % less; 0.17 % double points not counted), 1812 steps
+23a1c8101358 G-PCC 18.628, network 17.959 bits a point (+3.6 % less; 0.72 % double points not counted), 1940 steps
+3a2878e10e99 G-PCC 20.330, network 19.610 bits a point (+3.5 % less; 0.17 % double points not counted), 1940 steps
+5a2052e2cf6a G-PCC 19.428, network 18.695 bits a point (+3.8 % less; 0.34 % double points not counted), 1940 steps
+fe623fef3c4c G-PCC 19.883, network 19.043 bits a point (+4.2 % less; 0.09 % double points not counted), 1940 steps
+mean 4.13 +- 0.18 % of G-PCC's bits

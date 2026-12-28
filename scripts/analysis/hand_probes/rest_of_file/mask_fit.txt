@@ -1,0 +1,13 @@
+67eedb3b82b1 326393 alone 0.8512, with the neighbours 0.6597 (22.5 % less); by the share seen before (<0.1, <0.3, 0.5): 0.718 0.666 0.641
+15b4cbbd8cbe 806314 alone 0.6666, with the neighbours 0.4925 (26.1 % less); by the share seen before (<0.1, <0.3, 0.5): 0.530 0.490 0.486
+93d7374123e5 987703 alone 0.9294, with the neighbours 0.6812 (26.7 % less); by the share seen before (<0.1, <0.3, 0.5): 0.740 0.687 0.663
+da5ec53491ee 1249461 alone 0.9228, with the neighbours 0.7622 (17.4 % less); by the share seen before (<0.1, <0.3, 0.5): 0.825 0.773 0.740
+4f81fe92f9e2 1885831 alone 0.8187, with the neighbours 0.5841 (28.7 % less); by the share seen before (<0.1, <0.3, 0.5): 0.625 0.588 0.571
+2bf69e545ec0 2090725 alone 0.7886, with the neighbours 0.6141 (22.1 % less); by the share seen before (<0.1, <0.3, 0.5): 0.659 0.622 0.598
+23a1c8101358 309030 alone 0.9598, with the neighbours 0.7549 (21.4 % less); by the share seen before (<0.1, <0.3, 0.5): 0.808 0.765 0.735
+3a2878e10e99 627157 alone 0.9890, with the neighbours 0.6790 (31.3 % less); by the share seen before (<0.1, <0.3, 0.5): 0.747 0.692 0.654
+5a2052e2cf6a 901351 alone 0.8708, with the neighbours 0.6676 (23.3 % less); by the share seen before (<0.1, <0.3, 0.5): 0.709 0.674 0.653
+fe623fef3c4c 1021400 alone 0.9097, with the neighbours 0.7048 (22.5 % less); by the share seen before (<0.1, <0.3, 0.5): 0.754 0.712 0.688
+a9b62a7796b0 1451101 alone 0.8104, with the neighbours 0.6350 (21.6 % less); by the share seen before (<0.1, <0.3, 0.5): 0.653 0.636 0.630
+7150cafa563e 2038765 alone 0.7698, with the neighbours 0.6120 (20.5 % less); by the share seen before (<0.1, <0.3, 0.5): 0.651 0.617 0.600
+mean 23.69 +- 1.11 % of the mask's bits, 12 scenes
