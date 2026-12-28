@@ -41,8 +41,11 @@ WAYS = ("fcgs", "fm", "still", "learning")                              # the no
 
 # ---------------------------------------------------------------- the card
 
+WATCHER = "wandb-symon"                              # W&B's reader of the card's sensors (the record of its power and clock comes from it): a launched run has one, and it computes nothing there
+
+
 def others() -> list[int]:
-    """The processes of this machine's Linux side, but for this one and its parents, that have the card open."""
+    """The processes of this machine's Linux side, but for this one and its parents, that have the card open; W&B's WATCHER is not counted."""
     mine, pid = set(), os.getpid()
     while pid > 1:
         mine.add(pid)
@@ -50,7 +53,7 @@ def others() -> list[int]:
     out = []
     for p in Path("/proc").glob("[0-9]*"):
         try:
-            if int(p.name) not in mine and any("dxg" in os.readlink(f) or "nvidia" in os.readlink(f) for f in (p / "fd").iterdir()):
+            if int(p.name) not in mine and (p / "comm").read_text().strip() != WATCHER and any("dxg" in os.readlink(f) or "nvidia" in os.readlink(f) for f in (p / "fd").iterdir()):
                 out.append(int(p.name))
         except OSError:                                                 # (gone meanwhile, or not ours to read)
             continue
