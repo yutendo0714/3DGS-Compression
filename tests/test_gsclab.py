@@ -9536,6 +9536,39 @@ def test_fcgs_learning_head_forms(tmp_path):
     assert still in "\n".join(A.lines(A.runs(tmp_path, tmp_path), key, tmp_path))
 
 
+def test_fcgs_learning_head_e094_arms(tmp_path, monkeypatch):
+    """E094's head and arms follow from the readings of H93-L and H93-H alone, as its addendum's table says; the file is written once, and only from both seeds."""
+    import yaml
+
+    from gsclab.analysis import fcgs_learning_head as A
+
+    monkeypatch.setattr(A, "chosen_form", lambda root=None: A.FORMS[0])
+    v, e = A.FORMS[0], A.E092_FULL
+    ways = yaml.safe_load(A.CONFIG.read_text())["runs"]["learning"].split("@")[1]
+    assert A.e094_ways("成り立つ", "成り立つ") == {"head": v, "judged": "learning", "arms": {"still": v, "learning": f"{v}@{ways}"}} == A.e094_ways("成り立つ", "小さな効き目")
+    assert A.e094_ways("小さな効き目", "成り立つ") == {"head": v, "judged": "still", "arms": {"still": v}} == A.e094_ways("成り立たない", "小さな効き目")
+    assert A.e094_ways("成り立つ", "成り立たない") == {"head": e, "judged": "learning", "arms": {"still": e, "learning": f"{e}@{ways}"}}
+    assert A.e094_ways("成り立たない", "成り立たない") == {"head": e, "judged": "still", "arms": {"still": e}}
+
+    def run(still, learning, full):
+        return {f"h{i}": {s: {"rows": 8, "ideal": {}, "coded": {v: still + i, f"{v}@{ways}": learning + i, "E092": full + i}} for s in A.STREAMS} | {"gaussians": 100} for i in range(5)}
+
+    path = tmp_path / "e094.yaml"
+    monkeypatch.setattr(A, "runs", lambda: {0: run(1000.0, 990.0, 1020.0)})
+    with pytest.raises(AssertionError):
+        A.write_e094(path)                                               # (one seed only)
+    assert not path.exists()
+    monkeypatch.setattr(A, "runs", lambda: {s: run(1000.0, 990.0, 1020.0) for s in (0, 1)})
+    text = A.write_e094(path)
+    assert "H93-L (goes on learning against still): 成り立つ; H93-H" in text and yaml.safe_load(path.read_text()) == A.e094_ways("成り立つ", "成り立つ")
+    with pytest.raises(AssertionError):
+        A.write_e094(path)                                               # (never twice)
+    (path).unlink()
+    monkeypatch.setattr(A, "runs", lambda: {s: run(1000.0, 997.0, 990.0) for s in (0, 1)})          # (0.3 %: a small effect; and the older head is better)
+    A.write_e094(path)
+    assert yaml.safe_load(path.read_text()) == {"head": e, "judged": "still", "arms": {"still": e}}
+
+
 def test_fcgs_learning_head_kilobytes():
     """The differences in kB against the rows: a straight line comes back as it was put in, with the seeds averaged and only the scenes that both arms were measured on."""
     from gsclab.analysis import fcgs_learning_head as A

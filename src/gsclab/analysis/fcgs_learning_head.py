@@ -12,6 +12,7 @@ The criteria are E084-E092's (fcgs_posterior_source.criteria) on the main symbol
 
     python -m gsclab.analysis.fcgs_learning_head            # the note's block
     python -m gsclab.analysis.fcgs_learning_head arms       # what the queue measures: `runs` with the form that the rule picks in the place of "{head}"
+    python -m gsclab.analysis.fcgs_learning_head e094       # after both seeds: configs/fcgs/e094_scenes.yaml, E094's head and arms by its addendum's table
 """
 import json
 import math
@@ -252,6 +253,35 @@ def lines(per: dict, names: dict, root: Path = ROOT) -> list[str]:
     return out + ["", "実バイト / 理想のビット：" + "、".join(f"{a} {x:.4f}" for a, x in ratio.items()) + "。", ""]
 
 
+def verdict(per: dict, names: dict, hypothesis: str) -> str:
+    """The reading of one of HYPOTHESES, once both seeds hold both of its arms."""
+    arm, ref = next((a, b) for name, a, b, _ in HYPOTHESES if name == hypothesis)
+    key = {**names, "E092": "E092"}
+    assert len(per) == len(SEEDS) and all(has(run, key[arm], key[ref]) for run in per.values()), (hypothesis, "is not measured in both seeds")
+    return criteria({seed: savings(run, key[ref], key[arm]) for seed, run in per.items()})["verdict"]
+
+
+def e094_ways(learns: str, stays: str, config: Path = CONFIG, root: Path = ROOT) -> dict:
+    """What E094 measures, by the table of its addendum of 2026-12-27 20:38, which leaves no choice: `learns`, the reading of H93-L (only one that holds makes E094 judge the head that goes on
+    learning; the still one is then measured beside it), and `stays`, that of H93-H (one that fails puts E092's full head in the place of the final one)."""
+    form = E092_FULL if stays == "成り立たない" else chosen_form(root)
+    named = yaml.safe_load(config.read_text())["runs"]
+    arms_ = ("still", "learning") if learns == "成り立つ" else ("still",)
+    return {"head": form, "judged": arms_[-1], "arms": {k: named[k].replace("{head}", form) for k in arms_}}
+
+
+def write_e094(path: Path = CONFIGS / "fcgs" / "e094_scenes.yaml") -> str:
+    """The file that E094's, E095's and E096's lanes wait for; written once."""
+    assert not path.exists(), f"{path} is there already"
+    per, names = runs(), arms()
+    learns, stays = verdict(per, names, "H93-L"), "成り立つ" if names["still"] == E092_FULL else verdict(per, names, "H93-H")
+    text = (f"# E094's head and arms (docs/experiments/E094_fcgs_combined_rates.md, the addendum of 2026-12-27 20:38), written by `python -m gsclab.analysis.fcgs_learning_head e094` from E093's verdict:\n"
+            f"# H93-L (goes on learning against still): {learns}; H93-H (the final head against E092's full one): {stays}.\n"
+            + yaml.safe_dump(e094_ways(learns, stays), allow_unicode=True, sort_keys=False, width=1000))
+    path.write_text(text)
+    return text
+
+
 def block() -> str:
     head = ["### 集計（`python -m gsclab.analysis.fcgs_learning_head` が自動生成。事前に固定した基準をそのまま当てる）", ""]
     return "\n".join(head + head_lines() + lines(runs(), arms())) + "\n"
@@ -260,6 +290,9 @@ def block() -> str:
 def main() -> int:
     if sys.argv[1:] == ["arms"]:
         print(json.dumps(arms()))
+        return 0
+    if sys.argv[1:] == ["e094"]:
+        print(write_e094())
         return 0
     replace_block(NOTE, block())
     return 0
