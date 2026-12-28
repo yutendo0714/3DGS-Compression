@@ -2,7 +2,8 @@
 # configs/fcgs/e092.yaml, per seed and memory (R: the full head and nine arms; Rp: the full head over the part's earlier stages only; M: E084's own mixture, which needs no training here).
 # The modules: gsclab.fcgs_combined_train until 2026-12-28 (seed 0's trainings, M, and seed 0's first scenes); since then the same calculations in fused kernels, gsclab.fcgs_fused_train and
 # gsclab.fcgs_fused (the note's addendum of that day). A training goes on with the module that began it; of a set the fused kernels take the scenes that the plain ones have not finished, in a folder
-# of their own (stage2_fused), and gsclab.analysis.scenes_joined writes the result.
+# of their own (stage2_fused), and gsclab.analysis.scenes_joined writes the result. The sets that the fused kernels measure from their first scene are cut in two halves (the odd and the even
+# scenes), so that both lanes can work on one: R's seed 1 is what E094 waits for.
 ROOT=$(pwd)
 JOBS=scripts/train/E032.jobs.jsonl
 RESERVATION=logs/gpu_reservations/${QUEUE}.json
@@ -82,42 +83,64 @@ codec() {                                     # first: the full head's file, wri
     echo "[$(date -u +%FT%T)] E092 the file of ${FULL} decodes exactly in another process"
 }
 measured() { [[ -f "$1/scenes.jsonl" ]] && wc -l < "$1/scenes.jsonl" || echo 0; }          # folder: how many of the set's scenes the plain kernels had finished in it (2026-12-28; whole lines)
-join() {                                      # folder, set, the folder of the fused kernels: the result that the analyses read
-    .venv/bin/python -m gsclab.analysis.scenes_joined "$1" "$2" $([[ -f "$1/scenes.jsonl" ]] && echo "$1") "$3"
+join() {                                      # folder, set, the folder(s) of the fused kernels: the result that the analyses read
+    .venv/bin/python -m gsclab.analysis.scenes_joined "$1" "$2" $([[ -f "$1/scenes.jsonl" ]] && echo "$1") "${@:3}"
 }
-scenes() {  # memory, seed: FM, the memory and its arms (the full head on every row, the others on one coder file in four), with the coder's bits
-    local memory=$1 seed=$2 attempt
-    local out="${OUT}/stage2/${memory}/seed${seed}" fast="${OUT}/stage2_fused/${memory}/seed${seed}" names=ARMS_${memory} kept
+halves() {  # memory, seed: the result of a set that was measured in two halves, once both are there (0: it is written, or a half is still missing)
+    local out="${OUT}/stage2/$1/seed$2" fast="${OUT}/stage2_fused/$1/seed$2" lock rc=0
+    [[ -f "${fast}a/results.json" && -f "${fast}b/results.json" ]] || return 0
+    exec {lock}> /tmp/gsclab_e092_join.lock   # (both lanes may come here at once)
+    flock "${lock}"
+    [[ -f "${out}/results.json" ]] || join "${out}" heldout100f "${fast}a" "${fast}b" || rc=1
+    exec {lock}>&-
+    return "${rc}"
+}
+scenes() {  # memory, seed, half ("a": the odd scenes, "b": the even ones, "": all that the plain kernels have not finished): FM, the memory and its arms (the full head on every row, the others on
+            # one coder file in four), with the coder's bits
+    local memory=$1 seed=$2 half=${3:-} attempt
+    local out="${OUT}/stage2/${memory}/seed${seed}" fast="${OUT}/stage2_fused/${memory}/seed${seed}${half}" names=ARMS_${memory} kept places
     kept=$(measured "${out}")
+    case ${half} in a) places=$(seq -s+ 1 2 99) ;; b) places=$(seq -s+ 2 2 100) ;; *) places=$((kept + 1)) ;; esac
+    [[ -n ${half} && ${kept} -gt 0 ]] && stop "stage 2: ${memory} seed ${seed} was begun as a whole; it is not to be cut in halves"
     local extra=("arms=${!names}" "coded=${memory}${!names:+,${!names}}")
     [[ ${memory} == M ]] && extra+=(share=0) \
         || extra+=("everywhere=$(of "${memory}" everywhere)" "checkpoint=${ROOT}/${OUT}/stage1/${memory}/seed${seed}/checkpoint.pt")
     for attempt in 1 2 3; do                  # (finished scenes are kept)
         [[ -f "${out}/results.json" || -f "${fast}/results.json" ]] && break
         reserve "${NEED}"
-        echo "[$(date -u +%FT%T)] E092 stage 2 ${memory} seed ${seed} starts after ${kept} scenes (reserved ${NEED} GB, attempt ${attempt})"
-        GSCLAB_GPU_FRACTION=$(fraction "${NEED}") .venv/bin/python -m gsclab.launch --exp E092 --name "stage2_fused/${memory}/seed${seed}" --module "${MODULE}" --config "${CONFIG}" \
+        echo "[$(date -u +%FT%T)] E092 stage 2 ${memory} seed ${seed}${half} starts after ${kept} scenes (reserved ${NEED} GB, attempt ${attempt})"
+        GSCLAB_GPU_FRACTION=$(fraction "${NEED}") .venv/bin/python -m gsclab.launch --exp E092 --name "stage2_fused/${memory}/seed${seed}${half}" --module "${MODULE}" --config "${CONFIG}" \
             --output "${fast}" --no-ledger --tags "fcgs,memory,combined-head,stage2" -- mode=scenes "seed=${seed}" "memory=${memory}" \
-            "scene_set=heldout100f@$((kept + 1))" "${extra[@]}" < /dev/null
+            "scene_set=heldout100f@${places}" "${extra[@]}" < /dev/null
         release
     done
-    [[ -f "${out}/results.json" ]] || join "${out}" heldout100f "${fast}" || stop "stage 2: ${memory} seed ${seed} failed three times"
-    echo "[$(date -u +%FT%T)] E092 stage 2 ${memory} seed ${seed} done"
+    if [[ -n ${half} ]]; then
+        [[ -f "${fast}/results.json" ]] || stop "stage 2: ${memory} seed ${seed}${half} failed three times"
+        halves "${memory}" "${seed}" || stop "stage 2: the halves of ${memory} seed ${seed} do not fit together"
+    else
+        [[ -f "${out}/results.json" ]] || join "${out}" heldout100f "${fast}" || stop "stage 2: ${memory} seed ${seed} failed three times"
+    fi
+    echo "[$(date -u +%FT%T)] E092 stage 2 ${memory} seed ${seed}${half} done"
 }
 ready() { [[ $1 == M || -f "${OUT}/stage1/$1/seed$2/results.json" ]]; }
-lane() {                                      # the first run of the list that is trained, not measured and not taken by the other lane, until all are measured
-    local run memory seed left took fd
+lane() {                                      # the first run (or half of one) of the list that is trained, not measured and not taken by the other lane, until all are measured
+    local run memory seed half left took fd
     while :; do
         left=0 took=0
-        for run in R/0 R/1 M/0 M/1 Rp/0 Rp/1; do
-            memory=${run%/*} seed=${run#*/}
+        for run in R/0 R/1a R/1b M/0 M/1 Rp/0a Rp/0b Rp/1a Rp/1b; do
+            memory=${run%/*} seed=${run#*/} half=
+            [[ ${#seed} -eq 2 ]] && half=${seed:1} seed=${seed:0:1}
             [[ -f "${OUT}/stage2/${memory}/seed${seed}/results.json" ]] && continue
             left=1
             ready "${memory}" "${seed}" || continue
-            exec {fd}> "/tmp/gsclab_e092_${memory}_${seed}.lock"
+            if [[ -n ${half} && -f "${OUT}/stage2_fused/${memory}/seed${seed}${half}/results.json" ]]; then       # (this half is there; the other one, or their joining, is not)
+                halves "${memory}" "${seed}" || stop "stage 2: the halves of ${memory} seed ${seed} do not fit together"
+                continue
+            fi
+            exec {fd}> "/tmp/gsclab_e092_${memory}_${seed}${half}.lock"
             if flock -n "${fd}"; then
                 [[ ${memory} == R ]] && codec
-                scenes "${memory}" "${seed}"
+                scenes "${memory}" "${seed}" "${half}"
                 took=1
             fi
             exec {fd}>&-
