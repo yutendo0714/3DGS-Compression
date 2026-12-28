@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # E095 (docs/experiments/E095_fcgs_standard_scenes.md): the heads trained on DL3DV's scenes, on the 13 standard scenes (3DGS's public models) at three rates, seeds 0 and 1. Nothing is trained here.
-#   1. FCGS as published at each rate: its own coder's bits and the streams that every arm shares (gsclab.fcgs_base_bits);
+#   1. FCGS as published at each rate: its own coder's bits and the streams that every arm shares (gsclab.fcgs_base_bits; a description beside F0's files);
 #   2. the pictures of what FCGS decodes (gsclab.fcgs_rate_quality), once E090's check of the path has been read: "reproduced", or the file ${OUT}/pictures_allowed (a cause written down for a
 #      scene that is only close);
-#   3. after E093's verdict (configs/fcgs/e094_scenes.yaml, by E094's addendum): the still and the learning head at 4e-4, and the untaught head, on every row, with the coder's bits;
-#   4. the other two rates, each after E094 has measured its own scenes with that rate's head (so that two queues never make the same coordinates);
-#   5. real files of the judged arm: room, train and playroom, written by one process and read back by another.
+#   3. real files of F0 and FM by the codec that writes every arm's (gsclab.fcgs_rapid through gsclab.fcgs_rate_files, codec=rapid; the note's addendum on real files), all 13 scenes at three rates;
+#   4. after E093's verdict (configs/fcgs/e094_scenes.yaml, by E094's addendum): the head's files at 4e-4, then those of the arms that E094 leaves out there: the untaught head that learns (`fresh`, H95-S),
+#      and `learning` if E094 measures the still head alone (H95-A);
+#   5. the head's files at the other two rates, each once E094's queue has trained that head (and made its coordinates, if it learns: two queues never make the same ones).
+# Reading back by another process: of the judged arm's seed 0 every file, of the other arms' room, train and playroom.
 # One job at a time beside the other queues (gsclab.gpuroom, configs/gpu_order.txt). Resumable: finished runs and scenes are kept. The note's block after every step.
 #   scripts/train/tmux_run.sh e095 scripts/train/queue_E095.sh
 set -uo pipefail
@@ -14,13 +16,15 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 ROOT=$(pwd)
 JOBS=scripts/train/E032.jobs.jsonl
 RESERVATION=logs/gpu_reservations/e095.json
-CONFIG=${ROOT}/configs/fcgs/e093.yaml         # (the arms' measurement reads what E093's and E094's reads)
 WAYS=${ROOT}/configs/fcgs/e094_scenes.yaml
 OUT=outputs/E095
-NEED=4                                        # the scenes (as E093's and E094's) and FCGS's own bits (as E069's test runs)
+SMALL=room,train,playroom                     # one scene of each data set, the smaller ones
+NEED=4                                        # FCGS's own bits (as E069's test runs)
 NEED_PICTURES=3.5                             # bicycle's 6.13 M Gaussians rendered (as E090's)
-NEED_CODEC=4.5                                # the quick codec (as E093's round trip)
-RAM=6                                         # GB of main memory that must be free (and GSCLAB_RAM_MARGIN beside) before a job starts; each scene then asks for its own part
+NEED_BARE=${NEED_BARE:-4}                     # files without a head
+NEED_FILES=${NEED_FILES:-7}                   # and with one
+NEED_FRESH=${NEED_FRESH:-10}                  # and with one that keeps the decoded rows on the card for its replay
+RAM=${RAM:-6}                                 # GB of main memory that must be free (and GSCLAB_RAM_MARGIN beside) before a job starts
 CARD_GB=24
 FULL=EPADKGL.att                              # E092's full head
 export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 PYTORCH_ALLOC_CONF=expandable_segments:True PYTHONUNBUFFERED=1 OMP_WAIT_POLICY=PASSIVE
@@ -52,6 +56,13 @@ job() {  # need, name, module, config, overrides...: one logged job (gsclab.laun
     echo "[$(date -u +%FT%T)] E095 ${name} done"
 }
 block() { CUDA_VISIBLE_DEVICES= .venv/bin/python -m gsclab.analysis.fcgs_standard_rates > /dev/null || echo "[$(date -u +%FT%T)] E095: the note's block could not be written"; }
+files() {  # need, lambda, the run's folder below files/lmb<lambda>, arm, checkpoint or -, encode or decode, the scenes' names or -
+    local folder="files/lmb$2/$3" given=()
+    [[ $5 == - ]] || given+=("checkpoint=${ROOT}/$5")
+    [[ $7 == - ]] || given+=("scene=$7")
+    job "$1" "${folder}/$6" gsclab.fcgs_rate_files "${ROOT}/configs/fcgs/e094_files.yaml" "mode=$6" codec=rapid "arm=$4" "lam=$2" scene_set=standard "files=${ROOT}/${OUT}/${folder}/bin" \
+        "written=${ROOT}/${OUT}/${folder}/encode/results.json" "${given[@]}"
+}
 
 # ---------------------------------------------------------------- 1. FCGS itself; 2. the pictures
 for lam in 0.0004 0.0001 0.0016; do
@@ -69,58 +80,63 @@ PY
 quality() { [[ -f "${OUT}/quality/results.json" ]] && return 0; pictures || return 0; job "${NEED_PICTURES}" quality gsclab.fcgs_rate_quality "${ROOT}/configs/fcgs/e094_quality.yaml" scene_set=standard; }
 quality
 
-# ---------------------------------------------------------------- 3. and 4. the heads
+# ---------------------------------------------------------------- 3. the files without a head
+for lam in 0.0004 0.0001 0.0016; do
+    files "${NEED_BARE}" "${lam}" F0 F0 - encode -
+    for seed in 0 1; do
+        files "${NEED_BARE}" "${lam}" "FM_seed${seed}" FM "outputs/E069/lmb${lam}/FM_seed${seed}_80k/checkpoint.pt" encode -
+    done
+    files "${NEED_BARE}" "${lam}" F0 F0 - decode "${SMALL}"
+    files "${NEED_BARE}" "${lam}" FM_seed0 FM "outputs/E069/lmb${lam}/FM_seed0_80k/checkpoint.pt" decode "${SMALL}"
+done
+block
+
+# ---------------------------------------------------------------- 4. and 5. the heads
 until [[ -f "${WAYS}" ]]; do idle; sleep 120; quality; done
-HEAD=$(.venv/bin/python -c "import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))['head'])" "${WAYS}") || stop "no head in ${WAYS}"
-JUDGED=$(.venv/bin/python -c "import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))['judged'])" "${WAYS}") || stop "no judged arm in ${WAYS}"
+of_ways() { .venv/bin/python -c "import sys, yaml; w = yaml.safe_load(open(sys.argv[1])); print($1)" "${WAYS}"; }
+HEAD=$(of_ways "w['head']") && JUDGED=$(of_ways "w['judged']") && ARMS=$(of_ways "' '.join(w['arms'])") || stop "no head or arms in ${WAYS}"
 arm() { .venv/bin/python -m gsclab.analysis.fcgs_standard_rates arms | .venv/bin/python -c "import json, sys; print(json.load(sys.stdin)[sys.argv[1]])" "$1"; }
-STILL=$(arm still) && LEARNING=$(arm learning) && FRESH=$(arm fresh) || stop "no arms"
-echo "[$(date -u +%FT%T)] E095 still: ${STILL}; learning: ${LEARNING}; fresh: ${FRESH}; judged: ${JUDGED}"
+declare -A arm_of
+for way in still learning fresh; do arm_of[${way}]=$(arm "${way}") && [[ -n ${arm_of[${way}]} ]] || stop "no arm ${way}"; done
+echo "[$(date -u +%FT%T)] E095 still: ${arm_of[still]}; learning: ${arm_of[learning]}; fresh: ${arm_of[fresh]}; at every rate: ${ARMS}; judged: ${JUDGED}"
 trained() {  # lambda, seed: the head's folder
     [[ $1 != 0.0004 ]] && { echo "outputs/E094/stage1/lmb$1/seed$2"; return; }
     [[ ${HEAD} == "${FULL}" ]] && echo "outputs/E092/stage1/R/seed$2" || echo "outputs/E093/head/seed$2"
 }
-rows_of() { [[ $1 == 0.0004 ]] && echo "outputs/E092/rows/R" || echo "outputs/E094/rows/lmb$1/R"; }
-ready() {  # lambda, seed: the head is trained, and E093 or E094 has measured its own scenes with it
+ready() {  # lambda, seed: the head is trained, and another queue has made the coordinates of a head that learns (E093's for its own head, E094's for the heads it trains; should the verdicts leave E092's
+           # head with its still arm alone, nobody makes them: then by hand, as `coordinates` in queue_E094r.sh does)
     [[ -f "$(trained "$1" "$2")/results.json" ]] || return 1
-    [[ $1 == 0.0004 ]] && { [[ -f "outputs/E093/scenes/seed$2/results.json" ]]; return; }
-    [[ -f "outputs/E094/stage2/lmb$1/seed$2/results.json" ]]
+    [[ $1 != 0.0004 && " ${ARMS} " != *" learning "* ]] && return 0
+    [[ -f "$(trained "$1" "$2")/coordinates.pt" ]]
 }
-coordinates() {  # lambda, seed: beside its checkpoint, if no other queue has made them
-    local ckpt="${ROOT}/$(trained "$1" "$2")/checkpoint.pt"
-    [[ -f "$(dirname "${ckpt}")/coordinates.pt" ]] && return 0
-    reserve "${NEED}"
-    GSCLAB_GPU_FRACTION=$(fraction "${NEED}") .venv/bin/python -W ignore -m gsclab.fcgs_final "${CONFIG}" "data.model_path=${ROOT}/${OUT}/coordinates/lmb$1/seed$2" mode=coordinates "seed=$2" "lam=$1" \
-        "arms=${HEAD}" "checkpoint=${ckpt}" "rows_dir=${ROOT}/$(rows_of "$1")/seed$2" slopes=0 damping=0.03
-    release
-    [[ -f "$(dirname "${ckpt}")/coordinates.pt" ]] || stop "no coordinates for lambda $1, seed $2"
-}
-scenes() {  # name, lambda, seed, arms
-    job "${NEED}" "$1" gsclab.fcgs_fused "${CONFIG}" mode=scenes scene_set=standard "seed=$3" "lam=$2" memory=R "arms=$4" "coded=R,$4" share=0 "checkpoint=${ROOT}/$(trained "$2" "$3")/checkpoint.pt"
+of_head() {  # lambda, seed: its arms' files, written and read back
+    local way ckpt scenes
+    ckpt="$(trained "$1" "$2")/checkpoint.pt"
+    for way in ${ARMS}; do
+        files "${NEED_FILES}" "$1" "${way}_seed$2" "E092:R.$(of_ways "w['arms']['${way}']")" "${ckpt}" encode -
+        [[ $2 == 0 ]] || continue
+        scenes=${SMALL}; [[ ${way} == "${JUDGED}" ]] && scenes=-
+        files "${NEED_FILES}" "$1" "${way}_seed0" "E092:R.$(of_ways "w['arms']['${way}']")" "${ckpt}" decode "${scenes}"
+    done
     block
 }
-for run in 0.0004/0 fresh/0 0.0004/1 fresh/1 0.0016/0 0.0001/0 0.0016/1 0.0001/1; do
-    lam=${run%/*} seed=${run#*/}
-    if [[ ${lam} == fresh ]]; then
-        scenes "fresh/seed${seed}" 0.0004 "${seed}" "${FRESH}"
-        continue
-    fi
-    until ready "${lam}" "${seed}"; do idle; sleep 120; quality; done
-    coordinates "${lam}" "${seed}"
-    scenes "scenes/lmb${lam}/seed${seed}" "${lam}" "${seed}" "${STILL},${LEARNING}"
-done
-quality
-
-# ---------------------------------------------------------------- 5. real files of the judged arm, seed 0
-[[ ${JUDGED} == learning ]] && ARM=${LEARNING} || ARM=${STILL}
-for lam in 0.0004 0.0001 0.0016; do
-    ckpt="${ROOT}/$(trained "${lam}" 0)/checkpoint.pt"
-    for mode in encode decode; do
-        job "${NEED_CODEC}" "files/lmb${lam}/${mode}" gsclab.fcgs_rate_files "${ROOT}/configs/fcgs/e094_files.yaml" "mode=${mode}" "arm=E092:R.${ARM}" "checkpoint=${ckpt}" scene_set=standard \
-            scene=room,train,playroom "files=${ROOT}/${OUT}/files/lmb${lam}/bin" "written=${ROOT}/${OUT}/files/lmb${lam}/encode/results.json"
+others() {  # seed: at 4e-4 the arms that E094's list does not hold
+    local way ckpt need
+    ckpt="$(trained 0.0004 "$1")/checkpoint.pt"
+    for way in still learning fresh; do
+        [[ " ${ARMS} " == *" ${way} "* ]] && continue
+        need=${NEED_FILES}; [[ ${way} == fresh ]] && need=${NEED_FRESH}
+        files "${need}" 0.0004 "${way}_seed$1" "E092:R.${arm_of[${way}]}" "${ckpt}" encode -
+        [[ $1 == 0 ]] && files "${need}" 0.0004 "${way}_seed0" "E092:R.${arm_of[${way}]}" "${ckpt}" decode "${SMALL}"
     done
+    block
+}
+for run in 0.0004/0 0.0004/1 others/0 others/1 0.0016/0 0.0001/0 0.0016/1 0.0001/1; do
+    lam=${run%/*} seed=${run#*/}
+    [[ ${lam} == others ]] && { others "${seed}"; continue; }
+    until ready "${lam}" "${seed}"; do idle; sleep 120; quality; done
+    of_head "${lam}" "${seed}"
 done
-block
 until [[ -f "${OUT}/quality/results.json" ]]; do idle; sleep 120; quality; done
 block
 echo "[$(date -u +%FT%T)] E095 done"

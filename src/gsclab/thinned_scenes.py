@@ -6,8 +6,8 @@ it as a gradient: with one number per Gaussian as its colour, the derivative of 
 
     python -m gsclab.thinned_scenes official/5 top0.5,top0.25,random0.5 [--limit 1]          # one pass over a scene's training views; finished files are kept
 
-A set of scenes in this shape has a name of its own, `<rule>:<set>` (`plys_of`), for the measurement of gsclab.fcgs_final, the pictures of gsclab.fcgs_rate_quality and FCGS's own bits of
-gsclab.fcgs_base_bits, which `by=` names:
+A set of scenes in this shape has a name of its own, `<rule>:<set>` (`plys_of`), for the measurement of gsclab.fcgs_final, the pictures of gsclab.fcgs_rate_quality, the real files of
+gsclab.fcgs_rate_files and FCGS's own bits of gsclab.fcgs_base_bits, which `by=` names:
 
     python -m gsclab.launch --exp E096 --name ... --module gsclab.thinned_scenes --config configs/fcgs/e093.yaml --output ... -- by=fcgs_final mode=scenes scene_set=top0.5:official/5 ..."""
 from __future__ import annotations
@@ -142,7 +142,7 @@ def run(argv: list[str]) -> int:
     from . import fcgs_final as FN
 
     by = [a.partition("=")[2] for a in argv if a.startswith("by=")]
-    assert len(by) == 1 and by[0] in ("fcgs_final", "fcgs_fused", "fcgs_rate_quality", "fcgs_base_bits"), by
+    assert len(by) == 1 and by[0] in ("fcgs_final", "fcgs_fused", "fcgs_rate_files", "fcgs_rate_quality", "fcgs_base_bits"), by
     SETS, module = FN.plys_of, import_module(f"gsclab.{by[0]}")
     FN.plys_of = CT.plys_of = plys_of
     if hasattr(module, "plys_of"):

@@ -9441,6 +9441,7 @@ def test_fcgs_learning_head_verdicts(tmp_path):
     """E093's block: the learning head against itself still, against a learner from an untaught head and against the learner of few steps, which is asked against the still head as
     well, and the still head against E092's, which another run has measured on the same rows; no line for E092 if the final head is E092's own."""
     from gsclab.analysis import fcgs_learning_head as A
+    from gsclab.analysis import fcgs_rapid_rates as RR
 
     names = {"still": "EPADKGL.att+T", "learning": "EPADKGL.att+T@head=1e-3+white=1", "quick": "EPADKGL.att+T@head=1e-3+white=1+thin=131072", "fresh": "EPADKGL.att+T@head=1e-3+replay=3+fresh=1"}
     bits = {"FM": 1000.0, "R": 1000.0, names["still"]: 800.0, names["learning"]: 780.0, names["quick"]: 788.0, names["fresh"]: 830.0}
@@ -9492,6 +9493,23 @@ def test_fcgs_learning_head_verdicts(tmp_path):
     assert "(4/4)" in lines["H93-S"] and "(8/8)" in lines["H93-L"] and "**成り立つ**" in lines["H93-S"]
     assert A.paired(part, names["fresh"], names["learning"]) == pytest.approx(A.paired(per, names["fresh"], names["learning"])[::2])
     assert [size for size, _ in A.by_size(part, names["fresh"], names["learning"])] == ["0.20〜0.20M", "0.40〜0.40M", "0.60〜0.60M", "0.80〜0.80M"]
+    # the same arms' real files on every scene: H93-S is read on them, as long as they agree with the counted bits where both are there
+    def filed(learning: float) -> str:
+        for seed in (0, 1):
+            for arm, each in (("still", lambda i: 800 + 0.01 * i), ("fresh", lambda i: 830 + 0.01 * i), ("learning", lambda i: learning - 0.99 * i)):
+                path = apart / "rapid" / "lmb0.0004" / f"{arm}_seed{seed}" / "encode" / "results.json"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps({"fcgs": {"scenes": {f"h{i}": _made_up_file(100000 * (8 - i), 0.01, {s: each(i) for s in A.STREAMS}) for i in range(8)}}}))
+        return "\n".join(A.lines(A.runs(apart, tmp_path / "E092"), names, apart))
+    text = filed(780.0)
+    lines = {line.split("|")[1].strip(): line for line in text.splitlines() if line.startswith("| H93")}
+    assert "(8/8)" in lines["H93-S"] and "。実ファイル）" in lines["H93-S"] and "**成り立つ**" in lines["H93-S"] and "実ファイル" not in lines["H93-L"]
+    assert "freshの2つの測り方がそろう8シーンで" in text and "| learning vs fresh（実ファイル） | " in text and "| fresh vs still（実ファイル） | " in text
+    assert "(4/4)" in next(line for line in text.splitlines() if line.startswith("| fresh vs M | "))      # (M has no files: with it the counted bits, where they are)
+    run = A.runs(apart, tmp_path / "E092")[0]
+    assert abs(A.total(run["h3"], A.FILED["learning"]) / 8 - RR.size(_made_up_file(500000, 0.01, {s: 780 - 0.99 * 3 for s in A.STREAMS}), RR.MAIN)) < 1e-6
+    lines = {line.split("|")[1].strip(): line for line in filed(790.0).splitlines() if line.startswith("| H93")}
+    assert "(4/4)" in lines["H93-S"] and "実ファイル" not in lines["H93-S"]                              # (more than 0.1 points apart: the counted bits stay)
     own = {**names, "still": "EPADKGL.att"}
     for run in per.values():
         for rec in run.values():
@@ -12889,44 +12907,57 @@ def test_fcgs_refined_train_makes_and_asks_its_variants(monkeypatch):
         assert torch.equal(RT.answer(base["geo"], f, x.float(), q)[0], base["geo"].bits(f, x.float()))
 
 
+def _made_up_file(gaussians: int, level: float, main: dict) -> dict:
+    """A record of gsclab.fcgs_rate_files as the rapid codec's ledger makes it: `main` = the bytes of fea, feq, geo; the rest grows with the scene and the rate's level."""
+    one = round(gaussians * level)
+    ledger = {"header": 40, "lengths": 9, "xyz": 2 * gaussians, "sides": 30, "mask": gaussians // 10, "fea_hyp": 50, "feq_hyp": 50, "geo_hyp": 50, **{s: round(one * b) for s, b in main.items()},
+              "apart": 7, "ranges": 800, "lanes": 4096}
+    return {"bytes": sum(ledger.values()), "ledger": {"total": sum(ledger.values()), **ledger}, "gaussians": gaussians}
+
+
 def test_fcgs_standard_rates_judges_ten_scenes_by_the_note_s_rules():
-    """E095's block on made-up records: the three scenes that development has seen change no verdict, every rule falls on the right side of its line, and what is missing is said."""
+    """E095's block on made-up files: every question is read on them; the three scenes that development has seen change no verdict, every rule falls on the right side of its line, and what is missing
+    is said."""
     from gsclab.analysis import fcgs_standard_rates as SR
     from gsclab.analysis.fcgs_combined_rates import MIDDLE, RATES
     from gsclab.analysis.fcgs_posterior_source import SEEDS, STREAMS
 
     names = {"still": "V", "learning": "V@l", "fresh": "V@f"}
-    size = {sid: int((1.0 + 0.4 * k) * 1e6) for k, sid in enumerate(SR.SCENES)}
-
+    size = {sid: 1_000_000 + 400_000 * k for k, sid in enumerate(SR.SCENES)}
     fine = dict(zip(RATES, (1.6, 1.0, 0.7)))                        # (the bits of a rate, of the middle one's)
+    each = {"fea": 10.0, "feq": 25.0, "geo": 40.0}                  # bits a Gaussian
 
-    def record(k: int, cut: dict, seed: int, rate: str = MIDDLE) -> dict:
-        n = 1_000_000 + 400_000 * k
-        fm = {"fea": 10.0 * n * fine[rate], "feq": 25.0 * n * fine[rate], "geo": 40.0 * n * fine[rate]}
-        out = {s: {"rows": n, "ideal": {"FM": b}, "coded": {"R": b, **{a: b * (1 - (c + 0.05 * (k % 3) + 0.02 * seed) / 100) for a, c in cut.items()}}} for s, b in fm.items()}
-        return {**out, "gaussians": n}
+    def files(cut: dict, seen: dict | None = None) -> dict:
+        """{rate: {arm: {seed: {scene: record}}}}: `cut` in % of FM's; F0's is 5 % larger; the untaught head is there at the middle rate alone."""
+        def of(k: int, sid: str, arm: str, seed: int) -> float:
+            c = (seen if seen and sid in SR.SEEN else cut).get(arm, {"F0": -5.0}.get(arm, 0.0))
+            return 1 - (c + (0.05 * (k % 3) + 0.02 * seed if arm in cut else 0.0)) / 100
+        return {r: {a: {s: {sid: _made_up_file(n, fine[r] / 8, {x: b * of(k, sid, a, s) for x, b in each.items()}) for k, (sid, n) in enumerate(size.items())} for s in SEEDS}
+                    for a in ("F0", "FM", *cut) if a != "fresh" or r == MIDDLE} for r in RATES}
 
-    def run(cut: dict, seed: int, seen: dict | None = None, rate: str = MIDDLE) -> dict:
-        return {sid: record(k, seen if seen and sid in SR.SEEN else cut, seed, rate) for k, sid in enumerate(SR.SCENES)}
-
-    base = {r: {sid: {**{s: {"coded": 1.05 * v["coded"]["R"]} for s, v in record(k, {}, 0, r).items() if s in STREAMS}, "side": {"xyz": 12.0 * size[sid], "mask": 0.5 * size[sid]}}
-                for k, sid in enumerate(SR.SCENES)} for r in RATES}
+    base = {r: {sid: {**{s: {"coded": 1.06 * b * n * fine[r]} for s, b in each.items()}, "side": {"xyz": 16.0 * n, "mask": 0.8 * n}} for sid, n in size.items()} for r in RATES}
     pictures = {sid: {r: {"psnr": 28.0 - 0.4 * i + 0.1 * k} for i, r in enumerate(RATES)} for k, sid in enumerate(SR.SCENES)}
-    cut = {"V": 20.0, "V@l": 20.8}
-    got = {"base": base, "scenes": {r: {s: run(cut, s, None, r) for s in SEEDS} for r in RATES}, "fresh": {s: run({"V@f": 20.2}, s) for s in SEEDS}, "pictures": pictures}
-    dl3dv = {r: {s: run({"V@l": 25.0}, s, None, r) for s in SEEDS} for r in RATES}
-    held = {s: run({"V": 20.0, "V@l": 20.4}, s) for s in SEEDS}
+    cut = {"still": 20.0, "learning": 20.8, "fresh": 20.2}
+    got = {"files": files(cut), "read": {r: {} for r in RATES}, "base": base, "pictures": pictures}
+    dl3dv = files({"learning": 25.0})
+    held = files({"still": 20.0, "learning": 20.4})[MIDDLE]
     text = "\n".join(SR.lines(got, names, "learning", dl3dv, held))
     assert "BD-PSNR +" in text and "BD-rate −" in text
-    assert "BD-rateを出せた10シーンだけでは" in text and "入れたシーン：なし。" in text
+    assert "BD-rateを出せた10シーンだけでは" in text and "入れたシーン：なし。" in text and "F0の値が、入れ物だけの得" in text
     bent = {**got, "pictures": {sid: {r: {"psnr": v["psnr"] + (2.0 if sid == "truck" and r == MIDDLE else 0.0)} for r, v in p.items()} for sid, p in pictures.items()}}
     assert "BD-rateを出せた9シーンだけでは" in (more := "\n".join(SR.lines(bent, names, "learning", dl3dv, held))) and "入れたシーン：truck（PSNRがλの順に並ばない）。" in more and "3点が曲線にならないシーン：1）" in more
     assert text.count("**成り立つ**") == 4 and "読み：**持ち越す**" in text and "**種類の違うシーンでは、学び続ける得が大きい**" in text and "別の種類のシーンでも、ファイル全体がF0より小さい" in text
     # the three seen scenes: their numbers move the tables' last column only
-    odd = {**got, "scenes": {r: {s: run(cut, s, {"V": -30.0, "V@l": -40.0}, r) for s in SEEDS} for r in RATES}}
+    odd = {**got, "files": files(cut, {"still": -30.0, "learning": -40.0, "fresh": 60.0})}
     other = "\n".join(SR.lines(odd, names, "learning", dl3dv, held))
     rows = lambda t: [line.rsplit(" | ", 1)[0] for line in t.split("\n") if line.startswith(("| 1e-4", "| 4e-4", "| 16e-4"))]      # noqa: E731
     assert len(rows(text)) == 3 and rows(text) == rows(other) and text != other
+    asked = lambda t: t[t.index("### H95-S"):t.index("### H95-B")]                                                                    # noqa: E731
+    assert asked(text) == asked(other) and "fresh vs still" in asked(text) and "まだない" not in asked(text)
+    # the saving is that of the files' main symbols, with what a file spends on them
+    one, fm = (got["files"][MIDDLE][a][1]["room"]["ledger"] for a in ("learning", "FM"))
+    main = lambda ledger: sum(ledger[k] for k in (*STREAMS, "apart", "ranges", "lanes"))                                             # noqa: E731
+    assert abs(SR.RR.savings(got["files"][MIDDLE], "learning")[1]["room"] - 100 * (1 - main(one) / main(fm))) < 1e-9
     # the lines of H95-C and H95-A
     assert [SR.carried(v) for v in ([0.7, 0.9, 1.1], [0.66, 0.9, 1.0], [0.9, 0.3, 1.0])] == ["持ち越す", "一部だけ持ち越す", "持ち越さない"]
     a, b = SR.line_of([1e6, 2e6, 4e6], [1.0, 1.5, 2.0])
@@ -12936,7 +12967,7 @@ def test_fcgs_standard_rates_judges_ten_scenes_by_the_note_s_rules():
     r = SR.ratio({"mean": 20.0, "se": 1.0}, {"mean": 25.0, "se": 0.5})
     assert abs(r["r"] - 0.8) < 1e-12 and abs(r["se"] - 0.8 * (0.05 ** 2 + 0.02 ** 2) ** 0.5) < 1e-12
     # what is not measured yet is said, and nothing is judged on one seed
-    part = {"base": base, "scenes": {r: ({0: run(cut, 0)} if r == MIDDLE else {}) for r in RATES}, "fresh": {}, "pictures": None}
+    part = {**got, "files": {r: ({a: {0: v[0]} for a, v in got["files"][r].items()} if r == MIDDLE else {}) for r in RATES}, "pictures": None}
     assert "\n".join(SR.lines(part, names, "learning", {}, {})).count("- まだない。") == 4
 
 
@@ -13020,38 +13051,50 @@ def test_thinned_scenes_keep_the_needed_rows_as_they_were(tmp_path, monkeypatch)
     assert B.plys_of("random0.5:official/5") == [TS.path_of("random0.5", ply)] == FN.plys_of("random0.5:official/5") and CT.plys_of("official/5") == [ply]
 
 
-def test_fcgs_thinned_rates_judge_the_share_of_the_gain_that_stays():
-    """E096's block on made-up records: the ratio of the thinned scenes' mean saving to the same whole scenes', its standard error by leaving scenes out, the note's lines, and nothing judged before both
+def test_fcgs_thinned_rates_judge_the_share_of_the_gain_that_stays(tmp_path, monkeypatch):
+    """E096's block on made-up files: the ratio of the thinned scenes' mean saving to the same whole scenes', its standard error by leaving scenes out, the note's lines, and nothing judged before both
     seeds are there."""
+    import json
+
     from gsclab.analysis import fcgs_thinned_rates as TR
-    from gsclab.analysis.fcgs_posterior_source import SEEDS, STREAMS
+    from gsclab.analysis.fcgs_posterior_source import SEEDS
 
     ids = [f"s{k}" for k in range(20)]
 
-    def run(cut: float, seed: int, share: float) -> dict:
-        out = {}
-        for k, sid in enumerate(ids):
-            n = int((1_000_000 + 50_000 * k) * share)
-            c = cut * (1 + 0.01 * (k % 5)) + 0.02 * seed
-            out[sid] = {**{s: {"rows": n, "ideal": {"FM": b * n}, "coded": {"R": b * n, "V": b * n * (1 - c / 100), "V@l": b * n * (1 - (c + 0.5) / 100)}} for s, b in zip(STREAMS, (10.0, 25.0, 40.0))},
-                        "gaussians": n}
-        return out
+    def files(cut: float, share: float, scenes: list = ids) -> dict:
+        def rec(k: int, sid: str, arm: str, seed: int) -> dict:
+            c = {"F0": -5.0, "FM": 0.0}.get(arm, cut * (1 + 0.01 * (k % 5)) + 0.02 * seed + 0.5 * (arm == "learning"))
+            return _made_up_file(int((1_000_000 + 50_000 * k) * share), 1.0, {s: b * (1 - c / 100) for s, b in (("fea", 10.0), ("feq", 25.0), ("geo", 40.0))})
+        return {a: {s: {sid: rec(k, sid, a, s) for k, sid in enumerate(scenes)} for s in SEEDS} for a in ("F0", "FM", "still", "learning")}
 
-    base = lambda share: {sid: {**{s: {"coded": 1.05 * r[s]["coded"]["R"]} for s in STREAMS}, "side": {"xyz": 12.0 * r["gaussians"]}, "gaussians": r["gaussians"]}      # noqa: E731
-                          for sid, r in run(20.0, 0, share).items()}
     pictures = {sid: {"uncompressed": {"psnr": 28.0}, TR.MIDDLE: {"psnr": 27.9}} for sid in ids}
-    got = {"thin": {r: {s: run(c, s, 0.5) for s in SEEDS} for r, c in (("top0.5", 17.0), ("top0.25", 12.0), ("random0.5", 18.0))}, "base": {r: base(0.5) for r in TR.RULES},
-           "pictures": {r: pictures for r in TR.RULES}, "full": {s: run(20.0, s, 1.0) for s in SEEDS}, "full_base": base(1.0), "full_pictures": pictures}
+    got = {"thin": {r: files(c, 0.5) for r, c in (("top0.5", 17.0), ("top0.25", 12.0), ("random0.5", 18.0))}, "read": {r: {} for r in TR.RULES}, "pictures": {r: pictures for r in TR.RULES},
+           "full": files(20.0, 1.0), "full_pictures": pictures}
     names = {"still": "V", "learning": "V@l"}
     text = "\n".join(TR.lines(got, names, "still"))
-    assert text.count("**成り立つ**") == 3 and "k = 0.850 ± 0.000" in text and "k = 0.600 ± 0.000" in text and "読み：**一部だけ残る**" in text and "対照 − 重みの大きい1/2）：+1.0" in text
+    assert text.count("**成り立つ**") == 3 and "k = 0.850 ± 0.000" in text and "k = 0.600 ± 0.000" in text and "読み：**一部だけ残る**" in text and "対照 − 重みの大きい1/2）：+1.0" in text, text
     assert text.count("| 27.900 |") == 4 and "- まだない。" not in text
     assert [TR.reading(v) for v in ([0.7, 0.67], [0.9, 0.5], [0.9, 0.3])] == ["疎なシーンでも残る", "一部だけ残る", "残らない"]
     k = TR.kept({"a": 1.0, "b": 2.0, "c": 3.0}, {"a": 2.0, "b": 2.0, "c": 4.0})
     left = [5 / 6, 4 / 6, 3 / 4]
     assert abs(k["k"] - 0.75) < 1e-12 and abs(k["se"] - (2 / 3 * sum((v - sum(left) / 3) ** 2 for v in left)) ** 0.5) < 1e-12
-    part = {**got, "thin": {r: {0: v[0]} for r, v in got["thin"].items()}}
+    part = {**got, "thin": {r: {a: {0: per[0]} for a, per in v.items()} for r, v in got["thin"].items()}}
     assert "\n".join(TR.lines(part, names, "still")).count("- まだない。") == 3
+    # from the folders: of the whole scenes' files only those that were thinned, and what another process read
+    def put(folder, runs: dict, mode: str = "encode") -> None:
+        for a, per in runs.items():
+            for s, scenes in per.items():
+                path = folder / f"lmb{TR.MIDDLE}" / (a if a == "F0" else f"{a}_seed{s}") / mode / "results.json"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps({"fcgs": {"scenes": scenes}}))
+    for r in TR.RULES:
+        put(tmp_path / "E096" / "files" / r, got["thin"][r])
+    put(tmp_path / "E096" / "files" / "top0.5", {"still": {0: {"s0": {"all_equal": True, "fcgs_equal": True}}}}, "decode")
+    put(tmp_path / "E094" / "rapid", files(20.0, 1.0, [*ids, "another"]))
+    read = TR.load(tmp_path / "E096", tmp_path / "E094")
+    assert read["thin"] == got["thin"] and set(read["full"]["still"][1]) == set(ids) and read["full"] == got["full"]
+    assert "k = 0.850 ± 0.000" in "\n".join(TR.lines({**read, "pictures": got["pictures"], "full_pictures": pictures}, names, "still"))
+    assert "| 重みの大きい1/2 | 学ばない頭（`still`） | 0 | 1/20 | 1 | 1 |" in "\n".join(TR.read_back(read))
 
 
 def test_family_tree_says_when_two_lines_parted():
@@ -14675,11 +14718,13 @@ def test_fcgs_rapid_passes_write_and_read_a_part(stream, monkeypatch):
         read.done()
 
 
+@pytest.mark.parametrize("replay", [0, 2])
 @pytest.mark.parametrize("stream", ["fea", "feq", "geo"])
-def test_fcgs_rapid_learner_learns_as_the_replaying_reader(stream, monkeypatch):
+def test_fcgs_rapid_learner_learns_as_the_replaying_reader(stream, replay, monkeypatch):
     """gsclab.fcgs_rapid_learning, on the CPU, beside gsclab.fcgs_replay's reader that is shown the same rows by the project's own functions: three files (the first without candidates, the last not
-    full), steps that get fewer (`thin`), the running mean, FM's output networks learning too (for geo not). Before every file both give the same mixtures, after it both have moved the same way.
-    (Adam's first steps are as long for a number whose slope is all but zero as for the others, so a last bit moves some of them the other way: what is asked is small beside what was learnt.)"""
+    full), steps that get fewer (`thin`) and more on rows that are drawn again (`replay`, from the card), the running mean, FM's output networks learning too (for geo not). Before every file both give the same mixtures, after it both have moved the same way.
+    (Adam's first steps are as long for a number whose slope is all but zero as for the others, so a last bit moves some of them the other way: what is asked is small beside what was learnt, or not
+    more than a third learner parts from the first whose rows are the same but for their last bits.) The rows that are drawn again are the same ones in both."""
     from types import SimpleNamespace
 
     import torch
@@ -14693,8 +14738,8 @@ def test_fcgs_rapid_learner_learns_as_the_replaying_reader(stream, monkeypatch):
     monkeypatch.setattr(RA, "FILE", 64)
     r, t, g = _rapid_case(stream, "AT")
     model, extra, q, sizes = _fcgs_like(stream)
-    learn = {"head": 3e-4, **({"fm": 3e-4} if stream != "geo" else {}), "ramp": 2.0, "mean": 1.0, "thin": 32.0}             # (FM's networks may stay as they are)
-    plain, quick = (fcgs_replay.ReplayingReader(r, learn, 64, 10.0, 1.0, step=32, rows=16, heads_out=extra.heads_out) for _ in range(2))
+    learn = {"head": 3e-4, **({"fm": 3e-4} if stream != "geo" else {}), "ramp": 2.0, "mean": 1.0, "thin": 32.0, **({"replay": float(replay)} if replay else {})}             # (FM's networks may stay as they are)
+    plain, quick, shaken = (fcgs_replay.ReplayingReader(r, learn, 64, 10.0, 1.0, step=32, rows=16, heads_out=extra.heads_out) for _ in range(3))
     run = RA.Pass(model, extra, quick, stream, q, False, None)
     a, C, live, start = run.asked, r.C, r.col.live, {k: v.clone() for k, v in plain.state_dict().items()}
     files, t.cum = [(0, 64), (64, 128), (128, 160)], [0, 64, 128, 160, 200]
@@ -14702,6 +14747,8 @@ def test_fcgs_rapid_learner_learns_as_the_replaying_reader(stream, monkeypatch):
     t.symbols[t.first: t.first + 160] = x.short()
     ctx, hyper = (torch.randn(160, k, generator=g) for k in sizes)
     plain.begin_stream(0, q[live])
+    shaken.begin_stream(0, q[live])
+    bits = torch.Generator().manual_seed(5)
     run.learner.begin(0)
     for k, (b, e) in enumerate(files):
         n, rows = e - b, torch.arange(b, e) + t.first
@@ -14711,7 +14758,7 @@ def test_fcgs_rapid_learner_learns_as_the_replaying_reader(stream, monkeypatch):
         with torch.no_grad():
             comps, ys = base_components(model, extra, stream, {"ctx": ctx[b:e], "hyper": hyper[b:e], "x": known, "q": q.expand(n, -1)})
             f, hue = _rapid_features(stream, t, rows, ids, k, k == 0, *in_steps(comps, q, live), torch.stack([content_value(y) for y in ys], 1).float())
-            whole, untaught = plain(f, x[b:e]), r(f, x[b:e])
+            whole, untaught, near = plain(f, x[b:e]), r(f, x[b:e]), shaken(f, x[b:e])
         a.ctl.copy_(torch.tensor([n, int(k == 0), t.first, *t.cum[1:4], k, 0, *[-3] * C, *[7] * C]))
         for into, v in zip((run.ctx, run.hyper, run.lay, run.hue), (ctx[b:e], hyper[b:e], t.lay[rows].float(), hue)):
             into[:n].copy_(v)
@@ -14728,12 +14775,22 @@ def test_fcgs_rapid_learner_learns_as_the_replaying_reader(stream, monkeypatch):
         with torch.no_grad():
             run.run(SimpleNamespace(kind="toy", channel=told))
         got = torch.stack([mixtures[c] for c in range(C)], 1)
-        for i, (u, want, had) in enumerate(zip((got[:, :, 0], 1 / (got[:, :, 1] * 2 ** 0.5), got[:, :, 2]), whole, untaught)):
-            off, learnt = (float((v - want).abs().mean() / want.abs().mean()) for v in (u, had))
-            assert off < 1e-4 + 0.1 * learnt and (learnt > 1e-3) == (k > 0), (k, i, off, learnt)
+        for i, (u, want, had, other) in enumerate(zip((got[:, :, 0], 1 / (got[:, :, 1] * 2 ** 0.5), got[:, :, 2]), whole, untaught, near)):
+            off, learnt, last_bits = (float((v - want).abs().mean() / want.abs().mean()) for v in (u, had, other))
+            assert off < 1e-4 + max(0.1 * learnt, last_bits if replay else 0.0) and (learnt > 1e-3) == (k > 0), (k, i, off, learnt, last_bits)
         plain.follow(f, x[b:e], b, 160)
+        shaken.follow({key: v * (1 + 1e-7 * torch.randn(v.shape, generator=bits)) if key in ("m", "ls", "lw", "logd") else v for key, v in f.items()}, x[b:e], b, 160)
         run.learner.file(n, None if k == 0 else here, t.symbols, run.lay, run.hue if stream == "geo" else None)
-        assert plain.steps == quick.steps == [2, 3, 3][k]                                                 # (a step for the first 32 rows, then one for every e-fold of them)
+        assert plain.steps == quick.steps == [2, 3, 3][k] * (1 + replay)                                                 # (a step for the first 32 rows, then one for every e-fold of them)
+        if replay:
+            for store in (plain.known, quick.known):
+                store.gen.manual_seed(9)
+            (fa, xa), (fb, xb) = (one.known.draw(32, x.device) for one in (plain, quick))
+            assert torch.equal(xa, xb) and torch.equal(fa["bare"], fb["bare"]) and set(fa) == set(fb) and not (k and bool(fa["bare"].all()))
+            for key in ("m", "ls", "lw", "y", "logd", "offsets", "gap", "lay", "apart", "v", *(("like", "hue") if stream == "geo" else ())):                     # (the others are not read by a head of symbols)
+                seen = fa["bare"] < 0.5 if key == "v" else slice(None)
+                off = (fa[key][seen].float() - fb[key][seen].float()).abs()
+                assert off.numel() == 0 or float(off.max()) <= 1e-3 * (1 + float(fa[key].float().abs().max())), (k, key, float(off.max()))
         both = [torch.cat([(v - start[key]).flatten() for key, v in one.state_dict().items()]) for one in (plain, quick)]
         assert float(both[0].norm()) > 0 and float(torch.dot(*both) / both[0].norm() / both[1].norm()) > 0.97, k
 

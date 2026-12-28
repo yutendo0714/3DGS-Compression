@@ -6,6 +6,8 @@ decoded (gsclab.fcgs_replay), on the scenes held out (heldout100f):
                                                and the arms of configs/fcgs/e093_scenes.yaml (`runs`: what the arm is here -> its name)
   outputs/E093/fresh/seed<s>/results.json      the untaught head, if it was measured on its own, on every n-th scene of the set (scene_set=heldout100f/<n>): its comparisons are on these scenes
   outputs/E092/stage2/<R|M>/seed<s>/results.json   E092's full head and E084's M on the same scenes (H93-H's reference; the description against M)
+  outputs/E093/rapid/lmb0.0004/<still|learning|fresh>_seed<s>/encode/results.json   the same three arms' real files of one codec (gsclab.fcgs_rapid): once both seeds have every scene, H93-S and what
+                                               stands beside it are read on them (the note's addendum on real files), and the counted bits of the untaught head only check them
 
 The criteria are E084-E092's (fcgs_posterior_source.criteria) on the main symbols' coder's bits: per scene s_i = 100 (B_ref - B_arm) / B_ref, the two seeds averaged;
 1. mean(s) > 2 SE(s); 2. every leave-one-out mean > 0; 3. each seed's mean > 0; 4. mean(s) >= 0.5 % (1-3 alone: "a small effect").
@@ -22,6 +24,7 @@ from pathlib import Path
 import yaml
 
 from ..paths import CONFIGS, OUTPUTS
+from . import fcgs_rapid_rates as RR
 from .baselines import NOTES, replace_block
 from .fcgs_posterior_source import SEEDS, STREAMS, cell, criteria, stats
 
@@ -30,6 +33,8 @@ ROOT = OUTPUTS / "E093"
 CONFIG = CONFIGS / "fcgs" / "e093_scenes.yaml"      # (not e093.yaml: the head's training goes on after a pause only if its config is the very same)
 E092_FULL = "EPADKGL.att"
 FORMS = ("VPADKGL.att+AT", "EPADKGL.att+AT")    # the final head: candidates read by their symbols alone, or with FM's errors kept beside them
+FILED = {a: f"{a}, file" for a in ("still", "learning", "fresh")}           # what an arm's bytes in the rapid codec's files are called beside its counted bits
+AGREE = 0.1                                     # points between the two ways of measuring H93-S, on the scenes that have both: farther apart and the counted bits stay its measure
 NEAR = 0.05                                     # the first unless seed 0's takes off less than the second's by more than this, in points of FM's bits on dev's drawn rows
 # name, the arm (its part in `runs`), what it is compared with, what that asks
 HYPOTHESES = (("H93-L", "learning", "still", "復号しながらの学びを止める"), ("H93-S", "learning", "fresh", "ほかのシーンで学んでいない頭から始める"),
@@ -101,8 +106,20 @@ def runs(root: Path = ROOT, e092: Path = OUTPUTS / "E092" / "stage2") -> dict:
                 assert rec[s]["rows"] == own[sid][s]["rows"] and abs(rec[s]["ideal"]["FM"] - own[sid][s]["ideal"]["FM"]) <= 1e-6 * own[sid][s]["ideal"]["FM"], (seed, sid, s)
                 for kind in ("ideal", "coded"):
                     own[sid][s][kind].update({a: b for a, b in rec[s][kind].items() if a not in own[sid][s][kind]})
+        put_files(own, {a: per[seed] for a, per in RR.load(RR.MIDDLE, root / "rapid").items() if a in FILED and seed in per})
         out[seed] = own
     return out
+
+
+def put_files(run: dict, files: dict) -> None:
+    """{arm: {scene: record of its file}} beside the counted bits of `run`: a stream's bits are its bytes, with its share (by size) of what a file spends for the three together, so that they add up to
+    the main symbols of gsclab.analysis.fcgs_rapid_rates (MAIN)."""
+    for arm, scenes in files.items():
+        for sid, rec in scenes.items():
+            assert rec["gaussians"] == run[sid]["gaussians"], (arm, sid)
+            share = RR.size(rec, RR.MAIN) / RR.size(rec, STREAMS)
+            for s in STREAMS:
+                run[sid][s]["coded"][FILED[arm]] = 8.0 * rec["ledger"][s] * share
 
 
 KERNELS = {"fcgs_fused": "新"}                    # how a scene was calculated (docs/experiments/E098_fcgs_times.md, 2026-12-28): in few large kernels; anything else is the plain form
@@ -214,12 +231,27 @@ def kilobyte_lines(per: dict, key: dict, arm: str, ref: str, groups: int = 4) ->
     return out
 
 
+def both_ways(run: dict, key: dict) -> list[float]:
+    """Per scene that has the untaught head's counted bits and its file: what `learning` takes off `fresh` in the files, minus what it takes off in the counted bits (points)."""
+    files, counted = savings(run, FILED["fresh"], FILED["learning"]), savings(run, key["fresh"], key["learning"])
+    return [files[sid] - counted[sid] for sid in sorted(set(files) & set(counted))]
+
+
 def lines(per: dict, names: dict, root: Path = ROOT) -> list[str]:
     if len(per) < len(SEEDS):
         return ["- seed 0と1の2本が揃ってから。", ""]
     key = {**names, "E092": "E092", "FM": "FM", "M": "M"}
+    checked = {seed: both_ways(run, key) for seed, run in per.items() if key.get("fresh")}
+    apart = stats([d for v in checked.values() for d in v]) if sum(map(len, checked.values())) > 1 else None
+    filed = bool(key.get("fresh")) and all(len(common(run, *FILED.values())) == len(run) for run in per.values()) and (apart is None or abs(apart["mean"]) <= AGREE)
+    counted = dict(key)
+
+    def named(arm: str, ref: str) -> dict:
+        """The names under which a comparison is read: in the files if it is the untaught head's with another arm of the files and they are there."""
+        return {**counted, **FILED} if filed and "fresh" in (arm, ref) and {arm, ref} <= set(FILED) else counted
     out = ["| 仮説 | 比べ（実バイト、全部の行） | シーンごとの節約（%） | seedごとの平均 | 1 | 2 | 3 | 4 | 読み |", "|---|---|---|---|---|---|---|---|---|"]
     for name, arm, ref, asks in HYPOTHESES:
+        key = named(arm, ref)
         if (ref == "E092" and names["still"] == E092_FULL) or not (key.get(arm) and key.get(ref)):
             continue                                                    # (the final head is E092's own; an arm the experiment does not have)
         if not all(has(run, key[k]) for run in per.values() for k in (arm, ref)):
@@ -228,13 +260,15 @@ def lines(per: dict, names: dict, root: Path = ROOT) -> list[str]:
         r = criteria({seed: savings(run, key[ref], key[arm]) for seed, run in per.items()})
         marks = ["○" if r["criteria"][c] else "×" for c in ("1", "2", "3", "4")]
         means = " / ".join(f"{m:+.3f}" for m in r["seed_means"].values()).replace("-", "−")
-        out.append(f"| {name} | {key[arm]} vs {key[ref]}（{asks}） | {cell(r['stats'])} | {means} | " + " | ".join(marks) + f" | **{r['verdict']}** |")
+        out.append(f"| {name} | {counted[arm]} vs {counted[ref]}（{asks}{'。実ファイル' if key is not counted else ''}） | {cell(r['stats'])} | {means} | " + " | ".join(marks) + f" | **{r['verdict']}** |")
     out += ["", "記述（読み方には使わない。2つのseedを平均した、シーンごとの節約、%）：", "", "| 比べ | 主な記号 | fea | feq | geo |", "|---|---|---|---|---|"]
     pairs = [("learning", "still"), ("quick", "still"), ("fresh", "still"), ("learning", "fresh"), ("quick", "fresh"), ("learning", "quick"), ("still", "E092"),
              ("learning", "M"), ("still", "M"), ("fresh", "M")]
     for arm, ref in pairs:
+        key = named(arm, ref)
         if key.get(arm) and key.get(ref) and key[arm] != key[ref] and all(has(run, key[arm], key[ref]) for run in per.values()):
-            out.append(f"| {arm} vs {ref} | " + " | ".join(cell(stats(paired(per, key[ref], key[arm], "coded", ss))) for ss in (STREAMS, *((s,) for s in STREAMS))) + " |")
+            out.append(f"| {arm} vs {ref}{'（実ファイル）' if key is not counted else ''} | " + " | ".join(cell(stats(paired(per, key[ref], key[arm], "coded", ss))) for ss in (STREAMS, *((s,) for s in STREAMS))) + " |")
+    key = counted
     out += [f"| {arm} vs FM（理想のビット） | " + " | ".join(cell(stats(paired(per, "FM", key[arm], "ideal", ss))) for ss in (STREAMS, *((s,) for s in STREAMS))) + " |"
             for arm in ("still", "learning", "quick", "fresh") if key.get(arm) and all(has(run, key[arm]) for run in per.values())]
     worse = {s: sum(x < 0 for x in paired(per, key["still"], key["learning"], "coded", (s,))) for s in STREAMS}
@@ -243,9 +277,14 @@ def lines(per: dict, names: dict, root: Path = ROOT) -> list[str]:
     out += ["", "シーンの大きさごと（learning vs still）：" + "、".join(f"{size} {cell(st)}" for size, st in by_size(per, key["still"], key["learning"])) + "。"]
     if key.get("quick"):
         out += ["シーンの大きさごと（quick vs still）：" + "、".join(f"{size} {cell(st)}" for size, st in by_size(per, key["still"], key["quick"])) + "。"]
+    key = named("learning", "fresh")
     if key.get("fresh") and all(has(run, key["fresh"]) for run in per.values()):
         out += ["シーンの大きさごと（learning vs fresh）：" + "、".join(f"{size} {cell(st)}" for size, st in by_size(per, key["fresh"], key["learning"])) + "。"]
         out += kilobyte_lines(per, key, "learning", "fresh")
+    key = counted
+    if apart:
+        out += ["", f"freshの2つの測り方がそろう{sum(map(len, checked.values()))}シーンで、learningがfreshから減らす割合の差（実ファイル − 数えたビット）：{cell(apart)}ポイント"
+                f"（±{AGREE}ポイント以内なら、H93-Sは実ファイルで読む）。"]
     out += kilobyte_lines(per, key, "learning", "still")
     out += form_lines(per, key, root)
     ratio = {a: sum(total(rec, key[a]) for run in per.values() for rec in common(run, key[a]).values()) / sum(total(rec, key[a], "ideal") for run in per.values()

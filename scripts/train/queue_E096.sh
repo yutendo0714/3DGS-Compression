@@ -2,8 +2,9 @@
 # E096 (docs/experiments/E096_fcgs_thinned_scenes.md): E093's head on thinned scenes: every fifth scene of FCGS's test list with half or a quarter of its Gaussians, lambda 4e-4, seeds 0 and 1.
 # Nothing is trained here.
 #   1. the thinned scenes (gsclab.thinned_scenes: one pass over each scene's training views);
-#   2. FCGS as published on them (gsclab.fcgs_base_bits) and the pictures (gsclab.fcgs_rate_quality);
-#   3. after E093's verdict (configs/fcgs/e094_scenes.yaml, by E094's addendum) and E093's own scenes with the same head: the still and the learning head on every row, with the coder's bits.
+#   2. the pictures (gsclab.fcgs_rate_quality), and real files of F0 and FM by the codec that writes every arm's (gsclab.fcgs_rapid through gsclab.fcgs_rate_files, codec=rapid; the note's addendum);
+#   3. after E093's verdict (configs/fcgs/e094_scenes.yaml, by E094's addendum) and once E093's queue has made the head's coordinates: the head's files.
+# Reading back by another process: of the judged arm's seed 0 every file, of the other arms' four scenes a rule.
 # One job at a time beside the other queues (gsclab.gpuroom, configs/gpu_order.txt). Resumable: finished runs and scenes are kept. The note's block after every step.
 #   scripts/train/tmux_run.sh e096 scripts/train/queue_E096.sh
 set -uo pipefail
@@ -15,9 +16,10 @@ RESERVATION=logs/gpu_reservations/e096.json
 WAYS=${ROOT}/configs/fcgs/e094_scenes.yaml
 OUT=outputs/E096
 SET=official/5 RULES="top0.5 top0.25 random0.5" SCENES=20
-NEED=4                                        # the scenes (as E093's to E095's) and FCGS's own bits
+NEED_BARE=${NEED_BARE:-4}                     # files without a head
+NEED_FILES=${NEED_FILES:-7}                   # and with one
 NEED_PICTURES=3                               # drawing: the scenes' largest has 2.9 M Gaussians (as E094's pictures)
-RAM=6                                         # GB of main memory that must be free (and GSCLAB_RAM_MARGIN beside) before a job starts; each scene then asks for its own part
+RAM=6                                         # GB of main memory that must be free (and GSCLAB_RAM_MARGIN beside) before a job starts
 CARD_GB=24
 FULL=EPADKGL.att                              # E092's full head
 export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 PYTORCH_ALLOC_CONF=expandable_segments:True PYTHONUNBUFFERED=1 OMP_WAIT_POLICY=PASSIVE
@@ -62,25 +64,40 @@ done
 [[ $(made) -ge $((3 * SCENES)) ]] || stop "the scenes could not be thinned"
 echo "[$(date -u +%FT%T)] E096 thinned scenes complete"
 
-# ---------------------------------------------------------------- 2. FCGS itself, the pictures
+# ---------------------------------------------------------------- 2. the pictures, the files without a head
+files() {  # need, rule, the run's folder below files/<rule>/lmb0.0004, arm, checkpoint or -, encode or decode, scene set
+    local folder="files/$2/lmb0.0004/$3" given=()
+    [[ $5 == - ]] || given+=("checkpoint=${ROOT}/$5")
+    job "$1" "${folder}/$6" "${ROOT}/configs/fcgs/e094_files.yaml" by=fcgs_rate_files "mode=$6" codec=rapid "arm=$4" lam=0.0004 "scene_set=$2:$7" "files=${ROOT}/${OUT}/${folder}/bin" \
+        "written=${ROOT}/${OUT}/${folder}/encode/results.json" "${given[@]}"
+}
+FEW=official/25                               # the first, sixth, eleventh and sixteenth of SET's scenes
 for rule in ${RULES}; do
-    job "${NEED}" "base/${rule}" "${ROOT}/configs/fcgs/e095.yaml" by=fcgs_base_bits "scene_set=${rule}:${SET}" lam=0.0004
     job "${NEED_PICTURES}" "quality/${rule}" "${ROOT}/configs/fcgs/e094_quality.yaml" by=fcgs_rate_quality "scene_set=${rule}:${SET}" "rates=['0.0004']"
+    files "${NEED_BARE}" "${rule}" F0 F0 - encode "${SET}"
+    for seed in 0 1; do files "${NEED_BARE}" "${rule}" "FM_seed${seed}" FM "outputs/E069/lmb0.0004/FM_seed${seed}_80k/checkpoint.pt" encode "${SET}"; done
+    files "${NEED_BARE}" "${rule}" F0 F0 - decode "${FEW}"
+    files "${NEED_BARE}" "${rule}" FM_seed0 FM outputs/E069/lmb0.0004/FM_seed0_80k/checkpoint.pt decode "${FEW}"
 done
+block
 
 # ---------------------------------------------------------------- 3. the head
 until [[ -f "${WAYS}" ]]; do idle; sleep 120; done
-HEAD=$(.venv/bin/python -c "import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))['head'])" "${WAYS}") || stop "no head in ${WAYS}"
-arm() { .venv/bin/python -m gsclab.analysis.fcgs_standard_rates arms | .venv/bin/python -c "import json, sys; print(json.load(sys.stdin)[sys.argv[1]])" "$1"; }
-STILL=$(arm still) && LEARNING=$(arm learning) || stop "no arms"
+of_ways() { .venv/bin/python -c "import sys, yaml; w = yaml.safe_load(open(sys.argv[1])); print($1)" "${WAYS}"; }
+HEAD=$(of_ways "w['head']") && JUDGED=$(of_ways "w['judged']") && ARMS=$(of_ways "' '.join(w['arms'])") || stop "no head or arms in ${WAYS}"
 [[ ${HEAD} == "${FULL}" ]] && TRAINED=outputs/E092/stage1/R || TRAINED=outputs/E093/head
-echo "[$(date -u +%FT%T)] E096 still: ${STILL}; learning: ${LEARNING}; ${TRAINED}"
+echo "[$(date -u +%FT%T)] E096 ${HEAD}: ${ARMS}, judged ${JUDGED}; ${TRAINED}"
 for seed in 0 1; do
-    # (E094 has measured the whole scenes with this head by then, or at least made its coordinates: never two queues at the same file)
-    until [[ -f "${TRAINED}/seed${seed}/results.json" && -f "${TRAINED}/seed${seed}/coordinates.pt" ]]; do idle; sleep 120; done
+    # (a head that learns needs its coordinates, which E093's or E094's queue makes: never two queues at the same file)
+    until [[ -f "${TRAINED}/seed${seed}/results.json" && ( " ${ARMS} " != *" learning "* || -f "${TRAINED}/seed${seed}/coordinates.pt" ) ]]; do idle; sleep 120; done
     for rule in ${RULES}; do
-        job "${NEED}" "scenes/${rule}/seed${seed}" "${ROOT}/configs/fcgs/e093.yaml" by=fcgs_fused mode=scenes "scene_set=${rule}:${SET}" "seed=${seed}" lam=0.0004 memory=R \
-            "arms=${STILL},${LEARNING}" "coded=R,${STILL},${LEARNING}" share=0 "checkpoint=${ROOT}/${TRAINED}/seed${seed}/checkpoint.pt"
+        for way in ${ARMS}; do
+            arm="E092:R.$(of_ways "w['arms']['${way}']")"
+            files "${NEED_FILES}" "${rule}" "${way}_seed${seed}" "${arm}" "${TRAINED}/seed${seed}/checkpoint.pt" encode "${SET}"
+            [[ ${seed} == 0 ]] || continue
+            set=${FEW}; [[ ${way} == "${JUDGED}" ]] && set=${SET}
+            files "${NEED_FILES}" "${rule}" "${way}_seed0" "${arm}" "${TRAINED}/seed0/checkpoint.pt" decode "${set}"
+        done
         block
     done
 done

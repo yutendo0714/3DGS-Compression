@@ -218,6 +218,29 @@
 - 読み戻し：判定する腕は、seed 0の全部のファイル（3つのλ × 100シーン）を、別のプロセスで復号する（登録では、`learning`のとき10シーンだった）。ほかの腕は、λごとに、リストの1番目から10番目ごとの10シーン。1つでも一致しなければ、登録どおり、原因を直して書き直す。
 - 集計：[`gsclab.analysis.fcgs_rapid_rates`](../../src/gsclab/analysis/fcgs_rapid_rates.py)。キュー：[`queue_E094r.sh`](../../scripts/train/queue_E094r.sh)。登録の測りと実ファイルのキュー（`queue_E094.sh`の第2段、`queue_E094f.sh`）は、使わない。
 
+### 確かめの結果（12-28 20:28 UTC）：実ファイルと数えたビットは合った。この測りを始める
+
+- 12-28 19:04の追記の確かめを、書いたとおりに行った（[手順](../../scripts/analysis/hand_probes/E094/e094_real_files_check.sh)、[集計](../../scripts/analysis/hand_probes/E094/e094_real_files_check.py)）。`heldout100f`の1番目から8番目ごとの10シーン（0.34M〜3.21M個、計13.6M個）、λ4e-4、seed 0。
+  - 書いたrun：[FM](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/dh0jmyjj)、[`still`](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/rmqjolry)、[`learning`](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/a49u2h6k)。読んだrun：[FM](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/im6qpkt2)、[`still`](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/v43irx2u)、[`learning`](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/x7d5eszp)。
+- **30ファイルの全部が、別のプロセスの復号と一致した**（書いた側の写しとも、FCGSの記号とも。SHA-256）。
+- FMに対する、主な記号の節約（%、10シーンの平均 ± 標準誤差）：
+
+| 腕 | | (a) 実ファイル | (b) 登録の測りの理想のビット | (a) − (b)（ポイント） | いちばん離れたシーン |
+|---|---|---|---|---|---|
+| `still` | 主な記号 | +22.031 ± 0.623 | +22.067 ± 0.625 | **−0.036 ± 0.003** | −0.051 |
+| | fea | +22.999 | +22.991 | +0.007 | +0.026 |
+| | feq | +31.254 | +31.255 | −0.001 | −0.005 |
+| | geo | +16.780 | +16.790 | −0.010 | −0.025 |
+| `learning` | 主な記号 | +22.644 ± 0.600 | +22.681 ± 0.602 | **−0.037 ± 0.003** | −0.052 |
+| | fea | +23.842 | +23.835 | +0.008 | +0.027 |
+| | feq | +31.932 | +31.932 | +0.000 | +0.014 |
+| | geo | +17.295 | +17.307 | −0.012 | −0.032 |
+
+- 条件（どちらの腕でも、平均の差が±0.1ポイント以内。全部のファイルが一致）を**満たした**。だから、12-28 19:04の追記のとおりに測る。
+- 主な記号で0.036ポイント小さく出るのは、ファイルが記号の外に使う約5 kBが、どの腕にも同じだけ入るためである。実ファイルの主な記号は、理想のビットより、FMで0.106%、`still`で0.152%、`learning`で0.154%大きい。
+- `learning`の`still`に対する減りも、2つの測り方で同じだった（実ファイル +0.784 ± 0.074%、理想のビット +0.786 ± 0.073%）。
+- ついでに分かった、1シーンに要るGPUメモリ（PyTorchが持った最大）：書くとき、FM 3.9 GiB、`still` 5.3 GiB、`learning` 5.6 GiB。読むとき、2.2、3.9、4.2 GiB。どれも3.21M個のシーンの値。
+
 ## 結論
 
 ## 結果

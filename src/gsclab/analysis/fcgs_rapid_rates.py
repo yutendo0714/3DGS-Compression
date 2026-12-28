@@ -22,11 +22,11 @@ from .fcgs_posterior_source import SEEDS, STREAMS, cell, criteria, stats
 
 RAPID = E094 / "rapid"
 MAIN = (*STREAMS, "apart", "ranges", "lanes")
-NAMES = {"F0": "F0", "FM": "FM", "still": "学ばない頭（`still`）", "learning": "学び続ける頭（`learning`）"}
+NAMES = {"F0": "F0", "FM": "FM", "still": "学ばない頭（`still`）", "learning": "学び続ける頭（`learning`）", "fresh": "学んでいない頭から学ぶ（`fresh`）"}          # (`fresh`: E093's and E095's, not E094's)
 
 
 def load(rate: str, root: Path = RAPID, mode: str = "encode") -> dict:
-    """{arm: {seed: {scene: record}}} of what is there (F0 has one network: it stands under each seed)."""
+    """{arm: {seed: {scene: record}}} of what is there (F0 has one network: it stands under each seed). E093, E095 and E096 keep their files in folders of the same kind."""
     folder = lambda arm, s: root / f"lmb{rate}" / (arm if arm == "F0" else f"{arm}_seed{s}") / mode / "results.json"          # noqa: E731
     got = {arm: {s: scenes_of(folder(arm, s), "scenes") for s in SEEDS} for arm in NAMES}
     return {arm: {s: v for s, v in per.items() if v} for arm, per in got.items() if any(per.values())}
