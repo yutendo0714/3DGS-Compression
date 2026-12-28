@@ -13533,3 +13533,215 @@ def test_fcgs_without_fm_verdicts_on_made_up_records(tmp_path, monkeypatch):
     write(tmp_path / "E099/scenes/seed1/results.json", scenes((1, 3, 5), {A.WITHOUT["still"]: 19.0, A.WITHOUT["fresh"]: -1.0}))
     assert "×" in "\n".join(A.stage2_lines(A.runs(tmp_path))) and "どちらかは要る" in "\n".join(A.stage2_lines(A.runs(tmp_path)))
     assert A.block(tmp_path).count("###") == 3
+
+
+def _spz_scene(path, n, seed=0):
+    """A .ply of n Gaussians like a trained scene's: clumps in space, neighbours alike; and its rows as fcgs_bridge gives them."""
+    import numpy as np
+    from plyfile import PlyData, PlyElement
+
+    from gsclab import fcgs_compact as FC
+
+    rng = np.random.default_rng(seed)
+    of = rng.integers(0, 40, n)
+    names = ["x", "y", "z", "nx", "ny", "nz", *(f"f_dc_{i}" for i in range(3)), *(f"f_rest_{i}" for i in range(45)), "opacity", *(f"scale_{i}" for i in range(3)), *(f"rot_{i}" for i in range(4))]
+    wide = {"x": 4, "y": 4, "z": 4, "o": 3, "s": 1, "r": 1, "f": 0.3}
+    v = np.empty(n, dtype=[(c, "f4") for c in names])
+    for c in names:
+        w = wide.get(c[0], 0.0) if c not in ("nx", "ny", "nz") else 0.0
+        v[c] = (rng.normal(size=40) * w)[of] + 0.15 * w * rng.normal(size=n) - (4 if c[0] == "s" else 0)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    PlyData([PlyElement.describe(v, "vertex")]).write(str(path))
+    xyz, fea = FC.first_gaussians(path, n)
+    return xyz, fea[:]
+
+
+def test_spz_base_symbols_are_the_bytes_that_the_format_stores(tmp_path):
+    """spz_base.symbols against load-spz.cc's packGaussians written out number by number; the bytes come back from the symbols; the colours that geo's heads read are the decoded ones."""
+    import numpy as np
+    import torch
+
+    from gsclab import spz_base as SB
+    from gsclab.fcgs_colours import STEP as UNIT
+
+    xyz, fea = (t.numpy().copy() for t in _spz_scene(tmp_path / "a" / "point_cloud.ply", 400))
+    fea[:3, 3:48] = [[-1.1], [1.1], [0.0]]                              # (beyond both ends, and zero)
+    fea[3, 52:56], fea[4, 52:56], fea[5, 52:56] = [0, 0, 0, -2], [0.5, 0.5, -0.5, 0.5], [1, 0, 0, 0]
+    fea[6:9, 48], fea[6:9, 49:52] = [30, -30, 0], [[-20], [9], [-10]]
+    xyz[:2] = [[0.5 / 4096, -0.5 / 4096, 1.49 / 4096], [100.25, -100.25, 0]]
+    got = SB.symbols(xyz, fea)
+    f32, near = np.float32, lambda x: float(np.sign(x) * np.floor(abs(float(x)) + 0.5))
+    byte = lambda x: int(min(max(near(x), 0), 255))                    # noqa: E731
+    order = [1, 2, 3, 0]                                                # w x y z -> x y z w
+    for i in range(len(xyz)):
+        assert got["at"][i].tolist() == [int(near(f32(c) * f32(4096))) for c in xyz[i]]
+        colours = [byte(f32(c) * f32(38.25) + f32(127.5)) for c in fea[i, :3]]
+        assert (got["feq"][i, :3] + 128).tolist() == colours
+        for k, c in enumerate(fea[i, 3:48]):
+            bucket = 8 if k < 9 else 16
+            q = int((int(near(f32(c) * f32(128))) + 128 + bucket // 2) / bucket) * bucket                          # (C++ divides towards zero)
+            assert min(128 + int(got["feq"][i, 3 + k]) * bucket, 255) == min(max(q, 0), 255), (i, k)
+        assert got["geo"][i, 0] + 128 == byte(255 / (1 + np.exp(-np.float64(fea[i, 48]))))
+        assert (got["geo"][i, 1:4] + 128).tolist() == [byte((f32(c) + f32(10)) * f32(16)) for c in fea[i, 49:52]]
+        q = fea[i, 52:56][order].astype(np.float64)
+        q = q / np.linalg.norm(q)
+        big = int(np.abs(q).argmax())
+        rest = [(1 if (q[k] < 0) == (q[big] < 0) else -1) * int(511 * abs(q[k]) / np.sqrt(0.5) + 0.5) for k in range(4) if k != big]
+        assert got["geo"][i, 4:].tolist() == [big, *rest], i
+    assert got["feq"].dtype == got["geo"].dtype == np.int16 and np.abs(got["geo"][:, 5:]).max() <= 511
+    at, seen = (t.numpy() for t in SB.restored(got))
+    back, top = SB.symbols(at, seen), np.sort(np.abs(seen[:, 52:]), 1)  # (what the format's reader gives is coded as the same symbols again)
+    same = (top[:, 3] - top[:, 2] > 0.004) & (np.abs(got["geo"][:, 0]) < 127)                       # (two numbers of a rotation that are nearly as large may change places)
+    assert np.array_equal(back["at"], got["at"]) and np.array_equal(back["feq"], got["feq"]) and np.array_equal(back["geo"][same][:, :5], got["geo"][same][:, :5]) and same.sum() > 300
+    assert np.abs(back["geo"][same][:, 5:] - got["geo"][same][:, 5:]).max() <= 1
+    seen = SB.colours(torch.from_numpy(got["feq"])).double() * UNIT
+    inside = torch.from_numpy(np.abs(fea[:, :48]) < 0.85)
+    off = (seen - torch.from_numpy(fea[:, :48]).double()).abs()
+    most = torch.tensor([0.5 / 38.25] * 3 + [4.5 / 128] * 9 + [8.5 / 128] * 36).double() + 2e-3 + 1e-3 * seen.abs()
+    assert bool((off <= most)[inside].all()) and int(inside.sum()) > 15000
+
+
+def _counting_coder(monkeypatch):
+    """FCGS's arithmetic coder runs on the card only: here a run's bytes are its intervals' information, rounded up."""
+    import sys
+    from types import SimpleNamespace
+
+    import torch
+
+    from gsclab.fcgs_coded_sizes import FULL
+
+    def encode(sym, table, run, n, _):
+        width = ((table[:, 1] - table[:, 0]).double() * (FULL - 2)).round() + 1
+        return None, torch.ceil(-torch.log2(width / FULL).view(-1, run).sum(1) / 8).long()
+
+    monkeypatch.setitem(sys.modules, "arithmetic", SimpleNamespace(arithmetic_encode=encode))
+
+
+def test_spz_base_rows_are_what_the_decoder_has(tmp_path, monkeypatch):
+    """Three parts of a small scene: a row file's rows are the scene measurement's (the same bits under a head without FM), nothing in them knows a symbol that is decoded later, the bits of
+    whole streams and the coder's agree, and a scene's record adds its parts up."""
+    import numpy as np
+    import torch
+
+    from gsclab import fcgs_combined_train as CT
+    from gsclab import fcgs_passes
+    from gsclab import fcgs_without_fm as WF
+    from gsclab import spz_base as SB
+
+    for module, names in ((CT, ("STREAMS", "reader_of")), (SB.ET, ("STREAMS", "loaded")), (WF, ("STREAMS",)), (fcgs_passes, ("STREAMS", "answer"))):
+        for name in names:
+            monkeypatch.setattr(module, name, getattr(module, name))    # (given back after the test)
+    monkeypatch.setattr(SB, "STEP", 9000)
+    _counting_coder(monkeypatch)
+    monkeypatch.setattr(SB, "position_bytes", len)
+    ply = tmp_path / "scene" / "point_cloud" / "iteration_30000" / "point_cloud.ply"
+    xyz, fea = _spz_scene(ply, 21_000)
+    parts = [SB.part_of(xyz[k * 9000: (k + 1) * 9000], fea[k * 9000: (k + 1) * 9000]) for k in range(3)]
+    marginals = {s: WF.fitted(torch.cat([p[s] for p in parts]), steps=300)[:3] for s in SB.STREAMS}
+    torch.save({"mixtures": {s: dict(zip(("m", "ls", "lw"), v)) for s, v in marginals.items()}}, tmp_path / "m.pt")
+    cfg = {"seed": 1, "memory": "R", "reach": {"bank": True, "grow": 0.125, "real": True}, "file_rows": 2048, "hidden": 24, "rep": 48, "emb": 16, "heads": 4, "key_dim": 16, "blocks": {"feq": 1, "geo": 1},
+           "bare": True, "marginals": str(tmp_path / "m.pt")}
+    SB.install(cfg)
+    assert CT.STREAMS == ("feq", "geo") and SB.parts_in(ply) == 3
+    arms = ["VPADKGL.att+AT-FM", "FAKG.att-FM"]
+    readers = CT.readers_of(arms, "R", 1, cfg)
+    g = torch.Generator().manual_seed(4)
+    with torch.no_grad():
+        for per in readers.values():
+            for r in per.values():
+                r.eval()
+                for p in r.parameters():
+                    p.add_(0.02 * torch.randn(p.shape, generator=g))
+    head = SB.reach(cfg)
+    assert [p["n"] for p in parts] == [9000, 9000, 3000]
+    for k, p in enumerate(parts):                                       # (a part holds its Gaussians, in another order)
+        at = np.floor(xyz[k * 9000: k * 9000 + p["n"]].double().numpy() * 4096 + 0.5).astype(int)
+        assert np.abs(np.array(sorted(map(tuple, p["at"].tolist()))).astype(float).sum(0) - at.sum(0)).max() < 200 and len({tuple(v) for v in at.tolist()} ^ {tuple(v) for v in p["at"].tolist()}) < 200
+    answers, sums = fcgs_passes.Answers(False), []
+    for k in range(2):
+        rec = SB.part_bits(readers, SB.Places(head, parts[: k + 1], "cpu"), k, answers, 2048, marginals)
+        item = SB.drawn_rows(head, parts[: k + 1], 10 ** 6, torch.Generator().manual_seed(0))      # (every row)
+        SB.ET.stored(item, tmp_path / "all.pt")
+        whole = SB.ET.loaded(tmp_path / "all.pt")
+        assert {"m", "ls", "lw", "A", "h", "top", "logw"} <= set(whole["geo"]["f"]) and whole["feq"]["f"]["logd"].data_ptr() == whole["geo"]["f"]["logd"].data_ptr()
+        bare = whole["geo"]["f"]["bare"] > 0.5
+        assert int(bare.sum()) == (1500 if k == 0 else 0) and set(whole["geo"]["f"]["gap"].unique().tolist()) == ({0, 1, 2, 3, 4} if k else {0, 1, 2, 4})       # (3: the parts before)
+        drawn = SB.ET.file_bits(readers, whole, "cpu", answers=answers)
+        for s in SB.STREAMS:
+            assert torch.equal(whole[s]["x"], parts[k][s]) and rec[s]["rows"] == 9000
+            for a, name in (("FM", "FM"), *((a, a) for a in arms)):
+                assert abs(sum(drawn[s]["bits"][name]) / rec[s]["ideal"][a] - 1) < 1e-4, (k, s, a)
+            assert sum(drawn[s]["bits"]["M"]) <= sum(drawn[s]["bits"]["FM"]) * (1 + 1e-6)           # (a memory's own mixture is not there: its share is 3e-7)
+            more = {a: rec[s]["coded"][a] / rec[s]["ideal"][a] for a in arms}                       # (files of 2,048 rows and a channel: 128 bits of head each)
+            assert all(1.0 < v < 1.05 for v in more.values()), (s, k, more)
+        sums.append(rec)
+    # what is decoded later is never read: the last sub-stage's symbols of both streams, and geo's for feq
+    at = SB.Places(head, parts[:2], "cpu")
+    rows = np.arange(5000, 6000)
+    found = at.pos.near(rows, 64)
+    first = {s: at.features(s, torch.from_numpy(rows), found, at.pos.offsets(rows, found)) for s in SB.STREAMS}
+    other = {**parts[1], "feq": parts[1]["feq"].clone(), "geo": parts[1]["geo"].clone(), "tint": parts[1]["tint"]}
+    other["feq"][6000:] += 5
+    other["geo"][5120:] -= 3
+    at = SB.Places(head, [parts[0], other], "cpu")
+    second = {s: at.features(s, torch.from_numpy(rows), found, at.pos.offsets(rows, found)) for s in SB.STREAMS}
+    assert all(torch.equal(first[s][k], second[s][k]) for s in SB.STREAMS for k in first[s]) and set(first["geo"]) - set(first["feq"]) == {"like", "hue"}
+    own = at.last["cum"][2] + 2048
+    assert found["i"].max() < 9000 and bool((found["bank"] | (found["i"] < own)).all())
+    total = SB.scene_record(readers, cfg, ply, answers, marginals, device="cpu")
+    assert total["parts"] == 3 and total["gaussians"] == total["positions"] == 21_000 and total["geo"]["rows"] == 21_000
+    assert all(total["feq"]["ideal"][a] > sum(r["feq"]["ideal"][a] for r in sums) for a in arms)
+
+
+def test_spz_base_trains_and_learns_on_small_scenes(tmp_path, monkeypatch):
+    """The way of the experiment on the CPU: row files of three scenes, the channels' mixtures, a few steps of a head with and one without the memory, the coordinates, and dev's records."""
+    import json
+
+    import torch
+
+    from gsclab import fcgs_combined_train as CT
+    from gsclab import fcgs_final, fcgs_passes, main_memory
+    from gsclab import fcgs_without_fm as WF
+    from gsclab import spz_base as SB
+
+    for module, names in ((CT, ("STREAMS", "reader_of")), (SB.ET, ("STREAMS", "loaded", "splits")), (WF, ("STREAMS",)), (fcgs_passes, ("STREAMS", "answer")), (fcgs_final, ("reader_of",))):
+        for name in names:
+            monkeypatch.setattr(module, name, getattr(module, name))
+    monkeypatch.setattr(SB, "STEP", 6000)
+    _counting_coder(monkeypatch)
+    monkeypatch.setattr(SB, "position_bytes", len)
+    monkeypatch.setattr(main_memory, "wait_for", lambda *a, **k: None)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    plys = [tmp_path / f"{'abc'[k] * 12}" / "point_cloud" / "iteration_30000" / "point_cloud.ply" for k in range(3)]
+    for k, ply in enumerate(plys):
+        _spz_scene(ply, 7000 + 500 * k, seed=k)
+    monkeypatch.setattr(SB.ET, "splits", lambda: {"train": plys[:2], "dev": plys[2:]})
+    cfg = {"seed": 0, "memory": "R", "rows_dir": str(tmp_path / "rows"), "rows": 512, "reach": {"bank": True, "grow": 0.125, "real": True}, "file_rows": 2048, "bare": True, "colours": True, "sites": True,
+           "blocks": {"feq": 1, "geo": 1}, "hidden": 16, "rep": 48, "emb": 16, "heads": 4, "key_dim": 16, "steps": 4, "batch": 32, "pass_rows": 16, "graphs": False, "lr": 1e-3, "constants_lr": 10,
+           "clip": 1.0, "train_scenes": 2, "buffer_scenes": 2, "refresh_every": 2, "log_every": 2, "curve_every": 2, "save_every": 2, "curve_scenes": 1, "arms": "VPADKGL.att+AT-FM,FAKG.att-FM",
+           "marginals": str(tmp_path / "m.pt")}
+    (tmp_path / "c.yaml").write_text(json.dumps(cfg))
+    for split, files in (("train", 2), ("dev", 2)):
+        assert SB.main(["rows", str(tmp_path / "c.yaml"), f"split={split}"]) == 0
+        assert len(list((tmp_path / "rows" / "seed0" / split).glob("*.pt"))) == files
+    assert SB.make_rows({**cfg, "split": "dev"})["made"] == 0
+    assert SB.main(["marginals", str(tmp_path / "c.yaml")]) == 0
+    out = tmp_path / "out"
+    assert SB.main([str(tmp_path / "c.yaml"), "mode=train", f"data.model_path={out}"]) == 0
+    got = json.loads((out / "results.json").read_text())["fcgs"]
+    rec, = got["dev_rows"].values()
+    assert len(rec) == 2 and set(rec[0]) == {"feq", "geo"} and set(rec[0]["geo"]["bits"]) == {"FM", "M", "VPADKGL.att+AT-FM", "FAKG.att-FM"}
+    assert rec[0]["geo"]["part_rows"] == 6000 and rec[1]["geo"]["part_rows"] == 2000 and rec[0]["geo"]["drawn"] == 512
+    assert SB.main([str(tmp_path / "c.yaml"), "mode=coordinates", f"checkpoint={out / 'checkpoint.pt'}", "arms=VPADKGL.att+AT-FM", f"data.model_path={tmp_path / 'coordinates'}"]) == 0
+    made = torch.load(out / "coordinates.pt", weights_only=True)["VPADKGL.att+AT-FM"]
+    assert set(made) == {"feq", "geo"} and all(v and all(len(t) == 4 for t in v.values()) for v in made.values())
+    way = "VPADKGL.att+AT-FM@head=1e-3+const=10+decay=300+ramp=64+mean=1+white=1"
+    monkeypatch.setattr(CT, "load_readers", lambda path, arms, device="cpu", old=CT.load_readers: old(path, arms, "cpu"))
+    monkeypatch.setattr(fcgs_final, "reader_of", WF.reader_of)
+    names = ["VPADKGL.att+AT-FM", way, "VPADKGL.att+AT-FM@head=1e-3+fresh=1+mean=1+replay=1"]
+    readers, trained, _ = fcgs_final.asked_readers(str(out / "checkpoint.pt"), names, names, 0, lambda c: (None, None, None))
+    marginals = {s: WF.marginals_of(trained, s) for s in SB.STREAMS}
+    readers["untaught"] = {s: r.eval() for s, r in CT.readers_of(names[:1], "R", 0, trained)[names[0]].items()}
+    record = SB.scene_record(readers, trained, plys[2], fcgs_passes.Answers(False), marginals, device="cpu")
+    bits = {a: record["feq"]["ideal"][a] + record["geo"]["ideal"][a] for a in ("FM", "untaught", *names)}
+    assert bits[way] < bits[names[0]] < bits["untaught"] and bits[names[2]] < bits["untaught"]      # (four steps have taught the head a little; the scene teaches it more)
