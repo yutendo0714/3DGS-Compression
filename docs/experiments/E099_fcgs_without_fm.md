@@ -89,6 +89,9 @@ FMなしの頭（[`gsclab.fcgs_without_fm`](../../src/gsclab/fcgs_without_fm.py)
 - 段2のFMは、理想のビットで数える。E093の記録には、FMの実際の符号のビットが入っていないためである。頭のほうは、登録したとおり、実際の符号のビットで数える。こちらに少し不利な数え方になる。H99-0の基準は変えない。
 - チャネルごとの分布は、学習用の480部分の、引いた行に当てはめた（seedごと。`outputs/E099/marginals/seed<s>.pt`）。1行あたり、fea 25.1、feq 170.3、geo 52.3ビット。
 - 判定の表：`python -m gsclab.analysis.fcgs_without_fm`（[コード](../../src/gsclab/analysis/fcgs_without_fm.py)）。
+- 12-28 04:52 UTC（記述。登録した「チャネルごとの分布だけで書いたときのビット」。[表](../../scripts/analysis/hand_probes/E099/e099_marginal_bits.py)）：devの20シーンの引いた行を、チャネルごとの動かない分布だけで書くと、FMより28.4 ± 0.7%多くなる（2つのseedの平均、± SE。fea +61.1 ± 1.3、feq +48.7 ± 2.1、geo +8.3 ± 0.3）。
+  - FMの値打ちは、色（fea・feq）にあり、形（geo）では8%しかない。geoは主な記号の54%を占める。
+  - F⁻とV⁻は、ここから始めて、行の中のチャネルと、位置と、（V⁻だけ）近くの行を読んで、どこまで減らすかになる。
 
 ## 結論
 
