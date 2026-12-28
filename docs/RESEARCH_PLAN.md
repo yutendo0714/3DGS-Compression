@@ -711,4 +711,7 @@ G1（E002）は提案の**測った仕組み**についての判定で、記録�
   - [E090](experiments/E090_standard_scenes_protocol.md)：標準の13シーンの画質の測り方が、3DGS自身のコードと同じ値を出すと確かめた。E095の画質を、この道で測る。
   - [E084](experiments/E084_fcgs_memory_form.md)：第1段が終わった（記憶の形はM、第2段は「回す」）。第2段は、E093・E092・E094の後。
   - 空いたGPUには、E093の2つ目の頭が待つ行ファイルと、E094の画質を入れた。
+- 2026-12-28 03:06 UTC：[E098](experiments/E098_fcgs_times.md)を登録した。カードを空けて、公式のtestの3シーン（大きさで10・50・90番目）を、FCGS・FM・`still`・`learning`で書いて読み戻す時間とメモリを測る。レビュー（12-28）の求めの残りの1つである。
+  - 次を決める読み方は1つ：`still`の復号がFCGSの10倍を超えれば、論文の前に、計算の軽い頭で得と時間の曲線を測る。10倍以下なら、頭はこのままにする。
+  - 測る時期は、E093の判定と、E092の第1段（記憶R、seed 0）のあとの区切り。全部のジョブを2〜4時間止める。
 - 評価の分け方（事前に固定）：新テーマの開発には、mipnerf360の開発に使っていないシーンのうち小さい3つ（counter・kitchen・bonsai）を使う。残りの10シーン（bicycle・flowers・stump・treehill・room・garden・train・truck・playroom・drjohnson）は、最終の評価にとっておく。比べる相手はO3（Orbit-T）で、データセットの平均曲線のBD-rateで判定する。

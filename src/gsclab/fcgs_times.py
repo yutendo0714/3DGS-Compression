@@ -5,7 +5,8 @@
     fm                E069's FM in the plain codec (gsclab.fcgs_codec: FCGS's coder, everything in one file);
     still, learning   E093's final head in the quick codec (gsclab.fcgs_quick_codec), as it was trained and learning while it codes; any other name of the config's `arms` the same way ({arm, checkpoint}).
 
-One process a way: the networks are loaded once, then every scene is written and read back `rounds` times, the smallest scene first. The clock runs from the Gaussians in the main memory to the file's
+One process a way: the networks are loaded once, then every scene is written and read back `rounds` times, the smallest scene first (the scenes of `once` only one time: a large one, when the smaller
+ones have set the codec up). The clock runs from the Gaussians in the main memory to the file's
 bytes, and from the bytes to the Gaussians in the main memory; reading the .ply and loading the networks are outside. What only checks (the digests of the symbols on both sides, the network's identity) is
 done in every round, but its time is taken off. The first round of the first scene also sets up what later ones reuse (the quick codec's captured graphs): it is given apart, as what a single scene costs.
 With each round go the file's ledger and the seconds of each stream, and, for the smallest scene in the quick codec, one more round in which the card is waited for between the kinds of work (`Split`):
@@ -291,6 +292,12 @@ def scene_round(way, parts: list, checks: Checks, split: Split | None = None) ->
             "steps": {k: v["steps"] for k, v in (("encode", wrote), ("decode", back)) if "steps" in v}, **({"split": shares} if split else {})}
 
 
+def rounds_of(cfg: dict, sid: str, first: bool) -> int:
+    once = {str(s) for s in cfg.get("once") or ()}
+    assert not (first and sid in once), "the first round of the first scene sets the codec up: it needs a second one"
+    return 1 if sid in once else int(cfg["rounds"])
+
+
 def run(cfg: dict, log=print) -> dict:
     from .fcgs_combined_train import plys_of
     from .fcgs_train import scene_id
@@ -311,7 +318,7 @@ def run(cfg: dict, log=print) -> dict:
         if cfg.get("rows"):                                             # (a trial: the scene's first Gaussians only)
             xyz, fea = xyz[: int(cfg["rows"])], fea[: int(cfg["rows"])]
         parts, rounds = way.cut(xyz, fea), []
-        for r in range(int(cfg["rounds"])):
+        for r in range(rounds_of(cfg, scene_id(ply), k == 0)):
             assert not (alone and others()), f"the card is not free any more: {others()}"
             rounds.append(scene_round(way, parts, checks))
             result["speed"].append(speed())

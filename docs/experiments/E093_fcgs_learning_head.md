@@ -342,6 +342,9 @@
     - 書くファイルは、直す前と1バイトも違わない（`still`の2部分 × 3万行、`still`の20万行、`learning`の20万行）。2部分のファイルと`learning`のファイルは、読み戻しても一致した。[`e093_lean_codec_check.sh`](../../scripts/analysis/hand_probes/E093/e093_lean_codec_check.sh)。
     - カードの山は、20万行の`learning`で、書くとき2.79 → 2.67 GiB、読むとき2.61 → 2.49 GiB。減った約120 MiBのうち、96 MiBは、ファイル1つ分（8,192行 × 候補64個 × 48チャネル）の材料で、行の数によらない。残りは、行の数に比例する記録で、100万行の部分では約126 MBになる（どちらも計算による）。前の部分の記録は、メインメモリからもなくなる。
     - 圧縮率は変わらない。測定（`gsclab.fcgs_final`）は、この道を使わない（判定の測りの途中なので、コードに触らない）。
+- 12-28 02:52 UTC：取っておいた100シーンの測りの、進め方の記録（判定の基準と腕は変えていない）。
+  - **測り直しの一致**：12-27 20:52に始めて、1シーン目のあとで止めた列（12-27 21:24の項。[W&B](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ttuxfhbf)）は、`03852e03594b`を測り終えていた。その記録は使わずに取り除けておき、12-28 01:11に始め直した列（[W&B](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/39y3hius)）で、同じシーンを最初から測った。25個の値のうち、違うのは、かかった秒数（417秒と387秒）だけだった。`learning`が復号しながら学んだ跡も含めて、別のプロセスで同じバイトになる。
+  - **3本目の列**：学んでいない頭（`fresh`）は、100シーンで1つのseedに約65時間かかる。seed 1の頭が学び終わったら、seed 0の`fresh`の終わりを待たずに、seed 1の`fresh`を並べて測る（[`queue_E093g.sh`](../../scripts/train/queue_E093g.sh)。中身は[`queue_E093f.sh`](../../scripts/train/queue_E093f.sh)のseed 1の分と同じ）。測るものも、測る順番も変わらない。
 
 ## 結論
 

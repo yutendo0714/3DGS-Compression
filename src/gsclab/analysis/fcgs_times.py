@@ -29,6 +29,11 @@ def total(got: dict, what: str) -> float:
     return sum(s["rounds"][-1][what] for s in got["scenes"].values())
 
 
+def cut(per: dict, scenes) -> dict:
+    """The ways with these scenes only."""
+    return {w: {**got, "scenes": {k: v for k, v in got["scenes"].items() if k in scenes}} for w, got in per.items()}
+
+
 def gaussians(got: dict) -> int:
     return sum(s["gaussians"] for s in got["scenes"].values())
 
@@ -73,12 +78,13 @@ def streams(per: dict) -> list[str]:
     more than FM needs, so the head's additional ones are less than they are.)"""
     last = {w: [s["rounds"][-1] for s in got["scenes"].values()] for w, got in per.items()}
     size = lambda w, s: sum(r["ledger"][s] + (r["ledger"].get("still", 0) + r["ledger"].get("fea_ranges", 0) if s == "fea" else r["ledger"].get(f"{s}_ranges", 0)) for r in last[w])      # noqa: E731
-    out = ["| 記号 | 方法 | 復号（秒、3シーンの合計） | バイト（3シーンの合計、MB） | FMより減ったバイト（MB） | FMに戻して縮む復号1秒あたり、増えるバイト（kB） |", "|---" * 6 + "|"]
+    n = len(next(iter(per.values()))["scenes"])
+    out = [f"| 記号 | 方法 | 復号（秒、{n}シーンの合計） | バイト（{n}シーンの合計、MB） | FMより減ったバイト（MB） | FMに戻して縮む復号1秒あたり、増えるバイト（kB） |", "|---" * 6 + "|"]
     for s in ("fea", "feq", "geo"):
         for w in (w for w in per if w != "fcgs"):
             sec, b = sum(r["steps"]["decode"][s] for r in last[w]), size(w, s)
             less, more = size("fm", s) - b, sec - sum(r["steps"]["decode"][s] for r in last["fm"])
-            out.append(f"| {s} | {w} | {sec:.1f} | {b / 1e6:.3f} | " + ("—" if w == "fm" else f"{less / 1e6:.3f}") + " | " + (f"{less / 1e3 / more:.0f}" if w != "fm" and more > 0 else "—") + " |")
+            out.append(f"| {s} | {w} | {sec:.1f} | {b / 1e6:.3f} | " + ("—" if w == "fm" else f"{less / 1e6:.3f}") + " | " + (f"{less / 1e3 / more:.1f}" if w != "fm" and more > 0 else "—") + " |")
     return [*out, ""]
 
 
@@ -124,7 +130,12 @@ def block(per: dict | None = None) -> str:
     per = load() if per is None else per
     if not set(per) >= set(WAYS):
         return "\n".join([*head, f"- まだない（{'・'.join(w for w in WAYS if w not in per)}が残っている）。", ""]) + "\n"
-    return "\n".join([*head, *reading(per), *table(per), *cold(per), *split(per), *streams(per), *files(per)]) + "\n"
+    four, more = {w: per[w] for w in WAYS}, {w: got for w, got in per.items() if w not in WAYS}
+    lines = [*head, *reading(per), *table(four), *cold(four), *split(four), *streams(four), *files(four)]
+    if more:                                                            # (over the scenes that every one of them has: fewer than the four's)
+        few = cut(per, set.intersection(*(set(got["scenes"]) for got in more.values())))
+        lines += [f"部品を外した頭（記述。{len(next(iter(few.values()))['scenes'])}シーンだけ。どの方法も、同じシーンでの値）：", "", *table(few), *split({w: few[w] for w in more}), *streams(few)]
+    return "\n".join(lines) + "\n"
 
 
 def main() -> int:

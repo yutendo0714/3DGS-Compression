@@ -7,13 +7,15 @@ scenes:
   - aefd52169b81db31aa726f146a17cc72a07c067ad3b919ee093d885827d3c81f
   - 4920e9e5d3ee54053641e4f66d882a42003ff63f99f5cc19801c78b74dc51e93
 rounds: 2
+once:                    # one round for the largest: the two before it have set the codec up
+  - 4920e9e5d3ee54053641e4f66d882a42003ff63f99f5cc19801c78b74dc51e93
 lam: 0.0004
 fm: /workspace/3DGS-Compression/outputs/E069/lmb0.0004/FM_seed0_80k/checkpoint.pt
 checkpoint: /workspace/3DGS-Compression/outputs/E093/head/seed0/checkpoint.pt
 arms:
   still: "E092:R.VPADKGL.att+AT"
   learning: "E092:R.VPADKGL.att+AT@head=1e-3+fm=1e-4+const=10+decay=300+ramp=64+mean=1+white=1+thin=262144+geo:thin=524288"
-  # beside them, for the description of what a part of the head costs: E092's arms (their bits are E092's stage 2)
+  # beside them, for the description of what a part of the head costs: E092's arms (their bits are E092's stage 2), on the smallest scene only (scripts/train/run_E098.sh)
   full: {arm: "E092:R.EPADKGL.att", checkpoint: /workspace/3DGS-Compression/outputs/E092/stage1/R/seed0/checkpoint.pt}
   no_regression: {arm: "E092:R.EPADKG.att", checkpoint: /workspace/3DGS-Compression/outputs/E092/stage1/R/seed0/checkpoint.pt}
   no_attention: {arm: "E092:R.EPADKGL.net", checkpoint: /workspace/3DGS-Compression/outputs/E092/stage1/R/seed0/checkpoint.pt}

@@ -152,7 +152,7 @@
 | 種類の違うシーン | [E095](../experiments/E095_fcgs_standard_scenes.md) | 標準の13シーン（判定は10）、3レート | 【未測定】 |
 | 間引いて疎にしたシーン | [E096](../experiments/E096_fcgs_thinned_scenes.md) | 20シーン、1/2と1/4 | 【未測定】 |
 | 得は、複製で増えた「親戚」から来るのか | [E097](../experiments/E097_family_tree.md) | 学び直した10シーン、2 seed | 【未測定】。1シーンの下見は4.5 |
-| 符号化と復号の時間（FCGS・FM・`still`・`learning`） | E098（登録の準備中） | GPUを空けて、公式のtestの3シーン（大きさで10・50・90番目/100）で測る。作業の種類ごとの内訳と、streamごとの「減ったバイト ÷ かかった秒」も | 【未測定】 |
+| 符号化と復号の時間（FCGS・FM・`still`・`learning`） | [E098](../experiments/E098_fcgs_times.md) | GPUを空けて、公式のtestの3シーン（大きさで10・50・90番目/100）で測る。作業の種類ごとの内訳と、streamごとの「減ったバイト ÷ かかった秒」も | 【未測定】 |
 
 - 比べる外の値：[LocoMoco](https://arxiv.org/abs/2512.00877)は、同じ公式の100シーンで、FCGSに対してBD-rate −10.11%と報告する（コードは公開されていない）。
 - [LayeredCGS](https://media.eventhosts.cc/Conferences/ECCV2026/pdfs/4837.pdf)の−34.9%は、学習画像の重要度でGaussianを減らす分（−30.07%）を含み、シーンも違うので、並べない。同じ論文の文脈モデルの分は「さらに8.06%」である。

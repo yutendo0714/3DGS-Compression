@@ -139,3 +139,4 @@ scripts/train/tmux_run.sh baselines scripts/train/queue_E000_E001_baselines.sh
 | E095 | DL3DVで学んだ「復号済みの行の読み方」は、種類の違うシーン（標準の13シーン）でも、FCGSのファイルを減らすか。そこでも、学んだ読み方から始めることは要るか | 事前登録（2026-12-27 20:58）。E093の判定のあとに、頭を測る | [E095_fcgs_standard_scenes.md](experiments/E095_fcgs_standard_scenes.md) |
 | E096 | 間引いて疎になった3DGSでも、復号済みの行を読む頭は、FCGSのファイルを同じ割合だけ減らすか | 事前登録（2026-12-27 21:39）。E093の判定のあとに、頭を測る | [E096_fcgs_thinned_scenes.md](experiments/E096_fcgs_thinned_scenes.md) |
 | E097 | 復号済みの行を読む得は、3DGSが複製・分割で増えた「親戚」から来るのか、近くの行なら誰でもよいのか | 事前登録（2026-12-28 00:14）。devの1シーンの下見では、親戚を外すと得の約6割がなくなった。E092〜E096の測りのあとに回す | [E097_family_tree.md](experiments/E097_family_tree.md) |
+| E098 | カードがほかに何もしていないとき、FCGS・FM・最後の頭（`still`と`learning`）は、シーンを書いて読み戻すのに、どれだけの時間とメモリがかかるか | 事前登録（2026-12-28 03:06）。小さな切れはしで動くことは確かめた。E093の判定のあとに、カードを空けて測る | [E098_fcgs_times.md](experiments/E098_fcgs_times.md) |

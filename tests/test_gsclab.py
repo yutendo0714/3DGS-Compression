@@ -11199,7 +11199,9 @@ def test_main_memory_claims_two_scenes_at_most_and_lets_the_better_rank_go_first
 
 
 def test_fcgs_rows_wait_by_the_part_that_a_scene_draws(tmp_path, monkeypatch):
-    """gsclab.fcgs_rows: fcgs_combined_train's production of row files, asking for the main memory of a scene's parts up to the last one it needs before it reads the scene."""
+    """gsclab.fcgs_rows: fcgs_combined_train's production of row files, asking for the main memory of a scene's parts up to the last one it needs, and reading no more than those."""
+    import torch
+
     from gsclab import fcgs_combined_train as CT
     from gsclab import fcgs_error_train as ET
     from gsclab import fcgs_rows as R
@@ -11210,19 +11212,20 @@ def test_fcgs_rows_wait_by_the_part_that_a_scene_draws(tmp_path, monkeypatch):
         f.truncate(1480 + 248 * 4_350_000)                              # (five parts; no bytes on the disk)
     asked, config = [], tmp_path / "rows.yaml"
     config.write_text("mode: train\nseed: 1\nsplit: train\n")
-    monkeypatch.setattr(CT, "parts_of", CT.parts_of)                    # (put back at the end)
-    monkeypatch.setattr(ET, "row_files", ET.row_files)
+    for module, name in ((CT, "parts_of"), (CT, "lean"), (ET, "row_files"), (R.SE, "drawn_rows"), (R.SE, "lean"), (R.SE, "bank_view"), (R.SE.SM, "Bank")):
+        monkeypatch.setattr(module, name, getattr(module, name))        # (put back at the end)
     monkeypatch.setattr(CT, "main", lambda argv: CT.parts_of(ply, "cpu"))
-    monkeypatch.setattr(R, "READ", lambda ply, device: (ply, device, len(asked)))
+    monkeypatch.setattr(R, "first_gaussians", lambda ply, rows: (torch.zeros(rows // 1000, 3), torch.zeros(rows // 1000, 56)))
     monkeypatch.setattr(R.main_memory, "wait_for", lambda gb, what, grace=0: asked.append(gb))
     with pytest.raises(AssertionError):
         R.main([str(config)])
     drawn = {seed: ET.draw_of(seed, "f00d", 5)[0] for seed in range(8)}
     assert len(set(drawn.values())) > 1
     for seed, part in drawn.items():
-        assert R.main([str(config), "mode=rows", f"seed={seed}"]) == (ply, "cpu", len(asked)) and asked[-1] == 3 + 2.5 * part
+        xyz, fea, count = R.main([str(config), "mode=rows", f"seed={seed}"])
+        assert len(xyz) == len(fea) == 1000 * (part + 1) and count == 5 and asked[-1] == R.FIRST + R.FURTHER * part
     R.main([str(config), "mode=rows", "split=dev"])                     # (dev's scenes give all their parts)
-    assert asked[-1] == 3 + 2.5 * 4
+    assert asked[-1] == R.FIRST + R.FURTHER * 4
     plys = {}
     for name, n in (("beef", 3_200_000), ("cafe", 900_000), ("d00d", 1_900_000), ("feed", 700_000)):
         plys[name] = tmp_path / name / "point_cloud" / "iteration_1" / "point_cloud.ply"
@@ -11231,6 +11234,63 @@ def test_fcgs_rows_wait_by_the_part_that_a_scene_draws(tmp_path, monkeypatch):
             f.truncate(1480 + 248 * n)
     monkeypatch.setattr(R, "FILES", lambda cfg, split: [(name, p, None) for name, p in plys.items()])
     assert [name for name, *_ in ET.row_files({}, "dev")] == ["cafe", "feed", "d00d", "beef"]     # (the ones that need the least memory first, else as they are listed)
+
+
+def test_fcgs_rows_read_a_scene_when_the_last_one_is_done(tmp_path, monkeypatch):
+    """The order of reading and working in gsclab.fcgs_rows with make_rows's reading thread: one scene's memory at a time, also for scenes that give all their parts; a scene that fails ends the
+    production instead of leaving the thread waiting. What make_rows parks is put away small."""
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+
+    import torch
+
+    from gsclab import fcgs_combined_train as CT
+    from gsclab import fcgs_error_train as ET
+    from gsclab import fcgs_rows as R
+
+    plys = []
+    for name, n in (("aaaa", 700_000), ("bbbb", 2_900_000), ("cccc", 1_200_000)):
+        plys.append(tmp_path / name / "point_cloud" / "iteration_1" / "point_cloud.ply")
+        plys[-1].parent.mkdir(parents=True)
+        with plys[-1].open("wb") as f:
+            f.truncate(1480 + 248 * n)
+    config, told, fails = tmp_path / "rows.yaml", [], []
+    config.write_text("mode: rows\nseed: 1\nsplit: dev\n")
+    for module, name in ((CT, "parts_of"), (CT, "lean"), (ET, "row_files"), (R.SE, "drawn_rows"), (R.SE, "lean"), (R.SE, "bank_view"), (R.SE.SM, "Bank")):
+        monkeypatch.setattr(module, name, getattr(module, name))
+
+    def drawn(model, extras, heads, parts, frames, part):
+        told.append(("work", part))
+        if part in fails:
+            raise ValueError("a scene that fails")
+
+    def production(argv):                                               # (make_rows's order: the next scene is asked for as the work on this one begins)
+        reader, ahead = ThreadPoolExecutor(1), None
+        for k, ply in enumerate(plys):
+            xyz, _, count = (ahead or reader.submit(CT.parts_of, ply, "cpu")).result()
+            ahead = reader.submit(CT.parts_of, plys[k + 1], "cpu") if k + 1 < len(plys) else None
+            for part in range(count):
+                R.SE.drawn_rows(None, {}, {}, [], [], part)
+        return "all done"
+
+    monkeypatch.setattr(R, "DRAWN", drawn)
+    monkeypatch.setattr(CT, "main", production)
+    monkeypatch.setattr(R, "first_gaussians", lambda ply, rows: told.append(("read", rows // 1_000_000)) or (torch.zeros(1, 3), torch.zeros(1, 56)))
+    monkeypatch.setattr(R.main_memory, "wait_for", lambda gb, what, grace=0: None)
+    monkeypatch.setattr(R.time, "sleep", lambda s: None)
+    assert R.main([str(config)]) == "all done"
+    assert told == [("read", 1), ("work", 0), ("read", 3), ("work", 0), ("work", 1), ("work", 2), ("read", 2), ("work", 0), ("work", 1)]
+    told.clear()
+    fails.append(1)
+    with pytest.raises(ValueError, match="a scene that fails"):
+        R.main([str(config)])
+    assert told == [("read", 1), ("work", 0), ("read", 3), ("work", 0), ("work", 1)]
+    monkeypatch.setattr(R.lean, "prepared", lambda model, xyz, fea: {"n": 3, "of": model})
+    monkeypatch.setattr(R.lean, "parked", lambda p: p)
+    model = SimpleNamespace(Q=1)
+    small = CT.lean.parked(CT.lean.prepared(model, None, None))
+    assert isinstance(small, R.Compact) and dict(small) == {"n": 3, "of": model} and small.model is model and CT.lean.one_row is R.lean.one_row
+    assert R.SE.lean is CT.lean and CT.lean.stream_view is R.stream_view and R.SE.SM.Bank is R.Bank
 
 
 def test_fcgs_final_makes_the_coordinates_of_a_checkpoint(tmp_path, monkeypatch):
@@ -13053,13 +13113,29 @@ def test_fcgs_times_block_reads_the_clock_by_the_registered_rule():
     assert "**10.2倍**" in text and "軽い頭の実験を" in text and "**fmは8割を下回ったので、測り直す。**" in text
     per["fcgs"]["scenes"]["a"]["rounds"][0]["exact"] = False
     assert "**fcgsで1回、書いたものと違う値が戻った**" in FT.block(per) and "まだない（learningが残っている）" in FT.block({k: per[k] for k in ("fcgs", "fm", "still")})
-    assert "どの回も一致した" in text and "| geo | still | 40.7 | 0.751 | 0.043 | 1 |" in text and "| feq | fm | 4.7 | 0.596 | — | — |" in text       # (2 M Gaussians: 48.8 kB less for 36 s more)
+    assert "どの回も一致した" in text and "| geo | still | 40.7 | 0.751 | 0.043 | 1.2 |" in text and "| feq | fm | 4.7 | 0.596 | — | — |" in text       # (2 M Gaussians: 48.8 kB less for 36 s more)
     assert "| `learning`（学び続ける頭） | 2.000 | 0.400 | 1.370 | 0.2304 | +0.00% |" in text and "作業の種類ごと" not in text
     per["still"]["split"] = {"scene": "a", "split": {"encode": {"coder": 1.0, "rest": 3.0}, "decode": {"channels": 2.0, "rest": 0.0}}}
-    per["no_regression"] = got(30)                                       # (an arm beside the note's four)
+    per["no_regression"] = FT.cut({"x": got(30)}, {"a"})["x"]            # (an arm beside the note's four, timed on one scene)
     text = FT.block(per)
-    assert "| E092の、回帰（L）なし | 30.0／15.0 |" in text and "| feq | no_regression |" in text and "**10.2倍**" in text
+    assert "| E092の、回帰（L）なし | 30.0／15.0 | 60.0／30.0 |" in text and "| feq | no_regression | 5.0 |" in text and "**10.2倍**" in text
+    first, last = text.split("部品を外した頭")
+    assert "no_regression" not in first.split("復号の一致")[1] and "| `still`（学びを足さない頭） | 61.0／30.5 | 122.0／61.0 |" in last and "1シーンの合計" in last and "| geo | still | 10.2 |" in last
     assert "| 確率の表と算術符号 | 25% | 0% |" in text and "| 頭の、チャネルごとの計算 | 0% | 100% |" in text
+
+
+def test_fcgs_times_rounds_of_the_scenes_of_e098():
+    """Two rounds of the two smaller scenes and one of the largest, by the config itself; a codec that no scene has set up yet gets two."""
+    import pytest
+    import yaml
+
+    from gsclab import fcgs_times as T
+    from gsclab.paths import ROOT
+
+    cfg = yaml.safe_load((ROOT / "configs/fcgs/e098.yaml").read_text())
+    assert [T.rounds_of(cfg, s, k == 0) for k, s in enumerate(cfg["scenes"])] == [2, 2, 1] and T.rounds_of({"rounds": 2}, "a", True) == 2
+    with pytest.raises(AssertionError, match="sets the codec up"):
+        T.rounds_of(cfg, cfg["scenes"][2], True)
 
 
 def test_fcgs_times_split_counts_every_kind_of_work_once(monkeypatch):
@@ -13123,3 +13199,86 @@ def test_fcgs_times_split_counts_every_kind_of_work_once(monkeypatch):
     assert set(got) == set(want) and all(want[k] <= got[k] + 1e-3 < want[k] + 0.02 for k in want), got
     assert before == (Search.get, Search.__init__, Grids.build, T.C._contexts, T.C.decode_positions) and "features" not in vars(way.arm) and "net" not in vars(way.arm.steps["fea"])
     assert T.added([{"xyz": 1.0, "fea": 2.0}, {"xyz": 0.5, "geo": 1.0}]) == {"xyz": 1.5, "fea": 2.0, "geo": 1.0}
+
+
+def test_fcgs_compact_parts_come_back_equal():
+    """A parked part put away in whole steps (gsclab.fcgs_compact) gives every entry back, also through fcgs_lean.stream_view; what is no whole number of steps stays as it was."""
+    from types import SimpleNamespace
+
+    import numpy as np
+    import torch
+
+    from gsclab import fcgs_lean as lean
+    from gsclab import fcgs_scene_errors as SE
+    from gsclab import fcgs_scene_memory as SM
+    from gsclab.fcgs_compact import Bank, Compact, bank_view, stream_view, whole
+
+    g, n = torch.Generator().manual_seed(0), 60_000                                               # (every table is beyond LEAST)
+    mask = torch.rand(n, generator=g) < 0.55
+    fea, feq = int(mask.sum()), int((~mask).sum())
+    model = SimpleNamespace(Q=1, freq_enc=lambda x: torch.cat([x, *(f(x * 2.0 ** k) for k in range(4) for f in (torch.sin, torch.cos))], -1))
+    xyz, lat = torch.rand(n, 3, generator=g), torch.zeros(fea, 256)
+    lat[:, 3:19] = torch.round(30 * torch.randn(fea, 16, generator=g)).clamp(-120, 120)
+    q_fe, q_geo = torch.tensor([[0.0313]]).repeat(feq, 48), torch.tensor([[0.1, 0.02, 0.02, 0.02, 0.01, 0.01, 0.01, 0.01]]).repeat(n, 1)
+    colours = torch.round(200 * torch.randn(feq, 48, generator=g)) * q_fe                          # (beyond int8)
+    final = torch.zeros(n, 48)
+    final[mask], final[~mask] = torch.randn(fea, 48, generator=g), colours
+    part = {"n": n, "norm_xyz": xyz, "mask_fea": mask, "mask_feq": ~mask, "determ": True, "lat_q": lat, "lat_hyp_q": torch.round(3 * torch.randn(fea, 64, generator=g)), "fe_q": colours,
+            "fe_hyp_q": torch.round(3 * torch.randn(feq, 16, generator=g)), "geo_q": torch.round(50 * torch.randn(n, 8, generator=g)) * q_geo, "geo_hyp_q": torch.round(torch.randn(n, 16, generator=g)),
+            "q_fe": q_fe, "q_geo": q_geo, "fe_final": final, "freq": model.freq_enc(xyz), "sn": [0, 10000, 20000, 40000, n]}
+
+    def same(a, b) -> bool:
+        return (torch.equal(a, b) and (a.dtype != torch.float32 or torch.equal(torch.signbit(a), torch.signbit(b)))) if torch.is_tensor(a) else a == b
+
+    assert all(bool(((part[k] == 0) & torch.signbit(part[k])).any()) for k in ("lat_q", "fe_q", "geo_q", "fe_final"))                              # (zeros with a minus sign)
+    small = Compact(model, part)
+    assert set(small.kept) == {"lat_q", "lat_hyp_q", "fe_q", "fe_hyp_q", "geo_q", "geo_hyp_q", "q_fe", "q_geo", "fe_final", "freq"}
+    assert list(small) == list(part) and len(small) == len(part) and "lat_q" in small and "sites" not in small
+    assert all(same(small[k], v) for k, v in part.items()) and small["lat_q"].dtype == torch.float32
+    assert small.kept["lat_q"][1][0].dtype == torch.int8 and small.kept["fe_q"][1][0].dtype == torch.int16
+    assert small.gb < 0.4 * small.before
+    for s, keys in lean.T.STREAM_KEYS.items():
+        a, b, few = lean.stream_view(part, s, device="cpu"), lean.stream_view(small, s, device="cpu"), stream_view(small, s, device="cpu")
+        rows = {k: torch.randint(0, len(part[k]), (100,), generator=g) for k in keys}
+        assert list(a) == list(b) and all(torch.equal(a[k][rows[k]], c[k][rows[k]]) for k in keys for c in (b, few))
+        assert set(few) == {"n", "norm_xyz", "mask_fea", "mask_feq", "determ", "freq", "sn", *keys} and torch.equal(few["freq"], part["freq"])
+
+    old, new = SM.Bank(), Bank()
+    for m in (3000, 1, 5000):
+        world, x = np.random.default_rng(m).normal(size=(m, 3)), torch.round(9 * torch.randn(m, 6, generator=g))
+        old.add(world, x, torch.ones(6)), new.add(world, x, torch.ones(6))
+    frame = (None, np.array([-4.0, -3.0, -4.0]), np.array([4.0, 4.0, 5.0]))
+    for real in (True, False, True):
+        head = SE.Reach("geo", real=real)
+        a, b = SE.bank_view(head, old, frame), bank_view(head, new, frame)
+        assert torch.equal(a.steps, b.steps) and np.array_equal(a.xyz, b.xyz) and [len(s) for s in new.steps] == [3000, 1, 5000] and all(torch.equal(s, c) for s, c in zip(old.steps, new.steps))
+        assert new.steps[1].data_ptr() == b.steps[3000:].data_ptr() and len(new) == 8001 and SE.in_real(head) == real and a.workers == b.workers
+    assert bank_view(head, Bank(), frame) is None and SE.bank_view(head, SM.Bank(), frame) is None
+
+    odd = {**part, "lat_q": lat + 0.0}
+    odd["lat_q"][7, 5] += 0.25
+    small = Compact(model, odd)
+    assert "lat_q" in small.small and torch.equal(small["lat_q"], odd["lat_q"]) and "lat_hyp_q" in small.kept
+    assert whole(torch.tensor([[40000.0]]), torch.ones(1)) is None and whole(torch.tensor([[float("nan")]]), torch.ones(1)) is None
+
+
+def test_fcgs_compact_reads_the_first_rows_as_the_whole_file_gives_them(tmp_path):
+    """fcgs_compact.first_gaussians against fcgs_bridge.read_gaussians_cpu, for a cut inside a block, across blocks and beyond the file's end."""
+    import numpy as np
+    import torch
+    from plyfile import PlyData, PlyElement
+
+    from gsclab import fcgs_bridge as fb
+    from gsclab import fcgs_compact as FC
+
+    names = ["x", "y", "z", "nx", "ny", "nz", *(f"f_dc_{i}" for i in range(3)), *(f"f_rest_{i}" for i in range(45)), "opacity", *(f"scale_{i}" for i in range(3)), *(f"rot_{i}" for i in range(4))]
+    n = FC.PIECE + 5000
+    v = np.empty(n, dtype=[(c, "f4") for c in names])
+    for j, c in enumerate(names):
+        v[c] = np.random.default_rng(j).normal(size=n)
+    PlyData([PlyElement.describe(v, "vertex")]).write(str(tmp_path / "a.ply"))
+    xyz, fea = fb.read_gaussians_cpu(tmp_path / "a.ply")
+    for rows in (1000, FC.PIECE + 17, 10 ** 7):
+        a, b = FC.first_gaussians(tmp_path / "a.ply", rows)
+        assert len(a) == len(b) == min(rows, n) and torch.equal(a, xyz[:rows]) and torch.equal(b[:], fea[:rows]) and b[:].shape[1] == 56
+        assert torch.equal(b[300: 70_000], fea[:rows][300: 70_000]) and len(b[n:]) == 0
