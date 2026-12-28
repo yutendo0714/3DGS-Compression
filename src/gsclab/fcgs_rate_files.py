@@ -10,7 +10,7 @@ as they are done (gsclab.scene_store): a stopped run goes on. As a guest beside 
 has let go of the card (exit 75, hand_probes/ops/give_way.py).
 
     python -m gsclab.launch --exp E094 --name files/lmb0.0004/encode --module gsclab.fcgs_rate_files --config configs/fcgs/e094_files.yaml --output <out> -- \\
-        mode=encode arm=E092:R.EPADKG.att checkpoint=<c.pt> scene_set=official files=<folder>
+        mode=encode arm=E092:R.EPADKG.att checkpoint=<c.pt> scene_set=official files=<folder>          (official/10: every tenth scene of the list, from its first)
 """
 from __future__ import annotations
 
@@ -24,8 +24,8 @@ from pathlib import Path
 import torch
 
 from . import fcgs_quick_codec as Q
-from .fcgs_combined_train import plys_of
 from .fcgs_error_train import AGAIN, guest
+from .fcgs_final import plys_of
 from .fcgs_memory_train import load_config
 from .fcgs_train import scene_id
 from .scene_store import SceneStore
