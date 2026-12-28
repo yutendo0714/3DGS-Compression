@@ -13259,6 +13259,40 @@ def test_fcgs_times_block_reads_the_clock_by_the_registered_rule():
     first, last = text.split("部品を外した頭")
     assert "no_regression" not in first.split("復号の一致")[1] and "| `still`（学びを足さない頭） | 61.0／30.5 | 122.0／61.0 |" in last and "1シーンの合計" in last and "| geo | still | 10.2 |" in last
     assert "| 確率の表と算術符号 | 25% | 0% |" in text and "| 頭の、チャネルごとの計算 | 0% | 100% |" in text
+    text = FT.block(per, capped=got(4), first={"fm": got(9, speed=(10.0, 6.0))})       # (FCGS once more, faster with less memory reserved; FM's times before it was timed again)
+    assert "**15.2倍**" in text and "そのまま12.0秒、確保するメモリを22 GiBまでに抑えて8.0秒" in text and "倍率：15.2・15.2" in text and "| FCGS（同じコード、確保するメモリを22 GiBまでに抑えて） | 4.0／2.0 |" in text
+    assert "fmの、測り直す前の値（2.00 M個の合計）：符号化36.0秒、復号18.0秒（カードの速さは6.0〜10.0 TFLOP/s）。測り直した値は28.0秒と14.0秒。" in text
+    assert "**10.2倍**" in FT.block(per, capped=got(8))                  # (the slower one does not count)
+
+
+def test_fcgs_rapid_times_block_reads_by_the_registered_rules(tmp_path):
+    """E101's block on made-up times: when the time counts (every round exact, also in another process; the bytes those of the quick codec; the card fast), the three readings of the ratio."""
+    import json
+
+    from gsclab.analysis import fcgs_rapid_times as RT
+
+    def got(per_million: float, main: float = 1.0, more: dict | None = None, exact: bool = True, speed=(26.0, 25.0)) -> dict:
+        def one(n: int) -> dict:
+            ledger = {"xyz": 2 * n, "fea": round(main * n), "feq": round(3 * main * n), "geo": round(5 * main * n), **(more or {"still": n, "header": 40})}
+            return {"encode": 2 * per_million * n / 1e6, "decode": per_million * n / 1e6, "exact": exact, "bytes": sum(ledger.values()), "encode_gib": [2.0, 3.0], "decode_gib": [1.5, 2.5], "ledger": ledger}
+        return {"speed": list(speed), "load_seconds": 9.0, "main_memory_gib": 3.0, "scenes": {k: {"gaussians": n, "rounds": [one(n), one(n)]} for k, n in (("a", 500_000), ("b", 1_500_000))}}
+
+    old, new = {"fcgs": got(20), "fm": got(17), "still": got(120)}, lambda **k: got(k.pop("rate", 4), k.pop("main", 0.999), {"still": 7, "lanes": 4096}, **k)
+    text = RT.block(new(), old, got(10), {"same": True})
+    assert "4回のうち4回で" in text and "**正しい。**" in text and "**-0.10%**" in text and "線の内側" in text and "8.0秒で、FCGS（速いほうの測り、20.0秒）の**0.40倍**（シーンごとに0.40・0.40）" in text
+    assert "`still`の30分の1 → **同じカードで、FCGSの公開のコードより遅くならない。頭はこのままにする。**" in text and "| `still`と同じ頭、専用のカーネル（E101） | 4.0／2.0 | 12.0／6.0 | 8.0／4.0 |" in text
+    assert "**FCGSの3.0倍。頭はこのままにする。**" in RT.block(new(rate=30), old, got(10), {"same": True}) and "**軽い頭の実験を登録する。**" in RT.block(new(rate=101), old, got(10), {"same": True})
+    for more in (dict(capped=None), dict(other=None), dict(other={"same": False}), dict(rapid=new(main=0.99)), dict(rapid=new(main=1.002)), dict(rapid=new(exact=False)), dict(rapid=new(speed=(26.0, 20.0)))):
+        assert "**まだ数えない。**" in RT.block(**{**dict(rapid=new(), old=old, capped=got(10), other={"same": True}), **more}), more
+    (tmp_path / "times" / "rapid").mkdir(parents=True)
+    (tmp_path / "times" / "rapid" / "results.json").write_text(json.dumps({"times": got(4, more={"apart": 5, "lanes": 4096})}))
+    assert RT.load(tmp_path / "none") is None and RT.load(tmp_path)["scenes"]["a"]["rounds"][0]["ledger"]["still"] == 5 and RT.apart(tmp_path) is None
+    (tmp_path / "apart").mkdir()
+    for name, digests in (("scene.bin.json", [{"decoder": {"xyz": "1"}, "fcgs": {"xyz": "1"}}]), ("read.pt.json", [{"xyz": "1"}])):
+        (tmp_path / "apart" / name).write_text(json.dumps({"bytes": 9, "digests": digests}))
+    assert RT.apart(tmp_path) == {"bytes": 9, "same": True}
+    (tmp_path / "apart" / "read.pt.json").write_text(json.dumps({"bytes": 9, "digests": [{"xyz": "2"}]}))
+    assert not RT.apart(tmp_path)["same"]
 
 
 def test_fcgs_times_rounds_of_the_scenes_of_e098():
@@ -14222,3 +14256,396 @@ def test_verified_reads_a_file_again_only_after_it_has_changed(tmp_path, monkeyp
     assert check(passed=2000.0) == (0, ["b"])
     (data / "a.ply").unlink()
     assert check() == (1, [])
+
+
+def _rapid_case(stream, letters, seed=3):
+    """A made-up trained head as gsclab.fcgs_rapid_reader takes it, and a table of 300 rows with places, surroundings, colours and symbols: the first 100 are the scene's earlier part."""
+    from types import SimpleNamespace
+
+    import numpy as np
+    import torch
+
+    from gsclab.fcgs_error_memory import LIVE
+    from gsclab.fcgs_refined_reader import RefinedReader
+
+    g, C, M = torch.Generator().manual_seed(seed), len(LIVE[stream]), 300
+    r = RefinedReader(stream, "att", False, True, letters, seed=2, past=True, block=1, alone=True, colour=stream == "geo", around=True, local=True, gaps=5)
+    with torch.no_grad():
+        for p in r.parameters():
+            p.add_(0.03 * torch.randn(p.shape, generator=g))
+    r.bare = True
+    unit = lambda: torch.nn.functional.normalize(torch.randn(M, 3, generator=g), dim=1)                                    # noqa: E731
+    t = SimpleNamespace(first=100, cum=[0, 40, 80, 140, 200], scale=0.37, pos=5 * torch.randn(M, 3, generator=g).double(), size=torch.randn(M, 6, generator=g), normal=unit(),
+                        along=unit(), symbols=torch.randint(-6, 7, (M, C), generator=g).to(torch.int16), colours=(20 * torch.randn(M, 48, generator=g)).half(),
+                        lay=torch.randn(M, 24, generator=g).half())
+    t.near = lambda rows, before: np.stack([(lambda d: np.argsort(d, kind="stable")[:64])(((t.pos[: before] - t.pos[i]) ** 2).sum(1).numpy()) for i in rows])
+    return r.requires_grad_(False), t, g
+
+
+def _rapid_features(stream, t, rows, ids, stage, bare, m, ls, lw, y):
+    """The features of `rows` of `_rapid_case`'s table by the project's own functions, their candidates `ids` (looked at for a row without candidates too: `bare`), and the rows' colours."""
+    import torch
+
+    from gsclab.fcgs_colours import SCALE
+    from gsclab.fcgs_combined_reader import covered
+    from gsclab.fcgs_error_memory import TOP
+    from gsclab.fcgs_error_train import rounded
+    from gsclab.fcgs_memory import distance_features
+
+    n, C = m.shape[:2]
+    inside = ids - t.first
+    gap = torch.where(inside < 0, 3, stage - (inside[..., None] >= torch.tensor(t.cum[1:4])).sum(-1) - 1)
+    gap[(inside >= 0) & (gap < 0)] = 4
+    away = (t.pos[ids] - t.pos[rows][:, None]) * t.scale
+    d = distance_features((away ** 2).sum(-1).float(), away.float(), torch.ones(n, dtype=torch.bool))
+    along = lambda a, b: (a * b).sum(-1) ** 2                                                                              # noqa: E731
+    w = (t.pos[ids] - t.pos[rows][:, None]).float()
+    far = (w ** 2).sum(-1).clamp_min(1e-30)
+    apart = torch.cat([(t.size[rows][:, None] - t.size[ids]).clamp(-4, 4), torch.stack([along(t.normal[rows][:, None], t.normal[ids]), along(t.along[rows][:, None], t.along[ids]),
+                                                                                        along(w, t.normal[rows][:, None]) / far, along(w, t.normal[ids]) / far], -1).clamp(0, 1)], -1)
+    stats = torch.zeros(n, 7)
+    stats[:, 2], stats[torch.arange(n), 3 + (stage - 1) % 4] = d["log_d2_1"] / 10, 1.0
+    f = {"m": m, "ls": ls, "lw": lw, "y": y, "A": torch.zeros(n, C), "h": torch.ones(n, C), "v": t.symbols[ids], "e": torch.zeros(n, 64, C), "lk": torch.zeros(n, 64, C), "logd": d["logd"],
+         "offsets": d["offsets"], "gap": gap, "stage": torch.zeros(n), "top": torch.arange(TOP).expand(n, y.shape[1], TOP), "lw_all": torch.zeros(n, y.shape[1], 64),
+         "logw": torch.zeros(n, y.shape[1], TOP), "stats": stats[:, None].expand(n, y.shape[1], 7), "lay": t.lay[rows], "apart": apart, "bare": torch.full((n,), float(bare))}
+    scale, hue = torch.tensor(SCALE), torch.zeros(n, 48)
+    if stream == "geo":
+        c, hue = t.colours.float(), (t.colours[rows].float() / scale).clamp(-3, 3).half().float()
+        off = (((c[rows][:, None] - c[ids]) / scale) ** 2).clamp(max=36)
+        f.update(hue=hue, like=torch.stack([off[..., k].mean(-1) for k in (slice(0, 3), slice(3, 12), slice(12, 27), slice(27, 48))], -1))
+    f = rounded(f)
+    if bare:
+        f = {**covered(f), "bare": f["bare"]}
+        f["stats"] = torch.zeros_like(f["stats"])
+    return f, hue
+
+
+@pytest.mark.parametrize("stream,letters,stage", [("fea", "AT", 2), ("feq", "AT", 1), ("geo", "AT", 3), ("geo", "", 2), ("feq", "T", 0), ("geo", "AT", None)])
+def test_fcgs_rapid_reader_answers_as_the_trained_head(stream, letters, stage):
+    """gsclab.fcgs_rapid_reader's kernels, on the CPU, against the trained head on whole rows (gsclab.fcgs_refined_reader): from the places of the candidates to every channel's mixture and the
+    cumulative probabilities of its levels, for rows of any stage and for rows without candidates (stage None); the rows beyond the file's end do no harm; what the coder writes from the tables
+    a reader that knows the symbols of the channels before only gets back."""
+    import numpy as np
+    import torch
+
+    from gsclab import fcgs_rapid_reader as RR
+    from gsclab import fcgs_third_stage as TS
+    from gsclab.fcgs_memory import content_value
+
+    r, t, g = _rapid_case(stream, letters)
+    C, F, n, cap, bare = r.C, 3 if stream == "geo" else 4, 40, 64, stage is None
+    first = t.first + t.cum[stage or 0]
+    rows = torch.arange(first, first + n)
+    ids = torch.from_numpy(t.near(rows, first)) if not bare else torch.zeros(n, 64, dtype=torch.int64)
+    x = torch.randint(-6, 7, (n, C), generator=g).float()
+    m, ls = 3 * torch.randn(n, C, F, generator=g), 0.7 * torch.randn(n, C, F, generator=g)
+    lw = torch.log_softmax(torch.randn(n, C, F, generator=g), -1)
+    y = content_value(3 * torch.randn(n, len(r.col.here), 512, generator=g)).float()
+
+    f, hue = _rapid_features(stream, t, rows, ids, stage or 0, bare, m, ls, lw, y)
+    whole = r(f, x)
+    third = r.moved(TS.middle(*TS.edges_of(x, *whole))) if "T" in letters else None
+
+    packed = RR.Packed(r)
+    lo, hi = x.amin(0).int(), x.amax(0).int()
+
+    def through(side) -> torch.Tensor:
+        a = RR.Asked(packed, n + 8, F, cap=cap, lanes=32)
+        more = lambda v, by=float("nan"): torch.cat([v, torch.full((8, *v.shape[1:]), by, dtype=v.dtype)])                 # noqa: E731
+        a.ctl[:8] = torch.tensor([n, int(bare), t.first, *t.cum[1:4], stage or 0, 0])
+        a.ctl[8: 8 + C], a.ctl[8 + C:] = lo, hi - lo + 1
+        a.show(torch.tensor([t.scale], dtype=torch.float64), more(ids.int().contiguous(), -7), more(rows.int(), -7), torch.arange(len(t.pos), dtype=torch.int32), t.pos.float(), t.size, t.normal,
+               t.along, t.symbols, t.colours.view(torch.int16))
+        a.start(more(t.lay[rows].float()), more(hue))
+        for j, (c0, dc, count, t0, t1) in enumerate(packed.groups):
+            here = slice(c0, c0 + dc * count, dc)
+            a.group(j, *(more(v[:, here]) for v in (m, ls, lw, )), more(y[:, j]))
+            for k in range(t0, t1):
+                c = packed.order[k]
+                a.channel(k)
+                mix = a.mix[:n].view(n, 3, -1)
+                got = mix[:, 0], 1 / (mix[:, 1] * 2 ** 0.5), mix[:, 2]
+                assert all(torch.allclose(u, v[:, c], rtol=3e-3, atol=3e-3) for u, v in zip(got, whole)), (j, k, [float((u - v[:, c]).abs().max()) for u, v in zip(got, whole)])
+                levels = int(a.ctl[8 + C + c])
+                edges = lo[c] + torch.arange(1, levels) - 0.5
+                cdf = before = (whole[2][:, c, :, None] * 0.5 * torch.erfc((whole[0][:, c, :, None] - edges) / (whole[1][:, c, :, None] * 2 ** 0.5))).sum(1)
+                if third:
+                    cdf = TS.warped(cdf.clamp(0, 1), third[0][:, c: c + 1], third[1][:, c: c + 1])
+                table = a.table[:n, : levels + 1]
+                assert (table[:, 0] == 0).all() and (table[:, -1] == 1 << RR.BITS).all() and (table.diff(dim=1) >= 1).all()
+                sure = ((before - 0.5).abs() < 0.4999).float()          # (the third stage may stretch the last bit of a probability next to 0 or 1 to a percent)
+                assert ((table[:, 1:-1] / 2 ** RR.BITS - cdf).abs() < 3e-3 * sure + 0.03 * (1 - sure)).all()
+                side(a, c, k)
+                a.take(k)
+        assert torch.equal(a.X[:n], x)
+        return a
+
+    start, width = (torch.zeros(C, n + 8, dtype=torch.int32) for _ in range(2))
+    truth = torch.cat([x, torch.zeros(8, C)]).int().contiguous()
+    a = through(lambda a, c, k: a.run("codes", 1, a.ctl, a.fix, truth, a.table, a.value, start, width, c, n + 8))
+    blocks = [c for c in packed.order if hi[c] > lo[c]]
+    words, at, state = torch.zeros(C * n + 1, dtype=torch.int32), torch.tensor([C * n]), torch.full((32,), 1 << 31)
+    a.run("pack", 1, start, width, torch.tensor([c * (n + 8) for c in blocks]), torch.full((len(blocks),), n, dtype=torch.int32), state, words, at, len(blocks))
+    ideal = sum(float((RR.BITS - np.log2(width[c, :n].numpy())).sum()) for c in blocks)
+    assert abs(32 * (C * n - int(at)) + 32 * 32 - ideal) < 32 * 32 + 64
+    stream_, place = words[int(at):].contiguous(), torch.zeros(1, dtype=torch.int32)
+    through(lambda a, c, k: a.run("lanes", 1, a.ctl, a.fix, a.table, stream_, state, place, a.value, c, cap + 1, len(stream_) - 1))
+    assert int(place) == C * n - int(at) and (state == 1 << 31).all()
+
+
+@pytest.mark.parametrize("bank", [0, 40, 300])
+def test_fcgs_rapid_near_finds_the_nearest_rows_decoded_before(bank):
+    """gsclab.fcgs_rapid_near.Finder against all distances, for points on a grid (many in one place, many equal distances) and off it: of a sub-stage the rows before it, of the earlier parts all;
+    sources of fewer than 64 rows are left out; of equal distances the part's row first, then the lower one."""
+    import torch
+
+    from gsclab import fcgs_rapid_near as RN
+
+    g = torch.Generator().manual_seed(4)
+    spots = lambda n: torch.randint(0, 9, (n, 3), generator=g).float() / 8                                               # noqa: E731
+    xyz, earlier = spots(700), spots(bank) if bank else None
+    xyz[::3] += torch.round(300 * torch.randn(len(xyz[::3]), 3, generator=g)) / 1024
+    starts, run = [0, 50, 64, 200, 650], RN.program("cpu")
+    f = RN.Finder(run, xyz, starts, earlier)
+    for u, a in enumerate(starts):
+        b, got = (starts + [700])[u + 1], f.ids(u)
+        assert f.sub_stage(b - 1) == u and f.some(b - 1) == (got is not None) == (a >= 64 or bank >= 64)
+        if got is None:
+            continue
+        own, other = xyz[: a if a >= 64 else 0], earlier if bank >= 64 else xyz[:0]
+        names = torch.cat([bank + torch.arange(len(own)), torch.arange(len(other))])
+        d = ((xyz[a:b, None].double() - torch.cat([own, other]).double()) ** 2).sum(-1)
+        assert torch.equal(got.long(), names[torch.sort(d, dim=1, stable=True).indices[:, :64]]), u
+
+
+@pytest.mark.parametrize("n", [10, 900])
+def test_fcgs_rapid_near_tells_how_the_positions_lie(n):
+    """gsclab.fcgs_rapid_near.around gives gsclab.fcgs_sites.sites' numbers, for a part of fewer than 17 rows too."""
+    import torch
+
+    from gsclab import fcgs_rapid_near as RN
+    from gsclab.fcgs_sites import sites
+
+    g = torch.Generator().manual_seed(5)
+    xyz = torch.randn(n, 3, generator=g) * torch.tensor([3.0, 1.0, 0.2])
+    xyz[: n // 3] *= 0.05
+    xyz[1] = xyz[0]                                                     # (two in one place)
+    got, want = RN.around(RN.program("cpu"), xyz), sites(xyz.double().numpy())
+    assert torch.allclose(got["size"], want["size"], atol=1e-5) and torch.allclose(got["own"].float(), want["own"].float(), atol=6e-3)
+    assert got["own"].dtype == want["own"].dtype and all((got[k] * want[k]).sum(1).abs().min() > 0.9999 for k in ("normal", "main"))
+
+
+def _fcgs_like(stream, seed=1):
+    """Networks shaped as FCGS's for a stream (FCGS_model.py needs the card for its own), FM's fourth component, a file's inputs: (model, extra, steps, contexts, hyperpriors)."""
+    from types import SimpleNamespace
+
+    import torch
+    from torch import nn
+
+    from gsclab.fcgs_dict import SIZES, Extra
+
+    torch.manual_seed(seed)
+    ctx, hyper, channels = SIZES[stream]
+    net = lambda *w: nn.Sequential(*[m for a, b in zip(w, w[1:]) for m in (nn.Linear(a, b), nn.LeakyReLU())][:-1])        # noqa: E731
+
+    class Channels(nn.Module):                                          # (Channel_CTX_fea and Channel_CTX_feq)
+        def __init__(self, width, groups):
+            super().__init__()
+            self.width = width
+            self.mean_d0, self.scale_d0, self.prob_d0 = (nn.Parameter(torch.randn(1, width)) for _ in range(3))
+            for j in range(groups - 1):
+                setattr(self, f"MLP_d{j}", net(width * (j + 1), 3 * width, 3 * width, 3 * width))
+
+        def forward(self, x):
+            d = x.split(self.width, 1) if stream == "fea" else [x[:, i::3] for i in range(3)]
+            out = [[v.repeat(len(x), 1) for v in (self.mean_d0, self.scale_d0, self.prob_d0)]]
+            out += [getattr(self, f"MLP_d{j}")(torch.cat(d[: j + 1], 1)).chunk(3, 1) for j in range(len(d) - 1)]
+            return tuple(torch.cat(v, 1) if stream == "fea" else torch.stack(v, -1).view(len(x), -1) for v in zip(*out))
+
+    model = SimpleNamespace(**{f"{a}_{s}{b}": None for s in ("fea", "feq", "geo") for a, b in (("context_analyzer", ""), ("Decoder", "_hyp"))})
+    setattr(model, f"context_analyzer_{stream}", net(ctx, 24, 20, 3 * channels))
+    setattr(model, f"Decoder_{stream}_hyp", net(hyper, 16, 24, 3 * channels))
+    if stream != "geo":
+        setattr(model, f"{stream}_channel_ctx", Channels(*((64, 4) if stream == "fea" else (16, 3))))
+    extra = Extra(stream, "mlp")
+    with torch.no_grad():
+        for p in extra.parameters():
+            p.add_(0.05 * torch.randn(p.shape))
+    q = torch.ones(channels) if stream == "fea" else 0.02 + 0.1 * torch.rand(channels)
+    return model, extra.requires_grad_(False), q, (ctx, hyper)
+
+
+@pytest.mark.parametrize("stream", ["fea", "feq", "geo"])
+def test_fcgs_rapid_prior_is_fms_mixture_on_the_channels_that_move(stream):
+    """gsclab.fcgs_rapid_prior.Prior, group by group and without a look at the groups to come, against fcgs_memory_train.base_components and fcgs_error_memory.in_steps on whole rows."""
+    import torch
+
+    from gsclab.fcgs_error_memory import Columns, in_steps
+    from gsclab.fcgs_memory import content_value
+    from gsclab.fcgs_memory_train import base_components
+    from gsclab.fcgs_rapid_prior import Prior
+
+    model, extra, q, sizes = _fcgs_like(stream)
+    n, col = 30, Columns(stream)
+    C = len(col.live)
+    ctx, hyper = (torch.randn(n, k) for k in sizes)
+    x, known = torch.randint(-5, 6, (n, C)).float(), torch.zeros(n, len(q))
+    known[:, col.live] = x * q[col.live]
+    with torch.no_grad():
+        comps, ys = base_components(model, extra, stream, {"ctx": ctx, "hyper": hyper, "x": known, "q": q.expand(n, -1)})
+        whole = in_steps(comps, q, col.live)
+        prior = Prior(model, extra, stream, q)
+        prior.start(ctx, hyper)
+        for j, here in enumerate(col.here):
+            sofar = torch.where(col.group < j, x, 1000 * torch.randn(n, C))
+            *got, y = prior.group(j, sofar)
+            assert all(torch.allclose(a, b[:, here], rtol=1e-4, atol=1e-4) for a, b in zip(got, whole)), j
+            assert torch.allclose(y, content_value(ys[j]).float(), rtol=2e-3, atol=2e-3), j
+
+
+@pytest.mark.parametrize("stream", ["fea", "feq", "geo"])
+def test_fcgs_rapid_passes_write_and_read_a_part(stream, monkeypatch):
+    """gsclab.fcgs_rapid on the CPU: the sides' symbols (a mask, channels that share a table) and two files of a stream go through the writer and come back from the reader, symbols beyond the
+    tables' levels among them; the writer's share of the bits adds up to the lanes' bytes."""
+    from types import SimpleNamespace
+
+    import torch
+
+    from gsclab import fcgs_rapid as RA
+
+    monkeypatch.setattr(RA, "FILE", 64)
+    monkeypatch.setattr(RA, "CAP", 8)                                   # (the tables have room for more: only the choice of the windows sees this one)
+    monkeypatch.setattr(RA.Reading, "channel", lambda self, a, t: a.run("lanes", 1, a.ctl, a.fix, a.table, self.words, self.state, self.at, a.value, a.p.order[t], a.cap + 1, self.most))
+    r, t, g = _rapid_case(stream, "AT")
+    model, extra, q, sizes = _fcgs_like(stream)
+    run = RA.Pass(model, extra, r, stream, q, False, None)
+    a, C = run.asked, r.C
+    x = torch.randint(-3, 4, (100, C), generator=g).int()
+    x[5, 1], x[70, 0], x[99, C - 1] = 40, -33, 9
+    files = [(0, 64), (64, 100)]
+    lows, levels = RA.Rapid.windows(x, files)
+    fixes = RA.Rapid.outside(x, files, lows, levels)
+    assert levels.max() <= 8 and len(fixes) == 3
+    inputs = [torch.randn(100, k, generator=g) for k in (*sizes, 24, 48)]
+    ids = [None, torch.from_numpy(t.near(torch.arange(164, 200), 164)).int()]
+    mask, side_x, table = torch.rand(700, generator=g) < 0.2, torch.randint(4, 9, (700,), generator=g), RA.whole(torch.tensor([0.0, 0.1, 0.15, 0.6, 0.7, 0.9]))
+
+    def through(side) -> tuple:
+        out, got = [], []
+        for k, (b, e) in enumerate(files):
+            n = e - b
+            ctl = [n, int(ids[k] is None), t.first, 64, 64, 64, k, 0, *lows[k].tolist(), *levels[k].tolist()]
+            a.ctl.copy_(torch.tensor(ctl))
+            for into, v in zip((run.ctx, run.hyper, run.lay, run.hue), inputs):
+                into[:n].copy_(v[b:e])
+            here = fixes[(fixes[:, 0] >= b) & (fixes[:, 0] < e)]
+            for row, c, v in here:
+                a.fix[row - b, c] = int(v)
+            a.show(torch.tensor([t.scale], dtype=torch.float64), a.none if ids[k] is None else ids[k].contiguous(), torch.arange(t.first + b, t.first + e, dtype=torch.int32),
+                   torch.arange(len(t.pos), dtype=torch.int32), t.pos.float(), t.size, t.normal, t.along, t.symbols, t.colours.view(torch.int16))
+            side.file(a, b, e)
+            run.run(side)
+            got.append(a.X[:n].clone())
+            side.filed(a, n, levels[k])
+            a.fix.zero_()
+        return torch.cat(got), out
+
+    with torch.no_grad():
+        w = RA.Writing("cpu")
+        w.truth = {stream: x}
+        w.open("mask")
+        w.block(a, RA.mask_table(209715, "cpu"), mask.int(), 0)
+        w.open("side")
+        w.block(a, table, side_x, 4)
+        w.open(stream)
+        assert torch.equal(through(w)[0], x.float())
+        data = w.bytes(a)
+        beyond = len(data) - sum(w.share.values())                      # (a lane's last state: 8 bytes, of which up to 4 are symbols)
+        assert 4 * 512 - 1 < beyond < 8 * 512 + 0.01 * len(data) and set(w.share) == {"mask", "side", stream}
+        read = RA.Reading(1 << 16, "cpu")
+        read.load(data)
+        assert torch.equal(read.block(a, RA.mask_table(209715, "cpu"), 700, 0), mask.float()) and torch.equal(read.block(a, table, 700, 4), side_x.float())
+        assert torch.equal(through(read)[0], x.float())
+        read.done()
+
+
+@pytest.mark.parametrize("stream", ["fea", "feq", "geo"])
+def test_fcgs_rapid_learner_learns_as_the_replaying_reader(stream, monkeypatch):
+    """gsclab.fcgs_rapid_learning, on the CPU, beside gsclab.fcgs_replay's reader that is shown the same rows by the project's own functions: three files (the first without candidates, the last not
+    full), steps that get fewer (`thin`), the running mean, FM's output networks learning too (for geo not). Before every file both give the same mixtures, after it both have moved the same way.
+    (Adam's first steps are as long for a number whose slope is all but zero as for the others, so a last bit moves some of them the other way: what is asked is small beside what was learnt.)"""
+    from types import SimpleNamespace
+
+    import torch
+
+    from gsclab import fcgs_rapid as RA
+    from gsclab import fcgs_replay
+    from gsclab.fcgs_error_memory import in_steps
+    from gsclab.fcgs_memory import content_value
+    from gsclab.fcgs_memory_train import base_components
+
+    monkeypatch.setattr(RA, "FILE", 64)
+    r, t, g = _rapid_case(stream, "AT")
+    model, extra, q, sizes = _fcgs_like(stream)
+    learn = {"head": 3e-4, **({"fm": 3e-4} if stream != "geo" else {}), "ramp": 2.0, "mean": 1.0, "thin": 32.0}             # (FM's networks may stay as they are)
+    plain, quick = (fcgs_replay.ReplayingReader(r, learn, 64, 10.0, 1.0, step=32, rows=16, heads_out=extra.heads_out) for _ in range(2))
+    run = RA.Pass(model, extra, quick, stream, q, False, None)
+    a, C, live, start = run.asked, r.C, r.col.live, {k: v.clone() for k, v in plain.state_dict().items()}
+    files, t.cum = [(0, 64), (64, 128), (128, 160)], [0, 64, 128, 160, 200]
+    x = torch.randint(-3, 4, (160, C), generator=g).float()
+    t.symbols[t.first: t.first + 160] = x.short()
+    ctx, hyper = (torch.randn(160, k, generator=g) for k in sizes)
+    plain.begin_stream(0, q[live])
+    run.learner.begin(0)
+    for k, (b, e) in enumerate(files):
+        n, rows = e - b, torch.arange(b, e) + t.first
+        ids = torch.from_numpy(t.near(rows, t.first + b)) if k else torch.zeros(n, 64, dtype=torch.int64)
+        known = torch.zeros(n, len(q))
+        known[:, live] = x[b:e] * q[live]
+        with torch.no_grad():
+            comps, ys = base_components(model, extra, stream, {"ctx": ctx[b:e], "hyper": hyper[b:e], "x": known, "q": q.expand(n, -1)})
+            f, hue = _rapid_features(stream, t, rows, ids, k, k == 0, *in_steps(comps, q, live), torch.stack([content_value(y) for y in ys], 1).float())
+            whole, untaught = plain(f, x[b:e]), r(f, x[b:e])
+        a.ctl.copy_(torch.tensor([n, int(k == 0), t.first, *t.cum[1:4], k, 0, *[-3] * C, *[7] * C]))
+        for into, v in zip((run.ctx, run.hyper, run.lay, run.hue), (ctx[b:e], hyper[b:e], t.lay[rows].float(), hue)):
+            into[:n].copy_(v)
+        here = a.none if k == 0 else ids.int().contiguous()
+        a.show(torch.tensor([t.scale], dtype=torch.float64), here, rows.int(), torch.arange(len(t.pos), dtype=torch.int32), t.pos.float(), t.size, t.normal, t.along, t.symbols,
+               t.colours.view(torch.int16))
+        mixtures = {}
+
+        def told(asked, turn):
+            c = asked.p.order[turn]
+            mixtures[c] = asked.mix[:n].view(n, 3, -1).clone()
+            asked.value[:n] = x[b:e, c]
+
+        with torch.no_grad():
+            run.run(SimpleNamespace(kind="toy", channel=told))
+        got = torch.stack([mixtures[c] for c in range(C)], 1)
+        for i, (u, want, had) in enumerate(zip((got[:, :, 0], 1 / (got[:, :, 1] * 2 ** 0.5), got[:, :, 2]), whole, untaught)):
+            off, learnt = (float((v - want).abs().mean() / want.abs().mean()) for v in (u, had))
+            assert off < 1e-4 + 0.1 * learnt and (learnt > 1e-3) == (k > 0), (k, i, off, learnt)
+        plain.follow(f, x[b:e], b, 160)
+        run.learner.file(n, None if k == 0 else here, t.symbols, run.lay, run.hue if stream == "geo" else None)
+        assert plain.steps == quick.steps == [2, 3, 3][k]                                                 # (a step for the first 32 rows, then one for every e-fold of them)
+        both = [torch.cat([(v - start[key]).flatten() for key, v in one.state_dict().items()]) for one in (plain, quick)]
+        assert float(both[0].norm()) > 0 and float(torch.dot(*both) / both[0].norm() / both[1].norm()) > 0.97, k
+
+
+def test_fcgs_rapid_file_adds_up():
+    """gsclab.fcgs_rapid's container and its lists of single symbols: what goes in comes out, and the ledger's entries are the file's bytes."""
+    import numpy as np
+
+    from gsclab import fcgs_rapid as RA
+
+    out, rows = bytearray(b"x"), np.array([[3, 200, -1], [3, 239, 4], [900_000, 0, -300]])
+    RA.put_list(out, *rows.T)
+    RA.put_list(out, *np.zeros((0, 3), dtype=np.int64).T)
+    got, pos = RA.get_list(bytes(out), 1)
+    none, end = RA.get_list(bytes(out), pos)
+    assert np.array_equal(got, rows) and none.shape == (0, 3) and end == len(out)
+    parts = [{k: bytes([i + j]) * (200 * i + j) for j, k in enumerate(RA.SECTIONS)} for i in range(2)]
+    data = RA.pack("E092:R.VPADKGL.att+AT", b"12345678", 0.0016, parts)
+    c = RA.unpack(data)
+    assert (c["arm"], c["model_id"], c["lam"], c["parts"]) == ("E092:R.VPADKGL.att+AT", b"12345678", 0.0016, parts)
+    assert c["ledger"]["total"] == len(data) == sum(v for k, v in c["ledger"].items() if k != "total")

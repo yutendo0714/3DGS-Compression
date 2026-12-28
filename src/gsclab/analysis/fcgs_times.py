@@ -14,14 +14,27 @@ from .baselines import NOTES, replace_block
 ROOT, NOTE = OUTPUTS / "E098" / "times", NOTES / "E098_fcgs_times.md"
 FAR = 10.0                                                              # reading: from so many times FCGS's decoding on, lighter heads are asked for before the paper
 STEADY = 0.8                                                            # a run counts if the card was always at least so fast, before it and after each of its rounds, as at its fastest beside any run
-SAY = {"fcgs": "FCGS（公式のコード）", "fm": "FM（FCGSの符号器）", "still": "`still`（学びを足さない頭）", "learning": "`learning`（学び続ける頭）",
-       "full": "E092の全部入り", "no_regression": "E092の、回帰（L）なし", "no_attention": "E092の、引いた行への注意なし"}
+SAY = {"fcgs": "FCGS（公式のコード）", "capped": "FCGS（同じコード、確保するメモリを22 GiBまでに抑えて）", "fm": "FM（FCGSの符号器）", "still": "`still`（学びを足さない頭）", "learning": "`learning`（学び続ける頭）",
+       "full": "E092の全部入り", "no_regression": "E092の、回帰（L）なし", "no_attention": "E092の、引いた行への注意なし", "rapid": "`still`と同じ頭、専用のカーネル（E101）"}
 
 
 def load(root: Path = ROOT) -> dict:
     """What there is: the note's four ways, then any other arm of the config."""
     more = sorted(p.parent.name for p in root.glob("*/results.json") if p.parent.name not in WAYS)
     return {w: json.loads((root / w / "results.json").read_text())["times"] for w in (*WAYS, *more) if (root / w / "results.json").exists()}
+
+
+def beside(root: Path = ROOT.parent) -> dict:
+    """What was timed apart from the ways of `load`: "capped", FCGS once more with what PyTorch may reserve kept below the card's memory (the note, 2026-12-28 15:56; None: not yet), and "first", the first
+    times of the ways that were timed again because the card was too slow beside them."""
+    one = lambda p: json.loads(p.read_text())["times"]                                                                         # noqa: E731
+    capped = root / "capped" / "fcgs" / "results.json"
+    return {"capped": one(capped) if capped.exists() else None, "first": {p.parent.name: one(p) for p in sorted((root / "first").glob("*/results.json"))}}
+
+
+def fastest(fcgs: dict, capped: dict | None) -> dict:
+    """Of FCGS's two measurements the one that decodes the scenes in less time (fixed before any head was timed)."""
+    return min((got for got in (fcgs, capped) if got), key=lambda got: total(got, "decode"))
 
 
 def total(got: dict, what: str) -> float:
@@ -44,14 +57,23 @@ def unsteady(per: dict) -> list[str]:
     return [w for w, got in per.items() if min(got["speed"]) < STEADY * best]
 
 
-def reading(per: dict) -> list[str]:
-    ratio = total(per["still"], "decode") / total(per["fcgs"], "decode")
+def reading(per: dict, capped: dict | None = None, first: dict | None = None) -> list[str]:
+    own = fastest(per["fcgs"], capped)
+    ratio = total(per["still"], "decode") / total(own, "decode")
     more = total(per["learning"], "decode") / total(per["still"], "decode")
+    per = {**per, **({"capped": capped} if capped else {})}
     slow = unsteady(per)
     out = ["- カードの速さ（行列の積、TFLOP/s、測りの前と1回ごとの後。最低〜最高）：" + "、".join(f"{w} {min(got['speed']):.1f}〜{max(got['speed']):.1f}" for w, got in per.items())
            + ("。いつも一番速いときの8割以上。" if not slow else f"。**{'・'.join(slow)}は8割を下回ったので、測り直す。**"),
            f"- 復号の時間（3シーンの合計）：`still`はFCGSの**{ratio:.1f}倍**、`learning`は`still`の{more:.1f}倍 → "
            + ("**軽い頭の実験を、論文の前に登録する。**" if ratio > FAR else "**頭はこのままにして、時間を書く。**")]
+    if capped:
+        each = [s["rounds"][-1]["decode"] / own["scenes"][k]["rounds"][-1]["decode"] for k, s in per["still"]["scenes"].items()]
+        out.insert(1, f"- FCGSの復号（3シーンの合計）：そのまま{total(per['fcgs'], 'decode'):.1f}秒、確保するメモリを22 GiBまでに抑えて{total(capped, 'decode'):.1f}秒。下の比には、速いほうを使う"
+                      f"（シーンごとの、`still`の倍率：{'・'.join(f'{r:.1f}' for r in each)}）。")
+    for w, got in (first or {}).items():
+        out.append(f"- {w}の、測り直す前の値（{gaussians(got) / 1e6:.2f} M個の合計）：符号化{total(got, 'encode'):.1f}秒、復号{total(got, 'decode'):.1f}秒（カードの速さは{min(got['speed']):.1f}〜{max(got['speed']):.1f} TFLOP/s）。"
+                   + (f"測り直した値は{total(per[w], 'encode'):.1f}秒と{total(per[w], 'decode'):.1f}秒。" if w in per else ""))
     wrong = {w: sum(not r["exact"] for s in got["scenes"].values() for r in s["rounds"]) for w, got in per.items()}
     out.append("- 復号の一致：" + ("どの回も一致した。" if not any(wrong.values()) else "、".join(f"**{w}で{n}回、書いたものと違う値が戻った**" for w, n in wrong.items() if n) + "。"))
     return [*out, ""]
@@ -99,14 +121,14 @@ def files(per: dict) -> list[str]:
     return [*out, ""]
 
 
-def split(per: dict) -> list[str]:
-    """Where the quick codec's time goes: the shares of the round in which the card is waited for between the kinds of work."""
+def split(per: dict, kinds: dict = KINDS) -> list[str]:
+    """Where a codec's time goes: the shares of the round in which the card is waited for between the kinds of work."""
     ways = [w for w, got in per.items() if "split" in got]
     if not ways:
         return []
     out = ["作業の種類ごとの内訳（一番小さいシーン。種類の境目ごとにカードを待つ、別の回。待つ分だけ合計は長いので、割合だけを読む）：", "",
            "| 作業 | " + " | ".join(f"{w}：{say}" for w in ways for say in ("符号化", "復号")) + " |", "|---" * (2 * len(ways) + 1) + "|"]
-    for k, say in KINDS.items():
+    for k, say in kinds.items():
         cells = []
         for w in ways:
             for side in ("encode", "decode"):
@@ -125,13 +147,17 @@ def cold(per: dict) -> list[str]:
     return ["- 1シーンだけ符号化・復号するとき（一番小さいシーンの1回目）：" + "、".join(out) + "。", ""]
 
 
-def block(per: dict | None = None) -> str:
+def block(per: dict | None = None, capped: dict | None = None, first: dict | None = None) -> str:
+    if per is None:
+        per, more = load(), beside()
+        lines = block(per, **more)
+        return lines if more["capped"] or not set(per) >= set(WAYS) else lines.replace("自動生成。", "自動生成。**確保するメモリを抑えたFCGSの測りがまだないので、倍率の読みは仮である。**", 1)
     head = ["### 集計（`python -m gsclab.analysis.fcgs_times` が自動生成。事前に固定した読み方をそのまま当てる）", ""]
-    per = load() if per is None else per
     if not set(per) >= set(WAYS):
         return "\n".join([*head, f"- まだない（{'・'.join(w for w in WAYS if w not in per)}が残っている）。", ""]) + "\n"
     four, more = {w: per[w] for w in WAYS}, {w: got for w, got in per.items() if w not in WAYS}
-    lines = [*head, *reading(per), *table(four), *cold(four), *split(four), *streams(four), *files(four)]
+    rows = {"fcgs": four["fcgs"], **({"capped": capped} if capped else {}), **four}
+    lines = [*head, *reading(per, capped, first), *table(rows), *cold(rows), *split(four), *streams(four), *files(four)]
     if more:                                                            # (over the scenes that every one of them has: fewer than the four's)
         few = cut(per, set.intersection(*(set(got["scenes"]) for got in more.values())))
         lines += [f"部品を外した頭（記述。{len(next(iter(few.values()))['scenes'])}シーンだけ。どの方法も、同じシーンでの値）：", "", *table(few), *split({w: few[w] for w in more}), *streams(few)]
