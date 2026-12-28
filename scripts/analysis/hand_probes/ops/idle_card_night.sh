@@ -41,7 +41,7 @@ fi
 say "the queues again: $*"
 scripts/train/restart_queues.sh "$@"
 if grep -q lib_E092_fused scripts/train/queue_E092.sh; then
-    claim queue_E092.sh 13.5                  # (its training; the fused measurements ask for their scenes' memory themselves)
+    claim queue_E092.sh 16                    # (its training; the fused measurements ask for their scenes' memory themselves)
 else
     claim queue_E092.sh 19.5                  # (a training of 13.5 GB and, when a head is there to measure, an evaluation; to be set again by hand once both are seen)
     claim queue_E092b.sh 6
