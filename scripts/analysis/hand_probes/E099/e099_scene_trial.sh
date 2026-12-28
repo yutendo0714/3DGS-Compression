@@ -14,4 +14,6 @@ ARMS="${HEAD},${HEAD}@head=1e-3+fresh=1+mean=1+replay=3+geo:head=3e-3"
 GSCLAB_GPU_FRACTION=0.167 .venv/bin/python -m gsclab.launch --exp E099 --name _trial/scene --module gsclab.fcgs_fused --config "${ROOT}/configs/fcgs/e099.yaml" --output "${OUT}" --no-ledger \
     --tags "fcgs,memory,without-fm,trial" -- by=fcgs_without_fm mode=scenes scene_set=dev scene=23a1c8101358 seed=0 lam=0.0004 memory=R "arms=${ARMS}" "coded=R,${ARMS}" share=0 \
     "marginals=${ROOT}/outputs/E099/marginals/seed0.pt" "checkpoint=${ROOT}/outputs/E099/_trial/first/checkpoint.pt" < /dev/null
-echo "[$(date -u +%FT%T)] E099's scene trial: exit $?"
+rc=$?                                         # (before the echo: its $(date) would reset it)
+echo "[$(date -u +%FT%T)] E099's scene trial: exit ${rc}"
+exit "${rc}"

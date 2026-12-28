@@ -22,10 +22,12 @@ one() {  # name, scene set, scene, lambda
     [[ -f "${OUT}/$1/results.json" ]] && return 0
     GSCLAB_GPU_FRACTION=0.167 .venv/bin/python -m gsclab.launch --exp E095 --name "_trial/memory/$1" --module "${MODULE}" --config "${ROOT}/configs/fcgs/e093.yaml" --output "${OUT}/$1" --no-ledger \
         --tags "fcgs,memory,final-head,trial" -- mode=scenes "scene_set=$2" "scene=$3" seed=0 "lam=$4" memory=R "arms=${ARMS}" "coded=R,${ARMS}" share=0 "checkpoint=${CKPT}" < /dev/null
-    echo "[$(date -u +%FT%T)] $1: exit $?"
+    local rc=$?                               # (before the echo: its $(date) would reset it)
+    echo "[$(date -u +%FT%T)] $1: exit ${rc}"
 }
 mkdir -p "${OUT}"
 one bicycle standard bicycle 0.0004 > "${OUT}/bicycle.log" 2>&1 &
 one dev_largest dev b19269cae4 0.0001 > "${OUT}/dev_largest.log" 2>&1 &
 wait
 grep -h "^\[scenes\]\|exit\|OutOfMemory" "${OUT}"/*.log | cut -c1-120
+[[ -f "${OUT}/bicycle/results.json" && -f "${OUT}/dev_largest/results.json" ]]

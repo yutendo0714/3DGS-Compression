@@ -9,7 +9,9 @@ Usage: python -m gsclab.launch --exp E094 --name ... --module gsclab.fcgs_fused_
 """
 from __future__ import annotations
 
+import errno
 import sys
+import time
 from importlib import import_module
 from types import SimpleNamespace
 
@@ -18,7 +20,12 @@ from . import fcgs_fused_kernels as K  # (first: it says where the kernels are k
 import torch  # noqa: E402
 
 from . import fcgs_combined_train as CT  # noqa: E402
+from . import fcgs_error_train as ET  # noqa: E402
 from . import fcgs_passes  # noqa: E402
+
+READERS = 16                                    # threads that read a row file (0.4 GB every ten steps, over a connection that gives each thread little: 4 threads 62-85 MB/s, 16 threads 117, 32 threads 139
+                                                # beside two other trainings). With the fused kernels a training of one or two heads waits for its files, not for the card.
+READ = ET.loaded
 
 
 class FusedPasses(fcgs_passes.Passes):
@@ -32,9 +39,24 @@ class FusedPasses(fcgs_passes.Passes):
             super()._pass(made[reader], s, into, lost)
 
 
+def loaded(path, *args, **kw) -> dict:
+    """A row file, read by READERS threads. While the machine is short of memory the connection to its disk refuses reads for a moment (OSError 12, which ended trainings on 12-27 and 12-28): they
+    are asked for again."""
+    kw = {"threads": READERS, **kw} if not args else kw
+    for wait in (1, 2, 5, 10, 20, 30, 60, 60, 60, None):
+        try:
+            return READ(path, *args, **kw)
+        except OSError as e:
+            if e.errno != errno.ENOMEM or wait is None:
+                raise
+            print(f"[rows] {path}: {e}; again in {wait} s", flush=True)
+            time.sleep(wait)
+
+
 def install() -> None:
     K.install()
     CT.Passes = FusedPasses
+    ET.loaded = loaded
 
 
 def main(argv=None) -> int:

@@ -96,7 +96,7 @@ coordinates() {  # lambda, seed: beside its checkpoint, if no other queue has ma
     [[ -f "$(dirname "${ckpt}")/coordinates.pt" ]] || stop "no coordinates for lambda $1, seed $2"
 }
 scenes() {  # name, lambda, seed, arms
-    job "${NEED}" "$1" gsclab.fcgs_final "${CONFIG}" mode=scenes scene_set=standard "seed=$3" "lam=$2" memory=R "arms=$4" "coded=R,$4" share=0 "checkpoint=${ROOT}/$(trained "$2" "$3")/checkpoint.pt"
+    job "${NEED}" "$1" gsclab.fcgs_fused "${CONFIG}" mode=scenes scene_set=standard "seed=$3" "lam=$2" memory=R "arms=$4" "coded=R,$4" share=0 "checkpoint=${ROOT}/$(trained "$2" "$3")/checkpoint.pt"
     block
 }
 for run in 0.0004/0 fresh/0 0.0004/1 fresh/1 0.0016/0 0.0001/0 0.0016/1 0.0001/1; do

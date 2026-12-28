@@ -79,7 +79,7 @@ for seed in 0 1; do
     # (E094 has measured the whole scenes with this head by then, or at least made its coordinates: never two queues at the same file)
     until [[ -f "${TRAINED}/seed${seed}/results.json" && -f "${TRAINED}/seed${seed}/coordinates.pt" ]]; do idle; sleep 120; done
     for rule in ${RULES}; do
-        job "${NEED}" "scenes/${rule}/seed${seed}" "${ROOT}/configs/fcgs/e093.yaml" by=fcgs_final mode=scenes "scene_set=${rule}:${SET}" "seed=${seed}" lam=0.0004 memory=R \
+        job "${NEED}" "scenes/${rule}/seed${seed}" "${ROOT}/configs/fcgs/e093.yaml" by=fcgs_fused mode=scenes "scene_set=${rule}:${SET}" "seed=${seed}" lam=0.0004 memory=R \
             "arms=${STILL},${LEARNING}" "coded=R,${STILL},${LEARNING}" share=0 "checkpoint=${ROOT}/${TRAINED}/seed${seed}/checkpoint.pt"
         block
     done

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # E094 (docs/experiments/E094_fcgs_combined_rates.md and its addendum of 2026-12-27): E093's final head at the three rates whose FM E069 trained, on FCGS's own test list (100 scenes), seeds 0 and 1:
 #   0. the row files of lambda 16e-4 and 1e-4: queue_E094_rows.sh, beside this queue;
-#   1. the head trained at these two rates as E093 trained it at 4e-4 (gsclab.fcgs_refined_train with the very same config), in the form that E093's rule picked, and E092's full head beside it on
+#   1. the head trained at these two rates as E093 trained it at 4e-4 (gsclab.fcgs_refined_train's steps in fused kernels, gsclab.fcgs_fused_train, with the very same config), in the form that E093's rule picked, and E092's full head beside it on
 #      the same batches (the way back if H93-H fails). Lambda 4e-4 has its heads: outputs/E093/head/seed<s>, outputs/E092/stage1/R/seed<s>. A guest beside the queues;
 #   2. the coordinates that the learner takes its steps in, per rate and seed, from that rate's row files (gsclab.fcgs_final mode=coordinates), beside each checkpoint;
-#   3. beside the trainings, the 100 scenes on every row: FM and the arms, ideal bits and the coder's, a run per rate and seed as soon as its head is trained. Which arms: `arms` of
+#   3. beside the trainings, the 100 scenes on every row (gsclab.fcgs_fused): FM and the arms, ideal bits and the coder's, a run per rate and seed as soon as its head is trained. Which arms: `arms` of
 #      configs/fcgs/e094_scenes.yaml, written by the addendum's table from E093's verdict; the scenes wait for it. It reserves its room as every queue (configs/gpu_order.txt).
 # Resumable: finished trainings and scenes are kept. The files of the quick coder and the pictures' quality are measured by scripts of their own.
 #   scripts/train/tmux_run.sh e094 scripts/train/queue_E094.sh
@@ -53,7 +53,7 @@ train() {  # lambda, seed
         .venv/bin/python -m gsclab.main_memory wait "${BASHPID}" "${RAM_TRAIN}" "E094's training, lambda $1 seed $2,"
         echo "[$(date -u +%FT%T)] E094 stage 1 lambda $1 seed $2 (attempt ${attempt})"
         GSCLAB_GPU_FRACTION=$(fraction "${NEED_TRAIN}") "${GUEST}" e094_guest "${NEED_TRAIN}" 120 .venv/bin/python -m gsclab.launch \
-            --exp E094 --name "stage1/lmb$1/seed$2" --module gsclab.fcgs_refined_train --config "${CONFIG}" --output "${out}" --no-ledger \
+            --exp E094 --name "stage1/lmb$1/seed$2" --module gsclab.fcgs_fused_train --config "${CONFIG}" --output "${out}" --no-ledger \
             --tags "fcgs,memory,final-head,rates,stage1" -- mode=train "seed=$2" "lam=$1" memory=R "arms=${FORM},${FULL}" "rows_dir=${ROOT}/${rows}/R" give_way=e094_guest
     done
     [[ -f "${out}/results.json" ]]
@@ -94,7 +94,7 @@ scenes() {  # lambda, seed
         [[ -f "${out}/results.json" ]] && break
         reserve "${NEED}"
         echo "[$(date -u +%FT%T)] E094 stage 2 lambda ${lam} seed ${seed} starts (reserved ${NEED} GB, attempt ${attempt})"
-        GSCLAB_GPU_FRACTION=$(fraction "${NEED}") .venv/bin/python -m gsclab.launch --exp E094 --name "stage2/lmb${lam}/seed${seed}" --module gsclab.fcgs_final --config "${CONFIG}" \
+        GSCLAB_GPU_FRACTION=$(fraction "${NEED}") .venv/bin/python -m gsclab.launch --exp E094 --name "stage2/lmb${lam}/seed${seed}" --module gsclab.fcgs_fused --config "${CONFIG}" \
             --output "${out}" --no-ledger --tags "fcgs,memory,final-head,rates,stage2" -- mode=scenes "seed=${seed}" "lam=${lam}" memory=R \
             scene_set=official "arms=${ARMS}" "coded=R,${ARMS}" share=0 "checkpoint=${ROOT}/$(trained "${lam}" "${seed}")/checkpoint.pt" < /dev/null
         release
