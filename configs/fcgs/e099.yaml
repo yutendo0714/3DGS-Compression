@@ -1,0 +1,34 @@
+# E099 (docs/experiments/E099_fcgs_without_fm.md): how much of FM, the trained context model, is still needed once a head reads the scene's own decoded rows. E092's and E093's training of a
+# head (the same row files, batches, sizes and steps: every number below is e093.yaml's), for heads that are shown nothing of FM (gsclab.fcgs_without_fm: the names end in -FM).
+seed: 0
+mode: train
+arms: "VPADKGL.att+AT-FM,FAKG.att-FM"        # the final head, and the head without the memory (E092's control)
+marginals: ""            # outputs/E099/marginals/seed<s>.pt: one mixture a channel in FM's place, fitted to the seed's training rows
+memory: R                # everything decoded before (fcgs_scene_errors.Reach); M: the part's earlier stages (E084)
+rows_dir: /workspace/3DGS-Compression/outputs/E092/rows/R    # seed<s>/<split>/<scene>_<part>.pt (about 0.4 GB each); Rp's: rows/Rp
+rows: 8192               # rows drawn per stream and part
+bare: true               # the rows without a candidate are drawn, learnt and coded by the heads as well, their memory covered
+colours: true            # geo's rows with what the decoded colours say (the letter K)
+sites: true              # all rows with how the decoded positions lie around them and their candidates (the letter G)
+reach: {bank: true, grow: 0.125, real: true}                  # R: the scene's earlier parts; a small stage ends when the rows grew by 1/8; near in the scene
+blocks: {fea: 1, feq: 1, geo: 1}                              # one channel at a time
+file_rows: 8192          # rows of a coder file of such a block
+hidden: 256              # the network's two hidden layers
+rep: 48                  # numbers of FM's representation it reads
+emb: 16                  # a channel's embedding
+heads: 4                 # the attentions of the form att
+key_dim: 16
+steps: 38400             # hand probe 13's reading (3) (docs/experiments/E091_fcgs_error_memory.md)
+batch: 1024              # rows per stream and step
+pass_rows: 512           # rows a pass takes (the gradients of a step's passes add up)
+graphs: true             # the passes as captured CUDA graphs (the same bits, 3x faster)
+lr: 1.0e-3               # Adam, cosine to 1/100
+constants_lr: 10         # the numbers per channel learn this many times faster
+clip: 1.0
+train_scenes: 480        # E069's training scenes, one part each
+buffer_scenes: 16        # scenes a batch is drawn from
+refresh_every: 10        # steps between two new scenes
+log_every: 100
+curve_every: 1000
+save_every: 500          # steps between two saves to go on from (gsclab.exact_resume: the same bits)
+curve_scenes: 5          # dev scenes of the training curve (their first part)

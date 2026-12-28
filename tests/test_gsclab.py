@@ -13307,3 +13307,104 @@ def test_fcgs_compact_reads_the_first_rows_as_the_whole_file_gives_them(tmp_path
         a, b = FC.first_gaussians(tmp_path / "a.ply", rows)
         assert len(a) == len(b) == min(rows, n) and torch.equal(a, xyz[:rows]) and torch.equal(b[:], fea[:rows]) and b[:].shape[1] == 56
         assert torch.equal(b[300: 70_000], fea[:rows][300: 70_000]) and len(b[n:]) == 0
+
+
+def _whole_rows(stream, seed=9):
+    """_combined_rows with what the memory R, the colours and the lie of the positions add."""
+    import torch
+
+    f, x, g = _combined_rows(stream, seed=seed)
+    f["stats"] = torch.cat([f["stats"], torch.rand_like(f["stats"][..., :1])], -1)
+    f.update(lay=torch.randn(len(x), 24, generator=g), apart=torch.cat([torch.randn(len(x), 64, 6, generator=g), torch.rand(len(x), 64, 4, generator=g)], -1),
+             bare=(torch.arange(len(x)) % 9 == 0).float())
+    if stream == "geo":
+        f.update(like=36 * torch.rand(len(x), 64, 4, generator=g) ** 3, hue=torch.randn(len(x), 48, generator=g).clamp(-3, 3))
+    return f, x, g
+
+
+@pytest.mark.parametrize("stream", ["fea", "feq", "geo"])
+def test_fcgs_without_fm_reads_nothing_of_fm(stream, tmp_path):
+    """gsclab.fcgs_without_fm: a head named `-FM` gives the same bits whatever FM and E084's head say (also where their fields are not even there), it still reads the memory, the
+    row's own channels and the positions; block by block it gives the same mixtures; a head without the mark is fcgs_refined_train's; its mixtures go with its weights."""
+    import torch
+
+    from gsclab import fcgs_refined_train as RT
+    from gsclab import fcgs_without_fm as W
+    from gsclab.fcgs_refined_reader import RefinedReader
+
+    f, x, g = _whole_rows(stream)
+    x, C = x.float(), x.shape[1]
+    torch.save({"mixtures": {stream: {"m": torch.randn(C, 4, generator=g), "ls": torch.rand(C, 4, generator=g) + 1, "lw": torch.log_softmax(torch.randn(C, 4, generator=g), -1)}}}, tmp_path / "m.pt")
+    cfg = {"hidden": 32, "rep": 48, "emb": 16, "heads": 4, "key_dim": 16, "blocks": {"fea": 1, "feq": 1, "geo": 1}, "bare": True, "marginals": str(tmp_path / "m.pt")}
+    made = {}
+    for name in ("VPADKGL.att+AT", "FAKG.att"):
+        r, plain = W.reader_of(name + W.MARK, stream, "R", 1, cfg), W.reader_of(name, stream, "R", 1, cfg)
+        assert type(plain) is type(RT.reader_of(name, stream, "R", 1, cfg)) and isinstance(r, type(plain)) and r.bare
+        assert all(torch.equal(a, b) for a, b in zip(plain.parameters(), r.parameters())) and len(list(r.parameters())) == len(list(plain.parameters()))
+        with torch.no_grad():
+            for p in r.parameters():
+                p.add_(0.03 * torch.randn(p.shape, generator=g))
+        made[name] = r
+        of_fm = ("m", "ls", "lw", "y", "e", "lk", "A", "h", "logw", "lw_all", "top")
+        other = {k: torch.randint(0, 64, v.shape, generator=g) if k == "top" else 3 * torch.randn(v.shape, generator=g) if k in of_fm else v for k, v in f.items()}
+        other["stats"] = torch.cat([torch.randn(*f["stats"].shape[:-1], 2, generator=g), f["stats"][..., 2:]], -1)
+        few = {k: v for k, v in f.items() if k not in W.UNREAD}
+        with torch.no_grad():
+            bits = r.bits(f, x)
+            assert torch.isfinite(bits).all() and torch.equal(r.bits(other, x), bits) and torch.equal(r.bits(few, x), bits)
+            reads = {"v": not r.blind, "lay": True, "apart": not r.blind, "logd": not r.blind}
+            for key, does in reads.items():
+                assert torch.equal(r.bits({**f, key: f[key] + torch.randn(f[key].shape, generator=g).round()}, x), bits) != does, (name, key)
+            first, late = r.by_block.of == 0, r.by_block.of == len(r.by_block.here) - 1
+            moved = r.bits(f, x + 3 * first.float())
+            assert not torch.allclose(moved[:, late], bits[:, late], atol=1e-4)                     # (its own channels decoded before)
+            whole, ev = r(few, x), r.begin(len(x), "cpu")
+            for j in range(len(r.by_group.here)):
+                now = r.group(few, j)
+                for b in [b for b, k in enumerate(r.by_block.group.tolist()) if k == j]:
+                    here = r.by_block.here[b]
+                    assert all(torch.allclose(a, w[:, here], rtol=2e-3, atol=2e-3) for a, w in zip(r.block(now, ev, b), whole)), (name, b)
+                    r.decoded(now, ev, b, x[:, here])
+        r.bits(few, x).sum().backward()
+        assert all(p.grad is None or torch.isfinite(p.grad).all() for p in r.parameters())
+        again = W.reader_of(name + W.MARK, stream, "R", 1, {**cfg, "marginals": str(tmp_path / "gone.pt")})
+        assert not torch.equal(again.own_m, r.own_m)
+        again.load_state_dict(r.state_dict())
+        with torch.no_grad():
+            assert torch.equal(again.bits(f, x), bits)
+    assert isinstance(made["VPADKGL.att+AT"], RefinedReader) and not isinstance(made["FAKG.att"], RefinedReader)
+
+
+def test_fcgs_without_fm_fits_the_channels_and_drops_what_nobody_reads(tmp_path, monkeypatch):
+    """The channels' mixtures code made-up symbols in hardly more bits than their own distribution needs; a row file is held without FM's representation and its errors."""
+    import torch
+
+    from gsclab import fcgs_error_train as ET
+    from gsclab import fcgs_without_fm as W
+    from gsclab.fcgs_error_memory import LIVE, STREAMS
+
+    g = torch.Generator().manual_seed(3)
+    n = 6000
+    narrow, wide = torch.randn(n, generator=g) * 1.5 + 4, torch.randn(n, generator=g) * 30 - 20
+    x = torch.round(torch.where(torch.rand(n, generator=g) < 0.6, narrow, wide)).short()
+    values, counts = torch.unique(x, return_counts=True)
+    m, ls, lw, bits = W.fitted(values, counts, steps=500)
+    p = counts.double() / n
+    entropy = float(-(p * torch.log2(p)).sum())
+    assert abs(float(lw.exp().sum()) - 1) < 1e-5 and entropy < bits < entropy + 0.12, (entropy, bits)
+    one = W.fitted(torch.tensor([7]), torch.tensor([100]), steps=300)                              # (a channel that never moves)
+    assert one[3] < 0.1 and abs(float((one[2].exp() * one[0]).sum()) - 7) < 0.6
+
+    folder = tmp_path / "train"
+    folder.mkdir()
+    for k in range(2):
+        item = {s: {"f": {"v": torch.zeros(5, 64, len(LIVE[s])), "m": torch.zeros(5, len(LIVE[s]), 4), **{key: torch.zeros(5, 2) for key in W.UNREAD}},
+                    "x": torch.randint(-3, 4, (5, len(LIVE[s])), generator=g).short()} for s in STREAMS}
+        ET.stored(item, folder / f"{k}.pt")
+    seen = W.symbols_of(folder)
+    assert {s: tuple(v.shape) for s, v in seen.items()} == {s: (10, len(LIVE[s])) for s in STREAMS}
+    kept = W.light(folder / "0.pt")
+    assert all(set(kept[s]["f"]) == {"v", "m"} and torch.equal(kept[s]["x"], seen[s][:5]) for s in STREAMS)
+    spent = W.fit(folder, tmp_path / "out" / "m.pt", steps=20)
+    got = W.marginals_of({"marginals": str(tmp_path / "out" / "m.pt")}, "geo")
+    assert [tuple(t.shape) for t in got] == [(len(LIVE["geo"]), 4)] * 3 and len(spent["geo"]) == len(LIVE["geo"])
