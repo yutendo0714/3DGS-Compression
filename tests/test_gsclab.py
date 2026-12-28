@@ -9420,7 +9420,8 @@ def test_fcgs_learning_head_verdicts(tmp_path):
 
     def write(path, per, change=None):
         path.parent.mkdir(parents=True, exist_ok=True)
-        scenes = {f"h{i}": {**{s: {"rows": 28, **{k: {a: b + 0.01 * i * (a != "FM") - i * (a == change) for a, b in per.items()} for k in ("ideal", "coded")}} for s in A.STREAMS},
+        counted = {"ideal": per, "coded": {a: b for a, b in per.items() if a not in ("FM", "R")}}        # (as the queue asks for: the coder's bits of the arms alone)
+        scenes = {f"h{i}": {**{s: {"rows": 28, **{k: {a: b + 0.01 * i * (a != "FM") - i * (a == change) for a, b in of.items()} for k, of in counted.items()}} for s in A.STREAMS},
                             "gaussians": 100000 * (8 - i), "parts": 1} for i in range(8)}
         path.write_text(json.dumps({"fcgs": {"scenes": scenes}}))
 
@@ -11388,6 +11389,7 @@ def test_fcgs_combined_rates_read_a_made_up_run(tmp_path, monkeypatch):
     assert more.count("| +20.000 ± 0.000 (4/4) | +20.000 ± 0.000 (4/4) | +20.000 ± 0.000 (4/4) | +20.000 ± 0.000 (4/4) |") == 3 and "復号しながらの学びの分" in more
     assert "| 1e-4 | +1.500 ± 0.000 (4/4)" in text and text.count("**得はレートで変わる**") == 1 and text.count("**ほぼ同じ**") == 1
     assert "超える**（LocoMocoの表1は−10.11%）" in text and "**再現した**" in text and "シーン：0）" in text and "色ごとのPSNR" not in text
+    assert "FCGSの論文自身の表（付録の表CとL、小数2桁）との差は：圧縮なし +0.004 dB、FCGS 1e-4 −0.082 dB、FCGS 4e-4 −0.170 dB、FCGS 16e-4 −0.168 dB（記述）。" in text
     by_colour = {sid: {q: {**v, "psnr_channels": v["psnr"] + 0.05} for q, v in p.items()} for sid, p in pictures.items()}
     assert "（FCGSの検証スクリプト）では：圧縮なし +0.050 dB、" in "\n".join(R.lines(rates, by_colour))
     monkeypatch.setattr(R, "files", lambda rate, seed, files=R.files: {**files(rate, seed), "far": {sid: v * (0.3 if sid == "s0" else 0.9) for sid, v in files(rate, seed)["F0"].items()}})

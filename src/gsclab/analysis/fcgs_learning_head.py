@@ -103,9 +103,9 @@ def runs(root: Path = ROOT, e092: Path = OUTPUTS / "E092" / "stage2") -> dict:
     return out
 
 
-def common(run: dict, *names: str) -> dict:
-    """The scenes on which every one of the names was measured."""
-    return {sid: rec for sid, rec in run.items() if all(n in rec[s]["coded"] for s in STREAMS for n in names)}
+def common(run: dict, *names: str, kind: str = "coded") -> dict:
+    """The scenes on which every one of the names was measured (`kind`: in these bits; FM's are counted as ideal ones only)."""
+    return {sid: rec for sid, rec in run.items() if all(n in rec[s][kind] for s in STREAMS for n in names)}
 
 
 def has(run: dict, *names: str) -> bool:
@@ -118,7 +118,7 @@ def total(rec: dict, name: str, kind: str = "coded", streams=STREAMS) -> float:
 
 def savings(run: dict, ref: str, arm: str, kind: str = "coded", streams=STREAMS) -> dict:
     """{scene: 100 (B_ref - B_arm) / B_ref}, for the scenes that both were measured on and that have rows of the streams."""
-    return {sid: 100.0 * (1.0 - total(rec, arm, kind, streams) / total(rec, ref, kind, streams)) for sid, rec in common(run, ref, arm).items() if total(rec, ref, kind, streams) > 0}
+    return {sid: 100.0 * (1.0 - total(rec, arm, kind, streams) / total(rec, ref, kind, streams)) for sid, rec in common(run, ref, arm, kind=kind).items() if total(rec, ref, kind, streams) > 0}
 
 
 def paired(per: dict, ref: str, arm: str, kind: str = "coded", streams=STREAMS) -> list:

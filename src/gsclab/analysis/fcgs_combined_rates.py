@@ -36,6 +36,7 @@ WAYS = CONFIGS / "fcgs" / "e094_scenes.yaml"
 TARGET = -10.11                                                # LocoMoco, table 1, DL3DV-GS, against FCGS (%)
 DEPENDS = 1.0                                                  # points
 PAPER = {"uncompressed": 29.344, "0.0001": 29.178, "0.0016": 28.692}                   # LocoMoco, table 3: PSNR of 3DGS and of FCGS
+OWN = {"uncompressed": 29.34, "0.0001": 29.26, "0.0004": 29.17, "0.0016": 28.86}       # FCGS's own paper, tables C and L (beside the check: a description, added on 2026-12-28)
 CLOSE_DB = 0.10
 MIB = 8 * 2 ** 20
 
@@ -217,6 +218,8 @@ def lines(rates: dict, pictures: dict | None) -> list[str]:
     if all("psnr_channels" in p[k] for p in pictures.values() for k in PAPER):                    # (FCGS's validation script averages the three colours' own PSNR)
         by_colour = {k: sum(p[k]["psnr_channels"] for p in pictures.values()) / n - PAPER[k] for k in PAPER}
         out.append("  - 色ごとのPSNRを平均する形（FCGSの検証スクリプト）では：" + "、".join(f"{label[k]} {signed(g, 3)} dB" for k, g in by_colour.items()) + "（記述）。")
+    own = {k: sum(p[k]["psnr"] for p in pictures.values()) / n - OWN[k] for k in OWN}
+    out.append("  - FCGSの論文自身の表（付録の表CとL、小数2桁）との差は：" + "、".join(f"{label[k]} {signed(g, 3)} dB" for k, g in own.items()) + "（記述）。")
     return out + [""]
 
 
