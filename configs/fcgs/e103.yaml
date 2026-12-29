@@ -1,22 +1,29 @@
-# E103 (docs/experiments/E103_restored_colours.md): FCGS's decoded colours given back better from the scene's own decoded rows, without a bit (gsclab.fcgs_restorer).
-# mode, lam, seed and the scene set come from the queue.
+# E103 (docs/experiments/E103_restored_values.md): FCGS's decoded numbers given back better by a network that all scenes share and a last layer that each scene sends (gsclab.fcgs_restorer).
+# mode, seed, and for the pictures the rate, the scene set and the arms come from the queue.
 mode: train
-lam: 0.0004
-kinds: "near,dict,own"    # taught side by side: near reads the 32 nearest rows and the 32 nearest of the feq path; dict a learnt dictionary of 128 entries; own the row alone
+rates: "0.0001,0.0004,0.0016"             # one network for all of them
+kinds: "near,own,dict"                    # taught side by side: near reads the 32 nearest rows and the 32 nearest of the feq path; own the row alone; dict a learnt dictionary of 128 entries
 seed: 0
-units: /workspace/3DGS-Compression/outputs/E103/units/lmb0.0004.pt       # the training rows' means, spreads and errors (made once a rate)
-unit_scenes: 32
+units: /workspace/3DGS-Compression/outputs/E103/units.pt        # the training rows' means, spreads and errors by rate (made once)
+unit_scenes: 32          # from so many training scenes; the axes for the sent layer, too, at the end of the training
 most_million: 2.0        # training scenes under so many million Gaussians (they lie on the card whole)
+vary: false              # (true: a scene is mirrored along its axes and its colours are changed before FCGS codes it, anew at every visit)
 width: 256
+skip: true               # the last layer reads the decoded numbers, too: the row's 56, with neighbours also how the averages of the 4 and of the 32 nearest of each set differ from them
 start:                   # a checkpoint of this training to begin with (of the same kinds)
 steps: 15000             # in all
 row_steps: 10000         # the first so many go by the rows' own errors, the others by pictures
-row_visit: 16            # by rows: steps after which a new scene takes the place of the oldest,
-row_held: 16             # scenes on the card (what the drawn rows read of them),
-row_draws: 60000         # rows drawn from a scene for its stay,
+row_visit: 16            # by rows: steps after which a new scene (at one of the rates) takes the place of the oldest,
+row_held: 12             # scenes on the card (what the drawn rows read of them),
+row_mixed: 12            # so many of which, drawn anew, a step takes its rows from,
+row_draws: 50000         # rows drawn from a scene for its stay,
 row_views: 16            # training views of a scene in which a row's error is read
 visit: 32                # by pictures: the same two numbers
 held: 2
+fit_steps: 150           # by pictures: steps by which each scene's own change of the last layer (gsclab.fcgs_sent_layer) is solved when the scene comes, before the network learns with it in place (0: none);
+fit_views: 48            # training views that they look at,
+fit_lr: 3.0e-3
+fit_noise: 0.02          # and the integers' step, as noise on what they found
 rows: 3072               # rows of a step with a graph
 tile: 256                # pixels a side: a step looks at tiles of its pictures
 tiles: 2                 # tiles a step, each of a scene and a view of its own (they share the rows)
@@ -26,8 +33,9 @@ rise: 0.05               # share of the steps in which the rate rises
 weight_decay: 1.0e-3
 clip: 1.0
 average: 0.998           # the running mean of the weights that is judged and kept
-curve_every: 2500        # steps between two looks at dev
+curve_every: 5000        # steps between two looks at dev
 curve_scenes: 6          # (its smallest)
 curve_views: 12
 dev_million: 5.0         # the last look: all of dev
+layer: {steps: 600, lr: 2.0e-3, views: 96, moved: 0, ridge: 0.0, step: 0.02}           # how the encoder solves a scene's last layer: steps, training views, cameras beside them, what holds it back, the integers' step
 lpips: true

@@ -279,17 +279,17 @@ def pictures(xyz: torch.Tensor, fea: torch.Tensor, vs: list[View], colours: torc
 
 
 @torch.no_grad()
-def scores(shown: list[torch.Tensor], vs: list[View], with_lpips: bool = True, device="cuda") -> dict:
+def scores(shown: list[torch.Tensor], vs: list[View], with_lpips: bool = True, device="cuda", photographs: list[torch.Tensor] | None = None) -> dict:
     """Mean PSNR, SSIM and LPIPS over views of 8-bit pictures, and per view PSNR. "psnr" is that of the whole picture's error, as 3DGS's metrics.py takes it; "psnr_channels" the mean
-    of the three colours' own, as FCGS's validation script does (its pictures have no batch dimension): never smaller."""
+    of the three colours' own, as FCGS's validation script does (its pictures have no batch dimension): never smaller. photographs: what `image` gives for the views, where it is there already."""
     from .fcgs_bridge import fcgs
 
     fcgs()
     from utils.loss_utils import ssim
 
     out = {"views": len(vs), "psnr": 0.0, "psnr_channels": 0.0, "ssim": 0.0, "lpips": 0.0 if with_lpips else None, "per_view": {}}
-    for v, picture in zip(vs, shown, strict=True):
-        r, gt = picture.to(device).float() / 255.0, image(v, device)
+    for k, (v, picture) in enumerate(zip(vs, shown, strict=True)):
+        r, gt = picture.to(device).float() / 255.0, image(v, device) if photographs is None else photographs[k].to(device)
         p = psnr(r, gt)
         out["per_view"][v.name] = p
         out["psnr"] += p / len(vs)
