@@ -15676,3 +15676,55 @@ def test_fcgs_restorer_step_moves_along_the_picture_s_slope():
     assert close(seen["decoded"], base, 1e-3) and seen["rows"] < seen["lit"] <= 3000
     w, square = R.light(s.pos, s.geo, view), R.light(s.pos, s.geo, view, torch.Generator("cuda").manual_seed(0))
     assert (w >= 0).all() and ((square > 0) <= (w > 0)).all()
+
+
+def test_spz_restorer_s_scene_is_what_the_format_gives_back(monkeypatch):
+    import numpy as np
+    import torch
+
+    from gsclab import fcgs_restorer as R
+    from gsclab import spz_restorer as Z
+    from gsclab.fcgs_rapid_near import program
+    from gsclab.fcgs_sent_layer import Layer, axes_of, moment
+    from gsclab.spz_base import restored, symbols
+
+    for name in ("Decoded", "fb", "step_of", "axes_of"):               # (put back after the test: `install` changes the restorer's module)
+        monkeypatch.setattr(R, name, getattr(R, name))
+    monkeypatch.setattr(Z, "AT_ONCE", 700)
+    Z.install()
+    gen = torch.Generator().manual_seed(5)
+    n = 2000
+    xyz = torch.rand(n, 3, generator=gen) * 4 - 2
+    fea = torch.cat([torch.randn(n, 3, generator=gen) * 0.5, torch.randn(n, 45, generator=gen) * 0.06, torch.randn(n, 1, generator=gen) * 4, torch.randn(n, 3, generator=gen) * 3 - 6,
+                     torch.randn(n, 4, generator=gen) * 2], 1)
+    for bits, (one, more) in Z.SETTINGS.items():                        # (what comes back lies in the step, and coded again it is itself)
+        _, x = Z.given_back(xyz, fea, (one, more))
+        off = (x - fea)[:, 3:48].abs()
+        assert off[:, :9].max() <= 2.0 ** -one + 0.004 and off[:, 9:].max() <= 2.0 ** -more + 0.004 and torch.equal(Z.given_back(xyz, x, (one, more))[1][:, 3:48], x[:, 3:48]), bits
+        assert len(x[:, 12:48].unique()) <= 2 ** more
+    s = R.Decoded(R.fb.codec(5.4), program("cpu"), 0, xyz, fea, 2, "cpu")
+    pos, got = restored(symbols(xyz.numpy(), fea.numpy()))
+    assert torch.equal(s.pos, pos) and torch.equal(s.dec, got[:, :48].half()) and torch.equal(s.geo[:, 1:], got[:, 49:]) and s.fea.all()
+    assert s.geo[:, 0].abs().max() <= Z.OPAQUE and torch.equal(s.geo[:, 0], got[:, 48].clamp(-Z.OPAQUE, Z.OPAQUE))
+    assert (s.own - s.dec).abs()[:, 3:12].max() <= 0.0626 + 1e-3 and (s.own - s.dec).abs()[:, 12:].max() <= 0.126                          # (half a step, but for what lies beyond the format's range)
+    assert (s.own_geo - s.geo)[:, 4:].abs().max() < 2e-3                                                                                  # (the rotations stand at one length and with one sign)
+    assert (s.own_geo - s.geo)[:, 1:4].abs().max() <= 1 / 32 + 1e-4
+    far = (s.pos[:, None] - s.pos[None]).pow(2).sum(2)
+    far.fill_diagonal_(1e9)
+    order = far.sort(1).values[:, : 63]
+    asked = far.gather(1, s.near.long())
+    assert s.near.shape == (n, 64) and torch.allclose(asked[:, :32], order[:, :32]) and torch.allclose(asked[:, 32:], order[:, 31:63])
+
+    units = {"mean": torch.cat([s.dec.float(), s.geo], 1).mean(0)[None], "std": torch.cat([s.dec.float(), s.geo], 1).std(0)[None] + 1e-3, "step": torch.tensor([R.step_of((5, 4))]),
+             "error": torch.stack([(s.own.float() - s.dec.float()).pow(2).mean(0).sqrt(), torch.zeros(48)])[None], "shape": torch.stack([(s.own_geo - s.geo).pow(2).mean(0).sqrt() + 1e-6, torch.zeros(8)])[None]}
+    net = R.Restorer(units, "near", width=32, skip=True).eval()
+    x = torch.randn(500, 32 + 280 + 1, generator=gen)
+    net.axes.copy_(torch.stack([torch.stack([R.axes_of(moment(x)), R.axes_of(torch.zeros(313, 313, dtype=torch.float64))])]))
+    assert net.axes.isfinite().all() and net.axes[0, 0].any() and not net.axes[0, 1].any() and not axes_of(torch.zeros(3, 3, dtype=torch.float64)).isfinite().all()
+    layer = Layer(s, net, 2)                                            # (all rows go one way: the other way's rows are none)
+    z = layer.none()
+    assert not layer.corrections(z).any()
+    z[0, 0, 3, 5], z[1, 0, 2, 9], z[:, 1] = 1.0, -1.0, 1.0
+    by = layer.corrections(z)
+    unit = units["error"][0, 0]
+    assert by.isfinite().all() and by[:, 5].any() and by[:, 9].any() and (by[:, :48].abs() <= 1.5 * unit + 1e-6).all() and np.isfinite(by.numpy()).all()

@@ -1,0 +1,28 @@
+fold 0 step 0: 7.9775 bits a node, 0 s
+fold 0 step 500: 3.6300 bits a node, 45 s
+fold 0 step 1000: 3.6238 bits a node, 111 s
+fold 0 step 1500: 3.6316 bits a node, 180 s
+fold 0 step 2000: 3.5255 bits a node, 247 s
+fold 0 step 2500: 3.5728 bits a node, 313 s
+fold 1 step 0: 7.9794 bits a node, 0 s
+fold 1 step 500: 3.6292 bits a node, 80 s
+fold 1 step 1000: 3.6355 bits a node, 154 s
+fold 1 step 1500: 3.5442 bits a node, 224 s
+fold 1 step 2000: 3.6068 bits a node, 289 s
+fold 1 step 2500: 3.5535 bits a node, 357 s
+da5ec53491ee 249461 points, G-PCC 18.046; octree 16.908; + counts 16.163; + shapes 16.217; + both 16.061 (0.43 % double points not counted)
+a9b62a7796b0 451101 points, G-PCC 19.208; octree 17.908; + counts 17.347; + shapes 17.277; + both 17.210 (1.98 % double points not counted)
+4f81fe92f9e2 885831 points, G-PCC 19.193; octree 18.252; + counts 18.017; + shapes 17.990; + both 17.948 (0.21 % double points not counted)
+7150cafa563e 1000000 points, G-PCC 16.260; octree 15.183; + counts 14.916; + shapes 14.876; + both 14.837 (1.40 % double points not counted)
+2bf69e545ec0 1000000 points, G-PCC 16.852; octree 15.836; + counts 15.613; + shapes 15.572; + both 15.540 (1.91 % double points not counted)
+e4ef095f8c69 1000000 points, G-PCC 12.795; octree 11.904; + counts 11.686; + shapes 11.642; + both 11.611 (2.69 % double points not counted)
+543e004f4667 1000000 points, G-PCC 15.603; octree 14.606; + counts 14.305; + shapes 14.262; + both 14.221 (2.24 % double points not counted)
+66ad6da541e5 1000000 points, G-PCC 14.178; octree 13.433; + counts 13.306; + shapes 13.276; + both 13.261 (0.78 % double points not counted)
+f49418591f84 1000000 points, G-PCC 17.984; octree 17.274; + counts 17.135; + shapes 17.072; + both 17.056 (0.14 % double points not counted)
+2b05012524a4 1000000 points, G-PCC 18.933; octree 18.004; + counts 17.700; + shapes 17.645; + both 17.602 (0.65 % double points not counted)
+octree     +5.81 +- 0.32 % less than G-PCC; +0.00 +- 0.00 % less than the octree alone (0.000 bits a point)
++ counts   +7.62 +- 0.56 % less than G-PCC; +1.93 +- 0.34 % less than the octree alone (0.312 bits a point)
++ shapes   +7.84 +- 0.54 % less than G-PCC; +2.16 +- 0.31 % less than the octree alone (0.348 bits a point)
++ both     +8.12 +- 0.59 % less than G-PCC; +2.46 +- 0.37 % less than the octree alone (0.396 bits a point)
+by level, bits a point (octree / + both): 0.00/0.00 0.00/0.00 0.00/0.00 0.00/0.00 0.00/0.00 0.02/0.02 0.08/0.07 0.21/0.19 0.45/0.41 0.79/0.73 1.25/1.17 1.82/1.75 2.41/2.36 2.85/2.82 3.01/2.99 3.04/3.03
+exit 0
