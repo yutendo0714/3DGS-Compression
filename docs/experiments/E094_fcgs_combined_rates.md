@@ -299,6 +299,27 @@
   - seed 0との差は、主な記号で−0.20 ± 0.07ポイントで、ほとんどがfeaにある（−1.30 ± 0.26。feqは−0.01 ± 0.08、geoは+0.08 ± 0.09）。
   - 残る学びは、λ1e-4の2本だけになった。seed 0は学んでいる途中（W&B [pvftufh1](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pvftufh1)）、seed 1は、その行を書き終えて（480 + 49部分）、18:06 UTCに始めた（W&B [x31mtxhg](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/x31mtxhg)）。
 
+- 12-29 20:44 UTC：**λ4e-4の`learning`（seed 0）の100ファイルが、書き終わった**（W&B [95vm5p7o](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/95vm5p7o)が最初の62シーン、[8oxjin2v](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/8oxjin2v)が残り。符号化は合わせて3.48時間、カードの山は4.81 GiB）。判定は、両方のseedと3つのλがそろってからなので、下は記述である（シーンごとの減りの平均 ± 2 SE）：
+
+  | 比べる相手 | ファイル全体 | 主な記号 | 小さくなったシーン |
+  |---|---|---|---|
+  | F0（20.934 MiB） | 22.97 ± 0.36 %（19.03〜27.64） | 27.47 ± 0.40 % | 100/100 |
+  | FM、seed 0（19.966 MiB） | 19.18 ± 0.37 % | 23.16 ± 0.42 % | 100/100 |
+  | `still`、seed 0（16.168 MiB） | 0.65 ± 0.04 % | 0.82 ± 0.05 % | 100/100 |
+
+  - `learning`は、1シーン平均16.052 MiB。別のプロセスでの読み戻し（100ファイルの全部）を、20:41 UTCに始めた（W&B [9zbwamqk](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9zbwamqk)）。
+  - 途中で2回、一番大きいシーン（4bfb56875a6e、4.92 M個）でカードのメモリが足りずに止まった（上限7 GB。W&B [ebs5q3tn](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ebs5q3tn)、[n85e8cl5](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/n85e8cl5)。どちらもファイルは書いていない）。キューを、もとの8 GBに戻して続けた。
+- 12-29 20:44 UTC：**λ1e-4の頭（seed 0）の学びが終わった**（38,400歩、W&B [5n0npkuh](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5n0npkuh)。始めの区間は[pvftufh1](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pvftufh1)）。devの20シーンの行での、FM（同じseed）からの減り（理想ビット、シーンの平均 ± 2 SE。判定には使わない）：
+
+  | 頭 | 主な記号 | fea | feq | geo |
+  |---|---|---|---|---|
+  | `VPADKGL.att+AT` | +25.39 ± 0.98 % | +25.10 ± 1.02 | +35.47 ± 1.93 | +15.14 ± 0.90 |
+  | `EPADKGL.att` | +24.34 ± 0.89 % | +24.52 ± 0.98 | +33.81 ± 1.72 | +14.62 ± 0.87 |
+  | 差 | +1.05 ± 0.11（20/20） | +0.59 ± 0.09 | +1.66 ± 0.24 | +0.52 ± 0.04 |
+
+  - 同じseedの、ほかのλの頭との差（同じシーンどうし）：λ4e-4より+2.04 ± 0.35ポイント（20/20）、λ16e-4より+3.30 ± 0.70ポイント（20/20）。λが小さい（ビットが多い）ほど、feqとfeaの得は大きく、geoの得は小さい（λ4e-4に対して、feq +1.77、fea +1.53、geo −1.74）。
+  - 残る学びは、λ1e-4のseed 1だけである（W&B [09xvtn4r](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/09xvtn4r)）。`queue_E094.sh`は、seed 0が終わったところで止めた。seed 1は、`queue_E094_head.sh`がもう学んでいるので、二重に学ばないためである。
+
 ## 結論
 
 ## 結果
@@ -322,6 +343,7 @@
 | 1e-4 | FM | 0 | 10/100 | 10 | 10 |
 | 4e-4 | F0 | — | 10/100 | 10 | 10 |
 | 4e-4 | FM | 0 | 10/100 | 10 | 10 |
+| 4e-4 | 学ばない頭（`still`） | 0 | 10/100 | 10 | 10 |
 | 16e-4 | F0 | — | 10/100 | 10 | 10 |
 | 16e-4 | FM | 0 | 10/100 | 10 | 10 |
 
