@@ -14987,3 +14987,238 @@ def test_fcgs_rapid_file_adds_up():
     c = RA.unpack(data)
     assert (c["arm"], c["model_id"], c["lam"], c["parts"]) == ("E092:R.VPADKGL.att+AT", b"12345678", 0.0016, parts)
     assert c["ledger"]["total"] == len(data) == sum(v for k, v in c["ledger"].items() if k != "total")
+
+
+def _restorer_scene(n, seed, device="cpu", kind="near"):
+    """A made-up decoded scene (gsclab.fcgs_restorer.Decoded): colours that go smoothly over the places, the fea path's rows without what they are above degree 0; and FCGS's fea path as a stand-in
+    that does the same to any row."""
+    import types
+
+    import torch
+
+    from gsclab import fcgs_restorer as R
+    from gsclab.fcgs_rapid_near import program
+
+    gen = torch.Generator().manual_seed(seed)
+    pos = torch.rand(n, 3, generator=gen)
+    own = torch.sin(pos @ torch.randn(3, 48, generator=gen) * 2 + torch.rand(48, generator=gen))
+    geo = torch.cat([torch.randn(n, 1, generator=gen), torch.randn(n, 3, generator=gen) * 0.3 - 4, torch.randn(n, 4, generator=gen)], 1)
+    fea = torch.rand(n, generator=gen) < 0.6
+    dec = torch.where(fea[:, None], torch.cat([own[:, :3], torch.zeros(n, 45)], 1), own)
+    s = object.__new__(R.Decoded)
+    s.pos, s.geo, s.own_geo, s.fea, s.own, s.dec = (v.to(device) for v in (pos, geo, geo, fea, own.half(), dec.half()))
+    run = program(device)
+    s.near = torch.cat([R.nearest(run, s.pos, v) for v in (torch.arange(n, device=device), (~s.fea).nonzero()[:, 0])], 1)
+    s.hurt = torch.cat([s.dec[:, :3], torch.zeros_like(s.dec[:, 3:])], 1)
+    keep = lambda x: x[:, :3]                                                                                                     # noqa: E731
+    fake = types.SimpleNamespace(Q=1e-6, Encoder_fea=keep, Decoder_fea=lambda x: x, head_f_dc=lambda x: x, head_f_rst=lambda x: x.new_zeros(len(x), 45))
+    net = R.Restorer(torch.cat([dec, geo], 1).mean(0), torch.cat([dec, geo], 1).std(0), torch.stack([(own - dec)[fea].pow(2).mean(0).sqrt() + 1e-3, torch.full((48,), 1e-3)]), 0.01, kind, width=64)
+    return s, net.to(device), fake
+
+
+def test_fcgs_restorer_nearest_matches_brute_force():
+    import torch
+
+    from gsclab.fcgs_rapid_near import program
+    from gsclab.fcgs_restorer import nearest
+
+    gen = torch.Generator().manual_seed(3)
+    xyz = torch.randn(3000, 3, generator=gen)
+    far = torch.cdist(xyz.double(), xyz.double())
+    far.fill_diagonal_(float("inf"))
+    for among in (torch.arange(3000), torch.randperm(3000, generator=gen)[:700].sort().values):
+        got = nearest(program("cpu"), xyz, among, 32).long()
+        assert not (got == torch.arange(3000)[:, None]).any()
+        want = far[:, among].topk(32, largest=False).values
+        assert torch.allclose(far.gather(1, got), want, atol=1e-6)
+        assert torch.isin(got, among).all()
+    few = nearest(program("cpu"), xyz, torch.tensor([5, 9]), 32).long()     # (fewer than asked for: they stand again, and never the row itself unless nothing else is there)
+    assert torch.isin(few, torch.tensor([5, 9])).all() and (few[7].unique() == torch.tensor([5, 9])).all()
+
+
+@pytest.mark.parametrize("kind", ["own", "dict", "near", "pairs", "random"])
+def test_fcgs_restorer_untaught_corrects_nothing_and_the_feq_path_stays_inside_its_step(kind):
+    import torch
+
+    from gsclab import fcgs_restorer as R
+
+    s, net, fake = _restorer_scene(800, 1, kind=kind)
+    assert not s.all(net).any()
+    assert (s.damaged(fake).float() - s.hurt.float()).abs().max() < 1e-3
+    with torch.no_grad():
+        torch.manual_seed(0)
+        net.last[-1].weight.normal_(0, 5)
+        got = s.all(net).float()
+    assert got[s.fea].abs().max() > 0.1 and 0 < got[~s.fea].abs().max() <= 0.5 * net.step * 1.001
+    some = torch.randperm(800)[:300]                                        # (some rows alone: the same numbers, the others 0)
+    part = s.all(net, some).float()
+    assert not part[torch.isin(torch.arange(800), some, invert=True)].any()
+    assert (part[some] - got[some]).abs().max() < 2e-3 or kind == "random"
+    again = R.made({"nets": {kind: net.state_dict()}, "step": net.step, "width": 64}, kind, "cpu")
+    assert (s.all(again).float() - got).abs().max() < 2e-3 or kind == "random"
+
+
+def test_fcgs_restorer_harmonics_are_3dgs_s():
+    import importlib.util
+
+    import torch
+
+    from gsclab.fcgs_restorer import harmonics
+    from gsclab.paths import ROOT
+
+    spec = importlib.util.spec_from_file_location("sh_utils_of_fcgs", ROOT / "third_party" / "FCGS" / "utils" / "sh_utils.py")
+    theirs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(theirs)
+    gen = torch.Generator().manual_seed(0)
+    way, sh = torch.nn.functional.normalize(torch.randn(500, 3, generator=gen), dim=-1), torch.randn(500, 16, 3, generator=gen)
+    assert torch.allclose(torch.einsum("nk,nkc->nc", harmonics(way), sh), theirs.eval_sh(3, sh.transpose(1, 2), way), atol=1e-5)
+
+
+def test_fcgs_restorer_learns_inside_a_scene_from_pairs_that_cost_no_bit():
+    import torch
+
+    from gsclab.fcgs_restorer import taught_inside
+
+    s, net, fake = _restorer_scene(4000, 2)
+    torch.manual_seed(0)
+    taught, rec = taught_inside(net, s, fake, 150, 3e-3, rows=256)
+    before, after = ((s.dec.float() + s.all(n).float() - s.own.float())[s.fea].pow(2).mean() for n in (net, taught))
+    assert rec["pairs"] == int((~s.fea).sum()) and rec["loss"][1] < 0.35 < 0.8 < rec["loss"][0]
+    assert after < 0.35 * before                                            # (the fea path's rows, which it never saw the truth of)
+    assert not s.all(net).any()                                             # (the shared network is left as it was)
+
+
+def test_fcgs_restorer_learns_from_rows_drawn_by_what_they_count():
+    import torch
+
+    from gsclab import fcgs_restorer as R
+
+    scenes, nets = [], {}
+    for k in (5, 6):
+        s, net, _ = _restorer_scene(300, k)
+        gen = torch.Generator().manual_seed(k)
+        counts = torch.rand(300, 4, generator=gen).pow(6) * (torch.rand(300, 1, generator=gen) > 0.2)
+        s.own[:40] -= 1.5                                                   # (dark ones: some of what is wrong there lies below 0)
+        s.weigh(counts * 7, torch.randn(4, 3, generator=gen) * 3)
+        assert abs(s.counts.sum(1).mean() - 1) < 1e-5
+        scenes.append(s)
+    torch.manual_seed(0)
+    with torch.no_grad():
+        net.last[-1].weight.normal_(0, 0.02)
+
+    def whole(s, more):                                                     # the errors written out, view by view
+        way = torch.nn.functional.normalize(s.pos[:, None] - s.eyes, dim=-1)
+        sh = R.harmonics(way)
+        colour = lambda c: (torch.einsum("nvk,nkc->nvc", sh, c.view(-1, 16, 3)) + 0.5).clamp_min(0)                                # noqa: E731
+        own, dec = s.own.float(), s.dec.float()
+        e = ((colour(dec + more) - colour(own)).pow(2).sum(2) * s.counts).sum(1) + 0.01 * (dec + more - own).pow(2).sum(1) * s.counts.sum(1)
+        return e.sum() / s.counts.sum(1).sqrt().sum()
+
+    every = torch.arange(300)
+    had = [whole(s, torch.zeros(300, 48)) for s in scenes]
+    assert all(abs(s.size / h - 1) < 0.05 for s, h in zip(scenes, had, strict=True))
+    left = sum(whole(s, s.corrected(net, every)) / s.size for s in scenes) / 2
+    slope = torch.cat([g.flatten() for g in torch.autograd.grad(left, list(net.parameters()))])
+    few = scenes[0].excerpt(60)                                             # (only what 60 draws read: the same numbers for them)
+    whole_scene = [torch.nonzero((scenes[0].pos == p).all(1))[0, 0] for p in few.pos[: len(few.own)]]
+    assert len(few.own) == len(few.turn.unique()) < 60 == len(few.turn) and len(few.own) < len(few.pos) <= 300 and (scenes[0].counts[torch.stack(whole_scene)].sum(1) > 0).all()
+    assert torch.allclose(few.corrected(net, torch.arange(len(few.own))), scenes[0].corrected(net, torch.stack(whole_scene)), atol=1e-5)
+    assert all(torch.equal(a, b) for a, b in zip(few.views(torch.arange(len(few.own))), scenes[0].views(torch.stack(whole_scene)), strict=True))
+    scenes = [s.excerpt(200000) for s in scenes]                            # (so many draws that they stand for the scene)
+    net.zero_grad(set_to_none=True)
+    got = [R.row_step({"near": net}, scenes, 2048) for _ in range(40)]      # (their slopes add up)
+    mine = torch.cat([p.grad.flatten() / 40 for p in net.parameters()])
+    assert abs(torch.stack([g["near"] for g in got]).mean() / left - 1) < 0.03 and abs(torch.stack([g["decoded"] for g in got]).mean() - 1) < 0.05
+    assert torch.nn.functional.cosine_similarity(slope, mine, dim=0) > 0.98 and abs(mine.norm() / slope.norm() - 1) < 0.1
+    opt = torch.optim.AdamW(net.parameters(), lr=3e-3)
+    for _ in range(120):
+        opt.zero_grad(set_to_none=True)
+        last = R.row_step({"near": net}, scenes, 512)
+        opt.step()
+    assert last["near"] < 0.4 * last["decoded"]
+
+
+def test_fcgs_restored_colours_reads_the_note_s_criteria(tmp_path):
+    import numpy as np
+
+    from gsclab.analysis import fcgs_restored_colours as A
+
+    rng = np.random.default_rng(0)
+    share = {"near": 0.15, "random": 0.05, "dict": 0.045, "own": 0.04}
+
+    def made(scale, n=40, gain=1.0):                                        # one scale a rate: how far the colours err
+        out = {}
+        for k in range(n):
+            top, lost = 29 + 3 * rng.standard_normal(), scale * (1 + 0.2 * rng.random())
+            fcgs = {"psnr": top - lost, "error": 1e-4 * lost, "ssim": 0.9, "lpips": 0.15}
+            arms = {"fcgs": fcgs}
+            for kind, s in share.items():
+                for seed in (0, 1):
+                    e = gain * s * (1 + 0.1 * rng.standard_normal())
+                    arms[f"{kind}_seed{seed}"] = {"psnr": fcgs["psnr"] + e * lost, "error": fcgs["error"] * (1 - e), "ssim": 0.9 + 1e-3 * e, "lpips": 0.15 - 1e-3 * e}
+            out[f"s{k:02d}"] = {"arms": arms}
+        return out
+
+    records = {r: {sid: v["arms"] for sid, v in made(scale).items()} for r, scale in zip(A.RATES, (0.08, 0.17, 0.48))}
+    # (the means of the three rates must lie on one curve: the same scenes at every rate)
+    for r in A.RATES[1:]:
+        for sid, arms in records[r].items():
+            shift = records[A.RATES[0]][sid]["fcgs"]["psnr"] - arms["fcgs"]["psnr"] - {"0.0004": 0.1, "0.0016": 0.4}[r]
+            for a in arms.values():
+                a["psnr"] += shift
+    sizes = {r: {sid: b * 2 ** 20 * (1 + 0.3 * rng.random()) for sid in records[r]} for r, b in zip(A.RATES, (27.5, 21.2, 15.9))}
+    d = A.gains(records["0.0016"], "near")
+    assert abs(d[0]["s03"] - (records["0.0016"]["s03"]["near_seed0"]["psnr"] - records["0.0016"]["s03"]["fcgs"]["psnr"])) < 1e-12
+    k = A.curve(records, sizes, draws=300)
+    assert -12 < k["rate"] < -2 and k["rate_range"][0] < k["rate"] < k["rate_range"][1] < 0 < k["psnr_range"][0] < k["psnr"] < k["psnr_range"][1] and k["scenes"] == 40
+    text = "\n".join(A.value(records, sizes))
+    assert "**値打ちがある**" in text and "SSIMもLPIPSも、平均が2 SEを超えて悪くなるλはない" in text
+    text = "\n".join(A.memory(records))
+    assert "**得の大部分は、周りの行を読むことから来る**" in text and "**学習した辞書は、シーンの記憶の代わりにならない**" in text and "辞書にも、値を直す働きがある" in text
+    half = {r: {sid: v["arms"] for sid, v in made(scale, 10, 0.5).items()} for r, scale in zip(A.RATES, (0.08, 0.17, 0.48))}
+    assert "**一部だけ持ち越す**" in "\n".join(A.carried(records, half)) and "**持ち越す**" in "\n".join(A.carried(records, records))
+    for arms in records["0.0001"].values():                                 # (one rate at which nothing is gained)
+        for seed in (0, 1):
+            arms[f"near_seed{seed}"]["psnr"] = arms["fcgs"]["psnr"] + 0.001 * rng.standard_normal()
+    assert "どのレートでも直る、とは言えない（1〜3を満たしたλ：4e-4、16e-4）" in "\n".join(A.value(records, sizes))
+    folder = tmp_path / "quality" / "standard" / "lmb0.0004"
+    folder.mkdir(parents=True)
+    (folder / "results.json").write_text(json.dumps({"restorer": {"scenes": {"room": {"arms": {"fcgs": 1}}, "counter": {"arms": {"fcgs": 2}}}}}))
+    assert A.load("standard", "0.0004", tmp_path) == {"room": {"fcgs": 1}} and A.load("official", "0.0004", tmp_path) is None
+    assert "まだない" in A.block()                                           # (nothing is there: it says so)
+
+
+def test_fcgs_restorer_step_moves_along_the_picture_s_slope():
+    import math
+
+    import numpy as np
+    import pytest
+    import torch
+
+    if not torch.cuda.is_available():
+        pytest.skip("needs the GPU")
+    from gsclab import fcgs_render as fr
+    from gsclab import fcgs_restorer as R
+
+    s, net, _ = _restorer_scene(3000, 4, "cuda")
+    view = fr.View("v", None, np.eye(3), np.array([-0.5, -0.5, 2.0]), 0.9, 0.7, 160, 120)
+    assert abs(fr.matrices(view)[2].cpu().numpy() - np.array([0.5, 0.5, -2.0])).max() < 1e-5
+    torch.manual_seed(0)
+    with torch.no_grad():
+        net.last[-1].weight.normal_(0, 0.02)
+    base, tile, every = R.decoder_error(s, [view]), (slice(20, 100), slice(40, 120)), torch.arange(3000, device="cuda")
+    of = lambda colours, geo=s.geo: R.draw(s.pos, geo, view, colours)[:, tile[0], tile[1]].clamp(0, 1)                            # noqa: E731
+    want = of(s.own.float(), s.own_geo)
+    left, had = ((of(c) - want).pow(2).mean() for c in (s.dec.float() + s.corrected(net, every), s.dec.float()))
+    whole = torch.autograd.grad(left / (base + R.FLOOR), list(net.parameters()))
+    net.zero_grad(set_to_none=True)
+    other = R.Restorer(net.mean, net.std, net.error, net.step, "dict", 64).cuda()
+    seen = [R.picture_step({"near": net, "dict": other}, s, view, 4000, base, tile, share=1.0) for _ in range(40)]                      # (their slopes add up)
+    close = lambda a, b, by: math.isclose(float(a), float(b), rel_tol=by)                                                            # noqa: E731
+    assert all(close(g["near"], left, 2e-2) and close(g["dict"], had, 1e-4) and close(g["decoded"], had, 1e-4) for g in seen)
+    a, b = torch.cat([g.flatten() for g in whole]), torch.cat([p.grad.flatten() / 40 for p in net.parameters()])
+    assert torch.nn.functional.cosine_similarity(a, b, dim=0) > 0.98 and abs(b.norm() / a.norm() - 1) < 0.1
+    seen = R.picture_step({"near": net}, s, view, 100, base)                                                                     # (the whole picture)
+    assert close(seen["decoded"], base, 1e-3) and seen["rows"] < seen["lit"] <= 3000
+    w, square = R.light(s.pos, s.geo, view), R.light(s.pos, s.geo, view, torch.Generator("cuda").manual_seed(0))
+    assert (w >= 0).all() and ((square > 0) <= (w > 0)).all()

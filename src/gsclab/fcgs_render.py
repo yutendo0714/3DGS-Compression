@@ -157,7 +157,7 @@ def reconstruct(model, xyz: torch.Tensor, fea: torch.Tensor, chunk: int = 131072
     its decoder reproduces), computed in row chunks: compress() also runs the context models over all rows at once
     (309,030 rows did not fit in 3 GiB). The steps are compress()'s own (FCGS_model.py, lines 342-381): positions
     voxelised and Morton-sorted, the rows shuffled by torch.manual_seed(1), the mask, the colour autoencoder for the
-    mask's rows (the latent rounded with Q = 1 and clamped over all its rows), the other rows' colours and every
+    mask's rows (the latent rounded with Q = 1; the clamp over all its rows cannot act on what it holds), the other rows' colours and every
     row's opacity, scale and rotation quantised with the learnt steps. A test checks equality with compress()."""
     from model.encodings_cuda import STE_multistep
     from model.gpcc_utils import sorted_orig_voxels
@@ -183,18 +183,16 @@ def reconstruct(model, xyz: torch.Tensor, fea: torch.Tensor, chunk: int = 131072
         return whole
 
     mask = (rows(model.Encoder_mask, fea) > 0.01)[:, 0]
-    latent = rows(lambda i: model.Encoder_fea(fea[i]), mask.nonzero()[:, 0])     # (up to 1 GB for a part of 1,000,000 rows: rounded and clamped in place)
-    for i in range(0, latent.shape[0], chunk):
-        latent[i:i + chunk] = STE_multistep.apply(latent[i:i + chunk], model.Q)
-    m = latent.mean()
-    latent.clamp_(min=m - 15_000 * model.Q, max=m + 15_000 * model.Q)
+    largest = []
 
-    def decoder(x):
-        out = model.Decoder_fea(x)
+    def there_and_back(i):                             # (chunk by chunk: the latent of a part of 1,000,000 rows takes 1 GB)
+        latent = STE_multistep.apply(model.Encoder_fea(fea[i]), model.Q)
+        largest.append(latent.abs().max() if len(latent) else latent.new_zeros(()))
+        out = model.Decoder_fea(latent)
         return torch.cat([model.head_f_dc(out), model.head_f_rst(out)], dim=-1)
 
-    fe_dec = rows(decoder, latent)
-    del latent
+    fe_dec = rows(there_and_back, mask.nonzero()[:, 0])
+    assert 2 * torch.stack(largest).max() <= 15_000 * model.Q                     # (then the clamp around the mean of all rows, which lies between them, changes nothing)
     steps = {}
     for name, base in (("fe", model.Q_fe), ("op", model.Q_op), ("sc", model.Q_sc), ("ro", model.Q_ro)):
         ad = getattr(model, f"ad_{name}")

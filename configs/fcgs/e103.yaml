@@ -1,0 +1,33 @@
+# E103 (docs/experiments/E103_restored_colours.md): FCGS's decoded colours given back better from the scene's own decoded rows, without a bit (gsclab.fcgs_restorer).
+# mode, lam, seed and the scene set come from the queue.
+mode: train
+lam: 0.0004
+kinds: "near,dict,own"    # taught side by side: near reads the 32 nearest rows and the 32 nearest of the feq path; dict a learnt dictionary of 128 entries; own the row alone
+seed: 0
+units: /workspace/3DGS-Compression/outputs/E103/units/lmb0.0004.pt       # the training rows' means, spreads and errors (made once a rate)
+unit_scenes: 32
+most_million: 2.0        # training scenes under so many million Gaussians (they lie on the card whole)
+width: 256
+start:                   # a checkpoint of this training to begin with (of the same kinds)
+steps: 15000             # in all
+row_steps: 10000         # the first so many go by the rows' own errors, the others by pictures
+row_visit: 16            # by rows: steps after which a new scene takes the place of the oldest,
+row_held: 16             # scenes on the card (what the drawn rows read of them),
+row_draws: 60000         # rows drawn from a scene for its stay,
+row_views: 16            # training views of a scene in which a row's error is read
+visit: 32                # by pictures: the same two numbers
+held: 2
+rows: 3072               # rows of a step with a graph
+tile: 256                # pixels a side: a step looks at tiles of its pictures
+tiles: 2                 # tiles a step, each of a scene and a view of its own (they share the rows)
+share: 0.95              # of a tile's light: the rows that hold it are corrected in a step (the others stay as they were decoded)
+lr: 1.0e-3               # AdamW, one cycle
+rise: 0.05               # share of the steps in which the rate rises
+weight_decay: 1.0e-3
+clip: 1.0
+average: 0.998           # the running mean of the weights that is judged and kept
+curve_every: 2500        # steps between two looks at dev
+curve_scenes: 6          # (its smallest)
+curve_views: 12
+dev_million: 5.0         # the last look: all of dev
+lpips: true
