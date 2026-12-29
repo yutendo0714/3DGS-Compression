@@ -15502,7 +15502,7 @@ def test_fcgs_restored_colours_reads_the_note_s_criteria(tmp_path):
     from gsclab.analysis import fcgs_restored_colours as A
 
     rng = np.random.default_rng(0)
-    share = {"near": 0.4, "near_bare": 0.12, "means": 0.3, "own": 0.33, "dict": 0.39}
+    share = {"near": 0.4, "near_bare": 0.12, "means": 0.3, "own": 0.33, "dict": 0.39, "pooled": 0.4}
 
     def made(scale, n=40, gain=1.0, kinds=("near", "near_bare")):           # one scale a rate: how far the pictures err
         out = {}
@@ -15536,12 +15536,12 @@ def test_fcgs_restored_colours_reads_the_note_s_criteria(tmp_path):
     assert [round((m - b) * 2 ** 20) for b, _, m, _ in k["points"]] == [8000 + A.LENGTH] * 3 and all(m == b for b, _, m, _ in bare["points"])
     text = "\n".join(A.value(records, sizes))
     assert "**値打ちがある**" in text and "SSIMもLPIPSも、平均が2 SEを超えて悪くなるλはない" in text
-    controls = {r: made(scale, 10, kinds=("means", "own", "dict")) for r, scale in zip(A.JUDGED, (0.17, 0.48))}
+    controls = {r: made(scale, 10, kinds=("means", "own", "dict", "pooled")) for r, scale in zip(A.JUDGED, (0.17, 0.48))}
     text = "\n".join(A.needed(records, controls))
-    assert "**学習した読み方が要る**" in text and "**周りの行を読むことが要る**" in text and text.count("読み：") == 3
+    assert "**学習した読み方が要る**" in text and "**周りの行を読むことが要る**" in text and text.count("読み：") == 4 and "H103-A：`near` − `pooled`" in text and "**周りの行を注意で選んで読むことが要る**" not in text
     share["dict"] = 0.45
     better = "\n".join(A.needed(records, {r: made(scale, 10, kinds=("means", "own", "dict")) for r, scale in zip(A.JUDGED, (0.17, 0.48))}))
-    assert "**対照（学習した辞書を読む網）のほうが良い**" in better
+    assert "**対照（学習した辞書を読む網）のほうが良い**" in better and better.count("読み：") == 3               # (a control that was not measured is not spoken of)
     half = {r: made(scale, 10, 0.5) for r, scale in zip(A.RATES, (0.08, 0.17, 0.48))}
     assert "**一部だけ持ち越す**" in "\n".join(A.carried(records, half)) and "**持ち越す**" in "\n".join(A.carried(records, records))
     text = "\n".join(A.checks(records, {sid: {r: records[r][sid]["arms"]["fcgs"] for r in A.RATES} for sid in records["0.0001"]}, {"0.0016": {"s03": records["0.0016"]["s03"]}}))

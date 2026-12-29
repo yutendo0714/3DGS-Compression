@@ -10,7 +10,7 @@ of gsclab.fcgs_restorer (mode=quality).
 
 Per scene: d, the gain in PSNR against the photographs (dB); e, the share (%) of the squared error against the uncompressed scene's pictures that is gone (the geometric mean over the views of what is
 left: gsclab.fcgs_restorer.left); b, the layer's bytes. H103-V reads d and the curve
-that the means make with the files' sizes, the layers' bytes counted; H103-K, H103-M, H103-D and H103-T read e.
+that the means make with the files' sizes, the layers' bytes counted; H103-K, H103-M, H103-D, H103-A and H103-T read e.
 
     python -m gsclab.analysis.fcgs_restored_colours            # the note's block
 """
@@ -28,7 +28,9 @@ from .rd import bd_psnr, bd_rate
 
 ROOT = Path(__file__).resolve().parents[3]
 E103, NOTE, MIB = ROOT / "outputs" / "E103", ROOT / "docs" / "experiments" / "E103_restored_values.md", 2 ** 20
-CONTROLS = {"means": ("H103-K", "学習した読み方", "手で決めた平均"), "own": ("H103-M", "周りの行を読むこと", "行だけの網"), "dict": ("H103-D", "シーンの記憶（学習した辞書では足りない）", "学習した辞書を読む網")}
+OURS = "near"                                                            # (the network under test; the others are its controls)
+CONTROLS = {"means": ("H103-K", "学習した読み方", "手で決めた平均"), "own": ("H103-M", "周りの行を読むこと", "行だけの網"), "dict": ("H103-D", "シーンの記憶（学習した辞書では足りない）", "学習した辞書を読む網"),
+            "pooled": ("H103-A", "周りの行を注意で選んで読むこと", "周りの行の平均を読む網")}
 JUDGED = tuple(r for r in RATES if float(r) > 1e-4)                      # (the controls and H103-T: at the smallest step the numbers hardly err)
 WORTH, WORSE, CLEAR = -5.0, -0.005, 3.0                                  # BD-rate (%) from which the gain is worth it; dB below which a scene has got worse; points of e that are about 1 % of the file
 LENGTH = 4                                                               # bytes that say how long the layer is
@@ -51,7 +53,7 @@ def left(errors: list, before: list) -> float:
 
 
 def arm(kind: str, seed: int) -> str:
-    return {"near_bare": f"near_seed{seed}_bare", "means": "means"}.get(kind, f"{kind}_seed{seed}")
+    return "means" if kind == "means" else f"{kind[:-5]}_seed{seed}_bare" if kind.endswith("_bare") else f"{kind}_seed{seed}"
 
 
 def gains(scenes: dict, kind: str, what: str = "psnr") -> dict:
@@ -76,7 +78,7 @@ def first_three(c: dict) -> bool:
     return all(c["criteria"][k] for k in ("1", "2", "3"))
 
 
-def curve(records: dict, sizes: dict, kind: str = "near", draws: int = 10000, seed: int = 0) -> dict:
+def curve(records: dict, sizes: dict, kind: str = OURS, draws: int = 10000, seed: int = 0) -> dict:
     """The curve of the means over the scenes, corrected (the layers' bytes added to the files) against as decoded: BD-rate (%) and BD-PSNR (dB), and the range that 95 % of `draws` sets of scenes drawn
     anew give. sizes {rate: {scene: bytes}}."""
     names = sorted(set.intersection(*(set(records[r]) & set(sizes[r]) for r in RATES)))
@@ -93,25 +95,25 @@ def curve(records: dict, sizes: dict, kind: str = "near", draws: int = 10000, se
 
 def value(records: dict, sizes: dict | None) -> list[str]:
     """H103-V, and what else the pictures' scores say."""
-    out = ["### H103-V：直した絵（`near`、層あり − `fcgs`、公式のtest）", ""]
+    out = [f"### H103-V：直した絵（`{OURS}`、層あり − `fcgs`、公式のtest）", ""]
     there = [r for r in RATES if records.get(r)]
     if not there:
         return [*out, "- まだない。", ""]
     out += ["| λ | d：PSNR（dB、写真に対して） | seedごとの平均 | 1 | 2 | 3 | e：消えた誤差（%） | 層（kB） | 層なしのd（dB） | 層なしのe（%） | SSIMの変化（×1000） | LPIPSの変化（×1000） | −0.005 dBより悪いシーン | いちばん悪いシーン（dB） |", "|---" * 14 + "|"]
     held, worse = {}, []
     for r in there:
-        c = criteria(gains(records[r], "near"))
-        d = over_seeds(gains(records[r], "near"))
+        c = criteria(gains(records[r], OURS))
+        d = over_seeds(gains(records[r], OURS))
         held[r] = first_three(c)
-        ssim, lpips = (stats(over_seeds(gains(records[r], "near", k))) for k in ("ssim", "lpips"))
+        ssim, lpips = (stats(over_seeds(gains(records[r], OURS, k))) for k in ("ssim", "lpips"))
         worse += [f"SSIM（λ{SHORT[r]}）"] * (ssim["mean"] < -2 * ssim["se"]) + [f"LPIPS（λ{SHORT[r]}）"] * (lpips["mean"] > 2 * lpips["se"])
         out.append(f"| {SHORT[r]} | {fine(c['stats'])} | {' / '.join(signed(m, 4) for m in c['seed_means'].values())} | " + " | ".join("○" if c["criteria"][k] else "×" for k in ("1", "2", "3")) +
-                   f" | {cell(stats(over_seeds(gains(records[r], 'near', 'error'))))} | {stats(over_seeds(gains(records[r], 'near', 'bytes')))['mean']:.2f} | {fine(stats(over_seeds(gains(records[r], 'near_bare'))))} | "
-                   f"{cell(stats(over_seeds(gains(records[r], 'near_bare', 'error'))))} | {cell(ssim)} | {cell(lpips)} | {sum(v < WORSE for v in d)}/{len(d)} | {signed(min(d), 4)} |")
+                   f" | {cell(stats(over_seeds(gains(records[r], OURS, 'error'))))} | {stats(over_seeds(gains(records[r], OURS, 'bytes')))['mean']:.2f} | {fine(stats(over_seeds(gains(records[r], OURS + '_bare'))))} | "
+                   f"{cell(stats(over_seeds(gains(records[r], OURS + '_bare', 'error'))))} | {cell(ssim)} | {cell(lpips)} | {sum(v < WORSE for v in d)}/{len(d)} | {signed(min(d), 4)} |")
     out += ["", f"- 見た目の指標：{'平均が2 SEを超えて悪くなったもの：' + '、'.join(worse) if worse else 'SSIMもLPIPSも、平均が2 SEを超えて悪くなるλはない'}。", ""]
     if sizes is None or len(there) < len(RATES):
         return [*out, "- レートに直した量：3つのλの絵と、ファイルの大きさが揃ってから。", ""]
-    k, bare = curve(records, sizes), curve(records, sizes, "near_bare")
+    k, bare = curve(records, sizes), curve(records, sizes, OURS + "_bare")
     span = lambda v, n: " 〜 ".join(signed(x, n) for x in v)                                                                       # noqa: E731
     out += [f"- 平均の曲線（{k['scenes']}シーン、層のバイトも入れる）：" + "、".join(f"{b:.3f} MiB・{p:.4f} dB → {m:.3f} MiB・{q:.4f} dB" for b, p, m, q in k["points"]) + "。",
             f"- **BD-rate {signed(k['rate'], 2)}%**（95%の範囲 {span(k['rate_range'], 2)}）、BD-PSNR {signed(k['psnr'], 4)} dB（{span(k['psnr_range'], 4)}）。",
@@ -128,16 +130,16 @@ def fine(st: dict) -> str:
 
 
 def needed(official: dict, controls: dict) -> list[str]:
-    """H103-K, H103-M and H103-D."""
+    """H103-K, H103-M, H103-D and H103-A: the controls that were measured."""
     there = [r for r in JUDGED if official.get(r) and controls.get(r)]
-    out = ["### H103-K・H103-M・H103-D：何が要るか（e：消えた誤差、%。どの腕も、同じ形の層を送る）", ""]
+    out = ["### H103-K・H103-M・H103-D・H103-A：何が要るか（e：消えた誤差、%。どの腕も、同じ形の層を送る）", ""]
     if not there:
         return [*out, "- まだない。", ""]
-    out += ["| λ | 対照 | 対照のe（%） | 同じシーンの`near`のe（%） | `near` − 対照（ポイント） | 1〜3 | 層（kB）：対照 / `near` |", "|---" * 7 + "|"]
-    c = {}
+    out += [f"| λ | 対照 | 対照のe（%） | 同じシーンの`{OURS}`のe（%） | `{OURS}` − 対照（ポイント） | 1〜3 | 層（kB）：対照 / `{OURS}` |", "|---" * 7 + "|"]
+    c, had = {}, [k for k in CONTROLS if all(arm(k, s) in next(iter(controls[r].values()))["arms"] for r in there for s in SEEDS)]
     for r in there:
-        near = {what: gains({sid: official[r][sid] for sid in controls[r]}, "near", what) for what in ("error", "bytes")}
-        for k in CONTROLS:
+        near = {what: gains({sid: official[r][sid] for sid in controls[r]}, OURS, what) for what in ("error", "bytes")}
+        for k in had:
             e, b = (gains(controls[r], k, what) for what in ("error", "bytes"))
             c[r, k] = criteria(apart(near["error"], e))
             out.append(f"| {SHORT[r]} | `{k}`（{CONTROLS[k][2]}） | {cell(stats(over_seeds(e)))} | {cell(stats(over_seeds(near['error'])))} | {cell(c[r, k]['stats'])} | {'○' if first_three(c[r, k]) else '×'} | "
@@ -145,15 +147,15 @@ def needed(official: dict, controls: dict) -> list[str]:
     out.append("")
     if len(there) < len(JUDGED):
         return out
-    for k, (name, what, other) in CONTROLS.items():
+    for k, (name, what, other) in ((k, CONTROLS[k]) for k in had):
         mean = {r: c[r, k]["stats"]["mean"] for r in JUDGED}
         back = {r: criteria(apart({s: {sid: 0.0 for sid in v} for s, v in d.items()}, d)) for r in JUDGED
-                for d in [apart(gains({sid: official[r][sid] for sid in controls[r]}, "near", "error"), gains(controls[r], k, "error"))]}
+                for d in [apart(gains({sid: official[r][sid] for sid in controls[r]}, OURS, "error"), gains(controls[r], k, "error"))]}
         if all(first_three(c[r, k]) for r in JUDGED):
             word = f"{what}が要る" if min(mean.values()) >= CLEAR else f"{what}は、少し足すだけである"
         else:
             word = f"対照（{other}）のほうが良い" if all(first_three(v) for v in back.values()) else "差は、はっきりしない"
-        out.append(f"- {name}：`near` − `{k}` = {'、'.join(f'{signed(mean[r], 2)}（λ{SHORT[r]}）' for r in JUDGED)}。読み：**{word}**。")
+        out.append(f"- {name}：`{OURS}` − `{k}` = {'、'.join(f'{signed(mean[r], 2)}（λ{SHORT[r]}）' for r in JUDGED)}。読み：**{word}**。")
     return [*out, ""]
 
 
@@ -166,9 +168,9 @@ def carried(official: dict, standard: dict) -> list[str]:
     out += ["| λ | d（dB） | e（%） | 層（kB） | 公式の100シーンのe（%） | 比 |", "|---" * 6 + "|"]
     ratio = {}
     for r in there:
-        a, b = (stats(over_seeds(gains(v[r], "near", "error"))) for v in (standard, official))
+        a, b = (stats(over_seeds(gains(v[r], OURS, "error"))) for v in (standard, official))
         ratio[r] = a["mean"] / b["mean"]
-        out.append(f"| {SHORT[r]} | {fine(stats(over_seeds(gains(standard[r], 'near'))))} | {cell(a)} | {stats(over_seeds(gains(standard[r], 'near', 'bytes')))['mean']:.2f} | {cell(b)} | {ratio[r]:.3f} |")
+        out.append(f"| {SHORT[r]} | {fine(stats(over_seeds(gains(standard[r], OURS))))} | {cell(a)} | {stats(over_seeds(gains(standard[r], OURS, 'bytes')))['mean']:.2f} | {cell(b)} | {ratio[r]:.3f} |")
     out.append("")
     if all(r in ratio for r in JUDGED):
         least = min(ratio[r] for r in JUDGED)
@@ -182,7 +184,8 @@ def checks(official: dict, pictures: dict | None, again: dict) -> list[str]:
     if pictures and any(official.values()):
         off = max((abs(r["arms"]["fcgs"][k] - pictures[sid][lam][k]) for lam, v in official.items() if v for sid, r in v.items() if sid in pictures for k in ("psnr", "ssim", "lpips")), default=None)
         out += [] if off is None else [f"- 確かめ：直さない絵（`fcgs`）のPSNR・SSIM・LPIPSと、E094の記録との違いは、最大 {off:.1e}。"]
-    pairs = [(r["arms"]["near_seed0"], official[lam][sid]["arms"]["near_seed0"], r["bytes"]["near_seed0"] == official[lam][sid]["bytes"]["near_seed0"]) for lam, v in again.items() if v and official.get(lam)
+    one = arm(OURS, 0)
+    pairs = [(r["arms"][one], official[lam][sid]["arms"][one], r["bytes"][one] == official[lam][sid]["bytes"][one]) for lam, v in again.items() if v and official.get(lam)
              for sid, r in v.items() if sid in official[lam]]
     if pairs:
         out.append(f"- 確かめ：別のプロセスが層のファイルから直した絵（{len(pairs)}本）：誤差の違いは最大 {max(100 * abs(a['error'] / b['error'] - 1) for a, b, _ in pairs):.3f}%、"
