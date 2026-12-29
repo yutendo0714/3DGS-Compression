@@ -456,6 +456,10 @@
   - 登録の読み方により、AとTは残す。E094の頭は、両方のλの学びで`VPADKGL.att+AT`、判定の腕は`learning`に決まった（[`configs/fcgs/e094_scenes.yaml`](../../configs/fcgs/e094_scenes.yaml)。集計のプログラムが、判定から書いた）。
   - 残る問いは、H93-S（`fresh`）だけである。
 
+- 12-29 18:39 UTC：**実ファイルの確かめは、合格した**（12-28 20:07の追記の線は±0.1ポイント）。リストの最初の21シーン（seed 0）で、「`learning`が`fresh`から減らす割合」は、実ファイルで1.989 ± 0.324%、数えたビットで1.951 ± 0.334%（シーンの平均 ± 2 SE）。差は、平均で+0.037 ± 0.020ポイント（シーンごとに−0.056〜+0.126）。だから、H93-Sは、実ファイルで判定する（数えたビットには戻さない）。
+  - `fresh`の実ファイルの主な記号は、理想のビットより0.137%大きい（0.004〜0.220%）。`learning`は0.150 ± 0.005%（100シーン）なので、入れ物の分は、2つの腕でほぼ同じである。
+  - 値は[e093_files_beside_counted_21.txt](../../scripts/analysis/hand_probes/E093/e093_files_beside_counted_21.txt)。`fresh`のファイルは、続けて書いている（1〜2番目のシーンはW&B [v0u44ida](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/v0u44ida)、3〜8番目は[1xpu51ip](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1xpu51ip)、9番目からは[aaul8glu](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/aaul8glu)）。この21シーンの値は、判定には使わない（判定は、100シーン、2 seed）。
+
 ## 結論
 
 ## 結果

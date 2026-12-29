@@ -15678,7 +15678,7 @@ def test_fcgs_restorer_step_moves_along_the_picture_s_slope():
     assert (w >= 0).all() and ((square > 0) <= (w > 0)).all()
 
 
-def test_spz_restorer_s_scene_is_what_the_format_gives_back(monkeypatch):
+def test_spz_restorer_s_scene_is_what_the_format_gives_back(tmp_path, monkeypatch):
     import numpy as np
     import torch
 
@@ -15691,7 +15691,10 @@ def test_spz_restorer_s_scene_is_what_the_format_gives_back(monkeypatch):
     for name in ("Decoded", "fb", "step_of", "axes_of"):               # (put back after the test: `install` changes the restorer's module)
         monkeypatch.setattr(R, name, getattr(R, name))
     monkeypatch.setattr(Z, "AT_ONCE", 700)
+    monkeypatch.setattr(Z.Base, "FCGS_ROOT", tmp_path / "settings")
     Z.install()
+    names = [R.fb.FCGS_ROOT / "checkpoints" / f"checkpoint_{setting}.pkl" for setting in Z.SETTINGS]                                      # (what a run that judges pictures takes for the codec's weights)
+    assert len({f.read_bytes() for f in names}) == 3 and len(list(names[0].parent.iterdir())) == 3 and R.fb.STEP == 10 ** 6
     gen = torch.Generator().manual_seed(5)
     n = 2000
     xyz = torch.rand(n, 3, generator=gen) * 4 - 2

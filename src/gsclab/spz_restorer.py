@@ -13,6 +13,7 @@ numbers fill their steps), column by column. A row's two sets of neighbours are 
 from __future__ import annotations
 
 import math
+import os
 import sys
 
 import numpy as np
@@ -22,6 +23,7 @@ from torch import nn
 from . import fcgs_bridge as fb
 from . import fcgs_restorer as R
 from .fcgs_sent_layer import axes_of
+from .paths import ROOT
 from .spz_base import _round, restored, symbols
 
 AT_ONCE = 1 << 18                                    # rows that are rounded together (in double precision, on the processor)
@@ -68,6 +70,8 @@ class Rounded(R.Decoded):
 class Base:
     """gsclab.fcgs_bridge as the restorer's code asks it, with SPZ's settings where it has FCGS's networks."""
 
+    FCGS_ROOT = ROOT / "outputs" / "E104" / "settings"                  # (the digest of the codec's weights belongs to the identity of a run that judges pictures: here a line of text a setting stands for them)
+
     def __getattr__(self, name):
         return getattr(fb, name)
 
@@ -81,6 +85,13 @@ def install():
     R.Decoded, R.fb = Rounded, Base()
     R.step_of = lambda setting: 2.0 ** (1 - setting[1])                 # (asked for, and not used: no row goes that way)
     R.axes_of = lambda m: axes_of(m) if m.any() else torch.zeros_like(m).float()
+    for name, (one, more) in SETTINGS.items():
+        file = Base.FCGS_ROOT / "checkpoints" / f"checkpoint_{name}.pkl"
+        if not file.exists():
+            file.parent.mkdir(parents=True, exist_ok=True)
+            beside = file.with_suffix(f".{os.getpid()}")
+            beside.write_text(f"SPZ: {one} bits for the harmonics of degree 1, {more} for those of degrees 2 and 3\n")
+            os.replace(beside, file)
 
 
 def main(argv=None) -> int:
