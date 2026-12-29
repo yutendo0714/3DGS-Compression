@@ -6,6 +6,8 @@ What is sent grows with the groups, what a point of the pictures' error is worth
 groupings: 1 (none); cells<M>: boxes of the space, halved at the median along their longest side; types<M>: k-means over the decoded colour, opacity and scales; size<M>: by the largest scale, as many rows in each.
 
 Prints as e103_sent.py does; the bytes are gsclab.table_coder's: the shared change's table and the groups' one.
+
+(Ran with gsclab.fcgs_sent_layer and gsclab.fcgs_restorer as commit cd73237 has them.)
 """
 import json
 import math

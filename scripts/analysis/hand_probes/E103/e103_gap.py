@@ -2,6 +2,8 @@
 list and at the camera halfway between those two; and where the cameras stand.
 
     e103_gap.py <checkpoint> <rate> <dev's scene, by size> <kind> <ways as in e103_solver.py: grouping[:views=..][:steps=..][:between=1][:rows=..]>
+
+(Ran with gsclab.fcgs_sent_layer and gsclab.fcgs_restorer as commit cd73237 has them.)
 """
 import json
 import os

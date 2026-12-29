@@ -15034,7 +15034,7 @@ def test_fcgs_restorer_nearest_matches_brute_force():
     assert torch.isin(few, torch.tensor([5, 9])).all() and (few[7].unique() == torch.tensor([5, 9])).all()
 
 
-@pytest.mark.parametrize("kind", ["own", "dict", "near", "random", "deep"])
+@pytest.mark.parametrize("kind", ["own", "dict", "near", "random", "deep", "pooled"])
 def test_fcgs_restorer_untaught_corrects_nothing_and_the_feq_path_stays_inside_its_step(kind):
     import copy
 
@@ -15172,6 +15172,46 @@ def test_fcgs_restorer_learns_from_rows_drawn_by_what_they_count():
     assert last["near"] < 0.4 * last["decoded"]
 
 
+def test_fcgs_restorer_rows_with_each_scene_s_own_change_in_place():
+    """Scenes whose colours err by a law of their own, linear in the decoded numbers: a network that has learnt nothing is as good as the law once every scene's change stands beside it, on rows that the
+    change has not seen; and what `changes` finds is the solution of the least squares."""
+    import torch
+
+    from gsclab import fcgs_restorer as R
+
+    scenes = []
+    for k in (5, 6, 7):
+        s, net = _restorer_scene(4000, k, kind="own+")
+        gen = torch.Generator().manual_seed(k)
+        x = (torch.cat([s.dec.float(), s.geo], 1) - net.mean[1]) / net.std[1]
+        law = x @ torch.randn(56, 48, generator=gen) * 0.02
+        s.own = torch.where(s.fea[:, None], s.dec.float() + law, s.dec.float() + 0.004 * torch.tanh(law)).half()
+        net.error[:, 0] = law.pow(2).mean(0).sqrt() * 2
+        s.weigh(torch.rand(4000, 4, generator=gen).pow(4), torch.randn(4, 3, generator=gen) * 3)
+        scenes.append(s.excerpt(20000))
+    torch.manual_seed(0)
+    plain = R.row_step({"own": net}, scenes, 6000)
+    assert plain["own"] == plain["decoded"] and not net.last[0].weight.grad.any()                                # (its last layer is 0: what it reads learns nothing by itself,
+    own = R.row_step({"own": net}, scenes, 6000, fitted=True)
+    assert own["own"] < 0.1 * own["decoded"] and net.last[0].weight.grad.any()                                   # but it does from the scenes' own changes)
+    s, f = scenes[0], scenes[0].fits["own"]
+    assert set(s.fits) == {"own"} and scenes[1].fits["own"] is not f
+    i = s.drawn(20000)
+    with torch.no_grad(), R.Asked(net) as read:
+        by = net(*s.shown(net, i))
+    x, w = torch.nn.functional.pad(read[0], (0, 1), value=1.0).double(), s.counts[i].sum(1).sqrt().double()
+    f.xx.zero_(), f.xy.zero_()
+    f.add(read[0], (s.own[i] - s.dec[i]).float() - by[:, :48], s.fea[i], w.float(), 1.0)
+    d = R.changes([f])[0].double()
+    for p, here in enumerate((s.fea[i], ~s.fea[i])):
+        a, b, v = x[here], (s.own[i] - s.dec[i])[here].double(), w[here][:, None]
+        best = lambda c: ((a @ c - b).pow(2) * v).sum() / (b.pow(2) * v).sum()                                    # noqa: E731
+        true = torch.linalg.lstsq(a * v.sqrt(), b * v.sqrt(), driver="gelsd").solution
+        assert best(true) <= best(d[p, :, :48]) < best(true) + 0.02 and not d[p, :, 48:].any()
+    f.add(read[0], torch.zeros(20000, 48), s.fea[i], w.float(), 0.0)                                              # (nothing left of the older rows)
+    assert not R.changes([f]).any()
+
+
 def test_table_coder_gives_back_what_it_wrote_and_costs_little_more_than_the_law():
     import numpy as np
 
@@ -15189,29 +15229,33 @@ def test_table_coder_gives_back_what_it_wrote_and_costs_little_more_than_the_law
     assert len(T.write(np.zeros((9, 2, 257, 48), int), group, kind)) < 40
 
 
-def test_fcgs_sent_layer_cameras_beside_the_views():
+def test_fcgs_sent_layer_cameras_along_the_way():
     import numpy as np
 
     from gsclab import fcgs_render as fr
-    from gsclab import fcgs_restorer as R
     from gsclab import fcgs_sent_layer as L
 
     turn = lambda a: np.array([[np.cos(a), 0, -np.sin(a)], [0, 1, 0], [np.sin(a), 0, np.cos(a)]])               # noqa: E731
-    views = [fr.View(str(k), None, turn(a).T, np.array([0, 0, 2.5]), 0.9, 0.7, 160, 120) for k, a in enumerate(np.linspace(0, 2 * np.pi, 200, endpoint=False))]
-    eye = lambda v: -v.R @ v.T                                                                                    # noqa: E731
-    near = np.linalg.norm(eye(views[1]) - eye(views[0]))
-    for a, b in zip(views, L.moved(views, 0, 0)):
-        assert np.allclose(a.R, b.R) and np.allclose(a.T, b.T) and (a.name, a.width, a.fovx) == (b.name, b.width, b.fovx)
-    other = L.moved(views, 1, 8)
-    assert all(np.allclose(v.R @ v.R.T, np.eye(3)) and np.linalg.det(v.R) == pytest.approx(1) for v in other)
-    away = np.array([eye(b) - eye(a) for a, b in zip(views, other)]) / near                                       # (one camera's distance, in every direction alike)
-    turned = np.degrees([np.arccos(np.clip((np.trace(a.R.T @ b.R) - 1) / 2, -1, 1)) for a, b in zip(views, other)])
-    assert np.abs(away.std(0) - 1).max() < 0.2 and np.sqrt((turned ** 2).mean()) == pytest.approx(8, rel=0.2)
-    three = R.beside(views[:5], 2)
-    assert [v.name for v in three] == [str(k) for k in range(5) for _ in range(3)] and not np.allclose(three[1].T, three[2].T) and three[0] is views[0]
+    angles = np.r_[np.linspace(0, 1, 50), np.linspace(3, 4, 50)]                                                  # (a circle walked in two parts, with a leap between them)
+    views = [fr.View(str(k), None, turn(a).T, np.array([0, 0, 2.5]), 0.9, 0.7, 160, 120) for k, a in enumerate(angles)]
+    eye, angle = lambda v: -v.R @ v.T, lambda v: np.arctan2(v.R[0, 2], v.R[2, 2])                                 # noqa: E731
+    way = L.along_the_way(views, 1000)
+    assert len(way) == 1000 and np.bincount([int(v.name) for v in way], minlength=100).tolist() == [10] * 100
+    sign, places = np.sign(angle(views[10])), {}
+    for v in way:
+        j, a = int(v.name), sign * angle(v) % (2 * np.pi)
+        assert np.allclose(v.R @ v.R.T, np.eye(3), atol=1e-6) and (v.width, v.fovx) == (160, 0.9)
+        last = j in (49, 99)
+        assert angles[j] - 1e-6 <= a <= (angles[j] if last else angles[j + 1]) + 1e-6
+        assert abs(np.linalg.norm(eye(v)) - 2.5) < 1e-2                                                           # (a chord of a small arc)
+        if not last:
+            places.setdefault(j, []).append((a - angles[j]) / (angles[j + 1] - angles[j]))
+    every = np.concatenate(list(places.values()))
+    assert abs(every.mean() - 0.5) < 0.03 and abs(np.mean(every < 0.25) - 0.25) < 0.05
+    assert L.along_the_way(views, 1000)[3].T.tolist() == way[3].T.tolist() != L.along_the_way(views, 1000, 1)[3].T.tolist() and L.along_the_way(views[:1], 3)[2] is views[0]
 
 
-@pytest.mark.parametrize("kind", ["own", "near", "near+", "means"])
+@pytest.mark.parametrize("kind", ["own", "near", "near+", "pooled+", "means"])
 def test_fcgs_sent_layer_is_what_the_network_makes_of_the_change(kind):
     import torch
 
@@ -15226,22 +15270,25 @@ def test_fcgs_sent_layer_is_what_the_network_makes_of_the_change(kind):
     same = lambda z: torch.allclose(layer.corrections(z), s.all(net).float(), atol=3e-3)                         # noqa: E731
     s.change = {net.kind: layer.matrices(layer.none())}
     assert same(layer.none())                                                                                    # (nothing sent: the shared network's own, but for the bend)
-    for p, h in enumerate(layer.h):                                                                              # (axes in which the features are of one size and do not go together)
+    for p, h in enumerate(L.features(s, net)[1]):                                                                # (axes in which the features are of one size and do not go together)
         y = h.double() @ layer.turn[p].double()
+        assert layer.x[p].dtype == torch.int8 and (layer.x[p].double() / L.FINE - y.clamp(-127 / L.FINE, 127 / L.FINE)).abs().max() < 0.51 / L.FINE + 2e-2 * y.abs().max()
         g, size = y.T @ y / len(y), torch.linalg.eigvalsh(h.double().T @ h.double() / len(h)).flip(0)
         far = size > 2 * L.LEAST * size[0]
         assert torch.allclose(g[far][:, far], torch.eye(int(far.sum()), dtype=torch.float64), atol=2e-2)
     z = torch.randn(layer.none().shape, generator=gen) * 0.02
     s.change = {net.kind: layer.matrices(z)}
-    assert same(z) and not torch.allclose(layer.corrections(z), layer.corrections(layer.none()), atol=1e-2)
+    moved, off = ((layer.corrections(z) - v) / net.sizes(1)[(~s.fea).long()] for v in (layer.corrections(layer.none()), s.all(net).float()))
+    assert moved.pow(2).mean() > 1e-3 and off.pow(2).mean() < 2e-3 * moved.pow(2).mean()                         # (the features are kept in 8 bits: a thousandth of what they do is lost)
     s.change = {net.kind: layer.matrices(z * 100)}
     far, unit = s.all(net).float().abs(), net.sizes(1)
     assert (far[s.fea] <= L.MOST * unit[0] * 1.001 + 1e-4).all() and (far[~s.fea, :48] <= 0.5 * net.step[1] + 1e-4).all() and (far[~s.fea, 48:] <= L.MOST * unit[1, 48:] * 1.001).all()
     codes = L.written(z, 0.005)                                                                                  # (what is sent, and what it gives back)
-    assert (L.read(codes, z.shape[1], "cpu") - z).abs().max() <= 0.0025 + 1e-6 and len(codes) < z.numel()
+    assert (L.read(codes, z.shape[2], "cpu") - z).abs().max() <= 0.0025 + 1e-6 and len(codes) < z.numel()
     net.axes[1] = layer.turn.roll(1, 2) * 2                                                                      # (axes that the network brings with it: these are taken, as they are)
     of = L.Layer(s, net)
-    assert torch.equal(of.turn, net.axes[1]) and torch.allclose(of.corrections(z.roll(1, 1) / 2), layer.corrections(z), atol=2e-3)
+    off = (of.corrections(z.roll(1, 2) / 2) - layer.corrections(z)) / net.sizes(1)[(~s.fea).long()]
+    assert torch.equal(of.turn, net.axes[1]) and off.pow(2).mean() < 4e-3 * moved.pow(2).mean()
     s.change = {}
     plain = s.all(net).float()
     s.change = {"another": layer.matrices(z)}
@@ -15249,10 +15296,50 @@ def test_fcgs_sent_layer_is_what_the_network_makes_of_the_change(kind):
     by, d = torch.randn(2500, 56, generator=gen), torch.randn(z.shape, generator=gen) * 1e-4                     # (the slope at nothing: no row of the feq path stands at its end)
     f = lambda t: float((layer.corrections(t).double() * by).sum())                                             # noqa: E731
     assert float((layer.slope(by.clone(), layer.corrections(layer.none())) * d).sum()) == pytest.approx((f(d) - f(-d)) / 2, rel=2e-2, abs=1e-3)
-    seen = [(torch.rand(len(rows), generator=gen) < 0.3).nonzero()[:, 0].int() for rows in layer.rows]                                   # (the same for some of the rows alone)
-    rows, every, only = torch.cat([rows[i] for rows, i in zip(layer.rows, seen)]), layer.corrections(z), torch.zeros_like(by)
+    seen = layer._named([(torch.rand(len(rows), generator=gen) < 0.3).nonzero()[:, 0].int() for rows in layer.rows])                     # (the same for some of the rows alone)
+    rows, every, only = layer.numbers(seen), layer.corrections(z), torch.zeros_like(by)
     only[rows] = by[rows]
     assert torch.allclose(layer.corrections(z, seen), every[rows], atol=1e-5) and torch.allclose(layer.slope(by[rows], every[rows], seen), layer.slope(only, every), rtol=1e-3, atol=1e-3)
+
+
+@pytest.mark.parametrize("kind", ["near+", "means"])
+def test_fcgs_sent_layer_with_boxes_adds_each_box_s_matrix(kind):
+    import torch
+
+    from gsclab import fcgs_sent_layer as L
+
+    s, net = _restorer_scene(2500, 7, kind=kind)
+    gen = torch.Generator().manual_seed(1)
+    with torch.no_grad():
+        net.last[-1].weight.normal_(0, 0.02, generator=gen)
+        net.form.weight.normal_(0, 0.02, generator=gen)
+    box = L.boxes(s.pos, 4)
+    size, order = torch.bincount(box), torch.randperm(2500, generator=gen)
+    assert len(size) == 4 and size.max() - size.min() <= 2 and torch.equal(L.boxes(s.pos[order], 4), box[order]) and not L.boxes(s.pos, 1).any()
+    flat = torch.stack([s.pos[box == g].amax(0) - s.pos[box == g].amin(0) for g in range(4)])
+    assert flat.prod(1).sum() < 1.01                                                                             # (the boxes do not lie in each other)
+    assert torch.bincount(L.boxes(torch.zeros(5, 3), 8), minlength=8).sum() == 5                                 # (rows that all lie in one place)
+    net.axes[1] = torch.stack([L.axes_of(L.moment(h)) for h in L.features(s, net)[1]])
+    one, layer = L.Layer(s, net), L.Layer(s, net, 4)
+    z = torch.randn(layer.none().shape, generator=gen) * 0.02
+    assert z.shape == (5, 2, *one.none().shape[2:]) and torch.equal(torch.cat(layer.rows).sort().values, torch.arange(2500))
+    got = layer.corrections(z)
+    for g in range(4):                                                                                           # (a box's rows: the scene's matrix and its own)
+        assert torch.allclose(got[box == g], one.corrections(z[:1] + z[g + 1])[box == g], atol=1e-5)
+    codes = L.written(z, 0.005)
+    back = L.read(codes, z.shape[2], "cpu")
+    assert back.shape == z.shape and (back - z).abs().max() <= 0.0025 + 1e-6 and len(L.written(z[:1], 0.005)) < 0.3 * len(codes)
+    by, d = torch.randn(2500, 56, generator=gen), torch.randn(z.shape, generator=gen) * 1e-4
+    f = lambda t: float((layer.corrections(t).double() * by).sum())                                             # noqa: E731
+    slope = layer.slope(by.clone(), layer.corrections(layer.none()))
+    assert float((slope * d).sum()) == pytest.approx((f(d) - f(-d)) / 2, rel=2e-2, abs=1e-3) and torch.allclose(slope[0], slope[1:].sum(0), rtol=1e-3, atol=1e-5)
+    seen = layer._named([(torch.rand(len(rows), generator=gen) < 0.3).nonzero()[:, 0].int() for rows in layer.rows])
+    rows, only = layer.numbers(seen), torch.zeros_like(by)
+    only[rows] = by[rows]
+    assert torch.allclose(layer.corrections(z, seen), got[rows], atol=1e-5) and torch.allclose(layer.slope(by[rows], got[rows], seen), layer.slope(only, got), rtol=1e-3, atol=1e-3)
+    for some in layer._drawn()[:2]:                                                                              # (the second voice's rows: from everywhere, by box and path)
+        rows = layer.numbers(some)
+        assert len(rows) == min(L.DRAWN, 4 * 2500) and len(rows.unique()) > 0.9 * 2500 and torch.allclose(layer.corrections(z, some), got[rows], atol=1e-5)
 
 
 def test_fcgs_restorer_with_a_skip_begins_as_the_network_without_one():
@@ -15291,12 +15378,13 @@ def test_fcgs_sent_layer_solved_on_pictures_lowers_their_error():
     base, layer = R.decoder_error(s, views[::2]), L.Layer(s, net)
     inside = fr.View("in", None, np.eye(3), np.array([-0.5, -0.5, -0.2]), 0.9, 0.7, 160, 120)
     want, seen = layer._shown(inside)                                                                            # (the rows that a view does not show are not missed in it)
-    rows = torch.cat([rows[i] for rows, i in zip(layer.rows, seen)])
+    rows = layer.numbers(seen)
     assert 0 < len(rows) < len(s.pos) and torch.equal(want, R.draw(s.pos, s.own_geo, inside, s.own.float()).clamp(0, 1))
     assert torch.allclose(R.draw(s.pos[rows], s.geo[rows], inside, s.dec[rows].float()), R.draw(s.pos, s.geo, inside, s.dec.float()), atol=1e-5)
-    held = layer.solve(views[::2], 20, 0.01, base, ridge=1e6)
-    z = layer.solve(views[::2], 200, 0.01, base)
-    assert held.pow(2).sum() < 1e-3 * z.pow(2).sum()
+    z, both = (layer.solve(views[::2], 200, 0.01, base, own=v) for v in (0.0, 3.0))
+    true, unit = torch.cat([s.own.float() - s.dec.float(), s.own_geo - s.geo], 1), net.sizes(1)[(~s.fea).long()]
+    far = [((layer.corrections(v) - true) / unit).clamp(-3, 3).pow(2).mean() for v in (layer.none(), z, both)]
+    assert far[2] < 0.8 * min(far[:2])                                                                           # (the second voice: the rows' own errors)
     d = layer.corrections(z)
     dec, geo = s.dec, s.geo
     s.dec = (dec.float() + d[:, :48]).half()

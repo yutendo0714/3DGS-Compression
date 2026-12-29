@@ -11,6 +11,8 @@ units of the coding's error: it says something about rows and directions of whic
 scales, at most what one in a thousand has).
 
 `by view`: every test view's error by itself, as decoded (x 1e6) and what is left of it (%). `trained`: the same error over twelve of the training views that the solution looked at (more matrices can learn the views by heart). Prints first how much the pictures answer to a change of the same size (in the coding error's units), by path and column class and by path and band of axes; then as e103_groups.py does.
+
+(Ran with gsclab.fcgs_sent_layer and gsclab.fcgs_restorer as commit cd73237 has them.)
 """
 import json
 import math

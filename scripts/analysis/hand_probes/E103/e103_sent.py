@@ -8,6 +8,8 @@ taught; near+means: both at once (what the network's last layer reads and what `
 `steps=`, `lr=`, `views=`, `axes=own` (the axes of the scene's own rows in the place of the shared ones).
 
 Prints per scene, rate and kind the pictures' error over the test views (% of the decoder's own), PSNR's gain, the bytes: of the shared network alone, with the layer not rounded, and at each step.
+
+(Ran with gsclab.fcgs_sent_layer and gsclab.fcgs_restorer as commit cd73237 has them.)
 """
 import copy
 import json
@@ -40,6 +42,7 @@ class Both(RS.Restorer):
             mine.weight.data.zero_()
             mine.weight.data[:, : net.width] = its.weight.data
             mine.bias.data = its.bias.data.clone()
+        self.reads = nn.Identity()                                      # (the module's later form looks here at what the last layer reads: gsclab.fcgs_restorer.Asked)
         self.register_buffer("axes", torch.zeros(self.rates, 2, self.width + 1, self.width + 1, device="cuda"))
 
     def forward(self, own, fea, rate, dec=None, other=None, off=None, change=None):
