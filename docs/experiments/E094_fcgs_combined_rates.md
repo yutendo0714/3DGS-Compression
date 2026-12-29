@@ -263,6 +263,11 @@
   - 実ファイルのキュー（`queue_E094r.sh`）は、4e-4のFMのseed 1（W&B [3e1rp4hc](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/3e1rp4hc)）まで、100シーンずつ書き終えた（06:42）。
   - 並べ方の変更（05:59）：頭のファイルは、E092のseed 1の測りが揃うのを待つ（使う形が、そこで決まる）。だから、メインメモリを、λ1e-4の行を作るレーンから、E092のseed 1の残り半分へ移した。λ1e-4の行（seed 0の学び用、480のうち282まで）は、メモリが空いたら続ける。
 
+- 12-29 12:05 UTC：**測る頭と腕が、決まった**。E093のH93-LとH93-Hが、どちらも成り立った。登録のとおり、頭は`VPADKGL.att+AT`、判定の腕は`learning`、となりに`still`を並べる（[`configs/fcgs/e094_scenes.yaml`](../../configs/fcgs/e094_scenes.yaml)）。実ファイルのキューは、1e-4のF0とFMを書いたあと、頭のファイルへ進む。
+  - λ16e-4の、頭のないファイルがそろった（公式の100シーン。±は2 SE、判定には使わない）：F0は1シーン平均15.615 MiB（W&B [upiypinm](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/upiypinm)）、FMはseed 0が15.076 MiB（[ve77twff](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/ve77twff)）、seed 1が15.045 MiB（[0k3eioia](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/0k3eioia)）。FMは、F0のファイルより3.55 ± 0.08%と3.76 ± 0.09%小さい（シーンごとの割合の平均）。
+  - λ4e-4では、F0が20.934 MiB、FMが19.966と19.955 MiBで、4.69 ± 0.10%と4.75 ± 0.10%小さい。
+  - 16e-4の読み戻し（10シーンに1つ）：F0（[tj3dtsok](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/tj3dtsok)）とFMのseed 0（[1qve7axa](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1qve7axa)）は、10シーンとも、書いた記号と一致し、FCGS自身の記号とも一致した。
+
 ## 結論
 
 ## 結果

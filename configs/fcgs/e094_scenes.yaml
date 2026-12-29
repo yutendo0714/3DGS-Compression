@@ -1,0 +1,7 @@
+# E094's head and arms (docs/experiments/E094_fcgs_combined_rates.md, the addendum of 2026-12-27 20:38), written by `python -m gsclab.analysis.fcgs_learning_head e094` from E093's verdict:
+# H93-L (goes on learning against still): 成り立つ; H93-H (the final head against E092's full one): 成り立つ.
+head: VPADKGL.att+AT
+judged: learning
+arms:
+  still: VPADKGL.att+AT
+  learning: VPADKGL.att+AT@head=1e-3+fm=1e-4+const=10+decay=300+ramp=64+mean=1+white=1+thin=262144+geo:thin=524288
