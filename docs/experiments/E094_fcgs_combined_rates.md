@@ -288,6 +288,17 @@
 
   - どちらの相手にも、100シーンの全部で小さい。取っておいた100シーンでの大きさ（FMの理想のビットに対して22.74 ± 0.49%、E093）と、ほぼ同じである。
 
+- 12-29 18:09 UTC：**λ16e-4の頭（seed 1）の学びも、終わった**（38,400歩、W&B [h1xcl7gf](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/h1xcl7gf)。始めの区間は[lhoekoej](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/lhoekoej)）。devの20シーンの行での、FM（同じseed）からの減り（理想ビット、シーンの平均 ± 2 SE。判定には使わない）：
+
+  | 頭 | 主な記号 | fea | feq | geo |
+  |---|---|---|---|---|
+  | `VPADKGL.att+AT` | +21.89 ± 0.83 % | +20.14 ± 0.82 | +30.34 ± 1.64 | +20.24 ± 1.12 |
+  | `EPADKGL.att` | +21.37 ± 0.81 % | +19.67 ± 0.79 | +29.34 ± 1.55 | +19.83 ± 1.10 |
+  | 差 | +0.51 ± 0.04（20/20） | +0.47 ± 0.08 | +1.00 ± 0.13 | +0.41 ± 0.04 |
+
+  - seed 0との差は、主な記号で−0.20 ± 0.07ポイントで、ほとんどがfeaにある（−1.30 ± 0.26。feqは−0.01 ± 0.08、geoは+0.08 ± 0.09）。
+  - 残る学びは、λ1e-4の2本だけになった。seed 0は学んでいる途中（W&B [pvftufh1](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/pvftufh1)）、seed 1は、その行を書き終えて（480 + 49部分）、18:06 UTCに始めた（W&B [x31mtxhg](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/x31mtxhg)）。
+
 ## 結論
 
 ## 結果

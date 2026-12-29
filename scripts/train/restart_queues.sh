@@ -16,10 +16,10 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 DEC=logs/gpu_reservations/_decisions.log
-# (ended: e074c, e074d, e077b, e084's phase 1, e085, e090, e092rows, e093head, e094quality. Not in the list: e093f and e093g (E093's untaught head is measured on real files by e093r; by name only if its check on
-# the first 21 scenes fails), e094f (its place is e094r's now), e095, e096, e097 and the gap fillers e099, e100rows, e100 (by name when there is room); held since 12-26 and 12-27: e084's phase 2, e086-e089, e078, e080, e071, e043b, e072, e046a, e046b,
+# (ended: e074c, e074d, e077b, e084's phase 1, e085, e090, e092, e092b, e092rows, e093, e093head, e094quality. Not in the list: e093f and e093g (E093's untaught head is measured on real files by e093r; by name only if its check on
+# the first 21 scenes fails), e094f (its place is e094r's now), e095, e103, e096, e097, e102 and the gap fillers e099, e100rows, e100 (by name when there is room); e086 to e089 were closed on 12-29; held since 12-26 and 12-27: e084's phase 2, e078, e080, e071, e043b, e072, e046a, e046b,
 # e048a, e048b, e044; configs/gpu_order.txt says why)
-GROUPS_=("e093" "e092" "e092b" "e094" "e094rows" "e094r" "e093r")
+GROUPS_=("e094" "e094rows" "e094r" "e093r")
 [[ $# -gt 0 ]] && GROUPS_=("$@")
 # reservations of jobs that are gone: written before this start, or by a process that no longer lives
 .venv/bin/python - <<'PY'
@@ -67,5 +67,7 @@ echo "[$(date -u +%FT%T)] all restarted"
 # the records of the machine's state (hourly, and of Windows' video memory manager every minute; no GPU memory held)
 recorder() { tmux has-session -t "=$1" 2>/dev/null || tmux new-session -d -s "$1" "cd $(pwd) && $2 >> logs/$3.log 2>&1"; }
 OPS=scripts/analysis/hand_probes/ops
+# (the keeper of empty places: without it the long trainings beside the queues leave the card at every end of a queue's job; it ends by itself after 48 hours: gsclab.gpuroom counts its places as 0 GB)
+recorder keepall "exec python3 ${OPS}/keep_places.py e094 e094r e094f e093r e095 e103 e096 e097 e102 e093_guest=0.3 e094_guest=0.3 e094_rows0=0.3 e094_rows1=0.3 e095_guest=0.3 e096_guest=0.3 e099_guest=0.3 e100_guest=0.3" keepall
 recorder health ".venv/bin/python ${OPS}/gpu_health.py --every 3600" gpu_health
 recorder vidmm "python3 ${OPS}/gpu_vidmm.py" gpu_vidmm

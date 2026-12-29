@@ -8,6 +8,7 @@ from pathlib import Path
 FOLDER = Path("/workspace/3DGS-Compression/logs/gpu_reservations")
 names, mine = [a for a in sys.argv[1:] if "=" not in a], json.dumps({"pid": os.getpid(), "gb": 0.0})
 most = {a.split("=")[0]: float(a.split("=")[1]) for a in sys.argv[1:] if "=" in a}
+before = int(most.pop("from", 0))                             # an older keeper's pid: its empty places become this one's, without a moment in which a file is missing
 
 
 def own(f):
@@ -26,6 +27,17 @@ def leave(*_):
 
 
 signal.signal(signal.SIGTERM, leave); signal.signal(signal.SIGHUP, leave); signal.signal(signal.SIGINT, leave)
+for n in names if before else ():
+    f = FOLDER / f"{n}.json"
+    try:
+        d = json.loads(f.read_text())
+        if d["pid"] == before and float(d["gb"]) == 0:
+            tmp = FOLDER / f"_{n}.keep.tmp"
+            tmp.write_text(mine)
+            os.replace(tmp, f)
+            print(time.strftime("%FT%TZ", time.gmtime()), n, "taken over from", before, flush=True)
+    except (OSError, ValueError, KeyError):
+        pass
 end, turn = time.time() + 48 * 3600, 0
 while time.time() < end:
     for n in names:
