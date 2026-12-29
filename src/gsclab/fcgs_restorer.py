@@ -207,6 +207,13 @@ def begun(net: Restorer, s: dict):
     net.load_state_dict(s)
 
 
+def with_skip(net: Restorer, units: dict) -> Restorer:
+    """The same network, whose last layer reads the decoded numbers, too: by itself it makes of them nothing, what the encoder sends can."""
+    out = Restorer(units, net.kind, net.width, skip=True).to(net.step.device)
+    begun(out, net.state_dict())
+    return out.eval()
+
+
 def step_of(model) -> float:
     """The feq path's quantisation step of the colours, one for all of them (FCGS.compress)."""
     ad = model.ad_fe
@@ -582,6 +589,9 @@ class Coming:
         self.ask()
         return got
 
+    def taken(self) -> int:
+        return self.at - (self.next is not None)
+
     def close(self):
         self.reader.shutdown(wait=False, cancel_futures=True)
 
@@ -728,8 +738,33 @@ def mean_of(judgement: dict, name: str) -> tuple[float, float]:
 
 # ---------------------------------------------------------------- the runs
 
+def leave(path: Path, k: int, nets: dict, means: dict, opts: dict, plans: list, rng, gen, coming: Coming, turns: list, seconds: float):
+    """A training as it stands after k steps, for `come_back`: everything but the scenes on the card."""
+    state = {"k": k, "nets": {n: net.state_dict() for n, net in nets.items()}, "means": {n: net.state_dict() for n, net in means.items()}, "opts": {n: opt.state_dict() for n, opt in opts.items()},
+             "plans": [plan.state_dict() for plan in plans], "rng": rng.bit_generator.state, "gen": gen.get_state(), "taken": coming.taken(), "turns": [int(v) for v in turns], "seconds": seconds,
+             "order": [scene_id(p) for p in coming.order]}
+    torch.save(state, path.with_suffix(".tmp"))
+    os.replace(path.with_suffix(".tmp"), path)
+
+
+def come_back(path: Path, nets: dict, means: dict, opts: dict, plans: list, rng, gen, coming: Coming) -> tuple[int, list, float]:
+    """-> (steps behind, rates left of the round, seconds): the training goes on with the scenes that would have come next. (Not the same training to the bit: the scenes that lay on the card are gone.)"""
+    state = torch.load(path, map_location="cpu", weights_only=False)
+    assert state["order"] == [scene_id(p) for p in coming.order], "the saved training drew its scenes in another order"
+    for name, net in nets.items():
+        net.load_state_dict(state["nets"][name])
+        means[name].load_state_dict(state["means"][name])
+        opts[name].load_state_dict(state["opts"][name])
+    for plan, was in zip(plans, state["plans"], strict=True):
+        plan.load_state_dict(was)
+    rng.bit_generator.state = state["rng"]
+    gen.set_state(state["gen"])
+    coming.at = state["taken"]
+    return state["k"], state["turns"], state["seconds"]
+
+
 def train(cfg: dict) -> dict:
-    """The networks `kinds` for the rates `rates`, side by side. (The rasteriser's slopes do not repeat to the bit: a stopped training begins anew.)"""
+    """The networks `kinds` for the rates `rates`, side by side. A stopped training goes on from its last save (`save_every`), with new scenes on the card."""
     from .fcgs_rapid_near import program
 
     out, rates, seed, steps = Path(cfg["data.model_path"]), [float(v) for v in str(cfg["rates"]).split(",")], int(cfg["seed"]), int(cfg["steps"])
@@ -748,8 +783,9 @@ def train(cfg: dict) -> dict:
         os.replace(known.with_suffix(f".{os.getpid()}.tmp"), known)
     assert units["rates"] == rates, (units["rates"], rates)
     torch.manual_seed(seed)
-    kinds, width = str(cfg["kinds"]).split(","), int(cfg["width"])
-    sets, nets = max(KINDS[k] for k in kinds), {k: Restorer(units, k, width, skip=bool(cfg["skip"])).cuda() for k in kinds}
+    kinds, width, skip = str(cfg["kinds"]).split(","), int(cfg["width"]), str(cfg["skip"]).lower()
+    assert skip in ("true", "false", "after"), skip
+    sets, nets = max(KINDS[k] for k in kinds), {k: Restorer(units, k, width, skip=skip == "true").cuda() for k in kinds}
     if cfg.get("start"):
         was = torch.load(cfg["start"], map_location="cpu", weights_only=False)
         assert was["rates"] == rates and was["width"] == width, (was["rates"], was["width"])
@@ -762,8 +798,12 @@ def train(cfg: dict) -> dict:
     rows, tile, tiles, by_rows, many = (int(cfg[k]) for k in ("rows", "tile", "tiles", "row_steps", "row_views"))
     rng, gen, vary = np.random.default_rng([103, seed]), torch.Generator("cuda").manual_seed(seed), np.random.default_rng([104, seed]) if cfg["vary"] else None
     phases = {True: (int(cfg["row_visit"]), int(cfg["row_held"])), False: (int(cfg["visit"]), int(cfg["held"]))}                   # (steps between two new scenes, scenes on the card)
-    coming = Coming(plys, rng, sum(-(-n // phases[p][0]) + phases[p][1] for p, n in ((True, by_rows), (False, steps - by_rows))))
-    held, seen, turns, solved, fetching, waiting, t0 = [], [], [], 0, 0.0, 0.0, time.time()
+    coming = Coming(plys, rng, sum(-(-n // phases[p][0]) + 9 * phases[p][1] for p, n in ((True, by_rows), (False, steps - by_rows))))           # (every coming back takes a card full of them)
+    held, seen, turns, solved, fetching, waiting, t0, behind = [], [], [], 0, 0.0, 0.0, time.time(), 0
+    if (out / "state.pt").exists():
+        behind, turns, before = come_back(out / "state.pt", nets, means, opts, plans, rng, gen, coming)
+        t0 -= before
+        print(f"[restorer] goes on after step {behind} ({before:.0f} s of training)", flush=True)
     print(f"[restorer] {len(plys)} training scenes under {cfg['most_million']} M Gaussians, {', '.join(f'{k} {sum(p.numel() for p in net.parameters())}' for k, net in nets.items())} numbers, "
           f"the feq path's steps {[round(v, 4) for v in units['step'].tolist()]}", flush=True)
 
@@ -784,13 +824,14 @@ def train(cfg: dict) -> dict:
         log({"iteration": step, **{f"test_{what}_{k}_{lam}": mean_of(got[r], k)[i] for k in kinds for r, lam in enumerate(rates) for i, what in enumerate(("error", "psnr_gain"))}, "seconds": round(time.time() - t0)})
         return got
 
-    (out / "metrics.jsonl").write_text("")
-    for k in range(steps):
+    kept = (out / "metrics.jsonl").read_text().splitlines() if behind else []
+    (out / "metrics.jsonl").write_text("".join(f"{line}\n" for line in kept if json.loads(line)["iteration"] <= behind))
+    for k in range(behind, steps):
         visit, hold = phases[k < by_rows]
         if k == by_rows:                                                # (what the rows' phase holds of its scenes draws no picture)
             seen.clear()
             held.clear()
-        if k in (0, by_rows):                                           # (where the scenes' changes stand beside the networks' own last layers, these follow them: `follow`)
+        if k in (behind, by_rows):                                      # (where the scenes' changes stand beside the networks' own last layers, these follow them: `follow`)
             for net in nets.values():
                 for m in (net.last[-1], net.form):
                     m.requires_grad_(not (cfg["row_fit"] if k < by_rows else fit))
@@ -852,9 +893,13 @@ def train(cfg: dict) -> dict:
         if (k + 1) % int(cfg["curve_every"]) == 0 and k + 1 < steps:
             keep()
             curve(dev[: int(cfg["curve_scenes"])], k + 1)
+        if (k + 1) % int(cfg["save_every"]) == 0:
+            leave(out / "state.pt", k + 1, nets, means, opts, plans, rng, gen, coming, turns, time.time() - t0)
     coming.close()
     held.clear()
     torch.cuda.empty_cache()
+    if skip == "after":
+        means = {k: with_skip(net, units) for k, net in means.items()}
     keep()
     measured_axes({**means, **plain}, models, run, plys[: int(cfg["unit_scenes"])])
     keep()

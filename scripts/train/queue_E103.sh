@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # E103 (docs/experiments/E103_restored_values.md): FCGS's decoded numbers given back better by a network that all scenes share and a last layer that each scene sends (gsclab.fcgs_restorer).
-#   train      seeds 0 and 1: the networks near, own and dict side by side, one of a kind for all three rates
+#   train      seeds 0 and 1: the networks near, own, dict and pooled side by side, one of a kind for all three rates
 #   official   the test views of the 100 scenes at the three rates: near of both seeds, with the scene's layer and with nothing sent, beside FCGS's own decoding
-#   controls   every fourth of them at 4e-4 and 16e-4: means (nothing taught), own and dict of both seeds, each with a layer of the same kind
+#   controls   every fourth of them at 4e-4 and 16e-4: means (nothing taught), own, dict and pooled of both seeds, each with a layer of the same kind
 #   read       every tenth of them: the layers of seed 0 read from their files by another process
 #   standard   the 13 standard scenes, as official
-# After every run the note's block (gsclab.analysis.fcgs_restored_colours). Pictures are resumable by scene; a stopped training begins anew (the rasteriser's slopes do not repeat to the bit).
+# After every run the note's block (gsclab.analysis.fcgs_restored_colours). Pictures are resumable by scene; a stopped training goes on from its last save.
 #   scripts/train/tmux_run.sh e103 scripts/train/queue_E103.sh
 set -uo pipefail
 prlimit --pid $$ --core=1:1                   # (a crash would leave the process's whole memory on the Windows disk: wsl-capture-crash)
@@ -56,7 +56,7 @@ arm() { echo "$1: {net: ${ROOT}/${OUT}/train/seed$2/checkpoint.pt, kind: $3, lay
 for seed in 0 1; do run "${NEED_TRAIN}" "train/seed${seed}" mode=train "seed=${seed}"; done
 
 near="{$(arm near_seed0 0 near "bare: true"), $(arm near_seed1 1 near "bare: true")}"
-controls="{$(arm means 0 means), $(arm own_seed0 0 own), $(arm own_seed1 1 own), $(arm dict_seed0 0 dict), $(arm dict_seed1 1 dict)}"
+controls="{$(arm means 0 means), $(arm own_seed0 0 own), $(arm own_seed1 1 own), $(arm dict_seed0 0 dict), $(arm dict_seed1 1 dict), $(arm pooled_seed0 0 pooled), $(arm pooled_seed1 1 pooled)}"
 both="whole=near_seed0,near_seed1"
 for lam in 0.0004 0.0016 0.0001; do run "${NEED}" "quality/official/lmb${lam}" mode=quality "lam=${lam}" scene_set=official "arms=${near}" "${both}"; table; done
 for lam in 0.0004 0.0016; do run "${NEED}" "quality/controls/lmb${lam}" mode=quality "lam=${lam}" scene_set=official/4 "arms=${controls}"; table; done

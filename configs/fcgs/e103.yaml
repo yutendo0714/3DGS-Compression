@@ -2,27 +2,28 @@
 # mode, seed, and for the pictures the rate, the scene set and the arms come from the queue.
 mode: train
 rates: "0.0001,0.0004,0.0016"             # one network for all of them
-kinds: "near,own,dict"                    # taught side by side: near reads the 32 nearest rows and the 32 nearest of the feq path; own the row alone; dict a learnt dictionary of 128 entries
+kinds: "near,own,dict,pooled"             # taught side by side: near reads the 32 nearest rows and the 32 nearest of the feq path by attention, pooled their averages; own the row alone; dict a learnt dictionary of 128 entries
 seed: 0
 units: /workspace/3DGS-Compression/outputs/E103/units.pt        # the training rows' means, spreads and errors by rate (made once)
 unit_scenes: 32          # from so many training scenes; the axes for the sent layer, too, at the end of the training
 most_million: 2.0        # training scenes under so many million Gaussians (they lie on the card whole)
 vary: false              # (true: a scene is mirrored along its axes and its colours are changed before FCGS codes it, anew at every visit)
 width: 256
-skip: true               # the last layer reads the decoded numbers, too: the row's 56, with neighbours also how the averages of the 4 and of the 32 nearest of each set differ from them
+skip: after              # the last layer reads the decoded numbers, too (the row's 56, with neighbours also how the averages of the 4 and of the 32 nearest of each set differ from them): true from the start; after: once the
+                         # network is taught, for what the encoder sends
 start:                   # a checkpoint of this training to begin with (of the same kinds)
-steps: 15000             # in all
-row_steps: 10000         # the first so many go by the rows' own errors, the others by pictures
+steps: 32000             # in all
+row_steps: 32000         # the first so many go by the rows' own errors, the others by pictures (none)
 row_visit: 16            # by rows: steps after which a new scene (at one of the rates) takes the place of the oldest,
 row_held: 12             # scenes on the card (what the drawn rows read of them),
 row_mixed: 12            # so many of which, drawn anew, a step takes its rows from,
 row_draws: 50000         # rows drawn from a scene for its stay,
 row_views: 16            # training views of a scene in which a row's error is read
-row_fit: true            # with each scene's own change of the last layer in place, for the colours: least squares over the rows drawn so far;
+row_fit: false           # with each scene's own change of the last layer in place, for the colours: least squares over the rows drawn so far;
 row_follow: 0.1          # before a scene goes, the networks' own last layers move so much of the way to what the scenes on the card ask for
 visit: 32                # by pictures: the same two numbers
 held: 2
-fit_steps: 150           # by pictures: steps by which each scene's own change of the last layer (gsclab.fcgs_sent_layer) is solved when the scene comes, before the network learns with it in place (0: none),
+fit_steps: 0             # by pictures: steps by which each scene's own change of the last layer (gsclab.fcgs_sent_layer) is solved when the scene comes, before the network learns with it in place (0: none),
 fit_lr: 3.0e-3           # each on a camera of its own along the way of the training views;
 fit_noise: 0.01          # the integers' step, as noise on what they found;
 follow: 0.03             # so much of the way the networks' own last layers move towards it (the first ones more)
@@ -35,10 +36,11 @@ rise: 0.05               # share of the steps in which the rate rises
 weight_decay: 1.0e-3
 clip: 1.0
 average: 0.998           # the running mean of the weights that is judged and kept
-curve_every: 5000        # steps between two looks at dev
+save_every: 1000         # steps between two saves of the whole state: a stopped training goes on from the last one
+curve_every: 8000        # steps between two looks at dev
 curve_scenes: 6          # (its smallest)
 curve_views: 12
-dev_million: 5.0         # the last look: all of dev
+dev_million: 2.5         # the last look: dev's scenes under so many million Gaussians
 # how the encoder solves a scene's last layer, on its training views: steps, what the rows' own errors count, a box (a matrix) of its own for every so many rows, the integers' steps of the scene's and of the boxes' matrices
 layer: {steps: 1200, lr: 2.0e-3, own: 0.0, a_box: 1.0e+5, step: 0.01, box_step: 0.02}
 lpips: true

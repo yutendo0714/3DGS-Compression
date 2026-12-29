@@ -268,6 +268,17 @@
   - λ4e-4では、F0が20.934 MiB、FMが19.966と19.955 MiBで、4.69 ± 0.10%と4.75 ± 0.10%小さい。
   - 16e-4の読み戻し（10シーンに1つ）：F0（[tj3dtsok](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/tj3dtsok)）とFMのseed 0（[1qve7axa](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/1qve7axa)）は、10シーンとも、書いた記号と一致し、FCGS自身の記号とも一致した。
 
+- 12-29 15:01 UTC：**頭のないファイルが、3つのλとも、全部そろった**（公式の100シーン。±は2 SE。判定には使わない）。
+
+  | λ | F0（FCGSの混合） | FM seed 0 | FM seed 1 | FMの節約（seed 0 / 1、シーンごとの平均） |
+  |---|---|---|---|---|
+  | 1e-4 | 27.253 MiB（[qr0009k1](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/qr0009k1)） | 25.768（[lcoyc3kn](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/lcoyc3kn)） | 25.762（[dg3ykx80](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/dg3ykx80)） | 5.466 ± 0.121% / 5.496 ± 0.124% |
+  | 4e-4 | 20.934 | 19.966 | 19.955 | 4.685 ± 0.095% / 4.751 ± 0.099% |
+  | 16e-4 | 15.615 | 15.076 | 15.045 | 3.545 ± 0.080% / 3.762 ± 0.090% |
+
+  - 1e-4の読み戻し（10シーンに1つ）：F0（[2ysue8n2](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2ysue8n2)）とFMのseed 0（[xkeqqyyh](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/xkeqqyyh)）は、10シーンとも、書いた記号と一致し、FCGS自身の記号とも一致した。3つのλの読み戻しが、これで全部合った。
+  - 次は、頭のファイル（4e-4の`still`と`learning`から）。4e-4と16e-4のあいだは、GPUの枠を8 GBから7 GBに下げて回す（4e-4で一番大きい5.19M個のシーンでも、使ったのは4.9 GiBだった）。1e-4の頭のファイルの前に、8 GBへ戻す。枠は、書くファイルを変えない。
+
 ## 結論
 
 ## 結果

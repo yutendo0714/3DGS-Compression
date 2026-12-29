@@ -15443,6 +15443,63 @@ def test_fcgs_sent_layer_with_boxes_adds_each_box_s_matrix(kind):
         assert len(rows) == min(L.DRAWN, 4 * 2500) and len(rows.unique()) > 0.9 * 2500 and torch.allclose(layer.corrections(z, some), got[rows], atol=1e-5)
 
 
+def test_fcgs_restorer_s_training_goes_on_from_where_it_was_left(tmp_path, monkeypatch):
+    """After a save and a coming back: the same scenes next, the same draws, the same steps to the bit where the scenes on the card do not matter."""
+    import copy
+
+    import numpy as np
+    import torch
+
+    import gsclab.fcgs_restorer as FR
+
+    plys = [Path(f"/x/scene{k}/point_cloud/iteration_30000/point_cloud.ply") for k in range(5)]
+    monkeypatch.setattr(FR.Coming, "read", staticmethod(lambda ply: FR.scene_id(ply)))
+
+    def begin():
+        torch.manual_seed(3)
+        nets = {"a": torch.nn.Linear(4, 2), "b": torch.nn.Linear(4, 2)}
+        means = {k: copy.deepcopy(n) for k, n in nets.items()}
+        opts = {k: torch.optim.AdamW(n.parameters(), lr=1e-2) for k, n in nets.items()}
+        plans = [torch.optim.lr_scheduler.OneCycleLR(o, 1e-2, total_steps=20) for o in opts.values()]
+        rng, gen = np.random.default_rng(7), torch.Generator().manual_seed(7)
+        return nets, means, opts, plans, rng, gen, FR.Coming(plys, rng, 23)
+
+    def steps(state, many):
+        nets, means, opts, plans, rng, gen, coming = state
+        names, draws = [], []
+        for _ in range(many):
+            names.append(coming.take())
+            draws.append(int(rng.integers(1000)))
+            x = torch.randn(8, 4, generator=gen)
+            for k, net in nets.items():
+                opts[k].zero_grad()
+                net(x).pow(2).sum().backward()
+                opts[k].step()
+                with torch.no_grad():
+                    torch._foreach_lerp_(list(means[k].parameters()), list(net.parameters()), 0.5)
+            for plan in plans:
+                plan.step()
+        return names, draws
+
+    first = begin()
+    steps(first, 7)
+    FR.leave(tmp_path / "state.pt", 7, *first, [2, 0], 12.5)
+    names, draws = steps(first, 6)
+    again = begin()
+    assert FR.come_back(tmp_path / "state.pt", *again) == (7, [2, 0], 12.5)
+    assert steps(again, 6) == (names, draws)
+    for part in (0, 1):
+        for k in ("a", "b"):
+            assert all(torch.equal(x, y) for x, y in zip(first[part][k].parameters(), again[part][k].parameters()))
+    assert [p.get_last_lr() for p in first[3]] == [p.get_last_lr() for p in again[3]]
+    for state in (first, again):
+        state[-1].close()
+    other = begin()
+    other[-1].order.reverse()
+    with pytest.raises(AssertionError):
+        FR.come_back(tmp_path / "state.pt", *other)
+
+
 def test_fcgs_restorer_with_a_skip_begins_as_the_network_without_one():
     import torch
 
@@ -15454,8 +15511,7 @@ def test_fcgs_restorer_with_a_skip_begins_as_the_network_without_one():
     with torch.no_grad():
         net.last[-1].weight.normal_(0, 0.02, generator=gen)
         net.form.weight.normal_(0, 0.02, generator=gen)
-    wide = R.Restorer({k: getattr(net, k) for k in R.UNITS}, "near", 64, skip=True)
-    R.begun(wide, net.state_dict())
+    wide = R.with_skip(net, {k: getattr(net, k) for k in R.UNITS})
     assert wide.form.in_features == 64 + 280 and torch.allclose(s.all(wide).float(), s.all(net).float(), atol=2e-3)
     a, b, c = (L.features(s, n)[2] for n in (net, R.Numbers({k: getattr(net, k) for k in R.UNITS}, "means"), wide))
     assert torch.allclose(c[:, :-1].float(), torch.cat([a[:, :64], b[:, :-1]], 1).float(), atol=2e-3)
