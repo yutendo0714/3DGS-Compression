@@ -1,4 +1,4 @@
-"""The sent layer's solution as it stands beside another form of it (Layer.solve of another copy of the module), taking turns: the pictures' error over the test views, PSNR's gain, the bytes, the seconds. Exploratory,
+"""The sent layer's solution of the package on the path beside another form of it (Layer.solve of another copy of the module), taking turns: the pictures' error over the test views, PSNR's gain, the bytes, the seconds. Exploratory,
 dev only. e103_lit_solve.py <the other fcgs_sent_layer.py> <checkpoint> <rate> <dev's scenes, by size> <kind> [turns]"""
 import importlib.util, json, math, os, sys, time
 from pathlib import Path
@@ -25,12 +25,16 @@ for k in sys.argv[4].split(","):
     vs = vs[:: max(1, -(-len(vs) // 12))]
     s = RS.Decoded(model, run, rate, *fb.read_gaussians_cpu(ply), net.sets)
     base = RS.decoder_error(s, RS.spread(views, 8)) + RS.FLOOR
+    _, (end, _), x, _ = SL.features(s, net, most=30000)                 # (a network without axes: from some rows of the scene, so that the features need only 8 bits from the start)
+    net.axes[rate] = torch.stack([SL.axes_of(SL.moment(h)) for h in (x[:end], x[end:])])
+    del x
+    torch.cuda.empty_cache()
     layer = SL.Layer(s, net, SL.many_for(len(s.pos), 1e5))
     s.near = None
     plain = RS.judged(s, {"": lambda: s.dec.float()}, vs)[""]
     print(json.dumps({"scene": scene_id(ply)[:12], "gaussians": len(s.pos), "rate": lam, "boxes": layer.many, "views": len(views), "psnr": round(plain["psnr"], 3)}), flush=True)
     for turn in range(turns):
-        for name, solve in (("as it stands", SL.Layer.solve), ("the other", other.Layer.solve)):
+        for name, solve in (("this package's", SL.Layer.solve), ("the other's", other.Layer.solve)):
             torch.cuda.empty_cache()
             torch.cuda.reset_peak_memory_stats()
             torch.cuda.synchronize()

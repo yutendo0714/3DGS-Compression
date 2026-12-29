@@ -50,6 +50,10 @@ for k in sys.argv[4].split(","):
     net, views = of_kind(state, kind), RS.spread(RS.training_views(ply), many_views)
     s = RS.Decoded(model, run, rate, *fb.read_gaussians_cpu(ply), net.sets)
     base = RS.decoder_error(s, views) + RS.FLOOR
+    _, (end, _), x, _ = SL.features(s, net, most=30000)                 # (a network without axes: from some rows of the scene, so that the features need only 8 bits from the start)
+    net.axes[rate] = torch.stack([SL.axes_of(SL.moment(h)) for h in (x[:end], x[end:])])
+    del x
+    torch.cuda.empty_cache()
     layer = other.Layer(s, net, many or SL.many_for(len(s.pos), 1e5))
     s.near = None
     torch.cuda.empty_cache()

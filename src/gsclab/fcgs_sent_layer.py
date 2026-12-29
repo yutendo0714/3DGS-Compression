@@ -18,7 +18,7 @@ the photograph. Cameras between the training views (`along_the_way`) teach the s
 of the rows' corrections from their true ones, every row counted alike, holds such rows back and costs the other views something. So the solution looks at the training views alone, at each of them some times.
 
     Layer(s, net, many)             the features of a decoded scene's rows along the axes, path by path and box by box, in 8 bits each (a scene of five million Gaussians has them five hundred times over)
-    layer.solve(views, steps, ...)  Z by Adam, one training view a step
+    layer.solve(views, steps, ...)  Z by Adam, one training view a step (corrections, picture and the way back from it in a few kernels of our own: gsclab.fcgs_layer_step, gsclab.fcgs_way_back)
     layer.matrices(Z)               D as the network's forward takes it (`change`; for a scene without boxes)
     written(Z, step, box_step)      the bytes that are sent (the boxes' own matrices may be coarser); read(codes, F): Z as they give it back
 """
@@ -164,6 +164,7 @@ class Layer:
 
     def __init__(self, s, net, many: int = 1):
         self.s, self.many, self.unit, self.step, self.turn = s, many, net.sizes(s.rate), net.step[s.rate], net.axes[s.rate]
+        self.stride = float(self.step)
         measured = bool(self.turn.any())
         self.rows, self.ends, self.x, self.first = features(s, net, turn=self.turn if measured else None, box=boxes(s.pos, many) if many > 1 else None, many=many)
         self.fea, self.cuts = self.ends[many - 1], torch.tensor(self.ends, dtype=torch.int32, device=self.rows.device)
@@ -239,26 +240,23 @@ class Layer:
     def solve(self, views: list, steps: int, lr: float, base: float, z: torch.Tensor | None = None, rise: float = 0.1, own: float = 0.0) -> torch.Tensor:
         """Z moved by Adam, a view a step, along the slope of the picture's squared error against the uncompressed scene's, in units of `base` (gsclab.fcgs_restorer.decoder_error), and of own x the mean squared
         distance of drawn rows' corrections (`_drawn`) from their true ones, in units of the coding's error (where one is more than 3 off it pulls as at 3)."""
-        from .fcgs_restorer import draw
+        from .fcgs_layer_step import slope
+        from .fcgs_way_back import Eye
 
-        s, z = self.s, self.none() if z is None else z.clone()
+        s, z, eyes, crowded = self.s, self.none() if z is None else z.clone(), {}, torch.zeros(1, dtype=torch.bool, device=self.turn.device)
         m, v, kept, room, sets = torch.zeros_like(z), torch.zeros_like(z), {}, KEPT if steps > len(views) else 0, self._drawn() if own else None
         order = torch.cat([torch.randperm(len(views), generator=torch.Generator().manual_seed(k)) for k in range(-(-steps // len(views)))]).tolist()[: steps]
         for k, j in enumerate(order):
-            if j in kept:
-                want, seen = kept[j][0].float() / 255, kept[j][1]
-            else:
-                want, seen = self._shown(views[j])
+            if j not in eyes:
+                eyes[j] = Eye(views[j], z.device)
+            want, seen = (kept[j][0].float() / 255, kept[j][1]) if j in kept else self._shown(views[j])
+            g, lit, more = slope(self, z, eyes[j], want, seen, 2 / (want.numel() * base))
+            crowded |= more
+            if j not in kept and room > 0:                              # (a row without light in this view is hidden by others: it is not drawn at the view's next visits)
+                seen = self._named(seen[0][lit])
                 room -= want.numel() + 4 * len(seen[0])
                 if room >= 0:
                     kept[j] = (want * 255).round().to(torch.uint8), seen
-            rows, now = self.numbers(seen), self.corrections(z, seen)
-            shown = s.dec[rows].float().add_(now[:, :48]).requires_grad_(True), s.geo[rows].add_(now[:, 48:]).requires_grad_(True)
-            error = (draw(s.pos[rows], shown[1], views[j], shown[0]).clamp(0, 1) - want).pow(2).mean() / base
-            by = torch.cat(torch.autograd.grad(error, shown), 1)
-            del shown, error                                            # (a large scene's numbers stand here five times over)
-            g = self.slope(by, now, seen)
-            del by
             if own:
                 seen = sets[k % len(sets)]
                 rows, now = self.numbers(seen), self.corrections(z, seen)
@@ -269,4 +267,5 @@ class Layer:
             v.lerp_(g * g, 0.001)
             along = min(1.0, (k + 1) / max(1.0, rise * steps)) * 0.5 * (1 + math.cos(math.pi * max(0.0, (k + 1 - rise * steps) / ((1 - rise) * steps))))
             z -= along * lr * (m / (1 - 0.9 ** (k + 1))) / ((v / (1 - 0.999 ** (k + 1))).sqrt() + 1e-12)
+        assert not crowded, "the tiles' lists of some view grew by more than half since its first visit (gsclab.fcgs_way_back.Eye)"
         return z

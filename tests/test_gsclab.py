@@ -15285,6 +15285,205 @@ def test_table_coder_gives_back_what_it_wrote_and_costs_little_more_than_the_law
     assert len(T.write(np.zeros((9, 2, 257, 48), int), group, kind)) < 40
 
 
+def test_cuda_on_cpu_runs_a_kernel_s_threads_together():
+    """gsclab.cuda_on_cpu: shared memory, the block's and the warps' meetings, votes, atomics; and threads that wait for ever are told."""
+    import torch
+
+    from gsclab.cuda_on_cpu import compiled
+
+    source = """
+extern "C" __global__ void __launch_bounds__(64) sums(const float* __restrict__ a, float* __restrict__ out, unsigned* bits, const int n, const float times)
+{
+    __shared__ float kept[64];
+    const int i = blockIdx.x * blockDim.x + threadIdx.x, lane = threadIdx.x & 31;
+    float v = i < n ? a[i] : 0.0f;
+    kept[threadIdx.x] = v;
+    __syncthreads();
+    const float other = kept[63 - threadIdx.x];
+    for (int far = 16; far; far >>= 1) v += __shfl_xor_sync(0xffffffffu, v, far);
+    if (!lane) atomicAdd(out, v * times);
+    bits[2 * blockIdx.x + threadIdx.x / 32] = __ballot_sync(0xffffffffu, other > 0.5f);
+    const int all = __syncthreads_and(other >= 0.0f);
+    if (!threadIdx.x && all) atomicAdd(out + 1, 1.0f);
+}
+"""
+    a = torch.rand(1000, generator=torch.Generator().manual_seed(0))
+    out, bits, b = torch.zeros(2), torch.zeros(32, dtype=torch.int32), torch.cat([a, torch.zeros(24)])
+    compiled(source, "sums")(grid=(16, 1, 1), block=(64, 1, 1), args=[a, out, bits, 1000, 2.0])
+    assert abs(float(out[0]) - 2 * float(a.sum())) < 1e-2 and float(out[1]) == 16
+    assert [int(v) & 0xffffffff for v in bits] == [sum(int(b[64 * k + 63 - 32 * w - lane] > 0.5) << lane for lane in range(32)) for k in range(16) for w in range(2)]
+    with pytest.raises(RuntimeError, match="wait for each other"):
+        compiled('extern "C" __global__ void stuck(int* a) { if (threadIdx.x) __syncthreads(); }', "stuck")(block=(4, 1, 1), args=[bits])
+
+
+def _plain_picture(pos, geo, colours, view):
+    """(picture [3, H, W], the Gaussians in the order of their depth, what each weighs in the picture) as 3DGS's rasteriser makes it, in double precision with every pixel asked about every Gaussian; torch's
+    autograd goes back through it. (As there, the limit of 0.99 for a pixel's alpha lets the slope pass.)"""
+    import torch
+
+    from gsclab import fcgs_render as fr
+    from gsclab.fcgs_restorer import harmonics
+
+    d, W, H = torch.float64, view.width, view.height
+    pos, geo, colours = pos.to(d), geo.to(d), colours.to(d)
+    m, full, eye = (v.to(d) for v in fr.matrices(view, "cpu"))
+    tx, ty = math.tan(view.fovx / 2), math.tan(view.fovy / 2)
+    t, h = pos @ m[:3, :3] + m[3, :3], torch.cat([pos, torch.ones(len(pos), 1, dtype=d)], 1) @ full
+    order = t[:, 2].argsort(stable=True)
+    order = order[t[order, 2] > 0.2]
+    pos, geo, colours, t, h = (v[order] for v in (pos, geo, colours, t, h))
+    place = ((h[:, :2] / (h[:, 3:] + 1e-7) + 1) * torch.tensor([W, H], dtype=d) - 1) * 0.5
+    w, x, y, z = torch.nn.functional.normalize(geo[:, 4:8]).unbind(1)
+    turn = torch.stack([1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y), 2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x), 2 * (x * z - w * y), 2 * (y * z + w * x),
+                        1 - 2 * (x * x + y * y)], 1).view(-1, 3, 3)
+    cov = turn @ torch.diag_embed(torch.exp(2 * geo[:, 1:4])) @ turn.transpose(1, 2)
+    over, down = (t[:, 0] / t[:, 2]).clamp(-1.3 * tx, 1.3 * tx), (t[:, 1] / t[:, 2]).clamp(-1.3 * ty, 1.3 * ty)
+    axes = m[:3, :3].T                                                  # the camera's, in the world
+    t0, t1 = W / (2 * tx) / t[:, 2:3] * (axes[0] - over[:, None] * axes[2]), H / (2 * ty) / t[:, 2:3] * (axes[1] - down[:, None] * axes[2])
+    a, b, c = (torch.einsum("ni,nij,nj->n", p, cov, q) + more for p, q, more in ((t0, t0, 0.3), (t0, t1, 0), (t1, t1, 0.3)))
+    det, mid = a * c - b * b, (a + c) / 2
+    radius = torch.ceil(3 * (mid + (mid * mid - det).clamp_min(0.1).sqrt()).sqrt()).detach()[:, None]
+    py, px = (v.flatten().to(d) for v in torch.meshgrid(torch.arange(H), torch.arange(W), indexing="ij"))
+    inside = torch.ones(len(pos), H * W, dtype=torch.bool)
+    for p, k in ((px, 0), (py, 1)):                                     # the tiles of the square of three standard deviations
+        at = place[:, k: k + 1].detach()
+        inside &= (p // 16 >= torch.trunc((at - radius) / 16)) & (p // 16 < torch.trunc((at + radius + 15) / 16))
+    dx, dy = place[:, :1] - px, place[:, 1:] - py
+    raw = torch.sigmoid(geo[:, :1]) * torch.exp(-0.5 * ((c / det)[:, None] * dx * dx + (a / det)[:, None] * dy * dy) + (b / det)[:, None] * dx * dy)
+    alpha = (raw + (raw.clamp_max(0.99) - raw).detach()) * (inside & (raw >= 1 / 255)).detach()
+    after = torch.cumprod(1 - alpha, 0)
+    light = alpha * torch.cat([torch.ones(1, H * W, dtype=d), after[:-1]]) * (after >= 1e-4).detach()
+    rgb = (torch.einsum("nk,nkc->nc", harmonics(torch.nn.functional.normalize(pos - eye, dim=1)), colours.view(-1, 16, 3)) + 0.5).clamp_min(0)
+    return (rgb.T @ light).view(3, H, W), order, light.detach().sum(1)
+
+
+def _seen_scene(n, seed, width=61, height=45, device="cpu"):
+    """Gaussians of all sizes and shapes around a place that a view looks at, some of them behind it."""
+    import numpy as np
+    import torch
+
+    from gsclab.fcgs_render import View
+
+    gen = torch.Generator().manual_seed(seed)
+    pos = torch.rand(n, 3, generator=gen) * 2.4 - 1.2
+    geo = torch.cat([torch.randn(n, 1, generator=gen) * 2.5, torch.randn(n, 3, generator=gen) * 1.1 - 3.4, torch.randn(n, 4, generator=gen)], 1)
+    colours = torch.cat([torch.randn(n, 3, generator=gen) * 1.2, torch.randn(n, 45, generator=gen) * 0.2], 1)
+    turn = np.linalg.qr(torch.randn(3, 3, generator=gen).double().numpy())[0]
+    view = View("made up", None, turn * np.sign(np.linalg.det(turn)), np.array([0.1, -0.05, 1.1]), 1.0, 0.75, width, height)
+    return (*(v.to(device) for v in (pos, geo, colours, torch.rand(3, height, width, generator=gen))), view)
+
+
+def _towards(eye, target):
+    """(R, T) of a gsclab.fcgs_render.View that stands at `eye` and looks at `target`."""
+    import numpy as np
+
+    z = np.asarray(target, float) - np.asarray(eye, float)
+    z /= np.linalg.norm(z)
+    x = np.cross([0.0, 1.0, 0.0], z)
+    x /= np.linalg.norm(x)
+    turn = np.stack([x, np.cross(z, x), z])                             # world to camera
+    return turn.T, -turn @ np.asarray(eye, float)
+
+
+def _slopes_agree(mine, true, limits=(2e-5, 2e-5, 2e-5, 2e-5)):
+    for limit, cols in zip(limits, (slice(0, 48), slice(48, 49), slice(49, 52), slice(52, 56))):
+        off = float((mine[:, cols] - true[:, cols]).norm() / true[:, cols].norm())
+        assert off < limit, (cols, off)
+
+
+def _plain_way(pos, geo, colours, want, view):
+    """(the picture, [n, 56] the slopes of its squared error by colours and geo, [n] what each Gaussian weighs in it) in double precision, on the processor."""
+    import torch
+
+    g, c = geo.double().requires_grad_(True), colours.double().requires_grad_(True)
+    true, order, weights = _plain_picture(pos, g, c, view)
+    by = torch.cat(torch.autograd.grad((true.clamp(0, 1) - want.double()).pow(2).mean(), (c, g)), 1)
+    return true.detach(), by, torch.zeros(len(pos), dtype=torch.float64).index_add_(0, order, weights)
+
+
+def test_fcgs_way_back_is_autograd_s_way_on_the_processor():
+    """The own kernels, run on the processor, give the picture and the slopes of its squared error that autograd finds through the plain one; and later pictures, which use the first one's room, are alike."""
+    import torch
+
+    from gsclab import fcgs_way_back as WB
+
+    for n, seed in ((250, 0), (700, 1)):
+        pos, geo, colours, want, view = _seen_scene(n, seed)
+        eye = WB.Eye(view, "cpu")
+        out, light, picture, crowded = WB.way(eye, pos, geo, colours, want, 2 / want.numel(), shown=True)
+        true, by, weights = _plain_way(pos, geo, colours, want, view)
+        assert not crowded and float((picture - true).abs().max()) < 1e-4 and float(true.mean()) > 0.1
+        assert torch.allclose(light.double(), weights, atol=1e-4, rtol=1e-4) and int((light > 0).sum()) < 0.8 * n and not out[light == 0].any()
+        _slopes_agree(out.double(), by)
+        again, _, none, crowded = WB.way(eye, pos, geo, colours, want, 2 / want.numel())
+        assert none is None and not crowded and torch.equal(again, out)
+    eye.room = 100
+    assert WB.way(eye, pos, geo, colours, want, 2 / want.numel())[3]
+
+
+@pytest.mark.parametrize("kind, many", [("near", 1), ("near+", 4), ("means", 2)])
+def test_fcgs_layer_step_is_the_layer_s_and_the_picture_s_slopes(kind, many, monkeypatch):
+    """The fused step gives what the corrections, the picture's slopes and the layer's give one after another, also when the features are laid out in several parts, and names the rows that hold light."""
+    import torch
+
+    from gsclab import fcgs_layer_step as ST, fcgs_sent_layer as SL, fcgs_way_back as WB
+    from gsclab.fcgs_render import View
+
+    monkeypatch.setattr(ST, "BLOCK", 64)
+    s, net = _restorer_scene(900, 5, kind=kind)
+    layer = SL.Layer(s, net, many)
+    gen = torch.Generator().manual_seed(1)
+    z, want = torch.randn(layer.none().shape, generator=gen) * 0.03, torch.rand(3, 45, 61, generator=gen)
+    eye = WB.Eye(View("made up", None, *_towards([1.4, 1.2, -1.0], [0.5, 0.5, 0.5]), 0.6, 0.45, 61, 45), "cpu")
+    for share, at_once in ((1.0, 1 << 19), (0.6, 128), (0.0, 64)):
+        monkeypatch.setattr(ST, "AT_ONCE", at_once)
+        ST.kernel.cache_clear()
+        seen = layer._named((torch.rand(900, generator=gen) < share).nonzero()[:, 0].int())
+        g, lit, crowded = ST.slope(layer, z, eye, want, seen, 3.0)
+        if not share:
+            assert not g.any() and not len(lit) and not crowded
+            continue
+        rows, now = layer.numbers(seen), layer.corrections(z, seen)
+        by, light, _, _ = WB.way(eye, s.pos[rows], s.geo[rows] + now[:, 48:], s.dec[rows].float() + now[:, :48], want, 3.0)
+        true = layer.slope(by, now, seen)
+        assert not crowded and torch.equal(lit, light > 0) and 50 < int(lit.sum()) < len(rows)
+        assert float((g - true).norm() / true.norm()) < 1e-3 and g.shape == z.shape
+        for a, b in zip(g.flatten(0, 1), true.flatten(0, 1)):
+            assert float((a - b).norm()) <= 1e-3 * float(b.norm()) + 1e-6 * float(true.norm())
+
+
+def test_fcgs_way_back_is_the_rasteriser_s_way():
+    """On the card: the picture and the slopes that double precision gives; and on a larger one the installed rasteriser's, for the Gaussians of which that one gives the same slopes twice (of long thin ones right in
+    front of the camera it does not: in the entries of the inverse covariance their last digits cancel)."""
+    import torch
+
+    if not torch.cuda.is_available():
+        pytest.skip("needs the GPU")
+    from gsclab import fcgs_restorer as R, fcgs_way_back as WB
+
+    few = _seen_scene(700, 1)
+    out, light, picture, crowded = WB.way(WB.Eye(few[4]), *(v.cuda() for v in few[:4]), 2 / few[3].numel(), shown=True)
+    true, by, weights = _plain_way(*few)
+    assert not crowded and float((picture.cpu() - true).abs().max()) < 1e-4 and torch.allclose(light.cpu().double(), weights, atol=1e-4, rtol=1e-4)
+    _slopes_agree(out.cpu().double(), by)
+
+    pos, geo, colours, want, view = _seen_scene(20000, 2, 415, 330, "cuda")
+    geo[:, 1:4] -= 1.2
+    out, light, picture, crowded = WB.way(WB.Eye(view), pos, geo, colours, want, 2 / want.numel(), shown=True)
+
+    def installed():
+        g, c = geo.clone().requires_grad_(True), colours.clone().requires_grad_(True)
+        shown = R.draw(pos, g, view, c)
+        return shown.detach(), torch.cat(torch.autograd.grad((shown.clamp(0, 1) - want).pow(2).mean(), (c, g)), 1)
+
+    (true, by), (_, again) = installed(), installed()
+    assert not crowded and float((picture - true).abs().max()) < 1e-2 and float((picture - true).abs().mean()) < 1e-5
+    assert not by[light == 0].any() and 100 < int((light > 0).sum()) < len(pos)
+    same = torch.stack([(again[:, k] - by[:, k]).norm(dim=1) <= 0.01 * by[:, k].norm(dim=1) for k in (slice(49, 52), slice(52, 56))]).all(0)
+    assert same.float().mean() > 0.99
+    _slopes_agree(out[same], by[same], (1e-4, 1e-4, 1e-3, 1e-3))
+
+
 def test_fcgs_sent_layer_cameras_along_the_way():
     import numpy as np
 
