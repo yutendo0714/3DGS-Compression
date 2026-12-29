@@ -112,6 +112,7 @@ e094r
 e093r
 e094f
 e095
+e103
 e096
 e086
 e087
@@ -374,3 +375,6 @@ e044
 # 2026-12-28 20:02: e093r (scripts/train/queue_E093r.sh: E093's three ways as real files of the rapid codec, in place of the untaught head's counted lanes e093f and e093g) after e094r, whose first files wait
 # for nothing; while e094r waits for E093's verdict, the room is e093r's.
 # 2026-12-28 21:30: e102 (scripts/train/queue_E102.sh: a head that goes from scene to scene without being set back) after e097; it is started only once E093's H93-S has held.
+# 2026-12-29 17:05: e103 (scripts/train/queue_E103.sh: FCGS's decoded numbers given back better by a shared network and a small table that each scene sends, docs/experiments/E103_restored_values.md) right after e095:
+# the second of the two main claims. Its two trainings (6 GB, about five hours each) go into gaps, its pictures (7 to 13 GB) come after e094's and e095's files. e086 to e089 stay in the list, but were closed
+# without a run on 2026-12-29 (E092 answered them).

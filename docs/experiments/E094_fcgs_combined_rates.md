@@ -279,6 +279,15 @@
   - 1e-4の読み戻し（10シーンに1つ）：F0（[2ysue8n2](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/2ysue8n2)）とFMのseed 0（[xkeqqyyh](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/xkeqqyyh)）は、10シーンとも、書いた記号と一致し、FCGS自身の記号とも一致した。3つのλの読み戻しが、これで全部合った。
   - 次は、頭のファイル（4e-4の`still`と`learning`から）。4e-4と16e-4のあいだは、GPUの枠を8 GBから7 GBに下げて回す（4e-4で一番大きい5.19M個のシーンでも、使ったのは4.9 GiBだった）。1e-4の頭のファイルの前に、8 GBへ戻す。枠は、書くファイルを変えない。
 
+- 12-29 16:34 UTC：**頭で書いた最初の100シーンがそろった**（公式の100シーン、λ4e-4、seed 0、学び続けない形`still`。W&B [5h8mmzt0](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/5h8mmzt0)。±は2 SE。判定の腕は`learning`なので、これは記述である）。
+
+  | 比べる相手（同じ入れ物の実ファイル） | 主な記号の節約 | ファイル全体の節約 | ファイル（平均） |
+  |---|---|---|---|
+  | F0（FCGSの混合） | 26.87 ± 0.40%（22.13〜31.76） | 22.46 ± 0.36%（18.32〜27.10） | 20.934 → 16.168 MiB |
+  | FM seed 0 | 22.52 ± 0.42%（17.82〜27.61） | 18.65 ± 0.37%（14.66〜23.35） | 19.966 → 16.168 MiB |
+
+  - どちらの相手にも、100シーンの全部で小さい。取っておいた100シーンでの大きさ（FMの理想のビットに対して22.74 ± 0.49%、E093）と、ほぼ同じである。
+
 ## 結論
 
 ## 結果
