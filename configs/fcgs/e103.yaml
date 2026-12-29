@@ -18,14 +18,14 @@ row_held: 12             # scenes on the card (what the drawn rows read of them)
 row_mixed: 12            # so many of which, drawn anew, a step takes its rows from,
 row_draws: 50000         # rows drawn from a scene for its stay,
 row_views: 16            # training views of a scene in which a row's error is read
-row_fit: true            # with each scene's own change of the last layer in place, for the colours: least squares over the rows drawn so far
+row_fit: true            # with each scene's own change of the last layer in place, for the colours: least squares over the rows drawn so far;
+row_follow: 0.1          # before a scene goes, the networks' own last layers move so much of the way to what the scenes on the card ask for
 visit: 32                # by pictures: the same two numbers
 held: 2
-fit_steps: 150           # by pictures: steps by which each scene's own change of the last layer (gsclab.fcgs_sent_layer) is solved when the scene comes, before the network learns with it in place (0: none);
-fit_views: 48            # training views that they look at,
-fit_lr: 3.0e-3
-fit_noise: 0.01          # the integers' step, as noise on what they found,
-fit_own: 0.0             # and what the rows' own errors count beside the pictures'
+fit_steps: 150           # by pictures: steps by which each scene's own change of the last layer (gsclab.fcgs_sent_layer) is solved when the scene comes, before the network learns with it in place (0: none),
+fit_lr: 3.0e-3           # each on a camera of its own along the way of the training views;
+fit_noise: 0.01          # the integers' step, as noise on what they found;
+follow: 0.03             # so much of the way the networks' own last layers move towards it (the first ones more)
 rows: 3072               # rows of a step with a graph
 tile: 256                # pixels a side: a step looks at tiles of its pictures
 tiles: 2                 # tiles a step, each of a scene and a view of its own (they share the rows)
@@ -39,5 +39,6 @@ curve_every: 5000        # steps between two looks at dev
 curve_scenes: 6          # (its smallest)
 curve_views: 12
 dev_million: 5.0         # the last look: all of dev
-layer: {steps: 1200, lr: 2.0e-3, own: 0.0, boxes: 1, step: 0.01}                       # how the encoder solves a scene's last layer, on all training views: steps, what the rows' own errors count, boxes, the integers' step
+# how the encoder solves a scene's last layer, on its training views: steps, what the rows' own errors count, a box (a matrix) of its own for every so many rows, the integers' steps of the scene's and of the boxes' matrices
+layer: {steps: 1200, lr: 2.0e-3, own: 0.0, a_box: 1.0e+5, step: 0.01, box_step: 0.02}
 lpips: true

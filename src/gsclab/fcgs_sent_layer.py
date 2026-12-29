@@ -12,14 +12,15 @@ One matrix a path for the whole scene, Z, and what every one of `many` boxes of 
 or mirrored on another machine. `size`: the size of what the coding took, column by column. The feq path's colours stay inside half of their step, all other corrections within MOST units (`bounded`):
 without that, rows at which the training views hardly look are thrown far off. Z is rounded and written (gsclab.table_coder): some thousand bytes a matrix.
 
-The training views leave something open: a row that is small in all of them can be large in another, and there a matrix that nobody has asked about it does harm (with more matrices the training views' error
-falls and single test views get worse than they were). So the solution has a second voice (`own`): the distance of the rows' corrections from their true ones, every row counted alike. (Rows drawn by their
-size help less.)
+The training views leave something open: a row that is small in all of them can be large in another, and there the corrected picture can stand farther from the uncompressed scene's than the decoded one did.
+It need not be worse for that: such views show a few rows close to the camera that the training views have never judged, and the uncompressed scene is itself wrong there; the corrected picture stood closer to
+the photograph. Cameras between the training views (`along_the_way`) teach the solution those errors of the uncompressed scene, too: the test photographs gain less by it. A second voice (`own`), the distance
+of the rows' corrections from their true ones, every row counted alike, holds such rows back and costs the other views something. So the solution looks at the training views alone, at each of them some times.
 
     Layer(s, net, many)             the features of a decoded scene's rows along the axes, path by path and box by box, in 8 bits each (a scene of five million Gaussians has them five hundred times over)
     layer.solve(views, steps, ...)  Z by Adam, one training view a step
     layer.matrices(Z)               D as the network's forward takes it (`change`; for a scene without boxes)
-    written(Z, step), read(codes)   the bytes that are sent, and Z as they give it back
+    written(Z, step, box_step)      the bytes that are sent (the boxes' own matrices may be coarser); read(codes, F): Z as they give it back
 """
 from __future__ import annotations
 
@@ -35,22 +36,34 @@ MOST = 1.5                                           # units of the coding's err
 KEPT = 1 << 30                                       # bytes for the uncompressed scene's pictures (8 bits a number) and the rows that they show, so that they need not be drawn again
 FINE = 16                                            # the features along the axes, which are of size 1, are kept in so many parts of 1 and end at 127 of them: what is lost is a thousandth of the corrections
 DRAWS, DRAWN = 32, 1 << 16                           # sets of rows for the second voice, and rows a set
-STEPS = 0.0025, 0.005, 0.01, 0.02, 0.05, 0.1         # of Z's integers: the first byte says which
+STEPS = 0.0025, 0.005, 0.01, 0.02, 0.03, 0.05, 0.1   # of Z's integers: a byte says which
 GROUP, KIND = np.r_[np.arange(48) // 3, 16: 24], np.r_[np.repeat([0, 1, 2, 3], [3, 9, 15, 21]), np.full(8, 4)]              # columns that the coder takes for neighbours of each other, and for alike
 
 
-def written(z: torch.Tensor, step: float) -> bytes:
-    """Z [1 (+ many), 2, F, 56]: the step, how many boxes, and the integers."""
+def written(z: torch.Tensor, step: float, box_step: float | None = None) -> bytes:
+    """Z [1 (+ many), 2, F, 56]: the integers' step, how many boxes, the step of the boxes' own matrices (each acts on a part of the rows alone: it may be coarser), and the integers."""
     from . import table_coder
 
-    return bytes([STEPS.index(step), max(1, len(z) - 1)]) + table_coder.write((z / step).round().int().cpu().numpy(), GROUP, KIND)
+    kinds = [STEPS.index(v) for v in (step, step if box_step is None else box_step)]
+    return bytes([kinds[0], max(1, len(z) - 1), kinds[1]]) + table_coder.write((z / _steps(kinds, len(z), z.device)).round().int().cpu().numpy(), GROUP, KIND)
 
 
 def read(codes: bytes, F: int, device="cuda") -> torch.Tensor:
     from . import table_coder
 
     many = codes[1]
-    return torch.from_numpy(table_coder.read(codes[2:], (1 + many * (many > 1), 2, F, 56), GROUP, KIND)).to(device) * STEPS[codes[0]]
+    cells = 1 + many * (many > 1)
+    return torch.from_numpy(table_coder.read(codes[3:], (cells, 2, F, 56), GROUP, KIND)).to(device) * _steps((codes[0], codes[2]), cells, device)
+
+
+def _steps(kinds: tuple, cells: int, device) -> torch.Tensor:
+    """[cells, 1, 1, 1]: the integers' steps, matrix by matrix."""
+    return torch.tensor([STEPS[kinds[0]]] + [STEPS[kinds[1]]] * (cells - 1), device=device)[:, None, None, None]
+
+
+def many_for(rows: int, a_box: float, most: int = 64) -> int:
+    """How many boxes a scene of so many rows gets: the largest power of two that leaves each at least `a_box` rows."""
+    return max(1, min(most, 1 << int(math.log2(max(1.0, rows / a_box)))))
 
 
 def boxes(pos: torch.Tensor, many: int) -> torch.Tensor:
@@ -99,30 +112,34 @@ def bounded(by: torch.Tensor, fea, unit: torch.Tensor, step) -> torch.Tensor:
 
 
 @torch.no_grad()
-def features(s, net, most: int | None = None, turn: torch.Tensor | None = None, box: torch.Tensor | None = None) -> tuple[list, list, torch.Tensor]:
-    """By path (fea, feq): the rows [n] and what the network's last layer reads of them [n, F] (fp16), a 1 behind it; and [N, 56] (fp16) the corrections that the network makes by itself. most: only so many
-    rows a path, evenly drawn (the others' corrections are not made). turn: the features along these axes instead (`along`). box [N]: a path's rows box by box."""
-    from .fcgs_restorer import pieces
+def features(s, net, most: int | None = None, turn: torch.Tensor | None = None, box: torch.Tensor | None = None, many: int = 1) -> tuple[torch.Tensor, list, torch.Tensor, torch.Tensor]:
+    """The rows [n], those of the fea path first, inside a path box by box (box [N]: in which of so `many` each lies); where each such part ends, [2 x many] numbers; what the network's last layer reads of the rows [n, F]
+    (fp16), a 1 behind it; and [N, 56] (fp16) what the network's own last layer makes of it, not yet `bounded`. most: only so many rows a path, evenly drawn (the others' are 0). turn: the features along
+    these axes instead (`along`)."""
+    from .fcgs_restorer import Asked, pieces
 
-    device, read_ = s.pos.device, []
-    rows = [r[:: -(-len(r) // most)] if most and len(r) > most else r for r in (s.fea.nonzero()[:, 0], (~s.fea).nonzero()[:, 0])]
-    rows = rows if box is None else [r[box[r].argsort(stable=True)] for r in rows]
-    h = [torch.ones(len(r), net.last[-1].in_features + 1, dtype=torch.half if turn is None else torch.int8, device=device) for r in rows]
+    device = s.pos.device
+    part = (~s.fea).long() * many + (0 if box is None else box)
+    rows = part.argsort(stable=True)
+    ends = torch.bincount(part, minlength=2 * many).cumsum(0).tolist()
+    if most:
+        kept = [r[:: -(-len(r) // most)] if len(r) > most else r for r in (rows[: ends[many - 1]], rows[ends[many - 1]:])]
+        rows, ends = torch.cat(kept), [len(kept[0]), len(rows)]
+    x = torch.ones(len(rows), net.last[-1].in_features + 1, dtype=torch.half if turn is None else torch.int8, device=device)
     first = torch.zeros(len(s.pos), 56, dtype=torch.half, device=device)
-    hook = net.last[-1].register_forward_pre_hook(lambda m, a: read_.append(a[0]))
-    try:
-        for p, (path, x) in enumerate(zip(rows, h)):
-            for i, y in zip(path.split(pieces(net)), x.split(pieces(net))):
-                with torch.autocast(device.type, torch.float16, enabled=device.type == "cuda"):
-                    first[i] = net(*s.shown(net, i)).half()
+    with Asked(net) as read_, torch.autocast(device.type, torch.float16, enabled=device.type == "cuda"):
+        for p, here in enumerate((slice(0, ends[many - 1]), slice(ends[many - 1], ends[-1]))):
+            for i, y in zip(rows[here].split(pieces(net)), x[here].split(pieces(net))):
+                shown = s.shown(net, i)
+                net(*shown)
                 got = read_.pop()
+                first[i] = net.by_itself(got, *shown[1:3]).half()
                 if turn is None:
                     y[:, :-1] = got.half()
                 else:
-                    y.copy_(along(torch.nn.functional.pad(got.float(), (0, 1), value=1.0), turn[p]))
-    finally:
-        hook.remove()
-    return rows, h, first
+                    with torch.autocast(device.type, enabled=False):
+                        y.copy_(along(torch.nn.functional.pad(got, (0, 1), value=1.0), turn[p]))
+    return rows, ends, x, first
 
 
 def along(h: torch.Tensor, turn: torch.Tensor) -> torch.Tensor:
@@ -142,17 +159,19 @@ def axes_of(moment: torch.Tensor) -> torch.Tensor:
 
 
 class Layer:
-    """What is sent for one scene: Z [1, 2, F, 56], with boxes [1 + many, 2, F, 56]. Some of the rows are named path by path as (their numbers among `rows[path]`, ascending; where each box's end)."""
+    """What is sent for one scene: Z [1, 2, F, 56], with boxes [1 + many, 2, F, 56]. The rows stand in an order of their own (`rows`, `features`); some of them are named (`seen`) by their places there,
+    ascending, and where each path's boxes end among these."""
 
     def __init__(self, s, net, many: int = 1):
         self.s, self.many, self.unit, self.step, self.turn = s, many, net.sizes(s.rate), net.step[s.rate], net.axes[s.rate]
-        box, measured = boxes(s.pos, many) if many > 1 else None, bool(self.turn.any())
-        self.rows, self.x, self.first = features(s, net, turn=self.turn if measured else None, box=box)
-        self.ends = [torch.bincount(box[r], minlength=many).cumsum(0) if many > 1 else torch.tensor([len(r)], device=r.device) for r in self.rows]
-        self.last = [e.tolist() for e in self.ends]
+        measured = bool(self.turn.any())
+        self.rows, self.ends, self.x, self.first = features(s, net, turn=self.turn if measured else None, box=boxes(s.pos, many) if many > 1 else None, many=many)
+        self.fea, self.cuts = self.ends[many - 1], torch.tensor(self.ends, dtype=torch.int32, device=self.rows.device)
+        self.short = (torch.half, torch.bfloat16) if self.rows.is_cuda else (torch.float, torch.float)               # (for the products: the features have 8 bits; the slopes are of any size)
         if not measured:                                                # (no axes from training scenes yet: the scene's own)
-            self.turn = torch.stack([axes_of(moment(h)) if len(h) else torch.zeros_like(self.turn[0]) for h in self.x])
-            self.x = [torch.cat([along(y.float(), turn) for y in h.split(AT_ONCE)]) for h, turn in zip(self.x, self.turn)]
+            paths = self.x.split([self.fea, len(self.x) - self.fea])
+            self.turn = torch.stack([axes_of(moment(h)) if len(h) else torch.zeros_like(self.turn[0]) for h in paths])
+            self.x = torch.cat([along(y.float(), turn) for h, turn in zip(paths, self.turn) for y in h.split(AT_ONCE)])
 
     def none(self) -> torch.Tensor:
         return torch.zeros(1 + self.many * (self.many > 1), 2, self.turn.shape[1], 56, device=self.turn.device)
@@ -162,70 +181,64 @@ class Layer:
         assert self.many == 1
         return self.turn @ (z[0] * self.unit[:, None])
 
-    def _pieces(self, seen: list | None):
-        """(path, box, its rows' numbers among `rows[path]`), some thousands at a time: all rows, or the seen ones."""
-        for p in range(2):
-            i, a = None if seen is None else seen[p][0], 0
-            for g, b in enumerate(self.last[p] if seen is None else seen[p][1]):
-                for c in range(a, b, AT_ONCE):
-                    here = slice(c, min(b, c + AT_ONCE))
-                    yield p, g, here if i is None else i[here]
-                a = b
+    def _pieces(self, seen: tuple | None):
+        """(path, box, which of the rows asked for, their places), some thousands at a time."""
+        a, places, ends = 0, *((None, self.ends) if seen is None else seen)
+        for k, b in enumerate(ends):
+            for c in range(a, b, AT_ONCE):
+                here = slice(c, min(b, c + AT_ONCE))
+                yield k // self.many, k % self.many, here, here if places is None else places[here]
+            a = b
 
-    def numbers(self, seen: list | None = None) -> torch.Tensor:
+    def numbers(self, seen: tuple | None = None) -> torch.Tensor:
         """The rows [n] as `corrections` gives them for `seen`."""
-        return torch.cat([rows if seen is None else rows[seen[p][0]] for p, rows in enumerate(self.rows)])
+        return self.rows if seen is None else self.rows[seen[0]]
 
     @torch.no_grad()
-    def corrections(self, z: torch.Tensor, seen: list | None = None) -> torch.Tensor:
-        """All rows' [N, 56]: the shared network's and the change. seen: only those of the seen rows, path after path."""
-        d, path, got = (z[:1] + z[1:] if self.many > 1 else z) * self.unit[:, None] / FINE, torch.tensor([True, False], device=z.device), []
-        for p, g, i in self._pieces(seen):
-            got.append(bounded(self.first[self.rows[p][i]].float() + self.x[p][i].float() @ d[g, p], path[p], self.unit[p], self.step))
-        got = torch.cat(got) if got else self.first[:0].float()
+    def corrections(self, z: torch.Tensor, seen: tuple | None = None) -> torch.Tensor:
+        """All rows' [N, 56]: the shared network's and the change. seen: only those of the seen rows."""
+        rows, d, path = self.numbers(seen), (z[:1] + z[1:] if self.many > 1 else z).to(self.short[0]), torch.tensor([True, False], device=z.device)
+        got = torch.empty(len(rows), 56, device=z.device)
+        for p, g, here, places in self._pieces(seen):
+            got[here] = bounded(self.first[rows[here]].float().addcmul_((self.x[places].to(self.short[0]) @ d[g, p]).float(), self.unit[p] / FINE), path[p], self.unit[p], self.step)
         if seen is not None:
             return got
-        out = torch.empty_like(self.first, dtype=torch.float)
-        out[self.numbers()] = got
+        out = torch.empty_like(got)
+        out[rows] = got
         return out
 
     @torch.no_grad()
-    def slope(self, by_number: torch.Tensor, corrections: torch.Tensor, seen: list | None = None) -> torch.Tensor:
+    def slope(self, by_number: torch.Tensor, corrections: torch.Tensor, seen: tuple | None = None) -> torch.Tensor:
         """The slope by Z of what has the slope [n, 56] by the corrections (as they stand: `corrections`, of the same rows; the feq path's end is passed over)."""
-        g, a = torch.zeros(self.many, 2, self.turn.shape[1], 56, device=self.turn.device), 0
-        for p, box, i in self._pieces(seen):
-            n = i.stop - i.start if isinstance(i, slice) else len(i)
-            here, where = slice(48, 56) if p else slice(0, 56), self.rows[p][i] if seen is None else slice(a, a + n)
-            by, a = by_number[where].clone(), a + n
-            by[:, here] *= 1 - (corrections[where][:, here] / (MOST * self.unit[p, here])).pow(2)
-            g[box, p] += self.x[p][i].float().T @ by
-        return (torch.cat([g.sum(0, keepdim=True), g]) if self.many > 1 else g) * self.unit[:, None] / FINE
+        g = torch.zeros(self.many, 2, self.turn.shape[1], 56, device=self.turn.device)
+        for p, box, here, places in self._pieces(seen):
+            bent, where = slice(48, 56) if p else slice(0, 56), self.rows[here] if seen is None else here
+            by = by_number[where] * self.unit[p]
+            by[:, bent] *= 1 - (corrections[where][:, bent] / (MOST * self.unit[p, bent])).pow(2)
+            g[box, p] += (self.x[places].to(self.short[1]).T @ by.to(self.short[1])).float()
+        return (torch.cat([g.sum(0, keepdim=True), g]) if self.many > 1 else g) / FINE
 
-    def _named(self, some: list) -> list:
-        """Rows by their numbers among `rows[path]` (ascending), with the boxes' ends."""
-        return [(i, torch.searchsorted(i, ends.to(i.dtype)).tolist()) for i, ends in zip(some, self.ends)]
+    def _named(self, places: torch.Tensor) -> tuple:
+        """Rows by their places (ascending), as `seen`."""
+        return places, torch.searchsorted(places, self.cuts).tolist()
 
     @torch.no_grad()
     def _shown(self, view) -> tuple:
-        """What the uncompressed scene shows from there [3, H, W], and the rows that it or the decoded one shows there (as `seen`)."""
+        """What the uncompressed scene shows from there [3, H, W], and its rows that stand in the picture (as `seen`)."""
         from .fcgs_restorer import draw
 
-        s = self.s
-        want, a = draw(s.pos, s.own_geo, view, s.own.float(), radii=True)
-        a = (a > 0) | (draw(s.pos, s.geo, view, s.dec.float(), radii=True)[1] > 0)
-        return want.clamp(0, 1), self._named([a[rows].nonzero()[:, 0].int() for rows in self.rows])
+        want, radii = draw(self.s.pos, self.s.own_geo, view, self.s.own.float(), radii=True)
+        return want.clamp(0, 1), self._named((radii > 0)[self.rows].nonzero()[:, 0].int())
 
     def _drawn(self) -> list:
         """DRAWS sets of DRAWN rows for the second voice, every row as likely as any other."""
-        n, m = (len(r) for r in self.rows)
-        gen = torch.Generator(self.turn.device).manual_seed(0)
-        i = torch.randint(n + m, (DRAWS, min(DRAWN, 4 * (n + m))), generator=gen, device=self.turn.device).sort(1).values
-        return [self._named([v[: c].int(), (v[c:] - n).int()]) for v, c in zip(i, (i < n).sum(1).tolist())]
+        n = len(self.rows)
+        i = torch.randint(n, (DRAWS, min(DRAWN, 4 * n)), generator=torch.Generator(self.turn.device).manual_seed(0), device=self.turn.device)
+        return [self._named(v) for v in i.sort(1).values.int()]
 
-    def solve(self, views: list, steps: int, lr: float, base: float, z: torch.Tensor | None = None, rise: float = 0.1, own: float = 0.0, price: float = 0.0, step: float = 0.01) -> torch.Tensor:
+    def solve(self, views: list, steps: int, lr: float, base: float, z: torch.Tensor | None = None, rise: float = 0.1, own: float = 0.0) -> torch.Tensor:
         """Z moved by Adam, a view a step, along the slope of the picture's squared error against the uncompressed scene's, in units of `base` (gsclab.fcgs_restorer.decoder_error), and of own x the mean squared
-        distance of drawn rows' corrections (`_drawn`) from their true ones, in units of the coding's error (where one is more than 3 off it pulls as at 3). price: what a byte costs, in the same units: a
-        number's bits are taken as log2(1 + (z / step)^2)."""
+        distance of drawn rows' corrections (`_drawn`) from their true ones, in units of the coding's error (where one is more than 3 off it pulls as at 3)."""
         from .fcgs_restorer import draw
 
         s, z = self.s, self.none() if z is None else z.clone()
@@ -236,7 +249,7 @@ class Layer:
                 want, seen = kept[j][0].float() / 255, kept[j][1]
             else:
                 want, seen = self._shown(views[j])
-                room -= want.numel() + 4 * sum(len(i) for i, _ in seen)
+                room -= want.numel() + 4 * len(seen[0])
                 if room >= 0:
                     kept[j] = (want * 255).round().to(torch.uint8), seen
             rows, now = self.numbers(seen), self.corrections(z, seen)
@@ -252,8 +265,6 @@ class Layer:
                 unit = self.unit[(~s.fea[rows]).long()]
                 off = (now - torch.cat([s.own[rows].float() - s.dec[rows].float(), s.own_geo[rows] - s.geo[rows]], 1)) / unit
                 g += self.slope(2 * own / now.numel() * off.clamp(-3, 3) / unit, now, seen)
-            if price:
-                g += price / 8 * 2 / math.log(2) * z / (step * step + z * z)
             m.lerp_(g, 0.1)
             v.lerp_(g * g, 0.001)
             along = min(1.0, (k + 1) / max(1.0, rise * steps)) * 0.5 * (1 + math.cos(math.pi * max(0.0, (k + 1 - rise * steps) / ((1 - rise) * steps))))

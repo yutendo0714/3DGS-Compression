@@ -15,7 +15,8 @@ pictures. And what the rounding does to a row's geometry cannot be told from the
 network's graph has room for. So the corrections of all rows that hold the tile's light are made without a graph, the picture's slope by the numbers is taken, some thousand rows are drawn by the size of
 their slope, and the network is moved along slope x correction over them, which is the slope of the picture's loss by the network's numbers on average. (With corrections kept from earlier steps it ran
 away: a step moves all rows together, and the kept ones do not show it.) With `fit_steps` every scene's own change of the last layer is solved when the scene comes and stays in place while the network
-learns from it: so it learns what the encoder's change needs to read. (At the solution the loss does not move with the change, so its slope by the network is the whole one.)
+learns from it: so it learns what the encoder's change needs to read. (At the solution the loss does not move with the change, so its slope by the network is the whole one.) The network's own last layer
+does not learn by slopes then, for what it does the changes undo: it drifts. It follows the changes that the scenes ask for (`follow`), so it comes to stand in their middle, and what is sent is short.
 
 Kinds of networks, of one size and taught side by side on the same rows and views: own (the row alone), dict (it reads a learnt dictionary, the same for all scenes, as DCAE's latent residual prediction
 does), near (it reads the row's neighbours in the scene, by attention), pooled (it is shown how the averages of its neighbours differ from the row, without attention), random (as many rows drawn from the
@@ -44,7 +45,7 @@ from torch import nn
 from . import fcgs_bridge as fb
 from . import fcgs_render as fr
 from .fcgs_memory_train import load_config
-from .fcgs_sent_layer import Layer, axes_of, bounded, features, moment, read, written
+from .fcgs_sent_layer import Layer, along_the_way, axes_of, bounded, features, many_for, moment, read, written
 from .fcgs_train import scene_id, splits
 
 K = 32                                               # neighbours a set
@@ -87,10 +88,11 @@ class Restorer(nn.Module):
         for m in (self.last[-1], self.form):                            # (untaught it corrects nothing)
             nn.init.zeros_(m.weight)
             nn.init.zeros_(m.bias)
+        self.reads = nn.Identity()                                      # (what the last layer reads passes here: `Asked`)
         self.register_buffer("axes", torch.zeros(self.rates, 2, reads + 1, reads + 1))                       # (gsclab.fcgs_sent_layer's, by rate and path; 0 until `measured_axes`)
 
     def forward(self, own, fea, rate, dec=None, other=None, off=None, change=None):
-        """The correction [n, 56] of the rows own [n, 56] (colours, geometry), fea [n] whether they took the fea path, rate [n] which rate they were coded at; their neighbours, set by set:
+        """The correction [n, 56] (`bounded`) of the rows own [n, 56] (colours, geometry), fea [n] whether they took the fea path, rate [n] which rate they were coded at; their neighbours, set by set:
         dec [n, sets * K, 56], other [n, sets * K] their paths, off [n, sets * K, 3] where they lie from the row. change [2, width + 1, 56]: what the encoder sends for the scene, a matrix a path
         (gsclab.fcgs_sent_layer), which reads what the last layer reads."""
         n, mean, std = len(own), self.mean[rate], self.std[rate]
@@ -134,17 +136,26 @@ class Restorer(nn.Module):
         """[2, 56]: what the coding took of the colours and of the geometry at the rate, by path."""
         return torch.cat([self.error[rate], self.shape[rate]], 1)
 
+    def by_itself(self, x, fea, rate):
+        """What the network's own last layer makes [n, 56] of what it reads [n, reads], not yet bounded."""
+        o, g = self.last[-1](x).float(), self.form(x).float()
+        return torch.where(fea[:, None], torch.cat([o[:, :48], g[:, :8]], 1), torch.cat([o[:, 48:], g[:, 8:]], 1)) * torch.cat([self.error, self.shape], 2)[rate, (~fea).long()]
+
     def out(self, h, fea, rate, change=None, beside=None):
         x = self.last[:-1](h)
-        if beside is not None:
-            x = torch.cat([x, beside.to(x.dtype)], 1)
-        o, g, error, shape, step, fea = self.last[-1](x).float(), self.form(x).float(), self.error[rate], self.shape[rate], self.step[rate][:, None], fea[:, None]
-        by = torch.cat([torch.where(fea, o[:, :48] * error[:, 0], 0.5 * step * torch.tanh(o[:, 48:] * 2 * error[:, 1] / step)), torch.where(fea, g[:, :8] * shape[:, 0], g[:, 8:] * shape[:, 1])], 1)
-        if change is None:
-            return by
-        with torch.autocast(x.device.type, enabled=False):
-            by = by + torch.where(fea, x.float() @ change[0, :-1] + change[0, -1], x.float() @ change[1, :-1] + change[1, -1])
-            return bounded(by, fea, torch.where(fea, torch.cat([error[:, 0], shape[:, 0]], 1), torch.cat([error[:, 1], shape[:, 1]], 1)), step)
+        x = self.reads(x if beside is None else torch.cat([x, beside.to(x.dtype)], 1))
+        by, unit, path = self.by_itself(x, fea, rate), torch.cat([self.error, self.shape], 2)[rate, (~fea).long()], fea[:, None]
+        if change is not None:
+            with torch.autocast(x.device.type, enabled=False):
+                by = by + torch.where(path, x.float() @ change[0, :-1] + change[0, -1], x.float() @ change[1, :-1] + change[1, -1])
+        return bounded(by, path, unit, self.step[rate][:, None])
+
+    @torch.no_grad()
+    def move(self, by: torch.Tensor):
+        """The network's own last layer changed as by a change [2, reads + 1, 56] in units of `sizes`."""
+        for m, here, k in ((self.last[-1], slice(0, 48), 48), (self.form, slice(48, 56), 8)):
+            m.weight += torch.cat([by[0, :-1, here], by[1, :-1, here]], 1).T
+            m.bias += torch.cat([by[0, -1, here], by[1, -1, here]])
 
 
 def plain_numbers(x: torch.Tensor, away: torch.Tensor, sets: int) -> torch.Tensor:
@@ -166,6 +177,7 @@ class Numbers(Restorer):
         self.last, self.form = nn.Sequential(nn.Identity(), nn.Linear(self.width, 96)), nn.Linear(self.width, 16)
         for p in self.parameters():
             nn.init.zeros_(p)
+        self.reads = nn.Identity()
         self.register_buffer("axes", torch.zeros(self.rates, 2, self.width + 1, self.width + 1))
 
     def forward(self, own, fea, rate, dec=None, other=None, off=None, change=None):
@@ -398,7 +410,7 @@ class Asked:
         self.read, self.net = [], net
 
     def __enter__(self):
-        self.hook = self.net.last[-1].register_forward_pre_hook(lambda m, a: self.read.append(a[0].float()))
+        self.hook = self.net.reads.register_forward_pre_hook(lambda m, a: self.read.append(a[0].float()))
         return self.read
 
     def __exit__(self, *_):
@@ -418,8 +430,11 @@ class Fitted:
         with torch.no_grad(), Asked(net) as read:
             for i in s.drawn(self.FIRST).split(pieces(net)):
                 with torch.autocast(device.type, torch.float16, enabled=device.type == "cuda"):
-                    by = net(*s.shown(net, i))
-                self.add(read.pop(), s.own[i].float() - s.dec[i].float() - by[:, :48], s.fea[i], s.counts[i].sum(1).sqrt(), 1.0)
+                    shown = s.shown(net, i)
+                    net(*shown)
+                    x = read.pop()
+                    by = net.by_itself(x, *shown[1:3])
+                self.add(x, s.own[i].float() - s.dec[i].float() - by[:, :48], s.fea[i], s.counts[i].sum(1).sqrt(), 1.0)
 
     @torch.no_grad()
     def add(self, x, left, fea, weight, fade: float = FADE):
@@ -439,6 +454,18 @@ def changes(fits: list) -> torch.Tensor:
     return nn.functional.pad(torch.cholesky_solve(xy / size[..., None], torch.linalg.cholesky_ex(xx)[0]) / size[..., None], (0, 8))
 
 
+@torch.no_grad()
+def follow(net: Restorer, name: str, scenes: list, asked: torch.Tensor):
+    """The network's own last layer moved as `asked` [2, F, 56] (in units of `sizes`), and what stands beside it for the scenes moved back by as much: both together are what they were."""
+    net.move(asked)
+    for s in scenes:
+        by = asked * net.sizes(s.rate)[:, None]
+        if name in s.fits:
+            s.fits[name].xy -= s.fits[name].xx @ by[..., :48]
+        if name in s.change:
+            s.change = {**s.change, name: s.change[name] - by}
+
+
 def row_step(nets: dict, scenes: list, rows: int, fitted: bool = False) -> dict:
     """The slopes of the rows' own errors, added to each network's: as many rows of every scene, each scene's errors in units of its decoder's. {"decoded": what these rows count without a correction,
     name: with each network's (tensors)}. fitted: with every scene's own change of the last layer in place (`Fitted`, from the rows of the steps before; these rows are added to it after they were asked)."""
@@ -456,7 +483,7 @@ def row_step(nets: dict, scenes: list, rows: int, fitted: bool = False) -> dict:
             for s, _ in drawn:
                 if name not in s.fits:
                     s.fits = {**s.fits, name: Fitted(s, net)}
-            by, d = more, changes([s.fits[name] for s, _ in drawn])
+            by, d = net.by_itself(x, fea, rate), changes([s.fits[name] for s, _ in drawn])
             of = x.view(len(drawn), -1, x.shape[1])
             own = torch.where(fea[:, None], *((of @ d[:, p, :-1] + d[:, p, -1:]).flatten(0, 1) for p in (0, 1)))
             more = bounded(by + own, fea[:, None], torch.cat([net.error, net.shape], 2)[rate, (~fea).long()], net.step[rate][:, None])
@@ -509,12 +536,12 @@ def picture_step(nets: dict, s: Decoded, view: fr.View, rows: int, base: float, 
     return out
 
 
-def sent(s: Decoded, nets: dict, views: list, steps: int, lr: float, base: float, noise: float, own: float, gen: torch.Generator) -> dict:
-    """What the encoder would send for the scene, for each network as it is now; noise: the step of the integers, as noise of that width; own: the second voice (gsclab.fcgs_sent_layer)."""
+def sent(s: Decoded, nets: dict, views: list, steps: int, lr: float, base: float, noise: float, gen: torch.Generator) -> dict:
+    """What the encoder would send for the scene, for each network as it is now (gsclab.fcgs_sent_layer); noise: the step of the integers, as noise of that width."""
     out = {}
     for net in nets.values():
         layer = Layer(s, net)
-        z = layer.solve(views, steps, lr, base, own=own)
+        z = layer.solve(views, steps, lr, base)
         out[net.kind] = layer.matrices(z + noise * (torch.rand(z.shape, device=z.device, generator=gen) - 0.5))
         del layer, z
         torch.cuda.empty_cache()
@@ -615,15 +642,16 @@ def measured_units(models: list, run, plys: list[Path], views: int = 8) -> dict:
 @torch.no_grad()
 def measured_axes(nets: dict, models: list, run, plys: list[Path], rows: int = 1 << 13):
     """Every network's `axes`: from the mean products of what its last layer reads, by rate and path, over `rows` rows of each of some training scenes, every scene counted alike."""
-    total = {k: torch.zeros(len(models), 2, *net.axes.shape[2:], dtype=torch.float64, device="cuda") for k, net in nets.items()}
+    total = {k: torch.zeros(len(models), 2, *net.axes.shape[2:], dtype=torch.float64, device=net.axes.device) for k, net in nets.items()}
     for ply in plys:
         xyz, fea = fb.read_gaussians_cpu(ply)
         for r, model in enumerate(models):
             s = Decoded(model, run, r, xyz, fea, max(net.sets for net in nets.values()))
             for k, net in nets.items():
-                for p, x in enumerate(features(s, net, rows)[1]):
-                    if len(x):
-                        total[k][r, p] += moment(x) / len(plys)
+                _, (cut, n), x, _ = features(s, net, rows)
+                for p, h in enumerate((x[: cut], x[cut: n])):
+                    if len(h):
+                        total[k][r, p] += moment(h) / len(plys)
             del s
             torch.cuda.empty_cache()
     for k, net in nets.items():
@@ -633,29 +661,49 @@ def measured_axes(nets: dict, models: list, run, plys: list[Path], rows: int = 1
 # ---------------------------------------------------------------- judging
 
 @torch.no_grad()
+def left(errors: list, before: list) -> float:
+    """How much of the pictures' error is left: the geometric mean over the views of errors / before. (Where a few rows close to the camera spoil a view of the uncompressed scene itself, a picture that stands
+    farther from that view may stand closer to the photograph: such a view must not carry the mean away. PSNR takes the mean of logarithms, too.)"""
+    return math.exp(sum(math.log((a + 1e-9) / (b + 1e-9)) for a, b in zip(errors, before, strict=True)) / len(before))
+
+
+@torch.no_grad()
+def fine_pictures(pos, geo, vs: list, colours) -> list:
+    """The views' pictures [3, H, W] in 16 bits a number, on the CPU. (Pictures rounded to 8 bits bring 1.3e-6 each into a squared difference: at the finest rate that counts.)"""
+    return [(fr.render(pos, geo, v, colours).clamp(0, 1) * 65535).round().to(torch.int32).to(torch.uint16).cpu() for v in vs]
+
+
 def judged(s: Decoded, colours: dict, vs: list, whole: tuple = (), with_lpips: bool = False, want: list | None = None) -> dict:
-    """{name: {"error": the pictures' squared error against the uncompressed scene's, "psnr": against the photographs}} over the views, for each of `colours` {name: a function that gives the colours
-    [N, 48], or these and the geometry [N, 8]}; the pictures are rounded to 8 bits. whole: names of which SSIM (and LPIPS) are taken too, and every view's PSNR (gsclab.fcgs_render.scores). want: the uncompressed scene's pictures, where they are there."""
-    want = fr.pictures(s.pos, s.own_geo, vs, s.own.float()) if want is None else want
+    """{name: {"error": the pictures' squared error against the uncompressed scene's ("errors": view by view), both as they are drawn, "psnr": against the photographs, of the pictures rounded to 8 bits}} over
+    the views, for each of `colours` {name: a function that gives the colours [N, 48], or these and the geometry [N, 8]}. whole: names of which SSIM (and LPIPS) are taken too, and every view's PSNR
+    (gsclab.fcgs_render.scores). want: the uncompressed scene's pictures (`fine_pictures`, or 8 bits), where they are there."""
+    want = fine_pictures(s.pos, s.own_geo, vs, s.own.float()) if want is None else want
     with ThreadPoolExecutor(4) as reading:                              # (the photographs, read once for all that are judged by them; they stay in main memory)
         photographs = list(reading.map(lambda v: fr.image(v, "cpu"), vs))
     out = {}
     for name, make in colours.items():
         c = make()
         c, geo = c if isinstance(c, tuple) else (c, s.geo)
-        shown = fr.pictures(s.pos, geo, vs, c)
-        del c, geo
-        error = torch.stack([(a.float() - b.float()).div(255).pow(2).mean() for a, b in zip(shown, want, strict=True)]).mean().item()
+        shown, errors = [], []
+        for v, w in zip(vs, want, strict=True):
+            with torch.no_grad():
+                r = fr.render(s.pos, geo, v, c).clamp(0, 1)
+            errors.append((r - w.cuda().float() / (255 if w.dtype == torch.uint8 else 65535)).pow(2).mean())
+            shown.append((r * 255).round().to(torch.uint8).cpu())
+        del c, geo, r
+        errors = torch.stack(errors).tolist()
+        assert all(map(math.isfinite, errors)), f"{name}: a picture holds numbers that are not finite"
+        error = {"error": sum(errors) / len(errors), "errors": [float(f"{v:.4g}") for v in errors]}
         if name in whole:
             torch.cuda.empty_cache()
-            out[name] = {"error": error, **fr.scores(shown, vs, with_lpips=with_lpips, photographs=photographs)}
+            out[name] = {**error, **fr.scores(shown, vs, with_lpips=with_lpips, photographs=photographs)}
         else:
-            out[name] = {"error": error, "psnr": sum(fr.psnr(a.to("cuda").float() / 255, b.to("cuda")) for a, b in zip(shown, photographs, strict=True)) / len(vs)}
+            out[name] = {**error, "psnr": sum(fr.psnr(a.to("cuda").float() / 255, b.to("cuda")) for a, b in zip(shown, photographs, strict=True)) / len(vs)}
     return out
 
 
 def on_dev(nets: dict, models: list, run, plys: list[Path], most_views: int) -> dict:
-    """{rate's place: {scene: {name: [the pictures' error, % of the decoder's own gone or come; PSNR's gain in dB]}}}."""
+    """{rate's place: {scene: {name: [the pictures' error, % of the decoder's own gone or come (`left`); PSNR's gain in dB]}}}."""
     from .fcgs_rate_quality import views_of
 
     out, sets = {r: {} for r in range(len(models))}, max(net.sets for net in nets.values())
@@ -666,9 +714,9 @@ def on_dev(nets: dict, models: list, run, plys: list[Path], most_views: int) -> 
         for r, model in enumerate(models):
             torch.cuda.empty_cache()
             s = Decoded(model, run, r, xyz, fea, sets)
-            want = fr.pictures(s.pos, s.own_geo, vs, s.own.float()) if want is None else want                  # (the uncompressed scene: the same at every rate)
+            want = fine_pictures(s.pos, s.own_geo, vs, s.own.float()) if want is None else want                  # (the uncompressed scene: the same at every rate)
             got = judged(s, {"": lambda: s.dec.float(), **{k: (lambda n=n: s.better(n)) for k, n in nets.items()}}, vs, want=want)
-            out[r][scene_id(ply)[:12]] = {k: [round(100 * (v["error"] / got[""]["error"] - 1), 3), round(v["psnr"] - got[""]["psnr"], 4)] for k, v in got.items() if k}
+            out[r][scene_id(ply)[:12]] = {k: [round(100 * (left(v["errors"], got[""]["errors"]) - 1), 3), round(v["psnr"] - got[""]["psnr"], 4)] for k, v in got.items() if k}
             del s
     torch.cuda.empty_cache()
     return out
@@ -712,10 +760,10 @@ def train(cfg: dict) -> dict:
     opts = {k: torch.optim.AdamW(net.parameters(), lr=float(cfg["lr"]), weight_decay=float(cfg["weight_decay"])) for k, net in nets.items()}
     plans = [torch.optim.lr_scheduler.OneCycleLR(opt, float(cfg["lr"]), total_steps=steps, pct_start=float(cfg["rise"])) for opt in opts.values()]
     rows, tile, tiles, by_rows, many = (int(cfg[k]) for k in ("rows", "tile", "tiles", "row_steps", "row_views"))
-    rng, gen, changes = np.random.default_rng([103, seed]), torch.Generator("cuda").manual_seed(seed), np.random.default_rng([104, seed]) if cfg["vary"] else None
+    rng, gen, vary = np.random.default_rng([103, seed]), torch.Generator("cuda").manual_seed(seed), np.random.default_rng([104, seed]) if cfg["vary"] else None
     phases = {True: (int(cfg["row_visit"]), int(cfg["row_held"])), False: (int(cfg["visit"]), int(cfg["held"]))}                   # (steps between two new scenes, scenes on the card)
     coming = Coming(plys, rng, sum(-(-n // phases[p][0]) + phases[p][1] for p, n in ((True, by_rows), (False, steps - by_rows))))
-    held, seen, turns, fetching, waiting, t0 = [], [], [], 0.0, 0.0, time.time()
+    held, seen, turns, solved, fetching, waiting, t0 = [], [], [], 0, 0.0, 0.0, time.time()
     print(f"[restorer] {len(plys)} training scenes under {cfg['most_million']} M Gaussians, {', '.join(f'{k} {sum(p.numel() for p in net.parameters())}' for k, net in nets.items())} numbers, "
           f"the feq path's steps {[round(v, 4) for v in units['step'].tolist()]}", flush=True)
 
@@ -742,25 +790,36 @@ def train(cfg: dict) -> dict:
         if k == by_rows:                                                # (what the rows' phase holds of its scenes draws no picture)
             seen.clear()
             held.clear()
+        if k in (0, by_rows):                                           # (where the scenes' changes stand beside the networks' own last layers, these follow them: `follow`)
+            for net in nets.values():
+                for m in (net.last[-1], net.form):
+                    m.requires_grad_(not (cfg["row_fit"] if k < by_rows else fit))
         t1 = time.time()
         while len(held) < hold or (k % visit == 0 and k and not held[-1]["came"] == k):                    # (a new scene in the place of the oldest)
             if len(held) >= hold:
+                if k < by_rows and cfg["row_fit"]:                      # (the networks' own last layers follow what the scenes on the card ask for)
+                    for name, net in nets.items():
+                        there = [h["scene"] for h in held if name in h["scene"].fits]
+                        asked = [d / net.sizes(s_.rate)[:, None] for d, s_ in zip(changes([s_.fits[name] for s_ in there]), there)]
+                        follow(net, name, there, float(cfg["row_follow"]) * torch.stack(asked).mean(0))
                 held.pop(0)
             torch.cuda.empty_cache()
             turns = turns or list(rng.permutation(len(rates)))          # (every rate as often as the others)
             rate, t2 = int(turns.pop()), time.time()
             name, xyz, fea, vs = coming.take()
             waiting += time.time() - t2
-            if changes is not None:
-                xyz, fea, vs = varied(xyz, fea, vs, changes)
+            if vary is not None:
+                xyz, fea, vs = varied(xyz, fea, vs, vary)
             new = Decoded(models[rate], run, rate, xyz, fea, sets)
             if k < by_rows:
                 new.count(spread(vs, many, float(rng.random())), gen)
                 new = new.excerpt(int(cfg["row_draws"]))
             held.append({"scene": new, "views": vs, "came": k, "base": None if k < by_rows else decoder_error(new, spread(vs, 6))})
             if fit and k >= by_rows:
-                new.change = sent(new, nets, spread(vs, int(cfg["fit_views"]), float(rng.random())), fit, float(cfg["fit_lr"]), held[-1]["base"] + FLOOR, float(cfg["fit_noise"]), float(cfg["fit_own"]),
-                                  gen)
+                new.change = sent(new, nets, along_the_way(vs, fit, int(rng.integers(1 << 31))), fit, float(cfg["fit_lr"]), held[-1]["base"] + FLOOR, float(cfg["fit_noise"]), gen)
+                solved += 1
+                for name, net in nets.items():
+                    follow(net, name, [h["scene"] for h in held], max(float(cfg["follow"]), 1 / (solved + 5)) * new.change[name] / net.sizes(rate)[:, None])
             del xyz, fea, new
         fetching += time.time() - t1
         for opt in opts.values():
@@ -808,7 +867,7 @@ def train(cfg: dict) -> dict:
 def quality(cfg: dict) -> dict:
     """The test views of a set of scenes (`official/4`: every fourth) at one rate, `fcgs` (as decoded) and per arm: `arms` {name: {"net": a checkpoint, "kind": which of its networks, "layer": true: the
     encoder solves the scene's own last layer and sends it, "bare": true: `<name>_bare` as well, the same network with nothing sent}}; `layer`: how it is solved (gsclab.fcgs_sent_layer: `steps`, `lr` and
-    `own` of Layer.solve, on all training views; how many `boxes`; the integers' `step`); `whole`: the arms of which SSIM and LPIPS are taken too (beside `fcgs`); `scene`: only the scenes whose names begin so (a comma between two);
+    `own` of Layer.solve, on all training views; a box of its own for every so many rows, `a_box`; the integers' `step`, and `box_step` for the boxes' matrices); `whole`: the arms of which SSIM and LPIPS are taken too (beside `fcgs`); `scene`: only the scenes whose names begin so (a comma between two);
     `times`: the search for the neighbours is timed by itself too; `layers`: the folder of another run whose sent layers are read in the place of solving them (what a decoder does)."""
     from . import main_memory
     from .fcgs_combined_train import plys_of
@@ -823,6 +882,7 @@ def quality(cfg: dict) -> dict:
     plys, whole = plys_of(of)[:: int(every or 1)], ("fcgs", *(a for a in str(cfg.get("whole") or "").split(",") if a))
     if cfg.get("scene"):
         plys = [p for p in plys if scene_id(p).startswith(tuple(str(cfg["scene"]).split(",")))]
+    plys = sorted(plys, key=lambda p: p.stat().st_size)                 # (a run stopped for want of room by the largest scenes goes on with more of it: the others are done by then)
     assert plys and set(whole) <= {"fcgs", *arms}, (len(plys), whole)
     files = sorted({str(a["net"]) for a in arms.values()})
     states = {f: torch.load(f, map_location="cpu", weights_only=False) for f in files}
@@ -850,7 +910,7 @@ def quality(cfg: dict) -> dict:
 
         def features_of(name: str) -> Layer:
             if name not in layers:
-                layers[name], s.near = Layer(s, nets[name], int(how["boxes"])), None                        # (nobody reads the neighbours while a layer is solved: they wait in the main memory)
+                layers[name], s.near = Layer(s, nets[name], many_for(len(s.pos), float(how["a_box"]))), None         # (nobody reads the neighbours while a layer is solved: they wait in the main memory)
             return layers[name]
 
         def corrected(name: str, bare: bool) -> tuple:
@@ -868,7 +928,7 @@ def quality(cfg: dict) -> dict:
                     if not cfg.get("layers"):
                         views = training_views(ply)
                         z = layer.solve(views, int(how["steps"]), float(how["lr"]), decoder_error(s, spread(views, 8)) + FLOOR, own=float(how["own"]))
-                        file.write_bytes(written(z, float(how["step"])))
+                        file.write_bytes(written(z, float(how["step"]), float(how["box_step"])))
                         del z
                         torch.cuda.synchronize()
                         rec["seconds"][f"{name}, solving"], t1 = round(time.time() - t1, 2), time.time()
@@ -888,7 +948,7 @@ def quality(cfg: dict) -> dict:
         del s
         torch.cuda.empty_cache()
         print(f"[restored] {scene_id(ply)[:12]}: {rec['gaussians']} Gaussians, PSNR {got['fcgs']['psnr']:.3f}, " + ", ".join(
-            f"{a} {got[a]['psnr'] - got['fcgs']['psnr']:+.4f} ({100 * (got[a]['error'] / got['fcgs']['error'] - 1):+.1f} %)" + (f", {rec['bytes'][a]} bytes" if a in rec.get("bytes", {}) else "") for a in made_by) + f", {rec['wall_seconds']} s, peak {rec['peak_gib']} GiB", flush=True)
+            f"{a} {got[a]['psnr'] - got['fcgs']['psnr']:+.4f} ({100 * (left(got[a]['errors'], got['fcgs']['errors']) - 1):+.1f} %)" + (f", {rec['bytes'][a]} bytes" if a in rec.get("bytes", {}) else "") for a in made_by) + f", {rec['wall_seconds']} s, peak {rec['peak_gib']} GiB", flush=True)
         with (out / "metrics.jsonl").open("a") as f:
             f.write(json.dumps({"iteration": k, **{f"test_psnr_gain_{a}": got[a]["psnr"] - got["fcgs"]["psnr"] for a in made_by}}) + "\n")
     return {"set": cfg["scene_set"], "lam": lam, "scenes": store.records_of(plys)}

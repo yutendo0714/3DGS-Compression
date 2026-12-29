@@ -8,7 +8,8 @@ of gsclab.fcgs_restorer (mode=quality).
   outputs/E094/rapid/lmb<rate>/<arm>/encode/results.json              the scenes' files
   outputs/E094/quality/official/results.json                          the pictures as E094 took them: `fcgs` must repeat them
 
-Per scene: d, the gain in PSNR against the photographs (dB); e, the share (%) of the squared error against the uncompressed scene's pictures that is gone; b, the layer's bytes. H103-V reads d and the curve
+Per scene: d, the gain in PSNR against the photographs (dB); e, the share (%) of the squared error against the uncompressed scene's pictures that is gone (the geometric mean over the views of what is
+left: gsclab.fcgs_restorer.left); b, the layer's bytes. H103-V reads d and the curve
 that the means make with the files' sizes, the layers' bytes counted; H103-K, H103-M, H103-D and H103-T read e.
 
     python -m gsclab.analysis.fcgs_restored_colours            # the note's block
@@ -42,13 +43,20 @@ def load(where: str, rate: str, root: Path = E103) -> dict | None:
     return {sid: r for sid, r in json.loads(f.read_text())["restorer"]["scenes"].items() if where != "standard" or sid not in LEFT_OUT}
 
 
+def left(errors: list, before: list) -> float:
+    """What is left of the pictures' errors, view by view, as a geometric mean (as gsclab.fcgs_restorer.left)."""
+    a, b = np.array(errors) + 1e-9, np.array(before) + 1e-9
+    assert len(a) == len(b)
+    return float(np.exp(np.log(a / b).mean()))
+
+
 def arm(kind: str, seed: int) -> str:
     return {"near_bare": f"near_seed{seed}_bare", "means": "means"}.get(kind, f"{kind}_seed{seed}")
 
 
 def gains(scenes: dict, kind: str, what: str = "psnr") -> dict:
     """{seed: {scene: d (what = "psnr") | e ("error") | the change of SSIM or LPIPS x 1000 | the layer's kB ("bytes")}}."""
-    of = {"psnr": lambda a, b: a["psnr"] - b["psnr"], "error": lambda a, b: 100 * (1 - a["error"] / b["error"]), "ssim": lambda a, b: 1000 * (a["ssim"] - b["ssim"]),
+    of = {"psnr": lambda a, b: a["psnr"] - b["psnr"], "error": lambda a, b: 100 * (1 - left(a["errors"], b["errors"])), "ssim": lambda a, b: 1000 * (a["ssim"] - b["ssim"]),
           "lpips": lambda a, b: 1000 * (a["lpips"] - b["lpips"])}
     if what == "bytes":
         return {s: {sid: r["bytes"][arm(kind, s)] / 1000 for sid, r in scenes.items()} for s in SEEDS}

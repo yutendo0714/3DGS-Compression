@@ -15,9 +15,9 @@ JOBS=scripts/train/E032.jobs.jsonl
 RESERVATION=logs/gpu_reservations/e103.json
 OUT=outputs/E103
 CONFIG=${ROOT}/configs/fcgs/e103.yaml
-NEED_TRAIN=${NEED_TRAIN:-8}                   # GB of the card
-NEED=${NEED:-8}
-NEED_STANDARD=${NEED_STANDARD:-11}            # (bicycle: 6.1 M Gaussians)
+NEED_TRAIN=${NEED_TRAIN:-6}                   # GB of the card, at every attempt or attempt by attempt (the scenes go by their size: a run that the largest ones stop goes on with more room)
+NEED=${NEED:-7 11 11}
+NEED_STANDARD=${NEED_STANDARD:-7 13 13}       # (bicycle: 6.1 M Gaussians)
 RAM=${RAM:-6}                                 # GB of main memory that must be free (and GSCLAB_RAM_MARGIN beside) before a job starts
 CARD_GB=24
 export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 PYTORCH_ALLOC_CONF=expandable_segments:True PYTHONUNBUFFERED=1 OMP_WAIT_POLICY=PASSIVE
@@ -35,11 +35,13 @@ reserve() {
 }
 release() { rm -f "${RESERVATION}"; }
 
-run() {  # GB of the card, name (also the folder), settings: up to three attempts
-    local gb=$1 name=$2 attempt
+run() {  # GB of the card (one number, or one for each attempt), name (also the folder), settings: up to three attempts
+    local gbs name=$2 attempt gb
+    read -r -a gbs <<< "$1"
     shift 2
     for attempt in 1 2 3; do
         [[ -f "${OUT}/${name}/results.json" ]] && return 0
+        gb=${gbs[$((attempt - 1))]:-${gbs[-1]}}
         reserve "${gb}"
         echo "[$(date -u +%FT%T)] E103 ${name} starts (reserved ${gb} GB, attempt ${attempt})"
         GSCLAB_GPU_FRACTION=$(fraction "${gb}") .venv/bin/python -m gsclab.launch --exp E103 --name "${name}" --module gsclab.fcgs_restorer --config "${CONFIG}" --output "${OUT}/${name}" --no-ledger \
