@@ -1,6 +1,6 @@
 # E094：復号済みの行を読む頭は、FCGSの符号量－画質の曲線を、3つのレートでどれだけ動かすか（FCGSの公式のtestの100シーン）
 
-- 作成：2026-12-26 15:13 UTC（目的・腕・量・判定基準は、E094のどの学習も測りも始める前に固定） / 状態：事前登録
+- 作成：2026-12-26 15:13 UTC（目的・腕・量・判定基準は、E094のどの学習も測りも始める前に固定） / 状態：頭の学びは完了（6本、2026-12-29 22:37）。実ファイルを書いて、読み戻している
 - 位置付け：
   - [E092](E092_fcgs_combined_head.md)は、1つのレート（λ4e-4）で、全部入りの頭が取っておくシーンの実バイトを減らすか、どの部品が効くかを判定する。E094は、その頭がほかのレートでも効くか、FCGSそのもの（F0）に対してファイル全体がどれだけ小さくなるかを測る。
   - シーンは、FCGSの公式のtestの100シーン（`third_party/FCGS/dataset/hash_name_test.txt`、157,495,085個のGaussian）。FCGSと[LocoMoco](https://arxiv.org/abs/2512.00877)が評価に使うリストである。
@@ -319,6 +319,17 @@
 
   - 同じseedの、ほかのλの頭との差（同じシーンどうし）：λ4e-4より+2.04 ± 0.35ポイント（20/20）、λ16e-4より+3.30 ± 0.70ポイント（20/20）。λが小さい（ビットが多い）ほど、feqとfeaの得は大きく、geoの得は小さい（λ4e-4に対して、feq +1.77、fea +1.53、geo −1.74）。
   - 残る学びは、λ1e-4のseed 1だけである（W&B [09xvtn4r](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/09xvtn4r)）。`queue_E094.sh`は、seed 0が終わったところで止めた。seed 1は、`queue_E094_head.sh`がもう学んでいるので、二重に学ばないためである。
+
+- 12-29 22:40 UTC：**λ1e-4の頭（seed 1）の学びが終わり、E094の6本の頭がそろった**（38,400歩。W&B [9aha4wzn](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/9aha4wzn)。前の区間は[x31mtxhg](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/x31mtxhg)と[09xvtn4r](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/3dgs-compression-cosa/runs/09xvtn4r)）。devの20シーンの行での、FM（同じseed）からの減り（理想ビット、シーンの平均 ± 2 SE。判定には使わない）：
+
+  | 頭 | 主な記号 | fea | feq | geo |
+  |---|---|---|---|---|
+  | `VPADKGL.att+AT` | +25.35 ± 0.96 % | +24.05 ± 1.02 | +35.50 ± 1.91 | +15.20 ± 0.92 |
+  | `EPADKGL.att` | +24.30 ± 0.87 % | +23.49 ± 0.97 | +33.82 ± 1.70 | +14.69 ± 0.89 |
+  | 差 | +1.05 ± 0.12（20/20） | +0.56 ± 0.08 | +1.68 ± 0.25 | +0.51 ± 0.04 |
+
+  - 同じseedの、ほかのλの頭との差（同じシーンどうし）：λ4e-4より+2.06 ± 0.37ポイント（20/20）、λ16e-4より+3.47 ± 0.72ポイント（20/20）。seed 0の差（+2.04と+3.30）と同じである。
+  - 6本の`VPADKGL.att+AT`の、主な記号の減り（seed 0／seed 1）：λ1e-4で25.39／25.35 %、4e-4で23.35／23.29 %、16e-4で22.09／21.89 %。
 
 ## 結論
 
