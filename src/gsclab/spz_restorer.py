@@ -24,7 +24,8 @@ from . import fcgs_bridge as fb
 from . import fcgs_restorer as R
 from .fcgs_sent_layer import axes_of
 from .paths import ROOT
-from .spz_base import _round, restored, symbols
+from .spz_base import restored, symbols
+from .spz_files import harmonics
 
 AT_ONCE = 1 << 18                                    # rows that are rounded together (in double precision, on the processor)
 OPAQUE = math.log(254.75 / 0.25)                     # the opacity's highest code stands for all above 254.5 / 255; its reader's 1 has no logit
@@ -35,9 +36,7 @@ SETTINGS = {6.5: (6, 5), 5.4: (5, 4), 4.3: (4, 3)}   # the bits of the harmonics
 def given_back(xyz: torch.Tensor, fea: torch.Tensor, setting: tuple) -> tuple[torch.Tensor, torch.Tensor]:
     """What SPZ's reader gives for positions [n, 3] and attributes [n, 56] (fcgs_bridge.read_gaussians_cpu's columns) that were written with these bits."""
     pos, got = restored(symbols(xyz.numpy(), fea.numpy()))              # (the harmonics with the format's own choice)
-    step = np.where(np.arange(45) < 9, 1 << (8 - setting[0]), 1 << (8 - setting[1]))
-    rest = np.clip((_round(fea[:, 3:48].numpy() * 128).astype(np.int64) + 128 + step // 2) // step * step, 0, 255)                       # (quantizeSH, unquantizeSH)
-    got[:, 3:48] = torch.from_numpy(((rest - 128) / 128).astype(np.float32))
+    got[:, 3:48] = torch.from_numpy(((harmonics(fea[:, 3:48].numpy(), setting).astype(np.float64) - 128) / 128).astype(np.float32))
     return pos, got
 
 

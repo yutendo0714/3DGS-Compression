@@ -15877,6 +15877,37 @@ def test_fcgs_restorer_step_moves_along_the_picture_s_slope():
     assert (w >= 0).all() and ((square > 0) <= (w > 0)).all()
 
 
+def test_spz_files_hold_what_the_format_gives_back(monkeypatch):
+    """gsclab.spz_files: header, table and frames as the format's writer lays them out; read again, the numbers are those of which the restorer starts."""
+    import struct
+
+    import numpy as np
+    import torch
+
+    from gsclab import spz_files as F
+    from gsclab.spz_restorer import SETTINGS, given_back
+
+    monkeypatch.setattr(F, "AT_ONCE", 700)
+    gen, n = torch.Generator().manual_seed(6), 3000
+    xyz = torch.randn(n, 3, generator=gen) * 40
+    fea = torch.cat([torch.randn(n, 3, generator=gen) * 1.5, torch.randn(n, 45, generator=gen) * 0.15, torch.randn(n, 1, generator=gen) * 6, torch.randn(n, 3, generator=gen) * 4 - 6,
+                     torch.randn(n, 4, generator=gen) * 2], 1)
+    sizes = []
+    for setting in SETTINGS.values():
+        data = F.written(xyz, fea, setting)
+        pos, got = F.read(data)
+        want = given_back(xyz, fea, setting)
+        assert torch.equal(pos, want[0]) and torch.equal(got, want[1])
+        table = [struct.unpack_from("<QQ", data, 32 + 16 * i) for i in range(6)]
+        assert data[:4] == b"NGSP" and struct.unpack_from("<IIBBBBI", data, 4) == (4, n, 3, 12, 0, 6, 32) and not any(data[20:32])
+        assert [full for _, full in table] == [n * w for w in (9, 1, 3, 3, 4, 45)] and len(data) == 32 + 6 * 16 + sum(size for size, _ in table)
+        sizes.append(len(data))
+    assert sizes[0] > sizes[1] > sizes[2]                               # (the settings stand from the finest to the coarsest)
+    words = F.rotations(np.array([[1.0, -1e-5, 0.0, 0.5], [-1.0, 1e-5, 0.0, -0.5], [0.0, 0.0, 2.0, 0.0]]))
+    assert words[0] >> 30 == 3 and words[0] >> 29 & 1 and not words[0] >> 19 & 1 and words[0] & 1023 == int(511 * 0.5 / 1.25 ** 0.5 / 0.5 ** 0.5 + 0.5)                # (a small negative number keeps its sign)
+    assert words[1] >> 30 == 3 and words[1] & 1023 == words[0] & 1023 and words[2] == 1 << 30
+
+
 def test_spz_restorer_s_scene_is_what_the_format_gives_back(tmp_path, monkeypatch):
     import numpy as np
     import torch
