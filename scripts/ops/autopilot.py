@@ -189,9 +189,10 @@ def wait() -> None:
             continue
         lines = events.read_text().splitlines() if events.exists() else []
         new = [json.loads(x) for x in lines[int(shown.read_text()) if shown.exists() else 0:]]
+        # (an end that asks for nothing, such as a training's that another step waits for, wakes nobody)
         gone = time.time() - read_state().get("beat", began) > DEAD_S
         hours = (time.time() - began) / 3600
-        if gone or any(e["urgent"] for e in new) or (new and hours >= config["quiet_hours"]) or hours >= config["longest_hours"]:
+        if gone or any(e["urgent"] for e in new) or (any(e["text"] for e in new) and hours >= config["quiet_hours"]) or hours >= config["longest_hours"]:
             break
         time.sleep(60)
     shown.write_text(str(len(lines)))
