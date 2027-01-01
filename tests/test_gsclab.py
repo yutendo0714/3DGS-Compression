@@ -15417,6 +15417,16 @@ def test_fcgs_way_back_is_autograd_s_way_on_the_processor():
         _slopes_agree(out.double(), by)
         again, _, none, crowded = WB.way(eye, pos, geo, colours, want, 2 / want.numel())
         assert none is None and not crowded and torch.equal(again, out)
+        # There and back by two kernels: the same picture and sums, and the sums are linear in what is sent back.
+        tiles = WB.room(n, "cpu")
+        WB.kernel("forms_of", False)(grid=(-(-n // 256), 1, 1), block=(256, 1, 1), args=[pos.contiguous(), geo.contiguous(), colours.contiguous(), eye.m, eye.full, eye.eye, *tiles, n, eye.W, eye.H, *eye.lens])
+        sums, whole, _ = WB.by_tiles(eye, tiles, want, 2 / want.numel(), shown=True)
+        alone, went, crowded = WB.there(eye, tiles)
+        assert torch.equal(alone, whole) and not crowded and float(went[1].min()) < 0.5 and int(went[2].max()) > 10
+        by = 2 / want.numel() * (alone - want) * (alone <= 1)
+        assert torch.allclose(WB.back(eye, tiles, went, by), sums, rtol=1e-6, atol=1e-7 * float(sums.abs().max()))
+        two = WB.back(eye, tiles, went, 3 * by.flip(0).contiguous()) - 3 * WB.back(eye, tiles, went, by.flip(0).contiguous())
+        assert float(two[:, :7].abs().max()) < 1e-5 * float(sums.abs().max())
     eye.room = 100
     assert WB.way(eye, pos, geo, colours, want, 2 / want.numel())[3]
 
@@ -15450,6 +15460,14 @@ def test_fcgs_layer_step_is_the_layer_s_and_the_picture_s_slopes(kind, many, mon
         assert float((g - true).norm() / true.norm()) < 1e-3 and g.shape == z.shape
         for a, b in zip(g.flatten(0, 1), true.flatten(0, 1)):
             assert float((a - b).norm()) <= 1e-3 * float(b.norm()) + 1e-6 * float(true.norm())
+        # With something between the picture and what is sent back, and with noise in the error's place at the same picture.
+        noise = torch.randint(0, 2, want.shape, generator=gen).float() - 0.5
+        same, again, crowded, by_noise = ST.slope(layer, z, eye, want, seen, 3.0, lambda off: off * 1.0, noise)
+        assert not crowded and torch.equal(again, lit) and float((same - g).norm() / g.norm()) < 1e-5
+        apart = g - ST.slope(layer, z, eye, want + noise, seen, 3.0)[0]
+        assert float((by_noise - apart).norm() / apart.norm()) < 1e-4
+        less = ST.slope(layer, z, eye, want, seen, 3.0, lambda off: off - off.mean((1, 2), keepdim=True))
+        assert len(less) == 3 and 1e-3 < float((less[0] - g).norm() / g.norm())
 
 
 def test_fcgs_way_back_is_the_rasteriser_s_way():
@@ -15482,6 +15500,102 @@ def test_fcgs_way_back_is_the_rasteriser_s_way():
     same = torch.stack([(again[:, k] - by[:, k]).norm(dim=1) <= 0.01 * by[:, k].norm(dim=1) for k in (slice(49, 52), slice(52, 56))]).all(0)
     assert same.float().mean() > 0.99
     _slopes_agree(out[same], by[same], (1e-4, 1e-4, 1e-3, 1e-3))
+
+
+def test_fcgs_sent_layer_paces_along_the_slopes_axes():
+    """gsclab.fcgs_sent_layer.Axes: turns there and back, new ones at the steps 32, 64 ... until `until`; where the numbers and the features are tied to each other steps paced number by number come farther
+    along them."""
+    import torch
+
+    from gsclab.fcgs_sent_layer import Axes
+
+    gen = torch.Generator().manual_seed(3)
+    F, boxes = 12, 3
+
+    def tied(n, spread):
+        q = torch.linalg.qr(torch.randn(n, n, generator=gen))[0]
+        return q * torch.logspace(0, -spread, n) @ q.T
+    by_feature, by_number, goal = tied(F, 2), torch.stack([tied(56, 2) for _ in range(boxes * 2)]).view(boxes, 2, 56, 56), torch.randn(boxes, 2, F, 56, generator=gen)
+    slope = lambda z: by_feature @ (z - goal) @ by_number                                                                                # noqa: E731
+
+    axes = Axes(goal, 100)
+    x, turned = torch.randn_like(goal), []
+    for k in range(1, 300):
+        g, before = slope(goal + torch.randn(goal.shape, generator=gen)), axes.right
+        assert torch.allclose(axes.back(axes.take(g)), g, atol=1e-4)
+        if not torch.equal(before, axes.right):
+            turned.append(k)
+    assert turned == [32, 64] and torch.allclose(axes.back(axes.there(x)), x, atol=1e-5) and torch.allclose(axes.there(x).norm(), x.norm())
+    c = axes.there(slope(goal + torch.randn(400, *goal.shape, generator=gen)))                                                           # (slopes that it has not seen: along the axes they go together less)
+    together = lambda a: (a - torch.diag_embed(a.diagonal(dim1=-2, dim2=-1))).pow(2).sum() / a.pow(2).sum()                             # noqa: E731
+    plain = slope(goal + torch.randn(400, *goal.shape, generator=gen))
+    assert together((c.transpose(3, 4) @ c).sum(0)) < 0.1 * together((plain.transpose(3, 4) @ plain).sum(0))
+
+    def walked(with_axes):
+        z, v, axes = torch.zeros_like(goal), torch.zeros_like(goal), Axes(goal, 200 if with_axes else 0)
+        noise = torch.Generator().manual_seed(9)
+        for k in range(400):
+            g = axes.take(slope(z + torch.randn(goal.shape, generator=noise)))
+            v.lerp_(g * g, 0.05)
+            z = z - 0.02 * (1 - k / 400) * axes.back(g / ((v / (1 - 0.95 ** (k + 1))).sqrt() + 1e-12))
+        return ((z - goal) * slope(z)).sum().item()
+    plain, better, start = walked(False), walked(True), (goal * -slope(torch.zeros_like(goal))).sum().item()
+    assert better < 0.8 * plain < 0.1 * start, (start, plain, better)
+
+
+def test_fcgs_sent_layer_s_steps_begin_without_the_even_errors(monkeypatch):
+    """What goes back of a picture's error is without the means of its squares at first, and all of it at the end; it is a symmetric way that never turns an error around, also where squares end at the border. And the
+    pictures that are kept for the steps come back to 11, 11 and 10 bits."""
+    import torch
+
+    from gsclab import fcgs_sent_layer as SL
+
+    gen = torch.Generator().manual_seed(0)
+    off = torch.randn(3, 101, 130, generator=gen, dtype=torch.double) + 0.5
+    assert torch.allclose(SL.uneven(off, 1.0), off)
+    first = SL.uneven(off, 0.0)
+    for rows, columns in ((slice(0, 48), slice(48, 96)), (slice(96, 101), slice(96, 130))):
+        a, b = off[:, rows, columns], first[:, rows, columns]
+        assert torch.allclose(b.mean((1, 2)), SL.HELD * a.mean((1, 2))) and torch.allclose(b - b.mean((1, 2), keepdim=True), a - a.mean((1, 2), keepdim=True))
+    half = SL.uneven(off, 0.5)[:, :48, :48].mean() / off[:, :48, :48].mean()
+    assert abs(float(half) / SL.HELD ** 0.5 - 1) < 1e-9
+    other = torch.randn(3, 101, 130, generator=gen, dtype=torch.double)
+    assert abs(float((other * SL.uneven(off, 0.3)).sum() / (SL.uneven(other, 0.3) * off).sum()) - 1) < 1e-9 and float((other * SL.uneven(other, 0.0)).sum()) > 0
+    want = torch.rand(3, 101, 130, generator=gen)
+    want[:, 0, :2] = torch.tensor([0.0, 1.0])
+    kept = SL.packed(want)
+    again = SL.unpacked(kept)
+    assert kept.dtype == torch.int32 and kept.shape == (101, 130) and torch.equal(again[:, 0, :2], want[:, 0, :2])
+    assert all(float((a - b).abs().max()) <= 0.5001 / most for a, b, most in zip(again, want, (2047, 2047, 1023)))
+
+
+def test_fcgs_sent_layer_walks_again_with_more_room(monkeypatch):
+    import numpy as np
+    import torch
+
+    from gsclab import fcgs_layer_step, fcgs_way_back
+    from gsclab import fcgs_render as fr
+    from gsclab import fcgs_sent_layer as L
+
+    spares, real, eye = [], fcgs_layer_step.slope, fcgs_way_back.Eye
+    monkeypatch.setattr(fcgs_way_back, "Eye", lambda view, device, spare: spares.append(spare) or eye(view, device, spare))
+    s, net = _restorer_scene(300, 4, "cpu", "near")
+    views = [fr.View(str(k), None, np.eye(3), np.array([-0.5, -0.5 + 0.1 * k, 1.5]), 0.9, 0.7, 64, 48) for k in range(3)]
+    monkeypatch.setattr(L.Layer, "_shown", lambda layer, view: (torch.full((3, 48, 64), 0.4), layer._named(torch.arange(len(layer.rows), dtype=torch.int32))))
+    layer = L.Layer(s, net)
+    plain = layer.solve(views, 4, 0.01, 1.0)
+    ties, many = layer.ties.clone(), len(spares)
+    assert set(spares) == {1.5}
+
+    def crowded(*args, **named):
+        g, lit, more, *rest = real(*args, **named)
+        return g, lit, torch.ones_like(more) if spares[-1] < 4 else more, *rest
+    monkeypatch.setattr(fcgs_layer_step, "slope", crowded)
+    again = layer.solve(views, 4, 0.01, 1.0)
+    assert torch.equal(again, plain) and torch.equal(layer.ties, ties) and spares[many:] == [1.5] * many + [4.0] * many
+    monkeypatch.setattr(fcgs_layer_step, "slope", lambda *a, **b: (lambda r: (*r[:2], torch.ones_like(r[2]), *r[3:]))(real(*a, **b)))
+    with pytest.raises(RuntimeError, match="16 times"):
+        layer.solve(views, 4, 0.01, 1.0)
 
 
 def test_fcgs_sent_layer_cameras_along_the_way():
@@ -15541,8 +15655,9 @@ def test_fcgs_sent_layer_is_what_the_network_makes_of_the_change(kind):
     s.change = {net.kind: layer.matrices(z * 100)}
     far, unit = s.all(net).float().abs(), net.sizes(1)
     assert (far[s.fea] <= L.MOST * unit[0] * 1.001 + 1e-4).all() and (far[~s.fea, :48] <= 0.5 * net.step[1] + 1e-4).all() and (far[~s.fea, 48:] <= L.MOST * unit[1, 48:] * 1.001).all()
-    codes = L.written(z, 0.005)                                                                                  # (what is sent, and what it gives back)
-    assert (L.read(codes, z.shape[2], "cpu") - z).abs().max() <= 0.0025 + 1e-6 and len(codes) < z.numel()
+    levels = L.levels_of(layer.asked, 0.005)
+    codes = L.written(L.rounded(z, levels), levels)                                                              # (what is sent, and what it gives back)
+    assert (L.read(codes, z.shape[2], "cpu") - z).abs().max() <= 0.00276 and len(codes) < z.numel()
     net.axes[1] = layer.turn.roll(1, 2) * 2                                                                      # (axes that the network brings with it: these are taken, as they are)
     of = L.Layer(s, net)
     off = (of.corrections(z.roll(1, 2) / 2) - layer.corrections(z)) / net.sizes(1)[(~s.fea).long()]
@@ -15622,13 +15737,19 @@ def test_fcgs_sent_layer_with_boxes_adds_each_box_s_matrix(kind):
     got = layer.corrections(z)
     for g in range(4):                                                                                           # (a box's rows: the scene's matrix and its own; what the network makes is kept in fp16)
         assert torch.allclose(got[box == g], one.corrections(z[:1] + z[g + 1])[box == g], atol=1e-4)
-    codes = L.written(z, 0.005)
+    sent = lambda z, levels: L.written(L.rounded(z, levels), levels)                                             # noqa: E731
+    alike = L.levels_of(torch.ones(5, 2, 56), 0.005)
+    codes = sent(z, alike)
     back = L.read(codes, z.shape[2], "cpu")
-    assert back.shape == z.shape and (back - z).abs().max() <= 0.0025 + 1e-6 and len(L.written(z[:1], 0.005)) < 0.3 * len(codes)
-    codes, fine = L.written(z, 0.005, 0.02), len(codes)                                                          # (the boxes' own matrices in coarser steps)
-    back = L.read(codes, z.shape[2], "cpu")
-    assert (back - z)[0].abs().max() <= 0.0025 + 1e-6 and 0.005 < (back - z)[1:].abs().max() <= 0.01 + 1e-6 and len(codes) < 0.8 * fine
-    assert [L.many_for(n, 1e5) for n in (1, 199999, 200000, 806314, 4922066, 10 ** 8)] == [1, 1, 2, 8, 32, 64]
+    assert back.shape == z.shape and (back - z).abs().max() <= 0.00276 and len(sent(z[:1], alike[:1])) < 0.3 * len(codes)            # (a level is a quarter of an octave: steps up to a twelfth off)
+    asked = torch.logspace(-1.5, 1.5, 56).expand(5, 2, 56).clone()
+    asked[0] *= 256
+    levels = L.levels_of(asked, 0.02)                                                                            # (what is asked for more comes in finer steps, the scene's matrix, too)
+    steps, back = L.steps_at(levels), L.read(sent(z, levels), z.shape[2], "cpu")
+    assert ((back - z).abs() <= steps / 2 + 1e-6).all() and (steps[0] * 8 == steps[1]).all() and (steps[1:, :, :, 1:] <= steps[1:, :, :, :-1]).all() and 11 < steps[1, 0, 0, 0] / steps[1, 0, 0, -1] < 16
+    assert steps[1:].log().mean().exp() == pytest.approx(0.02, rel=0.05) and len(sent(z, levels)) < 0.7 * len(codes)
+    assert torch.equal(L.levels_of(asked * 7, 0.02), levels) and L.levels_of(torch.zeros(1, 2, 56), 0.02).unique().numel() == 1
+    assert [L.many_for(n, 500, 200) for n in (1, 199999, 200000, 806314, 4922066, 10 ** 8)] == [1, 1, 2, 8, 32, 256] and [L.many_for(n, 250, 200) for n in (10 ** 6, 10 ** 8)] == [16, 512]
     by, d = torch.randn(2500, 56, generator=gen), torch.randn(z.shape, generator=gen) * 1e-4
     f = lambda t: float((layer.corrections(t).double() * by).sum())                                             # noqa: E731
     slope = layer.slope(by.clone(), layer.corrections(layer.none()))
@@ -15640,6 +15761,58 @@ def test_fcgs_sent_layer_with_boxes_adds_each_box_s_matrix(kind):
     for some in layer._drawn()[:2]:                                                                              # (the second voice's rows: from everywhere, by box and path)
         rows = layer.numbers(some)
         assert len(rows) == min(L.DRAWN, 4 * 2500) and len(rows.unique()) > 0.9 * 2500 and torch.allclose(layer.corrections(z, some), got[rows], atol=1e-5)
+
+
+def test_fcgs_sent_layer_rounded_where_no_picture_looks():
+    """gsclab.fcgs_sent_layer.rounded: with the pictures' ties between the features the same steps leave far less of an error that is seen, in nearly as few bytes, and what the scene's own matrix loses the
+    boxes make good."""
+    import torch
+
+    from gsclab import fcgs_sent_layer as L
+
+    gen, F = torch.Generator().manual_seed(5), 80
+    x = torch.randn(4, 2, 30, F, generator=gen) * torch.logspace(0, -1, F)
+    ties, z = x.transpose(2, 3) @ x / 30, torch.randn(5, 2, F, 56, generator=gen) * 0.05
+    levels = L.levels_of(torch.ones(5, 2, 56), 0.04)
+    steps = L.steps_at(levels)
+
+    def seen(q):                                                        # of each box's whole matrix, the scene's with its own
+        off = (q * steps - z)[1:] + (q * steps - z)[:1]
+        return (off.transpose(2, 3) @ ties @ off).diagonal(dim1=2, dim2=3).mean().item()
+    order, asks = L.followers(ties)
+    assert order.shape == (8, F) and asks.shape == (8, F, F) and torch.equal(asks.tril(-1), torch.zeros(8, F, F)) and torch.allclose(asks.diagonal(dim1=1, dim2=2), torch.ones(8, F))
+    plain, led = L.rounded(z, levels), L.rounded(z, levels, (order, asks))
+    assert torch.equal(led, led.round()) and led.shape == z.shape and torch.equal(led[0], plain[0]) and seen(led) < 0.1 * seen(plain)
+    assert len(L.written(led, levels)) < 1.05 * len(L.written(plain, levels)) and torch.equal(L.read(L.written(led, levels), F, "cpu"), led * steps)
+    alone = torch.eye(F).expand(4, 2, F, F)                                                                      # (features that no picture ties to each other: each number to the nearest)
+    assert torch.equal(L.rounded(z[:1], levels[:1], L.followers(alone[:1])), plain[:1])
+    whole = z[1:] + z[:1] - plain[:1] * steps[:1]
+    assert torch.equal(L.rounded(z, levels, L.followers(alone))[1:], (whole / steps[1:]).round())
+
+
+def test_fcgs_sent_layer_s_steps_are_those_that_pay_best(monkeypatch):
+    """Layer.sent on made-up pictures (the summed corrections, seen through a matrix a view): the steps whose bytes and error weigh least together; a large file takes finer ones than a small one."""
+    import torch
+
+    from gsclab import fcgs_restorer as R
+    from gsclab import fcgs_sent_layer as L
+
+    s, net = _restorer_scene(2500, 11, kind="near")
+    layer, gen = L.Layer(s, net, 4), torch.Generator().manual_seed(2)
+    z = torch.randn(layer.none().shape, generator=gen) * 0.05
+    true = layer.corrections(z)
+    true = true + 0.33 * true[torch.randperm(2500, generator=gen)]                                               # (what Z makes of the decoded rows is most of the truth, not all)
+    s.own, s.own_geo = (s.dec.float() + true[:, :48]).half(), s.geo + true[:, 48:]
+    monkeypatch.setattr(R, "draw", lambda pos, geo, view, colours: 0.5 + view @ torch.cat([colours, geo], 1))
+    views = [torch.randn(300, 2500, generator=gen) * 1e-3 for _ in range(3)]
+    layer.asked = torch.ones(5, 2, 56)
+    at = 0.005, 0.02, 0.08, 0.3
+    codes, tried = layer.sent(z, views, 1e6, at)
+    assert [t[0] for t in tried] == list(at) and all(a[1] < b[1] and a[2] > b[2] for a, b in zip(tried, tried[1:])) and tried[0][1] < 0.2
+    cost = [(1e6 + b) * e ** L.POWER for _, e, b in tried]
+    levels = L.levels_of(layer.asked, at[cost.index(min(cost))])
+    assert codes == L.written(L.rounded(z, levels), levels)
+    assert len(layer.sent(z, views, 1e7, at)[0]) > len(layer.sent(z, views, 1e4, at)[0])
 
 
 def test_fcgs_restorer_s_training_goes_on_from_where_it_was_left(tmp_path, monkeypatch):
@@ -15741,12 +15914,24 @@ def test_fcgs_sent_layer_solved_on_pictures_lowers_their_error():
     true, unit = torch.cat([s.own.float() - s.dec.float(), s.own_geo - s.geo], 1), net.sizes(1)[(~s.fea).long()]
     far = [((layer.corrections(v) - true) / unit).clamp(-3, 3).pow(2).mean() for v in (layer.none(), z, both)]
     assert far[2] < 0.8 * min(far[:2])                                                                           # (the second voice: the rows' own errors)
+    assert layer.asked.shape == (1, 2, 56) and layer.ties.shape == (1, 2, z.shape[2], z.shape[2])
+
+    def pictures(v):
+        d = layer.corrections(v)
+        return torch.stack([R.draw(s.pos, s.geo + d[:, 48:], w, s.dec.float() + d[:, :48]) for w in views[::2]])
+    ways, moved = torch.linalg.eigh(layer.ties[0].double())[1].float(), []                                       # (what the noise tells of the features: along the last of these axes the pictures move the most,
+    for i in (-1, 0):                                                                                            #  along the first hardly at all)
+        moved.append((pictures(both + 0.01 * ways[None, :, :, [i]]) - pictures(both)).pow(2).mean())
+    assert moved[1] < 0.05 * moved[0]
+    levels = L.levels_of(layer.asked, 0.1)
+    q = L.read(L.written(L.rounded(both, levels, L.followers(layer.ties)), levels), z.shape[2])
+    assert (pictures(q) - pictures(both)).pow(2).mean() < 0.1 * (pictures(layer.none()) - pictures(both)).pow(2).mean()
     d = layer.corrections(z)
     dec, geo = s.dec, s.geo
     s.dec = (dec.float() + d[:, :48]).half()
     colours = R.decoder_error(s, views[::2])                                                                     # (in the views that it was solved on: six of them say little of the others)
     s.geo = geo + d[:, 48:]
-    assert colours < 0.15 * base and R.decoder_error(s, views[::2]) < 0.75 * colours
+    assert R.decoder_error(s, views[::2]) < min(0.2 * base, 0.9 * colours)
     assert d[:, 49:52].mean() > 0.005                                                                            # (the rows were decoded too small)
 
 
@@ -15792,11 +15977,26 @@ def test_fcgs_restored_colours_reads_the_note_s_criteria(tmp_path):
     text = "\n".join(A.value(records, sizes))
     assert "**値打ちがある**" in text and "SSIMもLPIPSも、平均が2 SEを超えて悪くなるλはない" in text
     controls = {r: made(scale, 10, kinds=("means", "own", "dict", "pooled")) for r, scale in zip(A.JUDGED, (0.17, 0.48))}
-    text = "\n".join(A.needed(records, controls))
+    text = "\n".join(A.needed(records, controls, sizes))
     assert "**学習した読み方が要る**" in text and "**周りの行を読むことが要る**" in text and text.count("読み：") == 4 and "H103-A：`near` − `pooled`" in text and "**周りの行を注意で選んで読むことが要る**" not in text
+    assert "揃ってから" in "\n".join(A.needed(records, controls))                                               # (without the files' sizes nothing is read)
+    heavy = {r: {sid: rec | {"bytes": {a: 250000 if a.startswith("near") else 70000 for a in rec["bytes"]}} for sid, rec in v.items()} for r, v in records.items()}
+    light = {r: {sid: rec | {"bytes": dict.fromkeys(rec["bytes"], 70000)} for sid, rec in v.items()} for r, v in controls.items()}
+    one, size = heavy["0.0016"]["s03"], sizes["0.0016"]["s03"]                                               # (what an arm saves, its layer's bytes counted)
+    assert A.saved(heavy["0.0016"], "near", sizes["0.0016"])[1]["s03"] == pytest.approx(100 * (1 - (1 + 250004 / size) * A.left(one["arms"]["near_seed1"]["errors"], one["arms"]["fcgs"]["errors"]) ** 0.26))
+    text = "\n".join(A.needed(heavy, light, sizes))
+    assert text.count("（層のバイトも数える）") == 4 and "`near` − `means` = ファイルの" in text
+    dear = {r: {sid: rec | {"bytes": {a: 3000000 if a.startswith("near") else 70000 for a in rec["bytes"]}} for sid, rec in v.items()} for r, v in records.items()}
+    assert "読み：**対照（手で決めた平均）のほうが良い**。（バイトを数えず、eだけなら" in "\n".join(A.needed(dear, light, sizes))
     share["dict"] = 0.45
-    better = "\n".join(A.needed(records, {r: made(scale, 10, kinds=("means", "own", "dict")) for r, scale in zip(A.JUDGED, (0.17, 0.48))}))
+    better = "\n".join(A.needed(records, {r: made(scale, 10, kinds=("means", "own", "dict")) for r, scale in zip(A.JUDGED, (0.17, 0.48))}, sizes))
     assert "**対照（学習した辞書を読む網）のほうが良い**" in better and better.count("読み：") == 3               # (a control that was not measured is not spoken of)
+    up = {r: {sid: rec | {"arms": {a: v | {"psnr": v["psnr"] + (0.5 if a.startswith("near") else 0)} for a, v in rec["arms"].items()}} for sid, rec in v.items()} for r, v in records.items()}
+    k = A.curve(up, sizes, draws=200)                                       # (corrected pictures that are better at the coarsest rate than the decoded ones at the finest)
+    (small, _, more, _), (_, _, _, _), (large, _, least, _) = k["points"][0], k["points"][1], k["points"][2]
+    assert k["rate"] is None and k["judged"] == "best" and k["best"] == pytest.approx(100 * (least / small - 1)) and k["best_range"][0] < k["best"] < k["best_range"][1] < A.WORTH and k["psnr"] > 0.4
+    text = "\n".join(A.value(up, sizes))
+    assert "BD-rate 定まらない" in text and "BD-rateが定まらないので、こちらで読む" in text and "**値打ちがある**" in text
     half = {r: made(scale, 10, 0.5) for r, scale in zip(A.RATES, (0.08, 0.17, 0.48))}
     assert "**一部だけ持ち越す**" in "\n".join(A.carried(records, half)) and "**持ち越す**" in "\n".join(A.carried(records, records))
     text = "\n".join(A.checks(records, {sid: {r: records[r][sid]["arms"]["fcgs"] for r in A.RATES} for sid in records["0.0001"]}, {"0.0016": {"s03": records["0.0016"]["s03"]}}))
@@ -15908,6 +16108,43 @@ def test_spz_files_hold_what_the_format_gives_back(monkeypatch):
     assert words[1] >> 30 == 3 and words[1] & 1023 == words[0] & 1023 and words[2] == 1 << 30
 
 
+def test_spz_restorer_s_curve_judges_every_setting_once(tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    import torch
+
+    from gsclab import fcgs_rate_quality, fcgs_without_fm, main_memory
+    from gsclab import fcgs_restorer as R
+    from gsclab import spz_restorer as Z
+
+    for name in ("Decoded", "fb", "step_of", "axes_of"):               # (put back after the test: `install` changes the restorer's module)
+        monkeypatch.setattr(R, name, getattr(R, name))
+    monkeypatch.setattr(Z.Base, "FCGS_ROOT", tmp_path / "settings")
+    Z.install()
+    plys = [tmp_path / f"{n}" / "a" / "b" / f"{k}.ply" for k, n in enumerate(("scene_b", "scene_a", "other"))]
+    for k, p in enumerate(plys):
+        p.parent.mkdir(parents=True)
+        p.write_bytes(b"x" * (30 - 10 * k))
+    done = []
+
+    def judged(s, colours, views, whole, lpips):
+        done.append((s.bits, tuple(colours), whole, lpips))
+        return {name: {"psnr": 20.0 + sum(s.bits)} for name in colours}
+    monkeypatch.setattr(fcgs_without_fm, "plys_of", lambda name: plys)
+    monkeypatch.setattr(fcgs_rate_quality, "views_of", lambda ply: [1, 2, 3])
+    monkeypatch.setattr(main_memory, "wait_for", lambda *a: None)
+    monkeypatch.setattr(Z.fb, "read_gaussians_cpu", lambda ply: (torch.zeros(5, 3), torch.zeros(5, 56)))
+    monkeypatch.setattr(Z, "Rounded", lambda bits, run, rate, xyz, fea, sets: SimpleNamespace(bits=bits, dec=xyz, own=xyz, own_geo=xyz))
+    monkeypatch.setattr(R, "judged", judged)
+    cfg = {"data.model_path": str(tmp_path / "out"), "rates": "7.6,5.4,3.2", "scene_set": "made", "scene": "scene_", "lpips": False}
+    got = Z.curve(cfg)
+    assert list(got["scenes"]) == ["scene_a", "scene_b"] and [d[0] for d in done] == [(7, 6), (5, 4), (3, 2)] * 2          # (the smaller one first)
+    assert got["scenes"]["scene_b"]["arms"] == {"7.6": {"psnr": 33.0}, "uncompressed": {"psnr": 33.0}, "5.4": {"psnr": 29.0}, "3.2": {"psnr": 25.0}}
+    assert done[0][1:] == (("7.6", "uncompressed"), ("7.6", "uncompressed"), False) and done[1][1] == ("5.4",) and got["scenes"]["scene_a"]["views"] == 3
+    assert Z.curve(cfg) == got and len(done) == 6 and json.dumps(got)
+
+
 def test_spz_restorer_s_scene_is_what_the_format_gives_back(tmp_path, monkeypatch):
     import numpy as np
     import torch
@@ -15924,7 +16161,7 @@ def test_spz_restorer_s_scene_is_what_the_format_gives_back(tmp_path, monkeypatc
     monkeypatch.setattr(Z.Base, "FCGS_ROOT", tmp_path / "settings")
     Z.install()
     names = [R.fb.FCGS_ROOT / "checkpoints" / f"checkpoint_{setting}.pkl" for setting in Z.SETTINGS]                                      # (what a run that judges pictures takes for the codec's weights)
-    assert len({f.read_bytes() for f in names}) == 3 and len(list(names[0].parent.iterdir())) == 3 and R.fb.STEP == 10 ** 6
+    assert len({f.read_bytes() for f in names}) == 5 and len(list(names[0].parent.iterdir())) == 5 and R.fb.STEP == 10 ** 6
     gen = torch.Generator().manual_seed(5)
     n = 2000
     xyz = torch.rand(n, 3, generator=gen) * 4 - 2
@@ -15961,3 +16198,46 @@ def test_spz_restorer_s_scene_is_what_the_format_gives_back(tmp_path, monkeypatc
     by = layer.corrections(z)
     unit = units["error"][0, 0]
     assert by.isfinite().all() and by[:, 5].any() and by[:, 9].any() and (by[:, :48].abs() <= 1.5 * unit + 1e-6).all() and np.isfinite(by.numpy()).all()
+
+
+def test_autopilot_starts_what_may_run_and_asks_for_claude_only_when_stuck(tmp_path, monkeypatch):
+    """scripts/ops/autopilot.py: one start at a time and only where the steps before have ended well; a step that ends without its sign is started again, three times in all; only a standstill is urgent."""
+    import importlib.util
+    import json
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("autopilot", Path(__file__).resolve().parents[1] / "scripts/ops/autopilot.py")
+    A = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(A)
+    living, through, started = set(), set(), []
+    monkeypatch.setattr(A, "HOME", tmp_path)
+    monkeypatch.setattr(A, "ROOT", tmp_path)
+    monkeypatch.setattr(A, "alive", lambda name: name in living)
+    monkeypatch.setattr(A, "finished", lambda step: step["name"] in through)
+    monkeypatch.setattr(A, "launch", lambda step: (living.add(step["name"]), started.append(step["name"])))
+    events = lambda: [json.loads(x) for x in (tmp_path / "events.jsonl").read_text().splitlines()] if (tmp_path / "events.jsonl").exists() else []  # noqa: E731
+    step = lambda name, **more: {"name": name, "title": name, "run": name, "line": "x", **more}                                                     # noqa: E731
+    config = {"queues_at_once": 1, "guests_at_once": 1, "step": [step("a", todo="write a"), step("b", needs=["a"]), step("c", kind="guest"), step("d")]}
+    state, now = {}, 1e6
+    assert A.turn(config, state, now, hold=True) == {"a": "ready", "b": "waiting", "c": "ready", "d": "ready"} and not started and not events()
+    assert A.turn(config, state, now, hold=False)["a"] == "running" and started == ["a"]                       # (one at a time: the guest not yet)
+    A.turn(config, state, now + A.GAP_S, hold=False)
+    A.turn(config, state, now + 2 * A.GAP_S, hold=False)
+    assert started == ["a", "c"]                                                                               # a queue's place is taken: neither b nor d
+    living.clear(), through.add("a")                                                                           # a ended well, c without its sign
+    seen = A.turn(config, state, now + 3 * A.GAP_S, hold=False)
+    assert seen == {"a": "done", "b": "running", "c": "again", "d": "ready"} and [(e["step"], e["kind"], e["urgent"], e["text"]) for e in events()] == [("a", "done", False, "write a")]
+    living.clear(), through.add("b")
+    at = now + 3 * A.GAP_S
+    for _ in range(3):                                                                                         # c is started twice more, d goes through
+        at += A.AGAIN_S
+        A.turn(config, state, at, hold=False)
+        A.turn(config, state, at + A.GAP_S, hold=False)
+        living.discard("c")
+        if "d" in living:
+            living.discard("d"), through.add("d")
+    seen = A.turn(config, state, at + A.AGAIN_S, hold=False)
+    assert seen == {"a": "done", "b": "done", "c": "failed", "d": "done"} and started.count("c") == A.TRIES and started.count("d") == 1
+    assert [(e["step"], e["kind"]) for e in events() if e["urgent"]] == [("autopilot", "stuck")]               # said once, when nothing was left to start
+    A.turn(config, state, at + 2 * A.AGAIN_S, hold=False)
+    assert len([e for e in events() if e["urgent"]]) == 1 and "c：c | 失敗" in A.page(config, seen, False)

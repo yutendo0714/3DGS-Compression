@@ -9,12 +9,15 @@ Every Gaussian goes one way here (there is no path of an autoencoder): all rows 
 numbers fill their steps), column by column. A row's two sets of neighbours are the 32 nearest and the next 32. The restorer's own code is used as it stands; `install` puts this base in FCGS's place.
 
     python -m gsclab.launch --exp E104 --name ... --module gsclab.spz_restorer --config configs/fcgs/e103.yaml --output ... -- mode=train "rates='6.5,5.4,4.3'" units=... seed=0
+    python -m gsclab.launch ... -- mode=curve scene_set=official scene=... "rates='7.6,6.5,5.4,4.3,3.2'"            # the format's own pictures at these settings, nothing corrected
 """
 from __future__ import annotations
 
+import json
 import math
 import os
 import sys
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -22,7 +25,10 @@ from torch import nn
 
 from . import fcgs_bridge as fb
 from . import fcgs_restorer as R
+from . import main_memory
+from .fcgs_memory_train import load_config
 from .fcgs_sent_layer import axes_of
+from .fcgs_train import scene_id
 from .paths import ROOT
 from .spz_base import restored, symbols
 from .spz_files import harmonics
@@ -30,7 +36,7 @@ from .spz_files import harmonics
 AT_ONCE = 1 << 18                                    # rows that are rounded together (in double precision, on the processor)
 OPAQUE = math.log(254.75 / 0.25)                     # the opacity's highest code stands for all above 254.5 / 255; its reader's 1 has no logit
 FLAT = -10.0                                         # the smallest log scale that the format holds
-SETTINGS = {6.5: (6, 5), 5.4: (5, 4), 4.3: (4, 3)}   # the bits of the harmonics of degree 1 and of the others
+SETTINGS = {7.6: (7, 6), 6.5: (6, 5), 5.4: (5, 4), 4.3: (4, 3), 3.2: (3, 2)}                                          # the bits of the harmonics of degree 1 and of the others
 
 
 def given_back(xyz: torch.Tensor, fea: torch.Tensor, setting: tuple) -> tuple[torch.Tensor, torch.Tensor]:
@@ -93,9 +99,44 @@ def install():
             os.replace(beside, file)
 
 
+def curve(cfg: dict) -> dict:
+    """What the format itself gives: the test views of the scenes (`scene_set`, also `official@5/10`; `scene`: those whose names begin so) as its reader gives them back at every one of `rates`, and the uncompressed scene's."""
+    from .fcgs_rate_quality import views_of
+    from .fcgs_without_fm import plys_of
+    from .scene_store import SceneStore
+
+    out, settings, asked = Path(cfg["data.model_path"]), [float(v) for v in str(cfg["rates"]).split(",")], tuple(filter(None, str(cfg.get("scene") or "").split(",")))
+    out.mkdir(parents=True, exist_ok=True)
+    plys = sorted((p for p in plys_of(str(cfg["scene_set"])) if not asked or scene_id(p).startswith(asked)), key=lambda p: p.stat().st_size)
+    store = SceneStore(out, cfg, plys, [R.fb.FCGS_ROOT / "checkpoints" / f"checkpoint_{v}.pkl" for v in settings])
+    for ply in plys:
+        if store.has(ply):
+            continue
+        main_memory.wait_for(1.0 + 1.0 * ply.stat().st_size / 248e6, f"SPZ's pictures of {scene_id(ply)[:12]}")
+        numbers, views, rec = fb.read_gaussians_cpu(ply), views_of(ply), {}
+        for v in settings:
+            s = Rounded(SETTINGS[v], None, 0, *numbers, 0)
+            rec |= R.judged(s, {str(v): lambda: s.dec.float(), **({} if rec else {"uncompressed": lambda: (s.own.float(), s.own_geo)})}, views, (str(v), "uncompressed"), bool(cfg.get("lpips", True)))          # noqa: B023
+            del s
+            torch.cuda.empty_cache()
+        store.keep(ply, {"gaussians": len(numbers[0]), "views": len(views), "arms": rec})
+        print(f"[spz] {scene_id(ply)[:12]}: {len(numbers[0])} Gaussians, PSNR " + ", ".join(f"{k} {r['psnr']:.3f}" for k, r in rec.items()), flush=True)
+    return {"set": cfg["scene_set"], "rates": settings, "scenes": store.records_of(plys)}
+
+
 def main(argv=None) -> int:
     install()
-    return R.main(argv)
+    argv = sys.argv[1:] if argv is None else argv
+    cfg = load_config(argv[0], argv[1:])
+    if str(cfg["mode"]) != "curve":
+        return R.main(argv)
+    if os.environ.get("GSCLAB_GPU_FRACTION"):
+        torch.cuda.set_per_process_memory_fraction(float(os.environ["GSCLAB_GPU_FRACTION"]))
+    R.fb.fcgs()                                                         # (its rasteriser draws all pictures)
+    out, got = Path(cfg["data.model_path"]), curve(cfg)
+    (out / "results.json").write_text(json.dumps({"curve": got}, indent=1))
+    (out / "per_view.json").write_text(json.dumps({"curve": {}}))
+    return 0
 
 
 if __name__ == "__main__":

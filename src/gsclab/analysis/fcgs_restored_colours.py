@@ -9,8 +9,8 @@ of gsclab.fcgs_restorer (mode=quality).
   outputs/E094/quality/official/results.json                          the pictures as E094 took them: `fcgs` must repeat them
 
 Per scene: d, the gain in PSNR against the photographs (dB); e, the share (%) of the squared error against the uncompressed scene's pictures that is gone (the geometric mean over the views of what is
-left: gsclab.fcgs_restorer.left); b, the layer's bytes. H103-V reads d and the curve
-that the means make with the files' sizes, the layers' bytes counted; H103-K, H103-M, H103-D, H103-A and H103-T read e.
+left: gsclab.fcgs_restorer.left); b, the layer's bytes. H103-V reads d and the curve that the means make with the files' sizes, the layers' bytes counted (where the two curves' qualities do not overlap, the
+size at FCGS's best quality); H103-K, H103-M, H103-D and H103-A read g, what is saved of the file at one and the same error with the layers' bytes counted (`saved`), H103-T reads e.
 
     python -m gsclab.analysis.fcgs_restored_colours            # the note's block
 """
@@ -24,7 +24,7 @@ import numpy as np
 from .baselines import replace_block
 from .fcgs_combined_rates import E094, RATES, SHORT, scenes_of, signed
 from .fcgs_posterior_source import SEEDS, cell, criteria, stats
-from .rd import bd_psnr, bd_rate
+from .rd import bd_psnr, bd_rate, rate_at_best
 
 ROOT = Path(__file__).resolve().parents[3]
 E103, NOTE, MIB = ROOT / "outputs" / "E103", ROOT / "docs" / "experiments" / "E103_restored_values.md", 2 ** 20
@@ -32,8 +32,9 @@ OURS = "near"                                                            # (the 
 CONTROLS = {"means": ("H103-K", "学習した読み方", "手で決めた平均"), "own": ("H103-M", "周りの行を読むこと", "行だけの網"), "dict": ("H103-D", "シーンの記憶（学習した辞書では足りない）", "学習した辞書を読む網"),
             "pooled": ("H103-A", "周りの行を注意で選んで読むこと", "周りの行の平均を読む網")}
 JUDGED = tuple(r for r in RATES if float(r) > 1e-4)                      # (the controls and H103-T: at the smallest step the numbers hardly err)
-WORTH, WORSE, CLEAR = -5.0, -0.005, 3.0                                  # BD-rate (%) from which the gain is worth it; dB below which a scene has got worse; points of e that are about 1 % of the file
+WORTH, WORSE, CLEAR = -5.0, -0.005, {"g": 1.0, "e": 3.0}                 # BD-rate (%) from which the gain is worth it; dB below which a scene has got worse; what is needed gives so much: % of the file (points of e)
 LENGTH = 4                                                               # bytes that say how long the layer is
+POWER = 0.26                                                             # what a share of the error is worth in the bytes of the files that are compared (gsclab.fcgs_sent_layer.POWER)
 LEFT_OUT = ("counter", "kitchen", "bonsai")                              # of the 13 standard scenes (E095: not judged)
 
 
@@ -86,11 +87,14 @@ def curve(records: dict, sizes: dict, kind: str = OURS, draws: int = 10000, seed
     more = b if kind.endswith("_bare") else b + np.array([[1000 * v[sid] + LENGTH for v in sent] for sid in names for sent in [[dict(zip(sorted(records[r]), over_seeds(gains(records[r], kind, "bytes")))) for r in RATES]]])
     p = np.array([[records[r][sid]["arms"]["fcgs"]["psnr"] for r in RATES] for sid in names])
     q = np.array([[sum(records[r][sid]["arms"][arm(kind, s)]["psnr"] for s in SEEDS) / len(SEEDS) for r in RATES] for sid in names])
-    of = lambda i: (bd_rate(b[i].mean(0), p[i].mean(0), more[i].mean(0), q[i].mean(0)), bd_psnr(b[i].mean(0), p[i].mean(0), more[i].mean(0), q[i].mean(0)))                 # noqa: E731
+    of = lambda i: [f(b[i].mean(0), p[i].mean(0), more[i].mean(0), q[i].mean(0)) for f in (bd_rate, bd_psnr, rate_at_best)]                                              # noqa: E731
     rng = np.random.default_rng(seed)
-    drawn = np.array([of(rng.integers(len(names), size=len(names))) for _ in range(draws)], float)
-    return {"scenes": len(names), "rate": of(slice(None))[0], "psnr": of(slice(None))[1], "rate_range": np.nanpercentile(drawn[:, 0], [2.5, 97.5]).tolist(),
-            "psnr_range": np.nanpercentile(drawn[:, 1], [2.5, 97.5]).tolist(), "points": [(b[:, k].mean() / MIB, p[:, k].mean(), more[:, k].mean() / MIB, q[:, k].mean()) for k in range(len(RATES))]}
+    drawn, whole = np.array([of(rng.integers(len(names), size=len(names))) for _ in range(draws)], float), of(slice(None))
+    span = lambda v: np.nanpercentile(v, [2.5, 97.5]).tolist() if np.isfinite(v).any() else [np.nan, np.nan]                                                             # noqa: E731
+    # (the BD-rate is what is judged where nearly all drawn sets of scenes have one)
+    return {"scenes": len(names), "rate": whole[0], "psnr": whole[1], "best": whole[2], "rate_range": span(drawn[:, 0]), "psnr_range": span(drawn[:, 1]), "best_range": span(drawn[:, 2]),
+            "judged": "rate" if whole[0] is not None and np.isfinite(drawn[:, 0]).mean() >= 0.975 else "best",
+            "points": [(b[:, k].mean() / MIB, p[:, k].mean(), more[:, k].mean() / MIB, q[:, k].mean()) for k in range(len(RATES))]}
 
 
 def value(records: dict, sizes: dict | None) -> list[str]:
@@ -116,46 +120,69 @@ def value(records: dict, sizes: dict | None) -> list[str]:
     k, bare = curve(records, sizes), curve(records, sizes, OURS + "_bare")
     span = lambda v, n: " 〜 ".join(signed(x, n) for x in v)                                                                       # noqa: E731
     out += [f"- 平均の曲線（{k['scenes']}シーン、層のバイトも入れる）：" + "、".join(f"{b:.3f} MiB・{p:.4f} dB → {m:.3f} MiB・{q:.4f} dB" for b, p, m, q in k["points"]) + "。",
-            f"- **BD-rate {signed(k['rate'], 2)}%**（95%の範囲 {span(k['rate_range'], 2)}）、BD-PSNR {signed(k['psnr'], 4)} dB（{span(k['psnr_range'], 4)}）。",
-            f"- 何も送らないとき（層なし）：BD-rate {signed(bare['rate'], 2)}%（{span(bare['rate_range'], 2)}）、BD-PSNR {signed(bare['psnr'], 4)} dB（記述）。"]
+            f"- **{said(k, 'rate')}**（95%の範囲 {span(k['rate_range'], 2)}）、{said(k, 'psnr')}（{span(k['psnr_range'], 4)}）。",
+            f"- FCGSのいちばん良い画質（λ1e-4）での大きさの差：**{said(k, 'best')}**（{span(k['best_range'], 2)}）。" + ("PSNRの範囲がほとんど重ならず、BD-rateが定まらないので、こちらで読む。" if k["judged"] == "best" else ""),
+            f"- 何も送らないとき（層なし）：{said(bare, 'rate')}（{span(bare['rate_range'], 2)}）、{said(bare, 'psnr')}（記述）。"]
     if not all(held.values()):
         word = f"どのレートでも直る、とは言えない（1〜3を満たしたλ：{'、'.join(SHORT[r] for r in there if held[r]) or 'なし'}）"
     else:
-        word = "値打ちがある" if k["rate"] <= WORTH and k["rate_range"][1] < 0 else "直るが、小さい"
+        rate, most = k[k["judged"]], k[k["judged"] + "_range"][1]
+        word = "値打ちがある" if rate is not None and rate <= WORTH and most < 0 else "直るが、小さい"
     return [*out, f"- 読み：**{word}**。", ""]
+
+
+def said(k: dict, what: str) -> str:
+    """One of `curve`'s numbers in words; None: the curves do not meet."""
+    name, digits, unit = {"rate": ("BD-rate ", 2, "%"), "psnr": ("BD-PSNR ", 4, " dB"), "best": ("", 2, "%")}[what]
+    return name + ("定まらない" if k[what] is None else signed(k[what], digits) + unit)
 
 
 def fine(st: dict) -> str:
     return f"{signed(st['mean'], 4)} ± {st['se']:.4f} ({st['positive']}/{st['n']})"
 
 
-def needed(official: dict, controls: dict) -> list[str]:
-    """H103-K, H103-M, H103-D and H103-A: the controls that were measured."""
+def saved(scenes: dict, kind: str, sizes: dict) -> dict:
+    """{seed: {scene: g}}: what is saved (%) of a scene's file at one and the same error, the layer's bytes counted: FCGS's own rate, too, buys less error for more bytes (gsclab.fcgs_sent_layer.POWER)."""
+    e, b = (gains(scenes, kind, what) for what in ("error", "bytes"))
+    return {s: {sid: 100 * (1 - (1 + (1000 * b[s][sid] + LENGTH) / sizes[sid]) * (1 - v / 100) ** POWER) for sid, v in e[s].items()} for s in e}
+
+
+def needed(official: dict, controls: dict, sizes: dict | None = None) -> list[str]:
+    """H103-K, H103-M, H103-D and H103-A: the controls that were measured. sizes: {rate: {scene: bytes}}: the arms' layers differ in size, so what they save is read with their bytes counted."""
     there = [r for r in JUDGED if official.get(r) and controls.get(r)]
     out = ["### H103-K・H103-M・H103-D・H103-A：何が要るか（e：消えた誤差、%。どの腕も、同じ形の層を送る）", ""]
     if not there:
         return [*out, "- まだない。", ""]
-    out += [f"| λ | 対照 | 対照のe（%） | 同じシーンの`{OURS}`のe（%） | `{OURS}` − 対照（ポイント） | 1〜3 | 層（kB）：対照 / `{OURS}` |", "|---" * 7 + "|"]
+    out += [f"| λ | 対照 | 対照のe（%） | 同じシーンの`{OURS}`のe（%） | `{OURS}` − 対照（ポイント） | 1〜3 | 層（kB）：対照 / `{OURS}` | バイトも数えた差（ファイルの%） | 1〜3 |", "|---" * 9 + "|"]
     c, had = {}, [k for k in CONTROLS if all(arm(k, s) in next(iter(controls[r].values()))["arms"] for r in there for s in SEEDS)]
     for r in there:
-        near = {what: gains({sid: official[r][sid] for sid in controls[r]}, OURS, what) for what in ("error", "bytes")}
+        same = {sid: official[r][sid] for sid in controls[r]}
+        near = {what: gains(same, OURS, what) for what in ("error", "bytes")}
         for k in had:
             e, b = (gains(controls[r], k, what) for what in ("error", "bytes"))
-            c[r, k] = criteria(apart(near["error"], e))
-            out.append(f"| {SHORT[r]} | `{k}`（{CONTROLS[k][2]}） | {cell(stats(over_seeds(e)))} | {cell(stats(over_seeds(near['error'])))} | {cell(c[r, k]['stats'])} | {'○' if first_three(c[r, k]) else '×'} | "
-                       f"{stats(over_seeds(b))['mean']:.2f} / {stats(over_seeds(near['bytes']))['mean']:.2f} |")
+            c[r, k, "e"] = apart(near["error"], e)
+            at = "— | —"
+            if sizes is not None:
+                c[r, k, "g"] = apart(saved(same, OURS, sizes[r]), saved(controls[r], k, sizes[r]))
+                g = criteria(c[r, k, "g"])
+                at = f"{cell(g['stats'])} | {'○' if first_three(g) else '×'}"
+            v = criteria(c[r, k, "e"])
+            out.append(f"| {SHORT[r]} | `{k}`（{CONTROLS[k][2]}） | {cell(stats(over_seeds(e)))} | {cell(stats(over_seeds(near['error'])))} | {cell(v['stats'])} | {'○' if first_three(v) else '×'} | "
+                       f"{stats(over_seeds(b))['mean']:.2f} / {stats(over_seeds(near['bytes']))['mean']:.2f} | {at} |")
     out.append("")
-    if len(there) < len(JUDGED):
-        return out
+    if len(there) < len(JUDGED) or sizes is None:
+        return [*out, "- 読み：2つのλの絵と、ファイルの大きさが揃ってから。", ""]
     for k, (name, what, other) in ((k, CONTROLS[k]) for k in had):
-        mean = {r: c[r, k]["stats"]["mean"] for r in JUDGED}
-        back = {r: criteria(apart({s: {sid: 0.0 for sid in v} for s, v in d.items()}, d)) for r in JUDGED
-                for d in [apart(gains({sid: official[r][sid] for sid in controls[r]}, OURS, "error"), gains(controls[r], k, "error"))]}
-        if all(first_three(c[r, k]) for r in JUDGED):
-            word = f"{what}が要る" if min(mean.values()) >= CLEAR else f"{what}は、少し足すだけである"
-        else:
-            word = f"対照（{other}）のほうが良い" if all(first_three(v) for v in back.values()) else "差は、はっきりしない"
-        out.append(f"- {name}：`{OURS}` − `{k}` = {'、'.join(f'{signed(mean[r], 2)}（λ{SHORT[r]}）' for r in JUDGED)}。読み：**{word}**。")
+        def read(measure: str) -> tuple:
+            d = {r: c[r, k, measure] for r in JUDGED}                                                    # noqa: B023
+            ahead, behind = ({r: criteria({s: {sid: way * x for sid, x in v.items()} for s, v in d[r].items()}) for r in JUDGED} for way in (1, -1))
+            if all(first_three(v) for v in ahead.values()):
+                word = f"{what}が要る" if min(v["stats"]["mean"] for v in ahead.values()) >= CLEAR[measure] else f"{what}は、少し足すだけである"        # noqa: B023
+            else:
+                word = f"対照（{other}）のほうが良い" if all(first_three(v) for v in behind.values()) else "差は、はっきりしない"                # noqa: B023
+            return word, "、".join(f"{signed(ahead[r]['stats']['mean'], 2)}（λ{SHORT[r]}）" for r in JUDGED)
+        (word, numbers), (by_e, points) = read("g"), read("e")
+        out.append(f"- {name}：`{OURS}` − `{k}` = ファイルの{numbers}%（層のバイトも数える）。読み：**{word}**。（バイトを数えず、eだけなら{points}ポイントで、「{by_e}」。）")
     return [*out, ""]
 
 
@@ -206,7 +233,7 @@ def block() -> str:
             break
     head = ["### 集計（`python -m gsclab.analysis.fcgs_restored_colours` が自動生成。事前に固定した基準をそのまま当てる）", ""]
     head += [f"- ファイルの大きさは、E094の`{arm_}`の実ファイル（seedの平均）に、層のバイトと、その長さの{LENGTH}バイトを足したもの。", ""] if sizes is not None else []
-    return "\n".join([*head, *checks(official, scenes_of(E094 / "quality" / "official" / "results.json", "scenes"), again), *value(official, sizes), *needed(official, controls), *carried(official, standard)]) + "\n"
+    return "\n".join([*head, *checks(official, scenes_of(E094 / "quality" / "official" / "results.json", "scenes"), again), *value(official, sizes), *needed(official, controls, sizes), *carried(official, standard)]) + "\n"
 
 
 def main() -> int:

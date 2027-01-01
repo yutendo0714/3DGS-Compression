@@ -135,7 +135,7 @@ def read(data: bytes) -> tuple[torch.Tensor, torch.Tensor]:
 
 def main(argv: list[str]) -> int:
     from .fcgs_bridge import read_gaussians_cpu
-    from .fcgs_final import plys_of
+    from .fcgs_without_fm import plys_of                                # (`official@5/10` too)
     from .fcgs_train import scene_id
     from .spz_restorer import SETTINGS
 

@@ -45,3 +45,14 @@ def bd_psnr(rate_ref, psnr_ref, rate_test, psnr_test, method="pchip", min_overla
     ref = _integral(log_ref, psnr_ref, low, high, method)
     test = _integral(log_test, psnr_test, low, high, method)
     return float((test - ref) / (high - low))
+
+
+def rate_at_best(rate_ref, psnr_ref, rate_test, psnr_test):
+    """Rate change (%) of `test` against `ref` at the quality of the best point of `ref` (negative = test smaller). Where `test` is better than that with all its points, the change to its smallest one, whose
+    quality is higher still; where it does not come so far, None. For curves whose qualities hardly overlap, of which bd_rate says nothing."""
+    x, y = _sorted(psnr_test, np.log10(rate_test))
+    best = int(np.argmax(psnr_ref))
+    if psnr_ref[best] > x[-1]:
+        return None
+    there = y[0] if psnr_ref[best] <= x[0] else float(PchipInterpolator(x, y)(psnr_ref[best]))
+    return float((10 ** (there - np.log10(rate_ref[best])) - 1) * 100)

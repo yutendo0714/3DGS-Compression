@@ -237,10 +237,15 @@ def nearest(run, xyz: torch.Tensor, among: torch.Tensor, k: int = K) -> torch.Te
     for i in range(0, n, AT_ONCE):
         asked, at = order[i: i + AT_ONCE].int().contiguous(), place[i: i + AT_ONCE].contiguous()
         run("nearest", -(-len(asked) // THREADS), *tree.args(), *none.args()[:3], 0, 0, xyz, asked, at, torch.zeros_like(at), out, 0, 0, k + 1, len(asked))
-    me = out == torch.arange(n, device=device, dtype=torch.int32)[:, None]
-    me[~me.any(1), -1] = True                                           # (not among them, or many twins at one place: the farthest goes)
-    me &= me.cumsum(1) == 1
-    return out[~me].view(n, k)
+    del tree, none, order, place, along
+    left = torch.empty(n, k, dtype=torch.int32, device=device)
+    for i in range(0, n, 1 << 18):                                      # (piece by piece: for two million rows at once the counts and the mask's places take one and a half gigabytes)
+        part = out[i: i + (1 << 18)]
+        me = part == torch.arange(i, i + len(part), device=device, dtype=torch.int32)[:, None]
+        me[~me.any(1), -1] = True                                       # (not among them, or many twins at one place: the farthest goes)
+        me &= me.cumsum(1) == 1
+        left[i: i + len(part)] = part[~me].view(len(part), k)
+    return left
 
 
 class Decoded:
@@ -274,6 +279,7 @@ class Decoded:
 
     def search(self, run, sets: int):
         """The rows that the network reads beside each: `near`."""
+        torch.cuda.empty_cache()                                        # (the decoder's large buffers go first: what stays here would hold them in pieces that nothing large fits in)
         among = torch.arange(len(self.pos), device=self.pos.device), (~self.fea).nonzero()[:, 0]
         self.near = torch.cat([nearest(run, self.pos, v if len(v) else among[0]) for v in among[: sets]], 1)
 
@@ -912,7 +918,8 @@ def train(cfg: dict) -> dict:
 def quality(cfg: dict) -> dict:
     """The test views of a set of scenes (`official/4`: every fourth) at one rate, `fcgs` (as decoded) and per arm: `arms` {name: {"net": a checkpoint, "kind": which of its networks, "layer": true: the
     encoder solves the scene's own last layer and sends it, "bare": true: `<name>_bare` as well, the same network with nothing sent}}; `layer`: how it is solved (gsclab.fcgs_sent_layer: `steps`, `lr` and
-    `own` of Layer.solve, on all training views; a box of its own for every so many rows, `a_box`; the integers' `step`, and `box_step` for the boxes' matrices); `whole`: the arms of which SSIM and LPIPS are taken too (beside `fcgs`); `scene`: only the scenes whose names begin so (a comma between two);
+    `own` of Layer.solve, on all training views; as many boxes as leave so many rows for `each` row of their matrices; the means of the integers' steps that Layer.sent chooses from, `at`, on so many `views`, for a scene whose file
+    has `a_gaussian` bytes a Gaussian, by the networks' rates); `whole`: the arms of which SSIM and LPIPS are taken too (beside `fcgs`); `scene`: only the scenes whose names begin so (a comma between two);
     `times`: the search for the neighbours is timed by itself too; `layers`: the folder of another run whose sent layers are read in the place of solving them (what a decoder does)."""
     from . import main_memory
     from .fcgs_combined_train import plys_of
@@ -955,7 +962,7 @@ def quality(cfg: dict) -> dict:
 
         def features_of(name: str) -> Layer:
             if name not in layers:
-                layers[name], s.near = Layer(s, nets[name], many_for(len(s.pos), float(how["a_box"]))), None         # (nobody reads the neighbours while a layer is solved: they wait in the main memory)
+                layers[name], s.near = Layer(s, nets[name], many_for(len(s.pos), nets[name].last[-1].in_features + 1, float(how["each"]))), None         # (nobody reads the neighbours while a layer is solved: they wait in the main memory)
             return layers[name]
 
         def corrected(name: str, bare: bool) -> tuple:
@@ -973,7 +980,10 @@ def quality(cfg: dict) -> dict:
                     if not cfg.get("layers"):
                         views = training_views(ply)
                         z = layer.solve(views, int(how["steps"]), float(how["lr"]), decoder_error(s, spread(views, 8)) + FLOOR, own=float(how["own"]))
-                        file.write_bytes(written(z, float(how["step"]), float(how["box_step"])))
+                        size = len(s.pos) * float(str(how["a_gaussian"]).split(",")[rate])
+                        codes, tried = layer.sent(z, spread(views, int(how["views"])), size, tuple(map(float, str(how["at"]).split(","))))
+                        file.write_bytes(codes)
+                        rec.setdefault("tried", {})[name] = tried
                         del z
                         torch.cuda.synchronize()
                         rec["seconds"][f"{name}, solving"], t1 = round(time.time() - t1, 2), time.time()

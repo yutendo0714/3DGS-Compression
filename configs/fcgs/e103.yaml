@@ -41,6 +41,8 @@ curve_every: 8000        # steps between two looks at dev
 curve_scenes: 6          # (its smallest)
 curve_views: 12
 dev_million: 2.5         # the last look: dev's scenes under so many million Gaussians
-# how the encoder solves a scene's last layer, on its training views: steps, what the rows' own errors count, a box (a matrix) of its own for every so many rows, the integers' steps of the scene's and of the boxes' matrices
-layer: {steps: 1200, lr: 2.0e-3, own: 0.0, a_box: 1.0e+5, step: 0.01, box_step: 0.02}
+# how the encoder solves a scene's last layer, on its training views: steps, what the rows' own errors count, `each`: so many rows for every row of the boxes' matrices (these have as many rows as the last layer
+# reads numbers: the longer they are, the fewer boxes a scene gets); the integers' mean steps that it tries (`at`, on so many `views`), to send those that pay best for a file of `a_gaussian` bytes a Gaussian
+# (at the three rates; the mean over dev of the files with the learnt head). For near, 806,314 Gaussians have 64 boxes; none has more than 256
+layer: {steps: 2400, lr: 1.0e-3, own: 0.0, each: 20, at: "0.02,0.028,0.04,0.056,0.08,0.11", views: 16, a_gaussian: "13.5,10.8,8.5"}
 lpips: true

@@ -1,0 +1,117 @@
+# The registered experiments in the order in which they run without Claude (scripts/ops/autopilot.py; docs/HANDOFF.md says what is to be written when one ends).
+# The list may be changed while the autopilot runs (it is read anew every minute). `needs`: steps that must have ended well. `line`: what the step's log holds once it is through; `files`: what exists then. `parts` and
+# `of`, `metrics` and `steps`: how far it is, for the status page.
+# `kind`: a queue asks gsclab.gpuroom for its room on the card (configs/gpu_order.txt says who goes first), a guest starts only where the card has room and gives way.
+queues_at_once: 3
+guests_at_once: 3
+quiet_hours: 12          # a finished step wakes Claude at the earliest so long after it went to sleep (trouble that stops everything: at once)
+longest_hours: 72        # and without any news after so long
+step:
+  - name: e095
+    title: 標準の13シーン
+    run: scripts/train/queue_E095.sh
+    line: E095 done
+    parts: ["outputs/E095/base/*/results.json", "outputs/E095/quality/results.json", "outputs/E095/rapid/*/*/*/results.json"]
+    of: 40
+    todo: E095の判定（H95-T/C/S/A/B。`gsclab.analysis.fcgs_standard_rates`が、表をノートに書いている）を書く
+  - name: e103train0
+    title: 値を直す網の学習、seed 0
+    kind: guest
+    run: scripts/train/queue_E103_train.sh 0 e092_guest 6
+    files: [outputs/E103/train/seed0/results.json]
+    metrics: [outputs/E103/train/seed0/metrics.jsonl]
+    steps: 32000
+  - name: e103train1
+    title: 値を直す網の学習、seed 1
+    kind: guest
+    run: scripts/train/queue_E103_train.sh 1 e094_guest 6
+    files: [outputs/E103/train/seed1/results.json]
+    metrics: [outputs/E103/train/seed1/metrics.jsonl]
+    steps: 32000
+  - name: e104look
+    title: 下見：SPZの値も、同じ網と送る表で直るか（登録の前）
+    kind: guest
+    run: scripts/analysis/hand_probes/E104/e104_look.sh
+    line: E104 look done
+    todo: E104の下見（logs/probes/e104_table_final.log、outputs/E104/_trial/exchange.json）を読み、docs/research_log/2026-12-29_positions_and_spz_values.md に節を足して、登録するか決める
+  - name: e103check
+    title: 公式の絵の前の通し（devの2シーン）
+    kind: guest
+    needs: [e103train0, e103train1]
+    run: scripts/train/check_E103.sh
+    files: [outputs/E103/pictures_allowed]
+  - name: e103
+    title: 復号した値を直す（公式100シーン、対照、標準シーン）
+    needs: [e103check]
+    run: env "NEED=7 11 15" "NEED_STANDARD=7 13 17" scripts/train/queue_E103.sh      # (GB of the card, attempt by attempt: the scenes go by their size, and here the card's memory falls to pieces under WSL)
+    line: E103 done
+    parts: ["outputs/E103/quality/official/*/results.json", "outputs/E103/quality/controls/*/results.json", "outputs/E103/quality/read/*/results.json", "outputs/E103/quality/standard/*/results.json"]
+    of: 11
+    todo: E103の判定（H103-V/K/M/D/A/T。`gsclab.analysis.fcgs_restored_colours`）を書き、追補1の(g)の記述（歩数と時間、復号の秒）を並べる
+  - name: e096
+    title: 間引いたシーン
+    run: scripts/train/queue_E096.sh
+    line: E096 done
+    parts: ["outputs/E096/quality/*/results.json", "outputs/E096/rapid/*/*/*/results.json"]
+    of: 36
+    todo: E096の判定（H96-T/K。`gsclab.analysis.fcgs_thinned_rates`）を書く
+  - name: e102
+    title: 読み方を、シーンからシーンへ持ち越す
+    needs: [e095]
+    run: scripts/train/queue_E102.sh
+    line: E102 done
+    parts: ["outputs/E102/rapid/*/*/*/results.json"]
+    of: 6
+    todo: E102の判定（H102-N/A/L。`gsclab.analysis.fcgs_carried`）を書く
+  - name: e099
+    title: FMなしの頭の学習
+    kind: guest
+    needs: [e103train0, e103train1]
+    run: scripts/train/queue_E099.sh
+    line: E099 stage 1 done
+    parts: ["outputs/E099/train/*/results.json"]
+    of: 2
+    metrics: ["outputs/E099/train/*/metrics.jsonl"]
+    steps: 38400
+    todo: E099の段1の判定（H99-N/R。`gsclab.analysis.fcgs_without_fm`）を書く。aが0.5 ± 0.2に入ったら、V⁻を素の形で1回学習してから読む
+  - name: e099b
+    title: FMなしの頭で、10シーンの全部の行
+    kind: guest
+    needs: [e099]
+    run: scripts/train/queue_E099b.sh
+    line: E099 stage 2 done
+    parts: ["outputs/E099/scenes/*/results.json"]
+    of: 2
+    todo: E099の段2の判定（H99-0）を書く
+  - name: e100check
+    title: SPZの頭の、2つの形の確かめ
+    kind: guest
+    needs: [e103train0, e103train1]
+    run: scripts/train/check_E100.sh
+    files: [outputs/E100/forms_agree]
+  - name: e100
+    title: SPZの記号に、同じ頭
+    kind: guest
+    needs: [e100check]
+    run: scripts/train/queue_E100.sh
+    line: E100 done
+    parts: ["outputs/E100/quality/results.json", "outputs/E100/stage*/*/results.json", "outputs/E100/train/*/results.json", "outputs/E100/coordinates/*/results.json"]
+    of: 9
+    metrics: ["outputs/E100/train/*/metrics.jsonl"]
+    steps: 38400
+    todo: E100の判定（H100-M/G/S。`gsclab.analysis.spz_base`）を書く
+  - name: e097
+    title: 親戚の行と、近さ
+    needs: [e096, e103]
+    run: scripts/train/queue_E097.sh
+    line: E097 done
+    parts: ["outputs/E097/models/*/*/results.json", "outputs/E097/rows/*/results.json"]
+    of: 12
+    todo: E097の判定（H97-K/N。`gsclab.analysis.family_kin`）を書く
+# Sessions that must live beside them: the keeper of empty places (without it a long training leaves the card whenever a queue's job ends; it ends by itself after 48 hours) and the records of the machine.
+beside:
+  keepall: >-
+    exec python3 scripts/analysis/hand_probes/ops/keep_places.py e095 e096 e097 e099 e100 e102 e103 e104 e092_guest=0.3 e093_guest=0.3 e094_guest=0.3 e095_guest=0.3 e096_guest=0.3 e099_guest=0.3 e100_guest=0.3
+  health: .venv/bin/python scripts/analysis/hand_probes/ops/gpu_health.py --every 3600
+  vidmm: python3 scripts/analysis/hand_probes/ops/gpu_vidmm.py
+  battery: exec python3 scripts/analysis/hand_probes/ops/battery_log.py

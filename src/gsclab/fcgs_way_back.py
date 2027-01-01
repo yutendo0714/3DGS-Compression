@@ -10,6 +10,9 @@ memory one by one, and it asks every pixel of a tile about every Gaussian of the
 - a Gaussian's form is kept in its own measure (`form_of`), in which nothing cancels. In the entries of the inverse covariance, which the installed rasteriser works with, the last digits of a Gaussian that is a
   thousand times longer than wide are lost: its slopes for such ones, right in front of a camera, are noise (two runs of it differ by as much as they are large).
 
+Where a picture's error is to be filtered as a whole before it goes back (gsclab.fcgs_sent_layer), the way there and the way back are kernels of their own (`there_of`, `back_of`: the same text), and between them a pixel
+keeps two numbers: how far down its tile's list it went, and what light was left there.
+
 Nothing in a step makes the processor wait for the card. The limits and constants are the rasteriser's, so picture and slopes are those that it would give with more digits (tests/test_gsclab.py: against autograd in
 double precision; and against the installed one, where that one gives the same twice). Judged pictures are always the installed rasteriser's.
 """
@@ -236,14 +239,26 @@ extern "C" __global__ void pairs_of(
 TILES = COMMON + r"""
 #define MANY 256                                                        // threads of a tile (its pixels), and Gaussians fetched at a time
 
-extern "C" __global__ void __launch_bounds__(MANY) tiles_of(
+// Three kernels: tiles_of goes THERE and BACK at once, there_of only THERE, back_of only BACK.
+extern "C" __global__ void __launch_bounds__(MANY) KERNEL(
     const long long* __restrict__ order,        // the tiles, those with the most Gaussians first
     const int* __restrict__ starts,             // [tiles + 1]: where each one's Gaussians begin in the list
     const int* __restrict__ who,                // the list, each tile's Gaussians from the front to the back
     const float4* __restrict__ form, const float2* __restrict__ place, const float* __restrict__ rgb,       // forms_of
+#if THERE && BACK
     const float* __restrict__ want,             // [3, H, W]: what the picture should show, from 0 to 1
+#elif BACK
+    const float* __restrict__ by,               // [3, H, W]: the slopes by the picture's pixels
+#endif
+#if BACK
     float* __restrict__ sums,                   // [n, 8], added to: the slopes by the colour (3), those by the opacity (k), k one one, k one two, k two two (form_of), and what the Gaussian weighs in the picture
+#endif
+#if THERE
     float* __restrict__ picture,                // out [3, H, W], where `shown`
+#endif
+#if !(THERE && BACK)
+    float* __restrict__ light, int* __restrict__ last,          // [H, W], from there_of to back_of: the light left behind a pixel's last Gaussian, and that one's place in the tile's list (+ 1)
+#endif
     const int W, const int H, const float scale, const int shown)
 {
     __shared__ float4 forms[MANY];
@@ -283,6 +298,7 @@ extern "C" __global__ void __launch_bounds__(MANY) tiles_of(
     // There: from the front to the back, until nothing more than a ten thousandth of the light is left.
     float T = 1.0f, r = 0.0f, g = 0.0f, b = 0.0f;
     int mine = 0, first = 0, loaded = -1;
+#if THERE
     bool done = !inside;
     for (; first < count; first += MANY) {
         if (__syncthreads_and(done)) break;
@@ -314,23 +330,42 @@ extern "C" __global__ void __launch_bounds__(MANY) tiles_of(
         }
         __syncthreads();
     }
+#endif
 
     // The slopes by this pixel, of scale x (the picture held between 0 and 1 - what it should show)^2 / 2.
     float s0 = 0.0f, s1 = 0.0f, s2 = 0.0f;
     if (inside) {
         const size_t all = (size_t)W * H;
+#if THERE
         if (shown) { picture[pixel] = r; picture[pixel + all] = g; picture[pixel + 2 * all] = b; }
+#endif
+#if THERE && BACK
         s0 = r <= 1.0f ? scale * (r - want[pixel]) : 0.0f;
         s1 = g <= 1.0f ? scale * (g - want[pixel + all]) : 0.0f;
         s2 = b <= 1.0f ? scale * (b - want[pixel + 2 * all]) : 0.0f;
+#elif THERE
+        light[pixel] = T; last[pixel] = mine;
+#else
+        T = light[pixel]; mine = last[pixel];
+        s0 = scale * by[pixel]; s1 = scale * by[pixel + all]; s2 = scale * by[pixel + 2 * all];
+#endif
     }
 
+#if BACK
     // And back. `behind`: the colour of all that lies behind, times the pixel's slopes.
     float behind = 0.0f;
     const bool h16 = lane & 16, h8 = lane & 8, h4 = lane & 4;
     const int slot = (h16 ? 4 : 0) + (h8 ? 2 : 0) + (h4 ? 1 : 0);
+#if !THERE
+    __shared__ int deepest;                                             // of the tile's pixels
+    if (!t) deepest = 0;
+    __syncthreads();
+    atomicMax(&deepest, mine);
+    __syncthreads();
+    loaded = (deepest + MANY - 1) / MANY * MANY - MANY;
+#endif
     for (first = loaded; first >= 0; first -= MANY) {
-        if (first != loaded) {
+        if (!THERE || first != loaded) {
             fetch(first);
             __syncthreads();
         }
@@ -367,8 +402,10 @@ extern "C" __global__ void __launch_bounds__(MANY) tiles_of(
         }
         __syncthreads();
     }
+#endif
 }
 """
+WAYS = {"tiles_of": (1, 1), "there_of": (1, 0), "back_of": (0, 1)}
 
 NUMBERS = GAUSSIANS + r"""
 extern "C" __global__ void numbers_of(
@@ -388,20 +425,23 @@ extern "C" __global__ void numbers_of(
 
 @cache
 def kernel(name: str, cuda: bool = True):
-    """One of the four, compiled for this card at its first use (some seconds), or for the processor (tests)."""
-    source = {"forms_of": FORMS, "pairs_of": PAIRS, "tiles_of": TILES, "numbers_of": NUMBERS}[name]
+    """One of the six, compiled for this card at its first use (some seconds), or for the processor (tests)."""
+    if name in WAYS:                                                    # (torch.cuda puts `extern "C"` before a source that does not begin with it: on a line of its own that changes nothing)
+        source = "\n#define KERNEL {}\n#define THERE {}\n#define BACK {}\n".format(name, *WAYS[name]) + TILES
+    else:
+        source = {"forms_of": FORMS, "pairs_of": PAIRS, "numbers_of": NUMBERS}[name]
     return torch.cuda._compile_kernel(source, name) if cuda else cuda_on_cpu.compiled(source, name)
 
 
 class Eye:
-    """A view as the kernels take it, with how long its tiles' lists were at its first picture: later ones find their room without asking the card."""
+    """A view as the kernels take it, with how long its tiles' lists were at its first picture: later ones find their room, `spare` times that, without asking the card."""
 
-    def __init__(self, view, device="cuda"):
+    def __init__(self, view, device="cuda", spare: float = 1.5):
         from . import fcgs_render as fr
 
         self.W, self.H, tans = view.width, view.height, (math.tan(view.fovx * 0.5), math.tan(view.fovy * 0.5))
         self.m, self.full, self.eye = (v.contiguous().to(device) for v in fr.matrices(view, "cpu"))
-        self.lens, self.room = (self.W / (2 * tans[0]), self.H / (2 * tans[1]), *tans), 0
+        self.lens, self.room, self.spare = (self.W / (2 * tans[0]), self.H / (2 * tans[1]), *tans), 0, spare
 
 
 def room(n: int, device) -> tuple:
@@ -411,27 +451,56 @@ def room(n: int, device) -> tuple:
 
 
 @torch.no_grad()
-def by_tiles(eye: Eye, tiles: tuple, want: torch.Tensor, scale: float, shown: bool = False) -> tuple:
-    """From what the Gaussians wrote (`room`): their sums [n, 8] over the picture (tiles_of), the picture where asked for, whether the lists found no room (a number on the card: then some Gaussians were left out)."""
+def lists_of(eye: Eye, tiles: tuple) -> tuple:
+    """From what the Gaussians wrote (`room`) the tiles' lists as the kernels take them (the tiles in the order of their work, where each one's Gaussians begin, the Gaussians), and whether they found no room (a
+    number on the card: then some Gaussians were left out)."""
     form, rest, place, rgb, many = tiles
     n, d, W, H = len(many), many.device, eye.W, eye.H
     count = -(-W // 16) * -(-H // 16)
-    assert W * H < 1 << 22 and want.is_contiguous(), (W, H)             # (the tiles' numbers have 16 bits)
-    run = partial(kernel, cuda=many.is_cuda)
+    assert W * H < 1 << 22, (W, H)                                      # (the tiles' numbers have 16 bits)
     order = rest[:, 3].argsort(stable=True)
     ends = many[order].cumsum(0)
     if not eye.room:
         found = int(ends[-1]) if n else 0
         assert 0 <= found <= n * count, (found, n, count)               # (before so much memory is asked for)
-        eye.room = found * 3 // 2 + 4096
+        eye.room = int(found * eye.spare) + 4096
     tile, who = torch.full((eye.room,), 32767, dtype=torch.int16, device=d), torch.empty(eye.room, dtype=torch.int32, device=d)
-    run("pairs_of")(grid=(max(1, -(-n // 256)), 1, 1), block=(256, 1, 1), args=[order, ends, many, form, rest, place, tile, who, n, eye.room, W, H])
+    kernel("pairs_of", many.is_cuda)(grid=(max(1, -(-n // 256)), 1, 1), block=(256, 1, 1), args=[order, ends, many, form, rest, place, tile, who, n, eye.room, W, H])
     tile, by_tile = tile.sort(stable=True)
-    who = who[by_tile]
     starts = torch.searchsorted(tile, torch.arange(count + 1, dtype=torch.int16, device=d), out_int32=True)
-    sums, picture = torch.zeros(n, 8, device=d), torch.zeros(3, H, W, device=d) if shown else want
-    run("tiles_of")(grid=(count, 1, 1), block=(256, 1, 1), args=[starts.diff().argsort(descending=True), starts, who, form, place, rgb, want, sums, picture, W, H, float(scale), int(shown)])
-    return sums, picture if shown else None, ends[-1:] > eye.room
+    return (starts.diff().argsort(descending=True), starts, who[by_tile]), ends[-1:] > eye.room
+
+
+@torch.no_grad()
+def by_tiles(eye: Eye, tiles: tuple, want: torch.Tensor, scale: float, shown: bool = False) -> tuple:
+    """From what the Gaussians wrote (`room`): their sums [n, 8] over the picture (tiles_of), the picture where asked for, `lists_of`' last word."""
+    form, rest, place, rgb, many = tiles
+    lists, crowded = lists_of(eye, tiles)
+    assert want.is_contiguous()
+    sums, picture = torch.zeros(len(many), 8, device=many.device), torch.zeros(3, eye.H, eye.W, device=many.device) if shown else want
+    kernel("tiles_of", many.is_cuda)(grid=(len(lists[0]), 1, 1), block=(256, 1, 1), args=[*lists, form, place, rgb, want, sums, picture, eye.W, eye.H, float(scale), int(shown)])
+    return sums, picture if shown else None, crowded
+
+
+@torch.no_grad()
+def there(eye: Eye, tiles: tuple) -> tuple:
+    """The way there alone: (the picture [3, H, W], what `back` needs of it, `lists_of`' last word)."""
+    form, rest, place, rgb, many = tiles
+    lists, crowded = lists_of(eye, tiles)
+    picture, light, last = torch.zeros(3, eye.H, eye.W, device=many.device), torch.ones(eye.H, eye.W, device=many.device), torch.zeros(eye.H, eye.W, dtype=torch.int32, device=many.device)
+    kernel("there_of", many.is_cuda)(grid=(len(lists[0]), 1, 1), block=(256, 1, 1), args=[*lists, form, place, rgb, picture, light, last, eye.W, eye.H, 1.0, 1])
+    return picture, (lists, light, last), crowded
+
+
+@torch.no_grad()
+def back(eye: Eye, tiles: tuple, went: tuple, by: torch.Tensor) -> torch.Tensor:
+    """And the way back, as often as there are slopes `by` [3, H, W] by that picture's pixels: the Gaussians' sums [n, 8]."""
+    form, rest, place, rgb, many = tiles
+    lists, light, last = went
+    assert by.is_contiguous() and by.dtype == torch.float32 and by.shape == (3, eye.H, eye.W), (by.dtype, by.shape)
+    sums = torch.zeros(len(many), 8, device=many.device)
+    kernel("back_of", many.is_cuda)(grid=(len(lists[0]), 1, 1), block=(256, 1, 1), args=[*lists, form, place, rgb, by, sums, light, last, eye.W, eye.H, 1.0, 0])
+    return sums
 
 
 @torch.no_grad()

@@ -17,7 +17,7 @@ import numpy as np
 import torch
 
 from . import cuda_on_cpu
-from .fcgs_way_back import GAUSSIANS, Eye, by_tiles, room
+from .fcgs_way_back import GAUSSIANS, Eye, back, by_tiles, room, there
 
 BLOCK = 1 << 10                                         # rows of a block, whose rows all take the same matrix
 AT_ONCE = 1 << 19                                       # rows whose features stand laid out at a time (1 kB each)
@@ -136,8 +136,9 @@ def blocks_of(ends: list, many: int) -> np.ndarray:
 
 
 @torch.no_grad()
-def slope(layer, z: torch.Tensor, eye: Eye, want: torch.Tensor, seen: tuple, scale: float) -> tuple:
-    """(like z: the slope by it of scale / 2 x the summed square of (the picture held between 0 and 1) - want, [seen] which of the seen rows hold light in this view, `by_tiles`' last word)."""
+def slope(layer, z: torch.Tensor, eye: Eye, want: torch.Tensor, seen: tuple, scale: float, filtered=None, noise: torch.Tensor | None = None) -> tuple:
+    """(like z: the slope by it of scale / 2 x the summed square of (the picture held between 0 and 1) - want, [seen] which of the seen rows hold light in this view, `by_tiles`' last word). Where `filtered` is
+    given, a function of pictures, the slope for filtered(the picture's error) in the error's place; where `noise` [3, H, W] is given a fourth thing: the slope for that in the error's place (at the same picture)."""
     from .fcgs_sent_layer import FINE, MOST
 
     s, many, deep, d, cuda = layer.s, layer.many, z.shape[2], z.device, z.is_cuda
@@ -145,9 +146,9 @@ def slope(layer, z: torch.Tensor, eye: Eye, want: torch.Tensor, seen: tuple, sca
     taken = {layer.x: torch.int8, layer.rows: torch.int64, layer.first: torch.half, s.dec: torch.half, s.geo: torch.float32, s.pos: torch.float32, places: torch.int32}
     assert all(t.dtype == kind and t.is_contiguous() for t, kind in taken.items()), [(t.dtype, t.shape) for t in taken]            # (the kernels read what stands at their addresses)
     table = torch.from_numpy(blocks_of(ends, many)).to(d, non_blocking=True)
-    blocks, g, lit = table.shape[1], torch.zeros(2 * many, deep, 56, device=d), torch.zeros(len(places), dtype=torch.uint8, device=d)
+    blocks, lit = table.shape[1], torch.zeros(len(places), dtype=torch.uint8, device=d)
     if not blocks:
-        return torch.zeros_like(z), lit.bool(), torch.zeros(1, dtype=torch.bool, device=d)
+        return torch.zeros_like(z), lit.bool(), torch.zeros(1, dtype=torch.bool, device=d), *(() if noise is None else (torch.zeros_like(z),))
     run, n = partial(kernel, most=MOST, fine=FINE, cuda=cuda), blocks * BLOCK
 
     def fed(a: int, b: int) -> torch.Tensor:
@@ -156,18 +157,31 @@ def slope(layer, z: torch.Tensor, eye: Eye, want: torch.Tensor, seen: tuple, sca
         return x
 
     parts = [(a, min(blocks, a + AT_ONCE // BLOCK)) for a in range(0, blocks, AT_ONCE // BLOCK)]
-    matrices, made = (z[:1] + z[1:] if many > 1 else z).to(short).view(2 * many, deep, 56), torch.empty(blocks, BLOCK, 56, dtype=short, device=d)
+    matrices, made, x = (z[:1] + z[1:] if many > 1 else z).to(short).view(2 * many, deep, 56), torch.empty(blocks, BLOCK, 56, dtype=short, device=d), None
     for a, b in parts:
+        x = None                                                        # (half a gigabyte: not two of them at a time)
         x = fed(a, b)
         torch.bmm(x, matrices[table[3, a: b]], out=made[a: b])
     tiles, by = room(n, d), torch.empty_like(made)
     given = [table, places, layer.rows, made, layer.first, s.dec, s.geo, layer.unit.contiguous(), s.pos, eye.m, eye.full, eye.eye, *tiles, 0.5 * layer.stride, blocks, many, eye.W, eye.H, *eye.lens]
     grid = dict(grid=(-(-n // 256), 1, 1), block=(256, 1, 1))
     run("changed_of")(**grid, args=given)
-    sums, _, crowded = by_tiles(eye, tiles, want, scale)
-    run("asked_of")(**grid, args=[*given, sums, by, lit])
-    for a, b in parts:
-        x = x if len(parts) == 1 else fed(a, b)
-        g.index_add_(0, table[3, a: b], torch.bmm(x.transpose(1, 2), by[a: b]).float())
-    g = g.view(many, 2, deep, 56).div_(FINE)
-    return torch.cat([g.sum(0, keepdim=True), g]) if many > 1 else g, lit.bool(), crowded
+    if filtered is None and noise is None:
+        sums, _, crowded = by_tiles(eye, tiles, want, scale)
+        ways = [sums]
+    else:
+        picture, went, crowded = there(eye, tiles)
+        off, on = picture.clamp_max(1) - want, picture <= 1             # (what is brighter than 1 is shown as 1: it has no slope)
+        ways = [back(eye, tiles, went, scale * on * way) for way in (off if filtered is None else filtered(off), *(() if noise is None else (noise,)))]
+    slopes = []
+    for sums in ways:
+        run("asked_of")(**grid, args=[*given, sums, by, lit])
+        g = torch.zeros(2 * many, deep, 56, device=d)
+        for a, b in parts:
+            if len(parts) > 1:
+                x = None
+                x = fed(a, b)
+            g.index_add_(0, table[3, a: b], torch.bmm(x.transpose(1, 2), by[a: b]).float())
+        g = g.view(many, 2, deep, 56).div_(FINE)
+        slopes.append(torch.cat([g.sum(0, keepdim=True), g]) if many > 1 else g)
+    return slopes[0], lit.bool(), crowded, *slopes[1:]

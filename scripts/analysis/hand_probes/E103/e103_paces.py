@@ -95,6 +95,7 @@ def solve(layer, views: list, base: float, steps: int, lr: float, b1: float = 0.
         if mean and k >= (1 - mean) * steps:
             total, taken = total.add_(z), taken + 1
     assert not crowded
+    solve.seen = {} if axes is None else {"by number": (axes.over / axes.taken).cpu(), "by feature": None if axes.along is None else (axes.along / axes.taken).cpu(), "steps": axes.taken}
     return total / taken if mean else z
 
 
@@ -104,6 +105,7 @@ def main():
     fcgs_layer_step.AT_ONCE = int(os.environ.get("ROWS_AT_ONCE", fcgs_layer_step.AT_ONCE))        # (fewer: less of the card's memory, the features laid out twice a step)
     SL.KEPT = int(float(os.environ.get("KEPT_GIB", SL.KEPT / 2 ** 30)) * 2 ** 30)                      # (less: the views that find no room are drawn anew at every visit, which only costs time)
     fb.fcgs()
+    assert all(v in SL.STEPS for w in STEPS for v in w), STEPS
     checkpoint, out, kind, scenes, rates, a_box, ways = sys.argv[1], Path(sys.argv[2]), sys.argv[3], sys.argv[4].split(","), sys.argv[5].split(","), float(sys.argv[6]), sys.argv[7:]
     state, run, dev = torch.load(checkpoint, map_location="cpu", weights_only=False), program("cuda"), sorted(splits()["dev"], key=lambda p: p.stat().st_size)
     found = json.loads(out.read_text()) if out.exists() else {}
@@ -123,7 +125,7 @@ def main():
             net.axes[rate] = torch.stack([SL.axes_of(SL.moment(h)) for h in (x[:end], x[end:])])
             del x
             torch.cuda.empty_cache()
-            layer = SL.Layer(s, net, SL.many_for(len(s.pos), a_box))
+            layer = SL.Layer(s, net, SL.many_for(len(s.pos), 1, a_box, 128))
             s.near = None
             near = RS.spread(views, 12)
             plain, there = (RS.judged(s, {"": lambda: s.dec.float()}, some)[""] for some in (vs, near))
@@ -136,6 +138,9 @@ def main():
                 z = solve(layer, views, base, int(asked.pop("steps")), many=int(asked.pop("views", 1)), **asked)
                 torch.cuda.synchronize()
                 took, codes = time.time() - t, SL.written(z, 0.01, 0.02)
+                keep = Path(os.environ.get("SAVE", "outputs/E103/_look/walks"))                            # (for a look at the rounding: e103_rounding.py)
+                keep.mkdir(parents=True, exist_ok=True)
+                torch.save({"z": z.cpu(), "seen": solve.seen, "many": layer.many, "scene": sid, "rate": lam, "kind": kind, "a_box": a_box, "way": way}, keep / f"{sid}_{lam}_{a_box:.0f}_{way}.pt")
 
                 def made(codes=codes):
                     d = layer.corrections(SL.read(codes, z.shape[2]))
